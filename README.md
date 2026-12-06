@@ -40,6 +40,8 @@ Open the folder in Godot 4.3 or newer and press F5.
   breathes very slowly.
 - **Get too close with your back turned** and it charges: you hear a growl. Look
   at it in time and it freezes. Otherwise it gets you.
+- **Don't touch.** Walk right up to it or bump into it and it takes you, even
+  while you're looking at it. Exploring carelessly gets you killed.
 - **The camera.** The viewfinder only flickers faintly when it's in frame. The
   photo shows what it really is, and the flash drives it off to somewhere far
   away and dark. Film is limited.

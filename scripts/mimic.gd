@@ -92,6 +92,10 @@ func _process(delta: float) -> void:
 		return
 	var seen: bool = game.is_mimic_seen(self)
 	var dist: float = game.flat_dist(global_position, game.player.global_position)
+	# walk right up to it, or bump into it, and it takes you, watched or not
+	if (state == State.HIDING or state == State.CHARGING) and dist < game.touch_range:
+		game.on_pounce(self)
+		return
 	match state:
 		State.HIDING:
 			if seen:

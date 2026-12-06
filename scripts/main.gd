@@ -30,6 +30,7 @@ var move_interval := 12.0
 var charge_time := 2.0
 var close_grace := 1.5
 var pounce_range := 2.0
+var touch_range := 1.0   # this close (or touching) = caught, even while looking
 
 var player: Player
 var hud: Hud
