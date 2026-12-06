@@ -48,6 +48,9 @@ func _sitter(spot: int, kind: String) -> Mimic:
 
 
 func _run() -> void:
+	if "--disguise" in OS.get_cmdline_user_args():
+		await _disguise()
+		return
 	if "--scare" in OS.get_cmdline_user_args():
 		await _scare()
 		return
@@ -167,4 +170,29 @@ func _scare() -> void:
 		await _shot("scare_%03d" % f)
 		f += 1
 		await get_tree().process_frame
+	get_tree().quit()
+
+
+## Disguised sitters next to the real props they copy, front and side.
+func _disguise() -> void:
+	await _frames(3)
+	g.start_night(0)
+	for m in g.mimics:
+		m.queue_free()
+	g.mimics.clear()
+	g.spot_owner.clear()
+	g.spawn_times.clear()
+	g.move_interval = 99999.0
+	g.close_grace = 99999.0
+	g.chore_timer = 99999.0
+	var lamp := _sitter(4, "lamp")    # (-6.0,-7.5) beside the real lamp at (-7.4,-7.4)
+	var plant := _sitter(2, "plant")  # (-2.7,-7.5) beside the real plant at (-1.6,-7.4)
+	await _look(Vector3(-4.6, 0.05, -4.6), Vector3(-6.7, 1.0, -7.45))
+	await _shot("d1_lamps_front")
+	await _look(Vector3(-5.0, 0.05, -6.6), Vector3(-6.7, 1.1, -7.45))
+	await _shot("d2_lamps_side")
+	await _look(Vector3(-2.0, 0.05, -4.8), Vector3(-2.15, 0.7, -7.45))
+	await _shot("d3_plants_front")
+	await _look(Vector3(-3.9, 0.05, -6.9), Vector3(-2.15, 0.7, -7.45))
+	await _shot("d4_plants_side")
 	get_tree().quit()
