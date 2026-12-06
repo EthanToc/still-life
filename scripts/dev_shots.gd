@@ -48,6 +48,9 @@ func _sitter(spot: int, kind: String) -> Mimic:
 
 
 func _run() -> void:
+	if "--scare" in OS.get_cmdline_user_args():
+		await _scare()
+		return
 	if "--sim" in OS.get_cmdline_user_args():
 		await _sim()
 		return
@@ -125,4 +128,43 @@ func _sim() -> void:
 					last[m] = m.spot
 		print("spin %.1f night %d: state=%d at %.1fs, sitters=%d, spot changes=%d, caught_by=%s" % [spin, n + 1, g.state, g.elapsed - t0, g.mimics.size(), moves, g.caught_by])
 		await get_tree().create_timer(2.0).timeout
+	get_tree().quit()
+
+
+## Records the jump scare frame by frame, plus each body fully exposed.
+func _scare() -> void:
+	await _frames(3)
+	g.start_night(0)
+	for m in g.mimics:
+		m.queue_free()
+	g.mimics.clear()
+	g.spot_owner.clear()
+	g.spawn_times.clear()
+	g.move_interval = 99999.0
+	g.close_grace = 99999.0
+	g.chore_timer = 99999.0
+	# exposed forms, lit by the flashlight
+	var i := 0
+	for k in ["lamp", "plant", "coat_rack", "boxes", "armchair"]:
+		var m := _sitter(12, k)
+		m.set_exposed(1.0)
+		await _look(Vector3(-0.3, 0.05, 2.6), m.global_position + Vector3(0, m.height() * 0.55, 0))
+		await _shot("form_%d_%s" % [i, k])
+		i += 1
+		g.spot_owner.clear()
+		g.mimics.erase(m)
+		m.queue_free()
+	# jump scare: you look away, it charges, it strikes
+	var lamp := _sitter(12, "lamp")
+	await _look(Vector3(-0.3, 0.05, 2.0), Vector3(-0.3, 1.5, 6.0))
+	lamp._start_charge()
+	var f := 0
+	while g.state == g.PLAYING:
+		await _shot("scare_%03d" % f)
+		f += 1
+		await get_tree().process_frame
+	for j in 70:
+		await _shot("scare_%03d" % f)
+		f += 1
+		await get_tree().process_frame
 	get_tree().quit()
