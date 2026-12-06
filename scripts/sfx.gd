@@ -1,0 +1,155 @@
+class_name Sfx
+extends RefCounted
+## Procedural sounds, so the demo has no audio files to manage.
+
+const RATE := 22050
+
+
+static func _wav(s: PackedFloat32Array, loop := false) -> AudioStreamWAV:
+	var w := AudioStreamWAV.new()
+	w.format = AudioStreamWAV.FORMAT_16_BITS
+	w.mix_rate = RATE
+	w.stereo = false
+	var b := PackedByteArray()
+	b.resize(s.size() * 2)
+	for i in s.size():
+		b.encode_s16(i * 2, int(clampf(s[i], -1.0, 1.0) * 32000.0))
+	w.data = b
+	if loop:
+		w.loop_mode = AudioStreamWAV.LOOP_FORWARD
+		w.loop_begin = 0
+		w.loop_end = s.size()
+	return w
+
+
+static func _buf(sec: float) -> PackedFloat32Array:
+	var s := PackedFloat32Array()
+	s.resize(int(sec * RATE))
+	return s
+
+
+static func ring() -> AudioStreamWAV:
+	var s := _buf(3.0)
+	for i in s.size():
+		var t := float(i) / RATE
+		if t < 1.2:
+			var am := 0.5 + 0.5 * signf(sin(TAU * 20.0 * t))
+			s[i] = 0.35 * am * (sin(TAU * 440.0 * t) + sin(TAU * 480.0 * t)) * 0.5
+	return _wav(s, true)
+
+
+static func kettle() -> AudioStreamWAV:
+	var s := _buf(2.0)
+	for i in s.size():
+		var t := float(i) / RATE
+		var f := 1750.0 + 40.0 * sin(TAU * 5.0 * t)
+		s[i] = 0.18 * sin(TAU * f * t) + 0.04 * (randf() * 2.0 - 1.0)
+	return _wav(s, true)
+
+
+static func buzz() -> AudioStreamWAV:
+	var s := _buf(1.0)
+	for i in s.size():
+		var t := float(i) / RATE
+		var v := 0.2 * signf(sin(TAU * 60.0 * t)) + 0.1 * sin(TAU * 120.0 * t)
+		if randf() < 0.002:
+			v += 0.6
+		s[i] = v * 0.6
+	return _wav(s, true)
+
+
+static func water() -> AudioStreamWAV:
+	var s := _buf(1.0)
+	var y := 0.0
+	for i in s.size():
+		y += 0.25 * ((randf() * 2.0 - 1.0) - y)
+		s[i] = y * 0.6
+	return _wav(s, true)
+
+
+static func growl() -> AudioStreamWAV:
+	var s := _buf(1.6)
+	var y := 0.0
+	for i in s.size():
+		var t := float(i) / RATE
+		y += 0.05 * ((randf() * 2.0 - 1.0) - y)
+		var saw := fmod(t * 62.0, 1.0) * 2.0 - 1.0
+		var env := minf(t * 3.0, 1.0) * (0.6 + 0.4 * sin(TAU * 7.0 * t))
+		s[i] = env * (y * 2.5 + saw * 0.25)
+	return _wav(s)
+
+
+static func scream() -> AudioStreamWAV:
+	var s := _buf(1.3)
+	for i in s.size():
+		var t := float(i) / RATE
+		var f := 900.0 - 500.0 * t
+		var v := (fmod(t * f, 1.0) * 2.0 - 1.0) * 0.5 + (randf() * 2.0 - 1.0) * 0.5
+		s[i] = v * exp(-t * 1.6)
+	return _wav(s)
+
+
+static func shriek() -> AudioStreamWAV:
+	var s := _buf(0.5)
+	for i in s.size():
+		var t := float(i) / RATE
+		var v := sin(TAU * (1300.0 + 900.0 * sin(TAU * 13.0 * t)) * t) * 0.4 + (randf() * 2.0 - 1.0) * 0.25
+		s[i] = v * exp(-t * 6.0)
+	return _wav(s)
+
+
+static func shutter() -> AudioStreamWAV:
+	var s := _buf(0.18)
+	for i in s.size():
+		var t := float(i) / RATE
+		var v := (randf() * 2.0 - 1.0)
+		var env := exp(-t * 120.0) + 0.7 * exp(-absf(t - 0.09) * 160.0)
+		s[i] = v * env * 0.7
+	return _wav(s)
+
+
+static func creak() -> AudioStreamWAV:
+	var s := _buf(0.7)
+	var y := 0.0
+	for i in s.size():
+		var t := float(i) / RATE
+		y += 0.08 * ((randf() * 2.0 - 1.0) - y)
+		var f := 180.0 + 60.0 * sin(TAU * 1.5 * t)
+		s[i] = (sin(TAU * f * t) * 0.2 + y * 1.6) * sin(PI * t / 0.7)
+	return _wav(s)
+
+
+static func step() -> AudioStreamWAV:
+	var s := _buf(0.12)
+	var y := 0.0
+	for i in s.size():
+		var t := float(i) / RATE
+		y += 0.1 * ((randf() * 2.0 - 1.0) - y)
+		s[i] = y * 2.0 * exp(-t * 40.0)
+	return _wav(s)
+
+
+static func drone() -> AudioStreamWAV:
+	var s := _buf(4.0)
+	var y := 0.0
+	for i in s.size():
+		var t := float(i) / RATE
+		y += 0.01 * ((randf() * 2.0 - 1.0) - y)
+		s[i] = 0.12 * sin(TAU * 55.0 * t) * (0.7 + 0.3 * sin(TAU * 0.25 * t)) + y * 1.5
+	return _wav(s, true)
+
+
+## The soft sound of something heavy settling somewhere it shouldn't.
+static func shift() -> AudioStreamWAV:
+	var s := _buf(0.9)
+	var y := 0.0
+	var y2 := 0.0
+	for i in s.size():
+		var t := float(i) / RATE
+		y += 0.04 * ((randf() * 2.0 - 1.0) - y)
+		y2 += 0.3 * ((randf() * 2.0 - 1.0) - y2)
+		var scrape := y * 3.0 * sin(PI * clampf(t / 0.55, 0.0, 1.0))
+		var cloth := y2 * 0.25 * exp(-absf(t - 0.6) * 25.0)
+		var thud := sin(TAU * 70.0 * t) * 0.5 * exp(-maxf(t - 0.62, 0.0) * 18.0) * float(t > 0.62)
+		s[i] = scrape + cloth + thud
+	return _wav(s)

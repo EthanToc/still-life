@@ -1,0 +1,124 @@
+// Pixel surface: colour pattern and light dither are both computed in the
+// mesh's OWN object space, so texels and dither stick to the object instead
+// of crawling across the screen. No outlines. Light is quantised to a few
+// levels with a 4x4 Bayer pattern in the falloff; no light means true black.
+shader_type spatial;
+render_mode diffuse_lambert, specular_disabled;
+
+uniform vec3 base_color : source_color = vec3(0.5);
+uniform vec3 alt_color : source_color = vec3(0.4);
+// 0 speckle, 1 planks, 2 wallpaper stripes, 3 tiles, 4 flesh, 5 fabric weave
+uniform int pattern = 0;
+uniform float texel_size = 0.0625; // metres per texel (16 texels per metre)
+uniform float light_levels = 4.0;
+
+// Mimic controls. A mimic's disguise faces `mimic_face` (world space).
+// Everything behind the cut plane is hide/flesh, so the prop only reads
+// correctly from the front.
+uniform float is_mimic = 0.0;
+uniform vec3 mimic_origin = vec3(0.0);
+uniform vec3 mimic_face = vec3(0.0, 0.0, 1.0);
+uniform float flesh_cut = -0.02;
+uniform float flesh_all = 0.0;   // 1 = fully exposed
+uniform float pulse = 0.0;       // breathing, 0..1
+uniform vec3 flesh_color : source_color = vec3(0.6, 0.45, 0.42);
+uniform vec3 flesh_dark : source_color = vec3(0.33, 0.17, 0.17);
+uniform vec3 hide_grey : source_color = vec3(0.47, 0.45, 0.44);
+
+varying vec3 opos;
+varying vec3 onrm;
+varying vec3 wpos;
+
+const float BAYER[16] = float[16](0.0, 8.0, 2.0, 10.0, 12.0, 4.0, 14.0, 6.0,
+	3.0, 11.0, 1.0, 9.0, 15.0, 7.0, 13.0, 5.0);
+
+float hash(vec2 p) {
+	return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453);
+}
+
+float vnoise(vec2 p) {
+	vec2 i = floor(p);
+	vec2 f = fract(p);
+	f = f * f * (3.0 - 2.0 * f);
+	return mix(mix(hash(i), hash(i + vec2(1.0, 0.0)), f.x),
+		mix(hash(i + vec2(0.0, 1.0)), hash(i + vec2(1.0, 1.0)), f.x), f.y);
+}
+
+vec2 face_uv(vec3 p, vec3 n) {
+	vec3 a = abs(n);
+	if (a.x >= a.y && a.x >= a.z) return p.zy;
+	if (a.y >= a.z) return p.xz;
+	return p.xy;
+}
+
+float bayer4(vec2 c) {
+	int x = int(mod(c.x, 4.0));
+	int y = int(mod(c.y, 4.0));
+	return (BAYER[x + y * 4] + 0.5) / 16.0;
+}
+
+vec3 flesh(vec2 cell) {
+	float n = vnoise(cell * 0.18) * 0.65 + vnoise(cell * 0.5) * 0.35;
+	vec3 c = mix(flesh_dark, flesh_color, smoothstep(0.25, 0.8, n));
+	// dark veins along noise ridges
+	float v = abs(vnoise(cell * 0.12 + 7.0) - 0.5);
+	c = mix(c, flesh_dark * 0.7, step(v, 0.035));
+	// fat/pustule specks
+	c = mix(c, vec3(0.78, 0.68, 0.55), step(0.965, hash(cell + 3.1)));
+	return c * (0.9 + 0.2 * pulse);
+}
+
+void vertex() {
+	opos = VERTEX;
+	onrm = NORMAL;
+	wpos = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
+}
+
+void fragment() {
+	vec2 uv = face_uv(opos, onrm) / texel_size;
+	vec2 cell = floor(uv);
+	float h = hash(cell);
+	vec3 col = base_color;
+	if (pattern == 0) {
+		col = mix(base_color, alt_color, step(0.72, h) * 0.8 + h * 0.15);
+	} else if (pattern == 1) {
+		float plank = floor(cell.x / 5.0);
+		float seg = floor((cell.y + hash(vec2(plank, 1.0)) * 40.0) / 40.0);
+		col = mix(base_color, alt_color, hash(vec2(plank, seg)) * 0.8);
+		if (mod(cell.x, 5.0) < 1.0) col *= 0.6;
+		col *= 0.92 + 0.08 * h;
+	} else if (pattern == 2) {
+		col = mod(cell.x, 8.0) < 3.0 ? alt_color : base_color;
+		col *= 0.93 + 0.07 * h;
+	} else if (pattern == 3) {
+		bool grout = mod(cell.x, 6.0) < 1.0 || mod(cell.y, 6.0) < 1.0;
+		col = grout ? alt_color : base_color * (0.94 + 0.06 * hash(floor(cell / 6.0)));
+	} else if (pattern == 4) {
+		col = flesh(cell);
+	} else if (pattern == 5) {
+		col = mod(cell.x + cell.y, 2.0) < 1.0 ? base_color : alt_color;
+		col *= 0.92 + 0.08 * h;
+	}
+
+	if (is_mimic > 0.5) {
+		// the hide is greyer than the real thing: a subtle tell
+		col = mix(col, hide_grey, 0.12);
+		float d = dot(wpos - mimic_origin, normalize(mimic_face));
+		float f = max(step(d, flesh_cut), flesh_all);
+		col = mix(col, flesh(cell), f);
+	}
+	ALBEDO = col;
+	ROUGHNESS = 1.0;
+}
+
+void light() {
+	float ndl = clamp(dot(NORMAL, LIGHT), 0.0, 1.0);
+	vec3 c = LIGHT_COLOR * ATTENUATION * ndl / PI;
+	float i = max(c.r, max(c.g, c.b));
+	vec2 uv = face_uv(opos, onrm) / texel_size;
+	float b = bayer4(floor(uv));
+	float q = floor(clamp(i, 0.0, 1.5) * light_levels + b) / light_levels;
+	if (i > 0.0001) {
+		DIFFUSE_LIGHT += c / i * q;
+	}
+}

@@ -1,0 +1,128 @@
+extends Node
+## Dev only: `godot -- --shots --out=/some/dir` stages a few views and saves
+## screenshots, then quits. Not used in normal play.
+
+var g: Node
+var out := "user://shots"
+
+
+func _ready() -> void:
+	g = get_parent()
+	for a in OS.get_cmdline_user_args():
+		if a.begins_with("--out="):
+			out = a.substr(6)
+	DirAccess.make_dir_recursive_absolute(out)
+	_run()
+
+
+func _frames(n: int) -> void:
+	for i in n:
+		await get_tree().physics_frame
+	await RenderingServer.frame_post_draw
+
+
+func _shot(name: String) -> void:
+	await RenderingServer.frame_post_draw
+	get_viewport().get_texture().get_image().save_png(out + "/" + name + ".png")
+
+
+func _look(pos: Vector3, target: Vector3) -> void:
+	var p = g.player
+	p.reset(pos, 0.0)
+	var eye := pos + Vector3(0, 1.55, 0)
+	var d := target - eye
+	p.yaw = atan2(-d.x, -d.z)
+	p.pitch = atan2(d.y, Vector2(d.x, d.z).length())
+	await _frames(3)
+	p._snap_flashlight()
+	await _frames(3)
+
+
+func _sitter(spot: int, kind: String) -> Mimic:
+	var m := Mimic.new()
+	g.add_child(m)
+	m.setup(g)
+	m.place_at(spot, kind)
+	g.mimics.append(m)
+	return m
+
+
+func _run() -> void:
+	if "--sim" in OS.get_cmdline_user_args():
+		await _sim()
+		return
+	await _frames(5)
+	await _shot("00_title")
+	g.start_night(0)
+	for m in g.mimics:
+		m.queue_free()
+	g.mimics.clear()
+	g.spot_owner.clear()
+	g.spawn_times.clear()
+	g.move_interval = 99999.0
+	g.close_grace = 99999.0
+	g.chore_timer = 99999.0
+	await _frames(2)
+	await _shot("01_hall_start")
+
+	var lamp := _sitter(0, "lamp")         # living room, west wall
+	var plant := _sitter(2, "plant")       # living room, north wall
+	await _look(Vector3(-1.6, 0.05, -4.0), Vector3(-5.0, 0.8, -4.5))
+	await _shot("02_living_from_door")
+	await _look(Vector3(-6.4, 0.05, -1.0), lamp.global_position + Vector3(0, 1.2, 0))
+	await _look(Vector3(-6.6, 0.05, -0.9), lamp.global_position + Vector3(0, 1.2, 0))
+	await _shot("03_lamp_from_side")
+	await _look(Vector3(-3.6, 0.05, -6.6), plant.global_position + Vector3(0, 0.7, 0))
+	await _shot("04_plant_from_side")
+
+	g.player.force_raise = true
+	await _look(Vector3(-1.6, 0.05, -4.0), lamp.global_position + Vector3(0, 1.0, 0))
+	await _frames(20)
+	await _shot("05_viewfinder")
+	g.take_photo()
+	await _frames(6)
+	await _shot("06_photo")
+	g.player.force_raise = false
+
+	await get_tree().create_timer(2.5).timeout
+	var box := _sitter(13, "boxes")
+	await _look(Vector3(0, 0.05, 3.0), Vector3(0, 0.8, -4.0))
+	await _shot("07_hall_north")
+	await _look(Vector3(-4.2, 0.05, 1.4), Vector3(-4.2, 0.8, 7.0))
+	await _shot("08_kitchen")
+	await _look(Vector3(2.2, 0.05, -2.6), Vector3(6.0, 0.8, -6.0))
+	await _shot("09_bedroom")
+
+	# caught
+	g.on_pounce(box)
+	await _frames(8)
+	await _shot("10_pounce")
+	await get_tree().create_timer(1.0).timeout
+	await _shot("11_caught")
+	get_tree().quit()
+
+
+## Stand in the hall facing a wall and see how long night 3 takes to kill you.
+func _sim() -> void:
+	await _frames(3)
+	Engine.time_scale = 6.0
+	Engine.physics_ticks_per_second = 60
+	for run in [[0, 0.0], [2, 0.0], [0, 0.0], [2, 0.9], [4, 0.9]]:
+		var n: int = run[0]
+		var spin: float = run[1]
+		g.start_night(n)
+		g.chore_timer = 99999.0
+		await _look(Vector3(0, 0.05, 2.0), Vector3(-3, 1.5, 2.0))
+		var t0: float = g.elapsed
+		var moves := 0
+		var last := {}
+		while g.state == g.PLAYING and g.elapsed < 150.0:
+			await get_tree().physics_frame
+			g.player.yaw += spin / 60.0
+			for m in g.mimics:
+				if last.get(m, -2) != m.spot:
+					moves += 1
+					last[m] = m.spot
+		print("spin %.1f night %d: state=%d at %.1fs, sitters=%d, spot changes=%d, caught_by=%s" % [spin, n + 1, g.state, g.elapsed - t0, g.mimics.size(), moves, g.caught_by])
+		await get_tree().create_timer(2.0).timeout
+	get_tree().quit()
