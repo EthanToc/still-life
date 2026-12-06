@@ -1,7 +1,7 @@
 class_name House
 extends RefCounted
 ## Builds the house: hallway down the middle, living room + kitchen west,
-## bedroom + bathroom east. Returns hide spots, chore stations and the start.
+## bedroom + bathroom east. Returns hide spots, task fixtures and the start.
 ##
 ##   z=-8 +----------+---+----------+
 ##        | living   | h | bedroom  |
@@ -25,7 +25,7 @@ static func build(root: Node3D) -> Dictionary:
 	return {
 		"spots": _spots(),
 		"stations": _stations(root),
-		"start_pos": Vector3(0, 0.05, 6.6),
+		"start_pos": Vector3(0, 0.05, 5.4),
 		"start_yaw": 0.0,
 	}
 
@@ -196,23 +196,28 @@ static func _spots() -> Array:
 	return out
 
 
-static func _stations(root: Node3D) -> Array:
-	# kettle on the kitchen counter
-	var kettle := Node3D.new()
-	kettle.position = Vector3(-7.6, 0.94, 2.4)
-	root.add_child(kettle)
-	Props.cyl(kettle, 0.08, 0.11, 0.2, Vector3(0, 0.1, 0), Props.mat("metal"))
-	Props.box(kettle, Vector3(0.12, 0.03, 0.03), Vector3(0.12, 0.12, 0), Props.mat("metal"))
+static func _stations(root: Node3D) -> Dictionary:
+	# grandfather clock at the north end of the hall
+	var clock := Node3D.new()
+	clock.position = Vector3(0, 0, -7.7)
+	root.add_child(clock)
+	Props.box(clock, Vector3(0.5, 1.95, 0.3), Vector3(0, 0.975, 0), Props.mat("wood_dark"))
+	Props.cyl(clock, 0.17, 0.17, 0.02, Vector3(0, 1.62, 0.16), Props.mat("white"), 12).rotation.x = PI / 2
+	Props.box(clock, Vector3(0.03, 0.12, 0.01), Vector3(0, 1.66, 0.175), Props.mat("black"))
+	Props.box(clock, Vector3(0.28, 0.8, 0.02), Vector3(0, 0.85, 0.16), Props.mat("brass"))
+	Props.collider(clock, Vector3(0.5, 1.95, 0.3), Vector3(0, 0.975, 0))
 	# breaker box on the bedroom's south wall
 	Props.box(root, Vector3(0.4, 0.55, 0.1), Vector3(3.0, 1.4, 1.87), Props.mat("metal"))
 	Props.box(root, Vector3(0.04, 0.12, 0.04), Vector3(3.1, 1.4, 1.8), Props.mat("black"))
-	return [
-		{"id": "phone", "pos": Vector3(-0.7, 0.9, 0.8), "label": "Phone ringing (hall)",
-			"done": "You answer. Someone breathing. They hang up."},
-		{"id": "kettle", "pos": Vector3(-7.6, 1.0, 2.4), "label": "Kettle screaming (kitchen)",
-			"done": "Kettle off. You didn't put it on."},
-		{"id": "breaker", "pos": Vector3(3.0, 1.4, 1.8), "label": "Breaker buzzing (bedroom)",
-			"done": "Breaker reset. The buzzing stops."},
-		{"id": "tap", "pos": Vector3(2.3, 0.95, 7.5), "label": "Tap running (bathroom)",
-			"done": "Tap off. The water was warm."},
-	]
+	# porch light fixture over the front door (shines into the hall)
+	Props.box(root, Vector3(0.22, 0.12, 0.12), Vector3(0, 2.3, 7.85), Props.mat("brass"))
+	return {
+		"phone": Vector3(-0.7, 0.9, 0.8),
+		"clock": Vector3(0, 1.4, -7.45),
+		"breaker": Vector3(3.0, 1.4, 1.8),
+		"porch": Vector3(0, 2.2, 7.6),
+		"door": Vector3(0, 1.1, 7.8),
+		# the four chairs Mrs Penner owns
+		"chairs": [Vector3(-7.3, 0.6, -5.2), Vector3(7.2, 0.6, 1.2),
+			Vector3(-3.48, 0.6, 4.6), Vector3(-4.92, 0.6, 4.6)],
+	}

@@ -132,7 +132,7 @@ func _start_charge() -> void:
 
 
 ## Slip into a free, unwatched spot. It stalks smartly: it heads for where
-## you will have to go (an active chore) as much as for you, and likes spots
+## you will have to go (the next task on the list) as much as for you, and likes spots
 ## behind your back. When it leaves, the "prop" it was simply isn't there
 ## any more, and the only clue is a soft shift where it used to be.
 func creep() -> void:

@@ -1,30 +1,58 @@
 extends Node3D
-## Still Life: survive five nights in a dark house while things that pose as
-## furniture creep closer whenever you are not looking at them.
+## Still Life: house-sit for Mrs Penner for five nights. Keep to her list.
+## Something in the house is pretending to be furniture, and it only moves
+## when you can't see it.
 
 enum { TITLE, PLAYING, CAUGHT, NIGHT_DONE, WON }
 
 const HOUR_SECS := 25.0          # 12 AM to 6 AM = 150 s per night
 const SEE_RANGE := 12.5
-const SEE_HALF_ANGLE := 29.0     # flashlight cone, degrees
-const PHOTO_RANGE := 9.0
-const CHORE_DEADLINE := 25.0
+const SEE_HALF_ANGLE := 27.0     # flashlight cone, degrees
+const PORCH_RANGE := 2.0         # the porch light lets you see near the door
+const BURST_HALF_ANGLE := 42.0
+const BURST_RANGE := 9.0
+const USE_RANGE := 1.9
 
 # One creature. Each night it gets faster and bolder, never more numerous.
 # interval = seconds between moves while unseen, charge = warning before it
-# strikes, grace = how long it tolerates you standing near it unwatched.
+# strikes, grace = how long it tolerates you near it with your back turned.
 const NIGHTS := [
-	{"interval": 15.0, "charge": 2.0, "film": 6, "chore_gap": 28.0, "grace": 1.8},
-	{"interval": 12.5, "charge": 1.8, "film": 6, "chore_gap": 25.0, "grace": 1.5},
-	{"interval": 10.0, "charge": 1.6, "film": 5, "chore_gap": 22.0, "grace": 1.3},
-	{"interval": 8.0, "charge": 1.4, "film": 5, "chore_gap": 19.0, "grace": 1.1},
-	{"interval": 6.5, "charge": 1.25, "film": 4, "chore_gap": 16.0, "grace": 0.9},
+	{"interval": 15.0, "charge": 2.0, "bursts": 3, "grace": 1.8},
+	{"interval": 12.5, "charge": 1.8, "bursts": 3, "grace": 1.5},
+	{"interval": 10.0, "charge": 1.6, "bursts": 2, "grace": 1.3},
+	{"interval": 8.0, "charge": 1.4, "bursts": 2, "grace": 1.1},
+	{"interval": 6.5, "charge": 1.25, "bursts": 2, "grace": 0.9},
 ]
+
+# Mrs Penner's list. Same every night, each task once, in a set window
+# (hours after midnight).
+const LIST := [
+	{"id": "chairs", "text": "Count the chairs before bed. There are four.", "start": 0.0, "end": 1.5},
+	{"id": "phone", "text": "I'll ring at a quarter to one. Pick up.", "start": 0.75, "end": 1.75},
+	{"id": "clock", "text": "Wind the hall clock at two. Don't let it stop.", "start": 2.0, "end": 3.0},
+	{"id": "porch", "text": "Never let the porch light go out.", "start": 3.6, "end": 4.6},
+	{"id": "knock", "text": "If someone knocks before six, don't answer.", "start": 5.15, "end": 5.85},
+]
+
+const FAIL_TEXT := {
+	"chairs": "You never finished counting. Somewhere a chair creaks, as if sat in.",
+	"phone": "The ringing stops. You didn't pick up. Something in the house heard it too.",
+	"clock": "The clock stops. The house is very quiet now.",
+	"porch": "The porch stays dark. It's bolder in the dark.",
+}
+const DONE_TEXT := {
+	"phone": "\"Did you count them? ...Good. Don't count them again.\" She hangs up.",
+	"clock": "You wind it. The ticking carries on.",
+	"porch": "Breaker reset. The porch light hums back on.",
+}
+const PROMPTS := {"phone": "[E] pick up", "clock": "[E] wind the clock",
+	"porch": "[E] reset the breaker", "knock": "[E] open the door"}
+const COUNT := ["One.", "Two.", "Three.", "Four.", "Five.", "Six."]
 
 var state := TITLE
 var night := 0
 var elapsed := 0.0
-var film := 0
+var bursts := 0
 var agitation := 1.0
 var move_interval := 12.0
 var charge_time := 2.0
@@ -37,14 +65,18 @@ var hud: Hud
 var snd := {}
 var spots := []
 var spot_owner := {}
-var stations := []
+var fx := {}
 var start_pos := Vector3.ZERO
 var start_yaw := 0.0
 var mimics := []
 var spawn_times := []
-var chore_timer := 0.0
-var photo_cd := 0.0
 var caught_by := ""
+var tasks := {}           # id -> "waiting" | "active" | "done" | "missed"
+var chairs_seen := []
+var extra_chair := false
+var porch_on := true
+var porch_light: OmniLight3D
+var loops := {}           # looping sound players by id
 var _ray := PhysicsRayQueryParameters3D.new()
 
 
@@ -52,8 +84,8 @@ func _ready() -> void:
 	randomize()
 	snd = {
 		"growl": Sfx.growl(), "creak": Sfx.creak(), "shift": Sfx.shift(), "shriek": Sfx.shriek(),
-		"shutter": Sfx.shutter(), "scream": Sfx.scream(), "drone": Sfx.drone(),
-		"phone": Sfx.ring(), "kettle": Sfx.kettle(), "breaker": Sfx.buzz(), "tap": Sfx.water(),
+		"scream": Sfx.scream(), "drone": Sfx.drone(), "burst": Sfx.burst(), "pop": Sfx.pop(),
+		"click": Sfx.click(), "ring": Sfx.ring(), "tick": Sfx.tick(), "knock": Sfx.knock(),
 	}
 	var env := Environment.new()
 	env.background_mode = Environment.BG_COLOR
@@ -71,24 +103,31 @@ func _ready() -> void:
 	add_child(world)
 	var info := House.build(world)
 	spots = info.spots
+	fx = info.stations
 	start_pos = info.start_pos
 	start_yaw = info.start_yaw
-	for s in info.stations:
+
+	porch_light = OmniLight3D.new()
+	porch_light.light_color = Color(1.0, 0.8, 0.5)
+	porch_light.light_energy = 1.3
+	porch_light.omni_range = 2.2
+	porch_light.shadow_enabled = true
+	world.add_child(porch_light)
+	porch_light.global_position = fx.porch
+	for id in ["ring", "tick", "knock"]:
 		var p := AudioStreamPlayer3D.new()
-		p.stream = snd[s.id]
-		p.unit_size = 5.0
-		p.max_db = 0.0
+		p.stream = snd[id]
+		p.unit_size = 2.5 if id == "tick" else 5.0
 		world.add_child(p)
-		p.global_position = s.pos
-		s["player"] = p
-		s["active"] = false
-		s["left"] = 0.0
-		stations.append(s)
+		loops[id] = p
+	loops.ring.global_position = fx.phone
+	loops.tick.global_position = fx.clock
+	loops.knock.global_position = fx.door
 
 	player = Player.new()
 	add_child(player)
 	player.reset(start_pos, start_yaw)
-	player.photo_requested.connect(take_photo)
+	player.burst_requested.connect(burst)
 	player.interact_requested.connect(interact)
 
 	var drone := AudioStreamPlayer.new()
@@ -100,20 +139,23 @@ func _ready() -> void:
 	hud = Hud.new()
 	add_child(hud)
 	hud.show_screen("STILL LIFE",
-		"Something in this house is pretending to be furniture.\n" +
-		"If a thing is where it shouldn't be, or gone from where it was...\n" +
-		"It only moves when you aren't looking.\n\n" +
-		"WASD move   Shift run   E use   Hold RMB raise camera\n" +
-		"LMB photo (the flash drives them off)   Wheel zoom\n\n" +
+		"You're house-sitting for Mrs Penner. She left a list.\n" +
+		"Something here pretends to be furniture. It can't move\n" +
+		"while you can see it. If a thing is gone, or one too many...\n\n" +
+		"WASD move  Shift run  E use  F light  Tab list\n" +
+		"Click or Q: overcharge the light (last resort)\n\n" +
 		"Click to begin")
 
 	if "--shots" in OS.get_cmdline_user_args():
-		var dev := preload("res://scripts/dev_shots.gd").new()
-		add_child(dev)
+		add_child(preload("res://scripts/dev_shots.gd").new())
 
 
 func flat_dist(a: Vector3, b: Vector3) -> float:
 	return Vector2(a.x - b.x, a.z - b.z).length()
+
+
+func hour() -> float:
+	return elapsed / HOUR_SECS
 
 
 # ---------------------------------------------------------------- nights
@@ -125,16 +167,20 @@ func start_night(n: int) -> void:
 		m.queue_free()
 	mimics.clear()
 	spot_owner.clear()
-	for s in stations:
-		s.active = false
-		s.player.stop()
 	elapsed = 0.0
-	film = cfg.film
+	bursts = cfg.bursts
 	agitation = 1.0
 	move_interval = cfg.interval
 	charge_time = cfg.charge
 	close_grace = cfg.grace
-	chore_timer = 10.0
+	tasks = {}
+	for t in LIST:
+		tasks[t.id] = "waiting"
+	chairs_seen = []
+	extra_chair = false
+	_set_porch(true)
+	_stop_loops()
+	loops.tick.play()
 	player.reset(start_pos, start_yaw)
 	player.enabled = true
 	hud.red.color.a = 0.0
@@ -146,15 +192,14 @@ func start_night(n: int) -> void:
 
 
 func _process(delta: float) -> void:
+	hud.white.color.a = player.blind * 0.95
 	if state != PLAYING:
-		hud.viewfinder.visible = false
 		return
 	elapsed += delta
-	photo_cd -= delta
 	while not spawn_times.is_empty() and elapsed >= spawn_times[0]:
 		spawn_times.pop_front()
 		_spawn()
-	_update_chores(delta)
+	_update_list()
 	_update_hud()
 	if elapsed >= HOUR_SECS * 6.0:
 		_night_done()
@@ -176,36 +221,43 @@ func _spawn() -> void:
 	mimics.append(m)
 
 
+func _stop_loops() -> void:
+	for p in loops.values():
+		p.stop()
+
+
 func _night_done() -> void:
 	player.enabled = false
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
-	for s in stations:
-		s.player.stop()
+	_stop_loops()
 	if night >= NIGHTS.size() - 1:
 		state = WON
-		hud.show_screen("6:00 AM", "You made it through all five nights.\nThe furniture is very still.\n\nClick to play again")
+		hud.show_screen("6:00 AM", "Mrs Penner comes home. She counts the chairs.\nShe smiles at you for a long time.\n\nClick to play again")
 	else:
 		state = NIGHT_DONE
 		hud.show_screen("6:00 AM", "Night %d survived.\nTomorrow it will be faster, and bolder.\n\nClick to continue" % (night + 1))
 
 
+func _lose(title: String, text: String, fade := 0.5) -> void:
+	state = CAUGHT
+	player.enabled = false
+	player.shake = 1.0
+	play_at(snd["scream"], player.camera.global_position)
+	_stop_loops()
+	var tw := create_tween()
+	tw.tween_interval(0.25)
+	tw.tween_property(hud.red, "color:a", 0.85, fade)
+	tw.tween_callback(func():
+		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+		hud.show_screen(title, text + "\n\nClick to try night %d again" % (night + 1)))
+
+
 func on_pounce(m: Mimic) -> void:
 	if state != PLAYING:
 		return
-	state = CAUGHT
 	caught_by = m.kind
-	player.enabled = false
-	player.shake = 1.0
 	m.pounce_at(player.camera)
-	play_at(snd["scream"], player.camera.global_position)
-	for s in stations:
-		s.player.stop()
-	var tw := create_tween()
-	tw.tween_interval(0.25)
-	tw.tween_property(hud.red, "color:a", 0.85, 0.5)
-	tw.tween_callback(func():
-		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
-		hud.show_screen("CAUGHT", "It was the %s.\n\nClick to try night %d again" % [caught_by.replace("_", " "), night + 1]))
+	_lose("CAUGHT", "It was the %s." % caught_by.replace("_", " "))
 
 
 func _unhandled_input(event: InputEvent) -> void:
@@ -227,14 +279,23 @@ func _unhandled_input(event: InputEvent) -> void:
 
 # ---------------------------------------------------------------- seeing
 
-func is_point_seen(p: Vector3, half_angle := SEE_HALF_ANGLE, max_range := SEE_RANGE) -> bool:
+## Can the player see this point right now? It has to be lit (by your beam,
+## or by the porch light near the door), in front of you, and not blocked.
+## need_beam = false skips the lighting test (used by the overcharge flare).
+func is_point_seen(p: Vector3, half_angle := SEE_HALF_ANGLE, max_range := SEE_RANGE, need_beam := true) -> bool:
 	var cam := player.camera
 	var o := cam.global_position
 	var to := p - o
 	var d := to.length()
 	if d > max_range or d < 0.001:
 		return false
-	if player.forward().dot(to / d) < cos(deg_to_rad(half_angle)):
+	var c := player.forward().dot(to / d)
+	var lit := false
+	if not need_beam or player.beam_on():
+		lit = c >= cos(deg_to_rad(half_angle))
+	if not lit and porch_on and p.distance_to(fx.porch) < PORCH_RANGE + 1.0:
+		lit = c >= cos(deg_to_rad(34.0))
+	if not lit:
 		return false
 	_ray.from = o
 	_ray.to = p
@@ -242,95 +303,161 @@ func is_point_seen(p: Vector3, half_angle := SEE_HALF_ANGLE, max_range := SEE_RA
 	return get_world_3d().direct_space_state.intersect_ray(_ray).is_empty()
 
 
-func is_mimic_seen(m: Mimic, half_angle := SEE_HALF_ANGLE, max_range := SEE_RANGE) -> bool:
+func is_mimic_seen(m: Mimic, half_angle := SEE_HALF_ANGLE, max_range := SEE_RANGE, need_beam := true) -> bool:
 	var base := m.global_position
-	return is_point_seen(base + Vector3(0, 0.35, 0), half_angle, max_range) \
-		or is_point_seen(base + Vector3(0, m.height() * 0.85, 0), half_angle, max_range)
+	return is_point_seen(base + Vector3(0, 0.35, 0), half_angle, max_range, need_beam) \
+		or is_point_seen(base + Vector3(0, m.height() * 0.85, 0), half_angle, max_range, need_beam)
 
 
 func is_spot_seen(pos: Vector3) -> bool:
 	return is_point_seen(pos + Vector3(0, 0.35, 0)) or is_point_seen(pos + Vector3(0, 1.0, 0))
 
 
-# ---------------------------------------------------------------- camera
+# ---------------------------------------------------------------- the light
 
-func _frame_half_angle() -> float:
-	return player.camera.fov * 0.5 * 0.9
-
-
-func take_photo() -> void:
-	if state != PLAYING or photo_cd > 0.0:
+## Overcharge burst: drives it off, but it's loud, it blinds you, and it
+## comes back angrier. A last resort.
+func burst() -> void:
+	if state != PLAYING:
 		return
-	if film <= 0:
-		hud.say("Out of film.", 1.5)
+	if bursts <= 0:
+		hud.say("No charge left.", 1.5)
 		return
-	film -= 1
-	photo_cd = 1.0
-	play_at(snd["shutter"], player.camera.global_position)
-	var in_frame := []
+	bursts -= 1
+	player.fire_burst()
+	play_at(snd["burst"], player.camera.global_position)
+	agitation += 0.1
+	var hit := false
 	for m in mimics:
-		if m.state != Mimic.State.POUNCING and is_mimic_seen(m, _frame_half_angle(), PHOTO_RANGE):
-			in_frame.append(m)
-	# the photo shows what is really there
-	for m in in_frame:
-		m.set_exposed(1.0)
-	player.fire_flash()
-	hud.visible = false
-	await RenderingServer.frame_post_draw
-	var img := get_viewport().get_texture().get_image()
-	hud.visible = true
-	for m in in_frame:
-		m.set_exposed(0.0)
-	hud.show_photo(ImageTexture.create_from_image(img))
-	hud.white.color.a = 0.7
-	for m in in_frame:
-		m.repel()
-	if in_frame.is_empty():
-		hud.say("Just furniture." if film > 0 else "Just furniture. That was your last shot.", 2.0)
+		if m.state != Mimic.State.POUNCING and is_mimic_seen(m, BURST_HALF_ANGLE, BURST_RANGE, false):
+			m.repel()
+			hit = true
+	if hit:
+		agitation += 0.25
+		hud.say("Something shrieks and scrambles off into the dark. It sounded angry.", 3.0)
 	else:
-		hud.say("Something shrieks and scrambles away in the dark.", 2.5)
+		hud.say("The flare dies. Nothing there.", 2.0)
 
 
-# ---------------------------------------------------------------- chores
+# ---------------------------------------------------------------- the list
 
-func _update_chores(delta: float) -> void:
-	chore_timer -= delta
-	if chore_timer <= 0.0:
-		chore_timer = NIGHTS[night].chore_gap * randf_range(0.8, 1.2)
-		var idle := stations.filter(func(s): return not s.active)
-		if not idle.is_empty():
-			var s: Dictionary = idle.pick_random()
-			s.active = true
-			s.left = CHORE_DEADLINE
-			s.player.play()
-	for s in stations:
-		if not s.active:
+func _set_porch(on: bool) -> void:
+	porch_on = on
+	porch_light.visible = on
+
+
+func _update_list() -> void:
+	var h := hour()
+	for t in LIST:
+		var id: String = t.id
+		if tasks[id] == "waiting" and h >= t.start:
+			tasks[id] = "active"
+			_begin(id)
+		elif tasks[id] == "active" and h >= t.end:
+			_end(id)
+	if tasks.chairs == "active":
+		_count_chairs()
+
+
+func _begin(id: String) -> void:
+	match id:
+		"phone":
+			loops.ring.play()
+		"clock":
+			loops.tick.pitch_scale = 0.8
+			hud.say("The hall clock is slowing down.", 2.5)
+		"porch":
+			_set_porch(false)
+			play_at(snd["pop"], fx.porch)
+		"knock":
+			loops.knock.play()
+
+
+## The window passed without it being done.
+func _end(id: String) -> void:
+	if id == "knock":
+		tasks[id] = "done"
+		loops.knock.stop()
+		return
+	match id:
+		"phone":
+			loops.ring.stop()
+		"clock":
+			loops.tick.stop()
+	tasks[id] = "missed"
+	agitation += 0.4
+	hud.say(FAIL_TEXT[id], 3.5)
+
+
+func _complete(id: String) -> void:
+	tasks[id] = "done"
+	match id:
+		"phone":
+			loops.ring.stop()
+		"clock":
+			loops.tick.pitch_scale = 1.0
+		"porch":
+			_set_porch(true)
+	play_at(snd["click"], player.camera.global_position)
+	hud.say(DONE_TEXT.get(id, ""), 4.0)
+
+
+func _count_chairs() -> void:
+	var eye := player.camera.global_position
+	for i in fx.chairs.size():
+		if i in chairs_seen:
 			continue
-		s.left -= delta
-		if s.left <= 0.0:
-			s.active = false
-			s.player.stop()
-			agitation += 0.35
-			hud.say("The noise carries through the house. They're stirring.", 3.0)
-			for m in mimics:
-				if m.state == Mimic.State.HIDING and not is_mimic_seen(m):
-					m.creep()
+		var c: Vector3 = fx.chairs[i]
+		if eye.distance_to(c) < 6.0 and is_point_seen(c):
+			chairs_seen.append(i)
+			hud.say(COUNT[_chair_total() - 1], 1.5)
+	# if it is posing as a chair, it gets counted too
+	for m in mimics:
+		if not extra_chair and m.kind == "armchair" and m.state == Mimic.State.HIDING \
+				and eye.distance_to(m.global_position) < 6.0 and is_mimic_seen(m):
+			extra_chair = true
+			hud.say(COUNT[_chair_total() - 1], 1.5)
+	if chairs_seen.size() >= fx.chairs.size():
+		tasks.chairs = "done"
+		hud.say("Five. You count again. Four." if extra_chair else "Four chairs. Good.", 4.0)
 
 
-func _near_station():
-	for s in stations:
-		if s.active and player.camera.global_position.distance_to(s.pos) < 1.9:
-			return s
-	return null
+func _chair_total() -> int:
+	return chairs_seen.size() + (1 if extra_chair else 0)
+
+
+func _fixture_for(id: String) -> Vector3:
+	match id:
+		"phone": return fx.phone
+		"clock": return fx.clock
+		"porch": return fx.breaker
+		"knock": return fx.door
+	return Vector3(INF, INF, INF)
+
+
+func _near_task() -> String:
+	for id in ["phone", "clock", "porch", "knock"]:
+		if tasks.get(id) == "active" and player.camera.global_position.distance_to(_fixture_for(id)) < USE_RANGE:
+			return id
+	return ""
 
 
 func interact() -> void:
-	var s = _near_station()
-	if s == null:
+	if state != PLAYING:
 		return
-	s.active = false
-	s.player.stop()
-	hud.say(s.done, 3.0)
+	var id := _near_task()
+	if id == "knock":
+		_lose("YOU ANSWERED", "She told you not to.", 0.15)
+	elif id != "":
+		_complete(id)
+
+
+## Where the creature expects you to go next: the fixture for the current task.
+func lure_point() -> Vector3:
+	for id in ["phone", "clock", "porch"]:
+		if tasks.get(id) == "active":
+			return _fixture_for(id)
+	return player.global_position
 
 
 # ---------------------------------------------------------------- hud
@@ -338,35 +465,29 @@ func interact() -> void:
 func _update_hud() -> void:
 	var hours := int(elapsed / HOUR_SECS)
 	var mins := int(fmod(elapsed, HOUR_SECS) / HOUR_SECS * 60.0)
-	var h := 12 if hours == 0 else hours
-	hud.clock.text = "Night %d   %d:%02d AM" % [night + 1, h, mins]
-	hud.film.text = "Film %d" % film
+	hud.clock.text = "Night %d   %d:%02d AM" % [night + 1, 12 if hours == 0 else hours, mins]
+	var bars := int(ceil(player.battery * 10.0))
+	hud.battery.text = "Light [%s%s]" % ["|".repeat(bars), ".".repeat(10 - bars)]
+	hud.battery.modulate = Color(1, 0.5, 0.4) if player.battery < 0.2 else Color(1, 1, 1)
+	hud.charges.text = "Charges " + "*".repeat(bursts)
+	# only what needs doing now, unless you hold Tab to read the whole list
+	var full := Input.is_key_pressed(KEY_TAB)
 	var lines := []
-	for s in stations:
-		if s.active:
-			lines.append("%s  %ds" % [s.label, ceili(s.left)])
-	hud.chores.text = "\n".join(lines)
-	var near = _near_station()
-	hud.prompt.text = "[E] deal with it" if near != null else ""
-	hud.viewfinder.visible = player.raised
-	hud.crosshair.visible = not player.raised
-	if player.raised:
-		hud.zoom_text = "%dx" % (player.zoom_i + 1)
-		var f := 0.0
-		for m in mimics:
-			if m.state == Mimic.State.HIDING and is_mimic_seen(m, _frame_half_angle(), PHOTO_RANGE):
-				var d := flat_dist(m.global_position, player.global_position)
-				f = maxf(f, 0.2 + 0.5 * (1.0 - d / PHOTO_RANGE))
-		hud.flicker = lerpf(hud.flicker, f, 0.1)
-
-
-## Where the creature expects you to go next: an active chore, else you.
-func lure_point() -> Vector3:
-	var best = null
-	for st in stations:
-		if st.active and (best == null or st.left < best.left):
-			best = st
-	return best.pos if best != null else player.global_position
+	for t in LIST:
+		var st: String = tasks[t.id]
+		if not full and st != "active":
+			continue
+		var mark := "  "
+		if st == "active":
+			mark = "> "
+		elif st == "done" and t.id != "knock":
+			mark = "x "
+		elif st == "missed":
+			mark = "- "
+		var extra := "  (%d)" % _chair_total() if t.id == "chairs" and st == "active" else ""
+		lines.append(mark + t.text + extra)
+	hud.list_lines.text = "\n".join(lines)
+	hud.prompt.text = PROMPTS.get(_near_task(), "")
 
 
 func play_at(stream: AudioStream, pos: Vector3, db := 0.0) -> void:

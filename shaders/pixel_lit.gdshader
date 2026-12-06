@@ -104,6 +104,11 @@ void fragment() {
 		// the hide is greyer than the real thing: a subtle tell
 		col = mix(col, hide_grey, 0.12);
 		float d = dot(wpos - mimic_origin, normalize(mimic_face));
+		// seams: thin dark lines where the hide is stretched over its body.
+		// Sub-pixel from across the room, plain to see up close.
+		float seam = abs(vnoise(cell * 0.09 + 11.0) - 0.5);
+		col = mix(col, flesh_dark, step(seam, 0.02) * 0.85);
+		col = mix(col, flesh_dark, step(abs(d - flesh_cut), 0.03));
 		float f = max(step(d, flesh_cut), flesh_all);
 		col = mix(col, flesh(cell), f);
 	}

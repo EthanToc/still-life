@@ -153,3 +153,50 @@ static func shift() -> AudioStreamWAV:
 		var thud := sin(TAU * 70.0 * t) * 0.5 * exp(-maxf(t - 0.62, 0.0) * 18.0) * float(t > 0.62)
 		s[i] = scrape + cloth + thud
 	return _wav(s)
+
+
+static func tick() -> AudioStreamWAV:
+	var s := _buf(2.0)
+	for i in s.size():
+		var t := float(i) / RATE
+		var a := exp(-fmod(t, 1.0) * 220.0) * (1.0 if t < 1.0 else 0.75)
+		s[i] = (randf() * 2.0 - 1.0) * a * 0.5 + sin(TAU * 2200.0 * t) * a * 0.2
+	return _wav(s, true)
+
+
+static func burst() -> AudioStreamWAV:
+	var s := _buf(0.9)
+	for i in s.size():
+		var t := float(i) / RATE
+		var whine := sin(TAU * (3000.0 - 2500.0 * t) * t) * 0.3 * exp(-t * 3.0)
+		var crack := (randf() * 2.0 - 1.0) * exp(-t * 14.0)
+		s[i] = whine + crack * 0.9
+	return _wav(s)
+
+
+static func pop() -> AudioStreamWAV:
+	var s := _buf(0.4)
+	for i in s.size():
+		var t := float(i) / RATE
+		s[i] = (randf() * 2.0 - 1.0) * exp(-t * 60.0) * 0.8 + sin(TAU * 120.0 * t) * exp(-t * 10.0) * 0.3
+	return _wav(s)
+
+
+static func knock() -> AudioStreamWAV:
+	var s := _buf(3.0)
+	for i in s.size():
+		var t := float(i) / RATE
+		var v := 0.0
+		for k in [0.0, 0.35, 0.7]:
+			if t >= k:
+				v += sin(TAU * 90.0 * (t - k)) * exp(-(t - k) * 30.0)
+		s[i] = v * 0.8
+	return _wav(s, true)
+
+
+static func click() -> AudioStreamWAV:
+	var s := _buf(0.05)
+	for i in s.size():
+		var t := float(i) / RATE
+		s[i] = (randf() * 2.0 - 1.0) * exp(-t * 300.0) * 0.6
+	return _wav(s)
