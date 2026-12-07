@@ -102,7 +102,26 @@ def rest_pose():
             g.append(g[-1] + Vector(d).normalized() * l)
         legs.append(g)
     p["arms"], p["legs"] = arms, legs
+    # the six back ribs fanned wide (Poses.ribs_mode "mane"), so each is
+    # modelled and skinned on its own; folded, they would fuse together
+    p["cloak"] = [Vector((math.cos(math.pi * (0.08 + 0.84 * i / 5)) * 1.2, math.sin(math.pi * (0.08 + 0.84 * i / 5)) + 0.25, -0.25)) for i in range(6)]
+    p["cloak_len"], p["rib_curl"] = 1.0, 0.05
     return p
+
+
+def rib_joints(p):
+    """Root, middle and tip of each back rib, as CreatureBody.apply places them."""
+    mo = p["cloak_o"]
+    ln = p.get("cloak_len", 0.75)
+    curl = p.get("rib_curl", 0.0)
+    cf = frame(p["chest_fwd"], UP)[2]
+    out = []
+    for i in range(6):
+        d = Vector(p["cloak"][i]).normalized()
+        mid = mo + d * ln * 0.6
+        hook = (d + (cf - d * d.dot(cf)) * curl * 1.4 + Vector((0, -1, 0)) * curl * 0.5).normalized()
+        out.append((mo, mid, mid + hook * ln * 0.45))
+    return out
 
 
 def head_frame(p):
@@ -153,7 +172,24 @@ def bone_list(p):
         B.append(("thigh" + sfx, g[0], g[1], "hip" + sfx, p["chest_fwd"], 0.066, "limbs"))
         B.append(("shin" + sfx, g[1], g[2], "thigh" + sfx, p["chest_fwd"], 0.042, "limbs"))
         B.append(("foot" + sfx, g[2], g[3], "shin" + sfx, UP, 0.038, "hands"))
+    for i, (mo, mid, tip) in enumerate(rib_joints(p)):
+        B.append(("rib_%d_0" % i, mo, mid, "spine_2", p["chest_fwd"], 0.03, "ribs"))
+        B.append(("rib_%d_1" % i, mid, tip, "rib_%d_0" % i, p["chest_fwd"], 0.02, "ribs"))
     return B
+
+
+def rib_shapes(p):
+    """The six grafted back ribs, one Sculpt each: knuckled at the bend,
+    thinning to a hooked point."""
+    out = []
+    for mo, mid, tip in rib_joints(p):
+        S = Sculpt()
+        root = mo + (mid - mo).normalized() * 0.03
+        S.tube([root, root.lerp(mid, 0.5), mid], [0.026, 0.021, 0.018], seg=10)
+        S.ell(mid, (0.022, 0.022, 0.022), seg=10)
+        S.tube([mid, mid.lerp(tip, 0.6), tip], [0.016, 0.011, 0.005], seg=10)
+        out.append(S)
+    return out
 
 
 # ---------------------------------------------------------------- shapes
@@ -728,7 +764,7 @@ def build_steps(st, live=False):
     yield "jaw, teeth, eyes and the inside of the mouth"
 
     mats = {r: material("creature_" + r, FLESH) for r in ("torso", "spine", "head", "limbs", "hands")}
-    W, use = skin(body, rig, bones, only=[b[0] for b in bones if b[0] != "jaw"])
+    W, use = skin(body, rig, bones, only=[b[0] for b in bones if b[0] != "jaw" and not b[0].startswith("rib_")])
     log("skinned")
     regions(body, bones, W, use, mats)
     cavity(body)
@@ -762,14 +798,31 @@ def build_steps(st, live=False):
         mod.object = rig
         ob.parent = rig
 
-    st.update(body=body, jaw=jaw, teeth=tooth, eyes=eye, mouth=mouth)
+    parts = []
+    for i, R in enumerate(rib_shapes(p)):
+        o = mesh_obj("rib_%d" % i, R.bm)
+        remesh(o, VOXEL, smooth=2, noise=0.001)
+        decimate(o, 500)
+        skin(o, rig, bones, only=["rib_%d_0" % i, "rib_%d_1" % i], smooth_iters=2)  # each rib moves only with its own bones
+        parts.append(o)
+    bpy.ops.object.select_all(action="DESELECT")
+    for o in parts:
+        o.select_set(True)
+    bpy.context.view_layer.objects.active = parts[0]
+    bpy.ops.object.join()
+    ribs = parts[0]
+    ribs.name = ribs.data.name = "creature_ribs"
+    ribs.data.materials.clear()
+    ribs.data.materials.append(material("creature_ribs", FLESH))
+    cavity(ribs)
+    st.update(body=body, jaw=jaw, teeth=tooth, eyes=eye, mouth=mouth, ribs=ribs)
     yield "skinned to the skeleton, creases shaded"
 
     # rig.json: what the game needs to drive it
     info = {"bones": [{"name": b[0], "parent": b[3], "head": list(gb(b[1])), "tail": list(gb(b[2])),
                         "region": b[6]} for b in bones],
             "side": {"0": SIDE[0], "1": SIDE[1]},
-            "tris": {o.name: sum(len(pl.vertices) - 2 for pl in o.data.polygons) for o in (body, jaw, tooth, eye, mouth)}}
+            "tris": {o.name: sum(len(pl.vertices) - 2 for pl in o.data.polygons) for o in (body, jaw, tooth, eye, mouth, ribs)}}
     with open(os.path.join(OUT, "rig.json"), "w") as f:
         json.dump(info, f, indent=1)
 
@@ -783,6 +836,49 @@ def main():
     st = {}
     for caption in build_steps(st):
         log(caption)
+
+
+def pose_targets(rig, p):
+    """Armature-space matrix of every bone for a game pose: its head at its
+    joint, pointing at the next, rolled toward the same reference as at
+    rest, stretched only where the game lets a bone stretch (hips,
+    collarbones, back ribs)."""
+    out = {}
+    for name, h, t, _par, rollv, _r, _reg in bone_list(p):
+        bone = rig.data.bones[name]
+        H, T = gb(h), gb(t)
+        y = T - H
+        ln = y.length
+        y.normalize()
+        z = gb(rollv)
+        z = z - y * z.dot(y)
+        if z.length < 1e-3:
+            rest = bone.matrix_local.to_3x3()
+            z = rest.col[1].rotation_difference(y) @ rest.col[2]
+        z.normalize()
+        x = y.cross(z).normalized()
+        s = ln / bone.length
+        m = Matrix.Identity(4)
+        for i in range(3):
+            m[i][0], m[i][1], m[i][2], m[i][3] = x[i], y[i] * s, z[i], H[i]
+        out[name] = m
+    return out
+
+
+def pose_rig(rig, p):
+    """Pose the rig to a game pose. This is what the game will do with
+    Skeleton3D.set_bone_global_pose. Returns {bone: matrix_basis}."""
+    M = pose_targets(rig, p)
+    basis = {}
+    for pb in rig.pose.bones:
+        b = pb.bone
+        if b.parent:
+            local_rest = b.parent.matrix_local.inverted() @ b.matrix_local
+            basis[b.name] = local_rest.inverted() @ M[b.parent.name].inverted() @ M[b.name]
+        else:
+            basis[b.name] = b.matrix_local.inverted() @ M[b.name]
+        pb.matrix_basis = basis[b.name]
+    return basis
 
 
 def export_glb(rig, path):

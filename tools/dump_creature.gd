@@ -1,11 +1,21 @@
 extends SceneTree
-## Dev only: writes the creature as it is now, for the Blender model to be
-## built against and compared with.
+## Dev only: writes the creature's poses for the Blender tools
+## (tools/blender): the model is built against them, the clips are timed
+## between them, and the renders compare against them.
 ##   godot --headless --path . --script res://tools/dump_creature.gd -- --out=<dir>
 ## <dir>/joints_<pose>.json  every joint position of the pose (Godot space, metres)
 ## <dir>/current_<pose>.glb  the primitive body in that pose (shapes only)
 
-const POSES := ["stand", "rear", "listen"]
+
+static func poses() -> Dictionary:
+	return {
+		"stand": Poses.stand(0.0),
+		"rear": Poses.rear(),
+		"listen": Poses.listen(0.0, 0.0),
+		# the strike: listening the wrong way, the head snaps round to you
+		"listen_away": Poses.listen(0.95, 0.2),
+		"listen_you": Poses.listen(-0.05, -0.15),
+	}
 
 
 func _init() -> void:
@@ -14,12 +24,9 @@ func _init() -> void:
 		if a.begins_with("--out="):
 			out = a.substr(6)
 	DirAccess.make_dir_recursive_absolute(out)
-	for kind in POSES:
-		var p: Dictionary
-		match kind:
-			"stand": p = Poses.stand(0.0)
-			"rear": p = Poses.rear()
-			"listen": p = Poses.listen(0.0, 0.0)
+	var all := poses()
+	for kind in all:
+		var p: Dictionary = all[kind]
 		var f := FileAccess.open(out + "/joints_%s.json" % kind, FileAccess.WRITE)
 		f.store_string(JSON.stringify(_plain(p), "\t"))
 		f.close()

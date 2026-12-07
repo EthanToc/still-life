@@ -31,35 +31,7 @@ def load_pose(kind):
     return {k: vec(v) for k, v in d.items()}
 
 
-def pose_rig(rig, p):
-    """Put every bone where the game's pose puts it: the head at its joint,
-    pointing at the next, rolled toward the same reference as at rest.
-    This is what the game will do with Skeleton3D.set_bone_global_pose."""
-    bones = BC.bone_list(p)
-    for pb in rig.pose.bones:
-        pb.matrix_basis = Matrix.Identity(4)
-    bpy.context.view_layer.update()
-    for name, h, t, _par, rollv, _r, _reg in bones:
-        pb = rig.pose.bones[name]
-        H, T = BC.gb(h), BC.gb(t)
-        y = T - H
-        ln = y.length
-        y.normalize()
-        z = BC.gb(rollv)
-        z = z - y * z.dot(y)
-        if z.length < 1e-3:
-            # reference along the bone: keep the rest roll, swung onto the new direction
-            rest = pb.bone.matrix_local.to_3x3()
-            q = rest.col[1].rotation_difference(y)
-            z = q @ rest.col[2]
-        z.normalize()
-        x = y.cross(z).normalized()
-        s = ln / pb.bone.length
-        m = Matrix.Identity(4)
-        for i in range(3):
-            m[i][0], m[i][1], m[i][2], m[i][3] = x[i], y[i] * s, z[i], H[i]
-        pb.matrix = m
-        bpy.context.view_layer.update()
+pose_rig = BC.pose_rig
 
 
 def glb_node_order(path):
