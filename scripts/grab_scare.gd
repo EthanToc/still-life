@@ -4,12 +4,13 @@
 ##   F10        play the next variant (Shift+F10: previous)
 ##   chase      grabbed mid-run from behind, yanked round to its face
 ##   chase_front  it reaches you head on: the last stride, then on you
-##   ambush     you walked up to a disguise: it unfolds in your face
+##   ambush     a real prop in the room near you bursts at you: no warning,
+##              your view is whipped round onto it as it comes
 ##   stalk      silence, then a long webbed hand over your eyes from
 ##              behind; it turns you round to look at it
 ##   hiding     found in a wardrobe: the door eases open, it peers in,
 ##              then pulls you out
-##   wall       the wall you're looking at peels off at you
+##   wall       the nearest real wall peels off at you, same whip-round
 ## Preview only: afterwards you get your view back where you stood.
 ## Run `-- --grabreel` to play all five in a row (for recording).
 extends Node
@@ -24,9 +25,8 @@ const SCORE := {
 	"chase_front": [[0.12, "hush", 0, false], [0.12, "rev_short", 0, false], [0.38, "sub", 4, false],
 		[0.38, "grab", 4, true], [0.38, "cluster", -2, false], [0.4, "cracks", 0, true],
 		[0.55, "scream", -3, true], [0.9, "rasp_out", 0, true]],
-	"ambush": [[0.6, "hush", 0, false], [0.9, "held", -6, true], [0.7, "rev_long", 0, false],
-		[1.3, "sub", 4, false], [1.3, "tear", 0, true], [1.3, "cracks", 2, true],
-		[1.33, "grab", 0, true], [1.35, "cluster", -2, false], [1.5, "scream", -2, true]],
+	"ambush": [[0.0, "hush", 0, false], [0.0, "sub", 4, false], [0.0, "tear", 0, true], [0.0, "cracks", 2, true],
+		[0.02, "grab", 2, true], [0.03, "cluster", -2, false], [0.22, "scream", -2, true]],
 	"stalk": [[0.0, "hush", 0, false], [1.3, "click", -6, true], [1.6, "whisper", -2, true],
 		[2.45, "rev_long", -2, false], [3.05, "sub", 4, false], [3.05, "jaw", 4, true],
 		[3.05, "cluster_low", 0, false], [3.08, "cracks", 0, true], [3.3, "exhale", 0, true]],
@@ -34,9 +34,8 @@ const SCORE := {
 		[2.8, "creak", -2, true], [3.9, "snuffle", -4, true], [4.1, "hush", 0, false],
 		[4.0, "rev_long", 0, false], [4.6, "sub", 4, false], [4.6, "grab", 4, true],
 		[4.6, "cluster", -2, false], [4.63, "cracks", 0, true], [4.8, "scream", -3, true]],
-	"wall": [[1.1, "hush", 0, false], [1.5, "pop", -6, true], [1.6, "tear", -10, true],
-		[1.8, "sub", 4, false], [1.8, "tear", 2, true], [1.8, "cracks", 2, true],
-		[1.82, "cluster", -2, false], [1.85, "grab", -2, true], [1.95, "scream", -2, true]],
+	"wall": [[0.0, "hush", 0, false], [0.0, "sub", 4, false], [0.0, "tear", 2, true], [0.0, "cracks", 2, true],
+		[0.02, "grab", 2, true], [0.03, "cluster", -2, false], [0.22, "scream", -2, true]],
 }
 
 const FACE := 0.62         # how close its face ends up (m): close enough to
@@ -99,6 +98,10 @@ func _ready() -> void:
 		# in the dining room, looking across it
 		p.global_position = Vector3(-2.6, 0.05, -2.1)
 		p.yaw = atan2(2.3, 2.2)
+		if reel_only == "ambush":
+			# in the living room, the armchair off to your right
+			p.global_position = Vector3(3.4, 0.05, -3.0)
+			p.yaw = 0.0
 		p.light_on = true
 
 
@@ -363,6 +366,10 @@ func _clear() -> void:
 	set_nodes.clear()
 	_door = null
 	_light = null
+	if _hidden_prop != null:
+		# preview only: the real prop is back where it was
+		_hidden_prop.visible = true
+		_hidden_prop = null
 	if fx != null and fx.bus_world >= 0:
 		AudioServer.set_bus_volume_db(fx.bus_world, 0.0)
 	p.camera.rotation.z = 0.0
@@ -470,35 +477,82 @@ func _chase_front(delta: float) -> void:
 
 # ------------------------------------------------------------ 2. ambush
 
+const PROP_KINDS := ["lamp", "plant", "coat_rack", "armchair"]
+var _hidden_prop: Node3D
+var _yaw_from := 0.0
+var _pitch_from := 0.0
+
+
+## The nearest real piece of furniture it could have been, within reach.
+func _near_prop() -> Node3D:
+	var best: Node3D = null
+	var bd := 4.5
+	var stack: Array = [c.world]
+	while not stack.is_empty():
+		var n: Node = stack.pop_back()
+		for ch in n.get_children():
+			stack.append(ch)
+		if not (n is Node3D) or not (n as Node3D).visible:
+			continue
+		for k in PROP_KINDS:
+			if String(n.name).begins_with(k):
+				var d := (n as Node3D).global_position.distance_to(p.global_position)
+				if d < bd and absf((n as Node3D).global_position.y - p.global_position.y) < 1.0:
+					bd = d
+					best = n
+	return best
+
+
 func _setup_ambush() -> void:
-	body.set_skin(Poses.skin("lamp"))
-	var pose := Poses.lamp()
+	var prop := _near_prop()
+	var k := "lamp"
+	var xf: Transform3D
+	if prop != null:
+		for pk in PROP_KINDS:
+			if String(prop.name).begins_with(pk):
+				k = pk
+		xf = prop.global_transform
+		prop.visible = false
+		_hidden_prop = prop
+	else:
+		# nothing near: a lamp just off to your side
+		var side := right0 * (1.0 if randf() < 0.5 else -1.0)
+		var base := Vector3(cam0.origin.x, p.global_position.y, cam0.origin.z) + side * 1.3 + fwd0 * 0.4
+		xf = Transform3D(Basis(Vector3.UP, atan2(-side.x, -side.z)), base)
+	body.set_skin(Poses.skin(k))
+	var pose := Poses.get_pose(k)
 	body.apply(pose)
-	var base := cam0.origin - Vector3(0, cam0.origin.y - p.global_position.y, 0) + fwd0 * 1.5
-	var b := Basis(Vector3.UP, atan2(-fwd0.x, -fwd0.z))
-	body.global_transform = Transform3D(b, base)
-	_mats(Props.FLESH_CUT.lamp, 0.0)
+	body.global_transform = xf
+	_mats(Props.FLESH_CUT.get(k, -0.1), 0.0)
 	_from = pose
-	p.light_on = true
+	_face_from = body.global_transform * face_local(pose)
+	_start_whip()
+
+
+## Your head is yanked round onto it, very fast, a little past and back.
+func _start_whip() -> void:
+	_yaw_from = p.yaw
+	_pitch_from = p.pitch
+
+
+func _whip(k: float) -> void:
+	var to := _face_from - _cam().origin
+	var yaw_to := atan2(-to.x, -to.z)
+	var pitch_to := atan2(to.y, Vector2(to.x, to.z).length())
+	var u := _snap(k / 0.16)
+	p.yaw = _yaw_from + angle_difference(_yaw_from, yaw_to) * u
+	p.pitch = lerpf(_pitch_from, pitch_to, u)
 
 
 func _ambush(delta: float) -> void:
-	if t < 1.3:
-		# walking up to the lamp for a closer look
-		p.global_position += fwd0 * 0.45 * delta
-		p.head.position.y = 1.55 + sin(t * 7.0) * 0.012
-		p.pitch = lerpf(0.0, 0.12, _ez(t / 1.3))
-		_face_from = body.global_transform * face_local(_from)
-		return
-	var k := t - 1.3
-	if _at(1.3):
-		p.shake = 0.5
-	# the hide gives way to flesh as it comes apart
-	_mats(lerpf(Props.FLESH_CUT.lamp, 1.5, _ez(k / 0.5)), _ez(k / 0.45))
-	p.pitch = lerpf(0.12, 0.0, _ez(k / 0.3))
-	if k < 0.25:
-		p.global_position -= fwd0 * 0.6 * delta   # you flinch back
-	_final(k, _from, _face_from, 0.3, 0.8)
+	# no lead-in at all: the first frame is the hit
+	if _at(0.0):
+		p.shake = 0.6
+	_whip(t)
+	_mats(lerpf(-0.1, 1.5, _ez(t / 0.35)), _ez(t / 0.3))
+	if t < 0.2:
+		p.global_position -= fwd0 * 0.5 * delta   # you flinch back
+	_final(t, _from, _face_from, 0.28, 0.8)
 
 
 # ------------------------------------------------------------ 3. stalk
@@ -663,41 +717,88 @@ func _hiding(delta: float) -> void:
 
 # ------------------------------------------------------------ 5. wall
 
+## The nearest real wall round you (sides first, then ahead).
+func _near_wall() -> Dictionary:
+	var space := p.get_world_3d().direct_space_state
+	var eye := cam0.origin
+	var best := {}
+	var bd := 2.6
+	for a in [PI * 0.5, -PI * 0.5, PI * 0.25, -PI * 0.25, PI * 0.75, -PI * 0.75, 0.0]:
+		var d: Vector3 = fwd0.rotated(Vector3.UP, a)
+		var q := PhysicsRayQueryParameters3D.create(eye, eye + d * 2.6)
+		q.exclude = [p.get_rid()]
+		var hit := space.intersect_ray(q)
+		if hit.is_empty() or absf((hit.normal as Vector3).y) > 0.3:
+			continue
+		var dist := eye.distance_to(hit.position)
+		# rather a wall to the side than one dead ahead
+		var score := dist + (0.6 if absf(a) < 0.1 else 0.0)
+		if dist > 0.7 and score < bd:
+			bd = score
+			best = hit
+	return best
+
+
+## What the wall is made of, copied from the mesh beside its collider.
+func _wall_mat(collider: Object) -> ShaderMaterial:
+	if collider is Node:
+		var par: Node = (collider as Node).get_parent()
+		if par != null:
+			for ch in par.get_children():
+				if ch is MeshInstance3D and (ch as MeshInstance3D).material_override is ShaderMaterial:
+					return (ch as MeshInstance3D).material_override
+	return null
+
+
 func _setup_wall() -> void:
-	var root := Node3D.new()
-	c.world.add_child(root)
-	set_nodes.append(root)
 	var floor_y := p.global_position.y
-	var wall_at := Vector3(cam0.origin.x, floor_y, cam0.origin.z) + fwd0 * 1.8
-	var b := Basis(Vector3.UP, atan2(-fwd0.x, -fwd0.z))   # +Z = toward you
-	root.global_transform = Transform3D(b, wall_at)
-	_box(root, Vector3(0, 1.25, -0.06), Vector3(3.2, 2.5, 0.12), Props.mat("wall_living"))
+	var hit := _near_wall()
+	var b: Basis
+	var wall_at: Vector3
+	var mat: ShaderMaterial = null
+	if not hit.is_empty():
+		var nrm: Vector3 = hit.normal
+		nrm.y = 0.0
+		nrm = nrm.normalized()
+		b = Basis(Vector3.UP, atan2(nrm.x, nrm.z))   # +Z = out of the wall
+		wall_at = Vector3(hit.position.x, floor_y, hit.position.z) + nrm * 0.02
+		mat = _wall_mat(hit.collider)
+	else:
+		# no wall near: one just off to your side
+		var side := right0 * (1.0 if randf() < 0.5 else -1.0)
+		wall_at = Vector3(cam0.origin.x, floor_y, cam0.origin.z) + side * 1.6
+		b = Basis(Vector3.UP, atan2(-side.x, -side.z))
+		var root := Node3D.new()
+		c.world.add_child(root)
+		set_nodes.append(root)
+		root.global_transform = Transform3D(b, wall_at)
+		_box(root, Vector3(0, 1.25, -0.06), Vector3(3.2, 2.5, 0.12), Props.mat("wall_living"))
 	var skin := {}
 	for r in body.parts.keys():
 		skin[r] = "wall_living"
 	body.set_skin(skin)
 	for m in body.all_mats():
+		if mat != null:
+			for prm in ["base_color", "alt_color", "pattern", "texel_size"]:
+				m.set_shader_parameter(prm, mat.get_shader_parameter(prm))
 		m.set_shader_parameter("world_tex", 1.0)
-		m.set_shader_parameter("texel_size", 0.0625)
+		if mat == null:
+			m.set_shader_parameter("texel_size", 0.0625)
 	var pose := Poses.wall_flat()
 	body.apply(pose)
 	body.global_transform = Transform3D(b, wall_at)
 	_mats(-10.0, 0.0)
 	_from = pose
-	p.light_on = true
+	_face_from = body.global_transform * face_local(pose)
+	_start_whip()
 
 
 func _wall(delta: float) -> void:
-	if t < 1.8:
-		# a flat picture on the wall: nothing moves
-		p.global_position += fwd0 * 0.12 * delta
-		p.pitch = lerpf(0.0, -0.03, _ez(t / 1.8))
-		_face_from = body.global_transform * face_local(_from)
-		return
-	var k := t - 1.8
-	if _at(1.8):
-		p.shake = 0.5
-	_mats(-10.0, _ez(k / 0.4))
-	if k < 0.25:
+	# no lead-in: the wall is already coming off at you
+	if _at(0.0):
+		p.shake = 0.6
+	_whip(t)
+	_mats(-10.0, _ez(t / 0.35))
+	if t < 0.2:
 		p.global_position -= fwd0 * 0.5 * delta
-	_final(k, _from, _face_from, 0.3, 0.8)
+	_final(t, _from, _face_from, 0.28, 0.8)
