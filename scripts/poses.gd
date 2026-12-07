@@ -272,6 +272,46 @@ static func stand(look := 0.35) -> Dictionary:
 	return p
 
 
+## Crouched low over the spot it means to become: haunches down, back
+## hunched, both hands planted wide on the floor with the webs open, and
+## the ribs raised and fanned over its back ready to carry the skin.
+## The step between standing and every low disguise.
+static func gather() -> Dictionary:
+	var pelvis := Vector3(0, 0.5, -0.15)
+	var spine := _chain(pelvis, [Vector3(0, 0.7, 0.7), Vector3(0, 0.15, 1), Vector3(0, -0.45, 1)], SPINE)
+	var p := _base(spine, [Vector3(0.1, -0.5, 1), Vector3(0.25, -1, 0.5)])
+	p.head_dir = Vector3(0.3, -0.8, 0.6).normalized()
+	p.head_up = Vector3(0.4, 0.3, 1).normalized()
+	p.chest_fwd = Vector3(0, -0.8, 1)
+	p.jaw = 0.15
+	var chest: Vector3 = spine[3]
+	var legs := []
+	var arms := []
+	for s in [-1.0, 1.0]:
+		# knees up past the hips, splayed like a frog's
+		legs.append(leg(pelvis + Vector3(s * 0.13, -0.03, 0), Vector3(s * 0.34, 0.1, -0.05 + s * 0.04), Vector3(s * 0.9, 0.4, 0.5), Vector3(s * 0.3, -0.3, 1)))
+		var sh := chest + Vector3(s * 0.2, 0.05, -0.05)
+		arms.append(arm(sh, Vector3(s * 0.5, 0.1, 0.55 + (0.08 if s > 0 else 0.0)), Vector3(s * 1.0, 0.5, -0.2), Vector3(s * 0.2, -1, 0.6)))
+	p.legs = legs
+	p.arms = arms
+	p.spread = [1.3, 1.1]
+	p.curl = [0.15, 0.3]
+	p.hand_web = [0.6, 0.5]
+	_flayed(p, 0.7)
+	p.cloak_len = 1.1
+	p.web_reach = 0.5
+	p.rib_curl = 0.4
+	return p
+
+
+## The crouch it goes through on the way into `kind`, or {} if it folds
+## straight into it standing up.
+static func gather_for(kind: String) -> Dictionary:
+	if kind in ["hay_bale", "feed_sack", "covered_table", "laundry", "armchair"]:
+		return gather()
+	return {}
+
+
 # ------------------------------------------------------------ disguises
 
 ## Blow bladder i up to radii `r`, centred at `centre` (rig space).

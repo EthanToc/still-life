@@ -45,6 +45,8 @@ var _fing: Array = [[], []]
 var _cloak: Array = []
 var _hand_web: Array = []
 var _fpts: Array = [[], []]  # per hand: each finger's joints
+var _rim: Array = [Vector3.ZERO, Vector3.ZERO, Vector3.ZERO, Vector3.ZERO, Vector3.ZERO, Vector3.ZERO]
+var _grip: Array = [Vector3.ZERO, Vector3.ZERO]
 var _mane: Array = []
 var _quills: Array = []
 var _sacs: Array = []
@@ -282,6 +284,22 @@ func apply(p: Dictionary) -> void:
 		_limb(_leg[s], p.legs[s], 0.062, 0.036)
 	for s in 2:
 		_build_hand_web(s, p.get("hand_web", [0.0, 0.0])[s])
+	# bladders and the sheet first: while it pulls the skin over itself the
+	# ribs and hands hold the sheet's edge (see _place_sheet)
+	_place_sacs(cb, p)
+	_place_sheet(p)
+	var pull := _pull_weight(p)
+	if pull > 0.0:
+		for s in 2:
+			var sh: Vector3 = p.arms[s][0]
+			var side := -1.0 if s == 0 else 1.0
+			var g: Vector3 = _grip[s]
+			var out := Vector3(g.x - sh.x, 0.0, g.z - sh.z).normalized()
+			var held := Poses.arm(sh, g, Vector3(side * 0.6, 1.0, 0.0), out + Vector3.DOWN * 0.8)
+			var ch := _chain_blend(p.arms[s], held, pull)
+			_limb(_arm[s], ch, 0.042, 0.03)
+			_fingers(s, ch, lerpf(p.spread[s], 0.9, pull), lerpf(p.curl[s], 0.9, pull))
+			_build_hand_web(s, lerpf(p.get("hand_web", [0.0, 0.0])[s], 0.0, pull))
 	# the mantle: six long grafted ribs off the shoulder blades, each in two
 	# lengths that hook over at the end. Skin only reaches `web_reach` of
 	# the way up them; past that they're bare, flayed spines.
@@ -294,6 +312,11 @@ func apply(p: Dictionary) -> void:
 		var mid: Vector3 = mo + d * p.cloak_len * 0.6
 		var hook := (d + (cf - d * d.dot(cf)) * curl * 1.4 + Vector3.DOWN * curl * 0.5).normalized()
 		var tip: Vector3 = mid + hook * p.cloak_len * 0.45
+		if pull > 0.0:
+			# the rib reaches out over its body and holds the sheet's edge
+			var rim: Vector3 = _rim[i]
+			mid = mid.lerp(mo.lerp(rim, 0.5) + Vector3.UP * 0.14, pull)
+			tip = tip.lerp(rim, pull)
 		tips.append(tip)
 		_cloak[i * 2].transform = _seg(mo, mid, 0.026)
 		_cloak[i * 2 + 1].transform = _seg(mid, tip, 0.014)
@@ -306,8 +329,6 @@ func apply(p: Dictionary) -> void:
 	_build_web(mo, wt, p.web_sag)
 	_place_mane(hc, hb, p)
 	_place_quills(cb, p)
-	_place_sacs(cb, p)
-	_place_sheet(p)
 	# once the skin is pulled right over, nothing underneath shows through
 	# (no finger or knee poking out of the cloth)
 	var under: bool = p.sheet > 0.92
@@ -428,7 +449,7 @@ func _sac_mesh(box: float) -> void:
 		return
 	_sac_box = box
 	var eh := lerpf(2.4, 5.0, box)  # in plan
-	var ev := 4.0                   # top to bottom
+	var ev := lerpf(2.0, 4.0, box)  # top to bottom: round till it squares off
 	var nu := 14
 	var nv := 8
 	var st := SurfaceTool.new()
@@ -531,16 +552,50 @@ func _place_sheet(p: Dictionary) -> void:
 			for ix in range(1, nx - 1):
 				var m := maxf(maxf(h[iz * nx + ix - 1], h[iz * nx + ix + 1]), maxf(h[(iz - 1) * nx + ix], h[(iz + 1) * nx + ix]))
 				h[iz * nx + ix] = maxf(h[iz * nx + ix], m - drop)
-	var centre := Vector3((lo.x + hi.x) * 0.5, 0.0, (lo.z + hi.z) * 0.5)
+	# The skin is pulled out from the root of the mantle over its own body:
+	# what's been reached lies on the shape underneath, the rest is bunched
+	# up along the edge being pulled, held a little up off the body by the
+	# ribs and the hands, until it comes down over the sides to the floor.
 	var root: Vector3 = p.cloak_o
+	var r2 := Vector2(root.x, root.z)
 	var e := smoothstep(0.0, 1.0, s)
+	var rmax := 0.0
+	for cx in [lo.x, hi.x]:
+		for cz in [lo.z, hi.z]:
+			rmax = maxf(rmax, r2.distance_to(Vector2(cx, cz)))
+	var rr := e * rmax * 1.02
+	var lift := 0.16 * sin(PI * e)
 	var pts := PackedVector3Array()
 	pts.resize(nx * nz)
 	for iz in nz:
 		for ix in nx:
-			var tgt := Vector3(lerpf(lo.x, hi.x, float(ix) / (nx - 1)), h[iz * nx + ix], lerpf(lo.z, hi.z, float(iz) / (nz - 1)))
-			var start := root + (tgt - centre) * 0.12
-			pts[iz * nx + ix] = start.lerp(tgt, e)
+			var x := lerpf(lo.x, hi.x, float(ix) / (nx - 1))
+			var z := lerpf(lo.z, hi.z, float(iz) / (nz - 1))
+			var q := Vector2(x, z)
+			var dd := r2.distance_to(q)
+			if dd <= rr:
+				pts[iz * nx + ix] = Vector3(x, h[iz * nx + ix], z)
+			else:
+				var qe := r2 + (q - r2) / dd * rr
+				pts[iz * nx + ix] = Vector3(qe.x, _h_at(h, lo, hi, qe) + lift, qe.y)
+	# where the ribs and hands hold the edge
+	var reach := func(dir: Vector2) -> Vector3:
+		var t := rr
+		for ax in 2:
+			if absf(dir[ax]) > 0.001:
+				var lim: float = ((hi.x if ax == 0 else hi.z) if dir[ax] > 0.0 else (lo.x if ax == 0 else lo.z))
+				t = minf(t, maxf((lim - r2[ax]) / dir[ax], 0.0))
+		var qe := r2 + dir * t
+		return Vector3(qe.x, _h_at(h, lo, hi, qe) + lift + 0.03, qe.y)
+	for i in 6:
+		var a := TAU * (i + 0.5) / 6.0
+		_rim[i] = reach.call(Vector2(cos(a), sin(a)))
+	for s2 in 2:
+		var sh: Vector3 = p.arms[s2][0]
+		var d := Vector2(sh.x, sh.z) - r2
+		if d.length() < 0.05:
+			d = Vector2(-1.0 if s2 == 0 else 1.0, 0.3)
+		_grip[s2] = reach.call(d.normalized())
 	var st := SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
 	for iz in nz - 1:
@@ -555,6 +610,33 @@ func _place_sheet(p: Dictionary) -> void:
 					st.set_normal(-nrm)
 					st.add_vertex(v)
 	sheet_mesh.mesh = st.commit()
+
+
+## Height of the settled sheet at a point (bilinear over the grid).
+static func _h_at(h: PackedFloat32Array, lo: Vector3, hi: Vector3, q: Vector2) -> float:
+	var nx := SHEET_N.x
+	var nz := SHEET_N.y
+	var fx := clampf((q.x - lo.x) / maxf(hi.x - lo.x, 0.001), 0.0, 1.0) * (nx - 1)
+	var fz := clampf((q.y - lo.z) / maxf(hi.z - lo.z, 0.001), 0.0, 1.0) * (nz - 1)
+	var ix := mini(int(fx), nx - 2)
+	var iz := mini(int(fz), nz - 2)
+	var tx := fx - ix
+	var tz := fz - iz
+	var a := lerpf(h[iz * nx + ix], h[iz * nx + ix + 1], tx)
+	var b := lerpf(h[(iz + 1) * nx + ix], h[(iz + 1) * nx + ix + 1], tx)
+	return lerpf(a, b, tz)
+
+
+## How hard the ribs and hands are holding the sheet's edge right now.
+static func _pull_weight(p: Dictionary) -> float:
+	var s: float = p.get("sheet", 0.0)
+	return smoothstep(0.02, 0.14, s) * (1.0 - smoothstep(0.8, 0.92, s))
+
+
+## The hide changing colour in blotches as it settles (1 = all flesh).
+func set_flesh_mix(x: float) -> void:
+	for m in all_mats():
+		m.set_shader_parameter("flesh_mix", x)
 
 
 ## A chain [root, mid, end, tip]: two long bones with knuckles, then the
@@ -721,8 +803,8 @@ const FOLD := {
 	"arms": Vector2(0.15, 0.5), "spread": Vector2(0.2, 0.55), "curl": Vector2(0.2, 0.55),
 	"hand_web": Vector3(0.5, 0.7, 0.6), "web_reach": Vector2(0.3, 0.6), "rib_curl": Vector2(0.3, 0.6),
 	"cloak": Vector2(0.3, 0.6), "cloak_len": Vector2(0.3, 0.6), "cloak_o": Vector2(0.3, 0.6), "web_sag": Vector2(0.3, 0.6),
-	"sac_off": Vector2(0.45, 0.6), "sac_box": Vector2(0.5, 0.7), "sac_r": Vector3(0.45, 0.95, 0.25),
-	"sheet": Vector2(0.62, 0.86), "sheet_box": Vector2(0.45, 0.5),
+	"sac_off": Vector2(0.3, 0.88), "sac_box": Vector2(0.6, 0.9), "sac_r": Vector3(0.3, 0.9, 0.08),
+	"sheet": Vector2(0.42, 0.93), "sheet_box": Vector2(0.3, 0.35),
 	"quills": Vector3(0.55, 0.85, 1.0), "quill_up": Vector2(0.55, 0.7), "quill_fan": Vector2(0.55, 0.7), "quill_len": Vector2(0.55, 0.7),
 	"mane": Vector3(0.75, 0.95, 2.0), "mane_ang": Vector2(0.7, 0.8), "mane_len": Vector2(0.7, 0.8),
 }
@@ -733,13 +815,40 @@ const UNFOLD := {
 	"hand_web": Vector2(0.0, 0.2), "web_reach": Vector2(0.1, 0.4), "rib_curl": Vector2(0.2, 0.5),
 	"quills": Vector2(0.0, 0.25), "quill_up": Vector2(0.0, 0.25), "quill_fan": Vector2(0.0, 0.25), "quill_len": Vector2(0.0, 0.25),
 	"sheet": Vector2(0.05, 0.3), "sheet_box": Vector2(0.28, 0.32),
-	"sac_r": Vector2(0.05, 0.5), "sac_box": Vector2(0.3, 0.45), "sac_off": Vector2(0.35, 0.5),
+	"sac_r": Vector2(0.05, 0.5), "sac_box": Vector2(0.05, 0.4), "sac_off": Vector2(0.05, 0.5),
 	"legs": Vector2(0.3, 0.75), "belly_r": Vector2(0.3, 0.75),
 	"spine": Vector2(0.35, 0.8), "chest_r": Vector2(0.35, 0.8), "chest_fwd": Vector2(0.35, 0.8),
 	"arms": Vector2(0.4, 0.85), "spread": Vector2(0.4, 0.85), "curl": Vector2(0.4, 0.85),
 	"cloak": Vector2(0.35, 0.9), "cloak_len": Vector2(0.35, 0.9), "cloak_o": Vector2(0.35, 0.9), "web_sag": Vector2(0.35, 0.9),
 	"neck": Vector2(0.6, 1.0), "head_dir": Vector2(0.65, 1.0), "head_up": Vector2(0.65, 1.0), "jaw": Vector2(0.65, 1.0),
 }
+
+
+## Low disguises: it first crouches over the spot (ribs up, hands down),
+## then curls into the shape, then works the organs. `u` 0..1.
+const GATHER := {
+	"neck": Vector2(0.0, 0.5), "head_dir": Vector2(0.0, 0.5), "head_up": Vector2(0.0, 0.5), "jaw": Vector2(0.0, 0.3),
+	"spine": Vector2(0.1, 0.75), "chest_r": Vector2(0.1, 0.75), "chest_fwd": Vector2(0.1, 0.75),
+	"legs": Vector2(0.15, 0.85), "arms": Vector2(0.3, 1.0), "spread": Vector2(0.5, 1.0), "curl": Vector2(0.5, 1.0),
+	"cloak": Vector2(0.35, 1.0), "cloak_len": Vector2(0.35, 1.0), "web_reach": Vector2(0.35, 1.0), "rib_curl": Vector2(0.35, 1.0),
+}
+const GATHER_END := 0.3
+
+
+static func fold(a: Dictionary, b: Dictionary, u: float, gather := {}) -> Dictionary:
+	if gather.is_empty():
+		return blend(a, b, u, FOLD)
+	if u < GATHER_END:
+		return blend(a, gather, u / GATHER_END, GATHER)
+	return blend(gather, b, (u - GATHER_END) / (1.0 - GATHER_END), FOLD)
+
+
+static func unfold(a: Dictionary, b: Dictionary, u: float, gather := {}) -> Dictionary:
+	if gather.is_empty():
+		return blend(a, b, u, UNFOLD)
+	if u < 1.0 - GATHER_END:
+		return blend(a, gather, u / (1.0 - GATHER_END), UNFOLD)
+	return blend(gather, b, (u - 1.0 + GATHER_END) / GATHER_END, {})
 
 
 ## Old name, same thing.

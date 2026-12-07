@@ -6,6 +6,8 @@ extends Node
 var c
 var out := "/tmp/creature"
 var body: CreatureBody
+var fold_kind := "hay_bale"
+var fold_only := false
 
 
 func _ready() -> void:
@@ -13,6 +15,9 @@ func _ready() -> void:
 	for a in OS.get_cmdline_user_args():
 		if a.begins_with("--out="):
 			out = a.substr(6)
+		elif a.begins_with("--fold="):
+			fold_kind = a.substr(7)
+			fold_only = true
 	DirAccess.make_dir_recursive_absolute(out)
 	await get_tree().create_timer(9.0).timeout
 	c.flags.open = true
@@ -24,6 +29,11 @@ func _ready() -> void:
 	body = CreatureBody.new()
 	c.world.add_child(body)
 	_flesh()
+	if fold_only:
+		c._set_power(true)
+		await _fold_frames()
+		get_tree().quit()
+		return
 	# --- true form in the yard, by the yard lamp's pool and beyond it
 	body.apply(Poses.stand())
 	await _place(Vector3(0, 0, 12.0), 0.0)
@@ -68,18 +78,27 @@ func _ready() -> void:
 		var dist := 1.9 if low else 2.8
 		await _view(body.global_position + f * dist + Vector3(0, 0.05, 0), "kit_front_" + k, true, 0.2, null, h)
 		await _view(body.global_position + (f + sd).normalized() * dist + Vector3(0, 0.05, 0), "kit_34_" + k, true, 0.2, null, h)
-	# --- the slow inflate, folding into a hay bale (frames for a GIF)
-	_flesh()
-	await _place(Vector3(3.0, 0, -2.6), PI * 0.5)
-	var a := Poses.stand()
-	var b := Poses.hay_bale()
-	for f in 48:
-		var u := f / 40.0
-		if u >= 0.7:
-			_skin("hay_bale")
-		body.apply(CreatureBody.blend_bones(a, b, minf(u, 1.0), CreatureBody.FOLD))
-		await _view(Vector3(4.7, 0.05, -1.0), "fold_%02d" % f, true, 0.0)
+	await _fold_frames()
 	get_tree().quit()
+
+
+## The slow fold into a disguise, on the barn floor under the lamp, seen
+## from the front three-quarter (frames for a GIF): crouch, curl, the
+## bladders swell, the ribs and hands drag the skin over, the hide changes.
+func _fold_frames() -> void:
+	_flesh()
+	await _place(Vector3(1.5, 0, -32.0), 0.0)
+	var a := Poses.stand()
+	var b := Poses.get_pose(fold_kind)
+	var g := Poses.gather_for(fold_kind)
+	_skin(fold_kind)
+	body.set_flesh_mix(1.0)
+	var cam := body.global_position + Vector3(1.2, 0.05, 1.6)
+	for f in 84:
+		var u := f / 76.0
+		body.apply(CreatureBody.fold(a, b, minf(u, 1.0), g))
+		body.set_flesh_mix(1.0 - smoothstep(0.72, 1.0, u))
+		await _view(cam, "fold_%02d" % f, true, 0.0, null, 0.35)
 
 
 func _flesh() -> void:

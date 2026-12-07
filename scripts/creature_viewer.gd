@@ -14,7 +14,9 @@ var i := 0
 var from := {}
 var to := {}
 var blend := 1.0
-var stagger := {}
+var mode := ""
+var gath := {}
+var was_form := ""
 var clock := 0.0
 var phase := 0.0
 const FORMS := ["standing", "walking", "listening", "rearing", "lamp", "plant", "coat_rack", "armchair", "laundry", "hay_bale", "feed_sack", "covered_table"]
@@ -68,13 +70,24 @@ func _go(n: int) -> void:
 	var now: String = FORMS[n]
 	from = body.pose
 	to = _pose(now)
-	# into a disguise: body first, organs last. Out of one: organs first.
-	stagger = CreatureBody.FOLD if now in DISGUISES else (CreatureBody.UNFOLD if was in DISGUISES else {})
+	# into a disguise: crouch over the spot, curl up, then the organs (the
+	# bladders swell, the ribs and hands pull the skin over, the hide changes
+	# colour). Out of one: organs first, then it gets up.
+	was_form = was
+	if now in DISGUISES:
+		mode = "fold"
+		gath = Poses.gather_for(now)
+		_skin(now)
+		body.set_flesh_mix(1.0)
+	elif was in DISGUISES:
+		mode = "unfold"
+		gath = Poses.gather_for(was)
+	else:
+		mode = ""
+		gath = {}
+		_skin(now)
 	blend = 0.0
 	i = n
-	# the skin changes as it settles (to flesh at once when it comes out)
-	if not (now in DISGUISES):
-		_skin(now)
 	c.ui.say(now.replace("_", " "), 1.5)
 
 
@@ -106,12 +119,21 @@ func _process(delta: float) -> void:
 		var l := Poses.life(clock)
 		to = Poses.walk(phase, 0.3, 0.0, l.x * 0.6, l.y * 0.5)
 	if blend < 1.0:
-		var was_disguise := false
-		blend = minf(blend + delta / (4.0 if form in DISGUISES else 2.2), 1.0)
-		body.apply(CreatureBody.blend_bones(from, to, blend, stagger))
-		if blend >= 1.0 and form in DISGUISES:
-			_skin(form)
-			body.apply(to)
+		var slow := 6.5 if not gath.is_empty() else (4.5 if mode != "" else 2.2)
+		blend = minf(blend + delta / slow, 1.0)
+		match mode:
+			"fold":
+				body.apply(CreatureBody.fold(from, to, blend, gath))
+				body.set_flesh_mix(1.0 - smoothstep(0.72, 1.0, blend))
+			"unfold":
+				if blend < 0.3:
+					body.set_flesh_mix(smoothstep(0.0, 0.3, blend))
+				elif was_form != "":
+					_skin(form)
+					was_form = ""
+				body.apply(CreatureBody.unfold(from, to, blend, gath))
+			_:
+				body.apply(CreatureBody.blend(from, to, blend))
 	elif form == "walking":
 		body.apply(to)
 	elif form in DISGUISES:
