@@ -54,6 +54,9 @@ func _run() -> void:
 	if "--huntsim" in OS.get_cmdline_user_args():
 		await _hunt_sim()
 		return
+	if "--chasesim" in OS.get_cmdline_user_args():
+		await _chase_sim()
+		return
 	if "--acts" in OS.get_cmdline_user_args():
 		await _acts()
 		return
@@ -375,4 +378,45 @@ func _hunt_sim() -> void:
 					last = m.state
 		print("night %d: end state=%d at %.0f caught_by=%s\n  %s" % [n + 1, g.state, g.elapsed, g.caught_by, " ".join(log)])
 		await get_tree().create_timer(2.0).timeout
+	get_tree().quit()
+
+
+## How long a chase lasts once you break away: 1) dive into the wardrobe,
+## 2) run off and stand still out of sight, 3) keep running in circles.
+func _chase_sim() -> void:
+	await _frames(3)
+	Engine.time_scale = 4.0
+	for mode in ["wardrobe", "slip_away", "run"]:
+		g.start_night(2)
+		g.close_grace = 99999.0
+		g.touch_range = 0.4
+		await _look(Vector3(0, 0.05, 2.0), Vector3(-3, 1.5, 2.0))
+		g.player.light_on = true
+		var m: Mimic = g.mimics[0]
+		m.global_position = Vector3(-2.5, 0, 2.0)
+		m._start_chase()
+		var t0: float = g.elapsed
+		var log := []
+		var last := -1
+		var acted := false
+		while g.state == g.PLAYING and g.elapsed - t0 < 45.0:
+			await get_tree().physics_frame
+			var e: float = g.elapsed - t0
+			if not acted and e > 2.0:
+				acted = true
+				match mode:
+					"wardrobe": g._hide(g.hides[0])
+					"slip_away": g.player.global_position = Vector3(6.6, 0.05, -6.0)
+			if mode == "run":
+				var a := e * 0.5
+				g.player.global_position = Vector3(1.5 + cos(a) * 2.5, 0.05, -1.0 + sin(a) * 2.5)
+			if m.state != last:
+				log.append("%.1f:%s" % [e, Mimic.State.keys()[m.state]])
+				last = m.state
+			if m.state == Mimic.State.HIDING and e > 3.0:
+				break
+		print("chase %s: end state=%d after %.1fs  %s" % [mode, g.state, g.elapsed - t0, " ".join(log)])
+		if g.player.hidden != "":
+			g._unhide()
+		await get_tree().create_timer(1.0).timeout
 	get_tree().quit()
