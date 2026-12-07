@@ -1289,22 +1289,10 @@ func _outdoor() -> void:
 ## crossbar, sacking head, straw hat, straw hands. The creature's version
 ## is the same size and shape (Poses.scarecrow).
 func _scarecrow(pos: Vector3, yaw: float) -> void:
-	var n := Node3D.new()
+	var n := Props.build("scarecrow")
 	root.add_child(n)
 	n.position = pos
 	n.rotation.y = yaw
-	Props.box(n, Vector3(0.09, 2.0, 0.09), Vector3(0, 1.0, -0.02), m("wood"))
-	for sx in [-1.0, 1.0]:
-		Props.box(n, Vector3(0.09, 1.1, 0.1), Vector3(sx * 0.055, 0.62, 0.02), m("coat"))
-	Props.box(n, Vector3(0.42, 0.72, 0.24), Vector3(0, 1.55, 0), m("coat"))
-	Props.box(n, Vector3(0.5, 0.5, 0.04), Vector3(0, 1.1, -0.13), m("coat"), Vector3(0.15, 0, 0))
-	Props.box(n, Vector3(2.2, 0.13, 0.13), Vector3(0, 1.88, 0), m("coat"))
-	for sx in [-1.0, 1.0]:
-		Props.box(n, Vector3(0.08, 0.22, 0.08), Vector3(sx * 1.12, 1.74, 0), m("hay"))
-	Props.sphere(n, 0.13, Vector3(0.03, 2.02, 0.12), m("burlap"))
-	Props.cyl(n, 0.3, 0.3, 0.03, Vector3(0.03, 2.13, 0.1), m("wicker"), 12)
-	Props.cyl(n, 0.13, 0.15, 0.14, Vector3(0.03, 2.21, 0.1), m("wicker"), 10)
-	Props.collider(n, Vector3(0.3, 2.2, 0.3), Vector3(0, 1.1, 0))
 
 
 ## A heap under a tarpaulin: a low block with two humps.

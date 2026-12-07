@@ -522,7 +522,7 @@ func _poses() -> void:
 ## Each disguise beside the real thing: front, side, and the same pose in
 ## bare flesh so you can see what the body is doing.
 func _match() -> void:
-	for k in ["lamp", "plant", "coat_rack", "armchair"]:
+	for k in ["lamp", "plant", "coat_rack", "armchair", "scarecrow"]:
 		for p in props:
 			p.queue_free()
 		props.clear()
