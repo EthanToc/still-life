@@ -326,7 +326,7 @@ func apply(p: Dictionary) -> void:
 		var mid: Vector3 = (_cloak[i * 2] as MeshInstance3D).transform.origin * 2.0 - mo
 		var tip: Vector3 = tips[i]
 		wt.append(mo.lerp(mid, minf(reach / 0.6, 1.0)) if reach <= 0.6 else mid.lerp(tip, (reach - 0.6) / 0.4))
-	_build_web(mo, wt, p.web_sag)
+	_build_web(mo, wt, p.web_sag, p.get("web_mask", [1.0, 1.0, 1.0, 1.0, 1.0]))
 	_place_mane(hc, hb, p)
 	_place_quills(cb, p)
 	# once the skin is pulled right over, nothing underneath shows through
@@ -739,12 +739,18 @@ static func _tri2(st: SurfaceTool, tri: Array) -> void:
 
 
 ## Skin stretched between neighbouring cloak ribs (an open fan), both sides.
-func _build_web(root: Vector3, tips: Array, sag: float) -> void:
+## `mask[i]` 0..1 is how far the skin between rib i and i+1 is spread out
+## (0 = drawn right in to the root, so that gap shows bare ribs): the mane
+## can open in sections, like a peacock choosing which feathers to show.
+func _build_web(root: Vector3, tips: Array, sag: float, mask: Array = [1.0, 1.0, 1.0, 1.0, 1.0]) -> void:
 	var st := SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
 	for i in tips.size() - 1:
-		var a: Vector3 = tips[i]
-		var b: Vector3 = tips[i + 1]
+		var m: float = clampf(mask[i] if i < mask.size() else 1.0, 0.0, 1.0)
+		if m < 0.03:
+			continue
+		var a: Vector3 = root.lerp(tips[i], m)
+		var b: Vector3 = root.lerp(tips[i + 1], m)
 		var mid := ((a + b) * 0.5).lerp(root, sag)
 		for tri in [[root, a, mid], [root, mid, b], [root, mid, a], [root, b, mid]]:
 			var nrm: Vector3 = ((tri[1] - tri[0]) as Vector3).cross(tri[2] - tri[0]).normalized()

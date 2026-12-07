@@ -9,6 +9,7 @@ var body: CreatureBody
 var fold_kind := "hay_bale"
 var fold_only := false
 var kit_only: Array = []
+var ribs_only := false
 
 
 func _ready() -> void:
@@ -16,6 +17,8 @@ func _ready() -> void:
 	for a in OS.get_cmdline_user_args():
 		if a.begins_with("--out="):
 			out = a.substr(6)
+		elif a == "--ribs":
+			ribs_only = true
 		elif a.begins_with("--kit="):
 			kit_only = Array(a.substr(6).split(","))
 		elif a.begins_with("--fold="):
@@ -32,6 +35,11 @@ func _ready() -> void:
 	body = CreatureBody.new()
 	c.world.add_child(body)
 	_flesh()
+	if ribs_only:
+		c._set_power(true)
+		await _ribs()
+		get_tree().quit()
+		return
 	if not kit_only.is_empty():
 		c._set_power(true)
 		await _kit(kit_only)
@@ -110,6 +118,41 @@ func _fold_frames() -> void:
 		body.apply(CreatureBody.fold(a, b, minf(u, 1.0), g))
 		body.set_flesh_mix(1.0 - smoothstep(0.72, 1.0, u))
 		await _view(cam, "fold_%02d" % f, true, 0.0, null, 0.35)
+
+
+## The ribs, peacock-style: each way of carrying them, front and 3/4
+## (rib_<mode>_front / _34), then frames of it changing between them.
+func _ribs() -> void:
+	_flesh()
+	await _place(Vector3(1.5, 0, -32.0), 0.0)
+	var looks := []
+	for m in Poses.RIB_MODES:
+		looks.append([m, 0])
+	looks.append(["sectioned", 1])
+	looks.append(["sectioned", 3])
+	var f := Vector3(0, 0, 1)
+	var sd := Vector3(1, 0, 0)
+	for l in looks:
+		var p := Poses.stand()
+		Poses.ribs_mode(p, l[0], Poses.SECTIONS[l[1]])
+		body.apply(p)
+		var nm: String = l[0] + ("" if l[0] != "sectioned" else str(l[1]))
+		await _view(body.global_position + f * 3.4 + Vector3(0, 0.05, 0), "rib_%s_front" % nm, true, 0.2, null, 1.4)
+		await _view(body.global_position + (f + sd * 0.8).normalized() * 3.4 + Vector3(0, 0.05, 0), "rib_%s_34" % nm, true, 0.2, null, 1.4)
+	# changing: folded -> spiky -> mane -> sectioned -> folded
+	var seq := [["folded", 0], ["spiky", 0], ["mane", 0], ["sectioned", 0], ["sectioned", 1], ["folded", 0]]
+	var n := 0
+	var cam := body.global_position + (f + sd * 0.6).normalized() * 3.4 + Vector3(0, 0.05, 0)
+	for j in seq.size() - 1:
+		var a := Poses.stand()
+		Poses.ribs_mode(a, seq[j][0], Poses.SECTIONS[seq[j][1]])
+		var b := Poses.stand()
+		Poses.ribs_mode(b, seq[j + 1][0], Poses.SECTIONS[seq[j + 1][1]])
+		for k in 22:
+			var u := minf(k / 14.0, 1.0)
+			body.apply(CreatureBody.blend(a, b, u))
+			await _view(cam, "ribchange_%03d" % n, true, 0.0, null, 1.4)
+			n += 1
 
 
 func _flesh() -> void:

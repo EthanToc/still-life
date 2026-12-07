@@ -86,6 +86,7 @@ static func _base(spine: Array, neck_dirs: Array) -> Dictionary:
 		# disguises keep the full mantle web and can open the hand webs;
 		# the true-form poses override these
 		"web_reach": 1.0, "rib_curl": 0.0, "hand_web": [0.0, 0.0],
+		"web_mask": [1.0, 1.0, 1.0, 1.0, 1.0],
 		"sheet_box": [Vector3(-0.45, 0, -0.4), Vector3(0.45, 0, 0.4)],
 		"sheet_drop": 2.2, "sheet_ragged": 0.0,
 	}
@@ -659,6 +660,48 @@ static func covered_table() -> Dictionary:
 	var c: Vector3 = chest + Vector3(0, 0, -0.15)
 	p.sheet_box = [Vector3(c.x - 0.34, 0, c.z - 0.34), Vector3(c.x + 0.34, 0, c.z + 0.34)]
 	return p
+
+
+# ------------------------------------------------------------ the mantle
+
+## How it carries the six back ribs, like a peacock with its tail:
+##   folded     laid flat down its back, skin drawn in: from the front it
+##              is just a tall thin thing walking about on two legs
+##   spiky      raised bare and splayed, skin torn back to the roots
+##   mane       fanned right out with the skin spread to the tips: one
+##              huge round ruff behind its head
+##   sectioned  fanned, but only some gaps spread (`mask`, 5 gaps), the
+##              rest bare: a broken, sectioned mane
+const RIB_MODES := ["folded", "spiky", "mane", "sectioned"]
+const SECTIONS := [[1.0, 0.0, 1.0, 0.0, 1.0], [0.0, 1.0, 1.0, 1.0, 0.0], [1.0, 1.0, 0.0, 1.0, 1.0], [0.0, 0.0, 1.0, 0.0, 0.0]]
+
+
+static func ribs_mode(p: Dictionary, mode: String, mask: Array = SECTIONS[0]) -> void:
+	match mode:
+		"folded":
+			p.cloak = _cloak_folded(0.0)
+			p.cloak_len = 0.75
+			p.web_reach = 0.15
+			p.rib_curl = 0.1
+			p.web_sag = 0.1
+			p.web_mask = [1.0, 1.0, 1.0, 1.0, 1.0]
+		"spiky":
+			_flayed(p, 0.55)
+			p.web_reach = 0.0
+			p.rib_curl = 0.25
+			p.web_mask = [0.0, 0.0, 0.0, 0.0, 0.0]
+		"mane", "sectioned":
+			# a full fan, round behind the head and shoulders, tips straight
+			var cl := []
+			for i in 6:
+				var a := PI * (0.08 + 0.84 * i / 5.0)
+				cl.append(Vector3(cos(a) * 1.2, sin(a) * 1.0 + 0.25, -0.25))
+			p.cloak = cl
+			p.cloak_len = 1.3
+			p.web_reach = 1.0
+			p.rib_curl = 0.05
+			p.web_sag = 0.12
+			p.web_mask = [1.0, 1.0, 1.0, 1.0, 1.0] if mode == "mane" else mask.duplicate()
 
 
 # ------------------------------------------------------------ hiding

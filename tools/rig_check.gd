@@ -16,6 +16,13 @@ func _init() -> void:
 	for i in 8:
 		poses["walk %d" % i] = Poses.walk(TAU * i / 8.0, 0.32, 0.0, 0.3, 0.2)
 		poses["run %d" % i] = Poses.walk(TAU * i / 8.0, 0.5, 0.6, 0.0, 0.0)
+	for m in Poses.RIB_MODES:
+		var rp := Poses.stand()
+		Poses.ribs_mode(rp, m)
+		poses["ribs " + m] = rp
+		var wp := Poses.walk(1.0, 0.32)
+		Poses.ribs_mode(wp, m)
+		poses["walk ribs " + m] = wp
 	for k in DISGUISES + Poses.HIDES:
 		poses[k] = Poses.get_pose(k)
 	for name in poses:
@@ -29,6 +36,16 @@ func _init() -> void:
 		var secs := 4.5 if not g.is_empty() else 4.0
 		fails += _clip("fold into " + k, func(u: float) -> Dictionary: return CreatureBody.fold(stand, to, u, g), secs)
 		fails += _clip("unfold out of " + k, func(u: float) -> Dictionary: return CreatureBody.unfold(to, stand, u, g), 2.2)
+	# raising and lowering the ribs: every mode to every other
+	for m1 in Poses.RIB_MODES:
+		for m2 in Poses.RIB_MODES:
+			if m1 == m2:
+				continue
+			var a := Poses.stand()
+			Poses.ribs_mode(a, m1)
+			var b := Poses.stand()
+			Poses.ribs_mode(b, m2)
+			fails += _clip("ribs %s -> %s" % [m1, m2], func(u: float) -> Dictionary: return CreatureBody.blend(a, b, u), 0.8)
 	# going into a hiding place: a plain blend from standing
 	for k in Poses.HIDES:
 		var hp: Dictionary = Poses.get_pose(k)

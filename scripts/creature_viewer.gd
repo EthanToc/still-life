@@ -3,6 +3,9 @@
 ##   F3        put it down ~3 m in front of you, facing you (again: remove)
 ##   F4        next form, folding/unfolding into it the way it really does
 ##   Shift+F4  previous form
+##   F5        how it carries its back ribs (standing/walking/listening):
+##             folded flat, spiky, full mane, sectioned mane
+##   Shift+F5  which gaps of a sectioned mane are spread
 ## Forms: standing, walking on the spot, listening, rearing, then each
 ## disguise in its skin (lamp, plant, coat rack, armchair, laundry, hay
 ## bale, feed sack, covered table), then plain hiding (in a corner, flat
@@ -20,6 +23,10 @@ var gath := {}
 var was_form := ""
 var clock := 0.0
 var phase := 0.0
+var rib_i := -1     # -1 = the form's own way of carrying the ribs
+var sect_i := 0
+var quick := false
+const TRUE_FORMS := ["standing", "walking", "listening"]
 const FORMS := ["standing", "walking", "listening", "rearing", "lamp", "plant", "coat_rack", "armchair", "laundry", "hay_bale", "feed_sack", "covered_table", "hide_corner", "hide_door", "hide_under"]
 const DISGUISES := ["lamp", "plant", "coat_rack", "armchair", "laundry", "hay_bale", "feed_sack", "covered_table"]
 
@@ -38,6 +45,19 @@ func _unhandled_input(event: InputEvent) -> void:
 			c.ui.say("Creature removed.", 1.5)
 		else:
 			_spawn()
+	elif event.keycode == KEY_F5 and body != null and FORMS[i] in TRUE_FORMS:
+		if event.shift_pressed:
+			rib_i = Poses.RIB_MODES.find("sectioned")
+			sect_i = (sect_i + 1) % Poses.SECTIONS.size()
+		else:
+			rib_i = (rib_i + 1) % Poses.RIB_MODES.size()
+		from = body.pose
+		to = _pose(FORMS[i])
+		mode = ""
+		gath = {}
+		blend = 0.0
+		quick = true
+		c.ui.say("ribs: " + Poses.RIB_MODES[rib_i], 1.5)
 	elif event.keycode == KEY_F4:
 		if body == null:
 			_spawn()
@@ -88,6 +108,7 @@ func _go(n: int) -> void:
 		gath = {}
 		_skin(now)
 	blend = 0.0
+	quick = false
 	i = n
 	c.ui.say(now.replace("_", " "), 1.5)
 
@@ -102,12 +123,16 @@ func _skin(form: String) -> void:
 
 
 func _pose(form: String) -> Dictionary:
+	var p: Dictionary
 	match form:
-		"standing": return Poses.stand()
-		"walking": return Poses.walk(phase, 0.3, 0.0, 0.0, 0.0)
-		"listening": return Poses.listen(0.6, 0.3)
+		"standing": p = Poses.stand()
+		"walking": p = Poses.walk(phase, 0.3, 0.0, 0.0, 0.0)
+		"listening": p = Poses.listen(0.6, 0.3)
 		"rearing": return Poses.rear()
-	return Poses.get_pose(form)
+		_: return Poses.get_pose(form)
+	if rib_i >= 0:
+		Poses.ribs_mode(p, Poses.RIB_MODES[rib_i], Poses.SECTIONS[sect_i])
+	return p
 
 
 func _process(delta: float) -> void:
@@ -119,8 +144,10 @@ func _process(delta: float) -> void:
 		phase += delta * 1.1 / 1.2 * TAU * Poses.hitch(phase)
 		var l := Poses.life(clock)
 		to = Poses.walk(phase, 0.3, 0.0, l.x * 0.6, l.y * 0.5)
+		if rib_i >= 0:
+			Poses.ribs_mode(to, Poses.RIB_MODES[rib_i], Poses.SECTIONS[sect_i])
 	if blend < 1.0:
-		var slow := 6.5 if not gath.is_empty() else (4.5 if mode != "" else 2.2)
+		var slow := 6.5 if not gath.is_empty() else (4.5 if mode != "" else (0.8 if quick else 2.2))
 		blend = minf(blend + delta / slow, 1.0)
 		match mode:
 			"fold":
