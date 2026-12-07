@@ -19,6 +19,15 @@ var _sway := 0.0
 var _base_rot := Vector3.ZERO
 
 
+
+func save_state() -> Dictionary:
+	return {"found": found, "progress": progress}
+
+
+func load_state(d: Dictionary) -> void:
+	found = bool(d.get("found", found))
+	progress = float(d.get("progress", progress))
+
 static func make(parent: Node3D, pos: Vector3, label_: String, on_find_: Callable, coat_: Node3D = null) -> Pocket:
 	var p := Pocket.new()
 	p.label = label_

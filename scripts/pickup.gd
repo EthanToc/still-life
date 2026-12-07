@@ -51,6 +51,7 @@ func _take() -> void:
 	if is_queued_for_deletion():
 		return
 	HandSfx.play(get_parent(), "latch", global_position, -18.0, 0.6, 2.0)
+	SaveGame.taken.append(persist_key())
 	if on_take.is_valid():
 		on_take.call()
 	queue_free()

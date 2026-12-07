@@ -63,6 +63,17 @@ static func make(parent: Node, hinge: Vector3, along: Vector3, w_: float, h_: fl
 	return d
 
 
+func save_state() -> Dictionary:
+	return {"angle": angle, "by_it": opened_by_it}
+
+
+func load_state(d: Dictionary) -> void:
+	angle = float(d.get("angle", angle))
+	opened_by_it = bool(d.get("by_it", false))
+	w = 0.0
+	_was_shut = angle < 0.05
+
+
 func _enter_tree() -> void:
 	super()
 	doors.append(self)

@@ -30,6 +30,7 @@ static func make(parent: Node3D, pos: Vector3, label_: String, size: Vector3, ma
 	b.can_sleep = true
 	c.add_child(b)
 	b.global_position = pos
+	c.home = pos
 	var cs := CollisionShape3D.new()
 	if shape == "cyl":
 		var cy := CylinderShape3D.new()
@@ -48,6 +49,31 @@ static func make(parent: Node3D, pos: Vector3, label_: String, size: Vector3, ma
 	b.body_entered.connect(c._on_hit)
 	b.sleeping = true
 	return c
+
+
+## Carried things move, so their key is where they started (set in make()).
+var home := Vector3.ZERO
+
+
+func persist_key() -> String:
+	var p := home.snapped(Vector3.ONE * 0.05)
+	return "%s@%.2f,%.2f,%.2f" % [label, p.x, p.y, p.z]
+
+
+func _note_key() -> void:
+	pass
+
+
+func save_state() -> Dictionary:
+	return {"pos": body.global_position, "rot": body.global_rotation}
+
+
+func load_state(d: Dictionary) -> void:
+	body.global_position = d.get("pos", body.global_position)
+	body.global_rotation = d.get("rot", body.global_rotation)
+	body.linear_velocity = Vector3.ZERO
+	body.angular_velocity = Vector3.ZERO
+	body.sleeping = true
 
 
 func hand_point() -> Vector3:

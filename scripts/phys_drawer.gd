@@ -20,6 +20,15 @@ var _noise_t := 0.0
 var _auto := -1.0     # E: sliding itself to this x (-1 = no)
 
 
+func save_state() -> Dictionary:
+	return {"x": x}
+
+
+func load_state(d: Dictionary) -> void:
+	x = float(d.get("x", x))
+	v = 0.0
+
+
 static func make(parent: Node, front: Vector3, out: Vector3, w: float, h: float, d: float, mat: Material, label_ := "the drawer") -> PhysDrawer:
 	var dr := PhysDrawer.new()
 	dr.w_ = w

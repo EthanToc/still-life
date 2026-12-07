@@ -46,6 +46,7 @@ var ambience: Ambience          # night beds and far-off sounds; set ambience.ra
 const DIRT_ROOMS := ["cellar", "root_cellar", "stair_foot", "coal_room", "crawlspace", "tunnel",
 	"barn", "coop", "woodshed", "garage", "greenhouse"]
 var hands: Hands
+var _loading := false
 var _over_t := 8.0            # crawlspace: seconds until the next steps cross overhead
 var _over := {}               # the steps crossing now: {pos, dir, n, t}
 var _dimmed := {}             # crack mesh -> seconds left in shadow
@@ -124,8 +125,18 @@ func _ready() -> void:
 	player.enabled = true
 	_grab_mouse()
 	await _bake_photos()
-	_give("postcard", "Postcard from Casey", "note")
-	ui.title_card("Penner farm", "Harlow County, December. Dusk.\nCasey's last postcard came from here.", 3.5)
+	var saved: Dictionary = {}
+	if get_tree().has_meta("load_save"):
+		get_tree().remove_meta("load_save")
+		saved = SaveGame.read()
+	if not saved.is_empty():
+		load_state(saved.chapter)
+		SaveGame.restore_grabs(saved)
+		ui.say("You go on from where you wrote last.", 3.0)
+	else:
+		SaveGame.taken.clear()
+		_give("postcard", "Postcard from Casey", "note")
+		ui.title_card("Penner farm", "Harlow County, December. Dusk.\nCasey's last postcard came from here.", 3.5)
 	add_child(load("res://scripts/creature_viewer.gd").new())
 	add_child(load("res://scripts/chase_fx.gd").new())
 	add_child(load("res://scripts/grab_scare.gd").new())
@@ -135,6 +146,8 @@ func _ready() -> void:
 		add_child(load("res://scripts/dev_looks.gd").new())
 	if "--hands" in args:
 		add_child(load("res://scripts/dev_hands.gd").new())
+	if "--savetest" in args:
+		add_child(load("res://scripts/dev_save.gd").new())
 	if "--ch1walk" in args:
 		add_child(load("res://scripts/dev_walk.gd").new())
 	if "--ch1tour" in args:
@@ -445,6 +458,8 @@ func _read(id: String) -> void:
 
 
 func _play(stream: AudioStream, db := 0.0, at = null) -> void:
+	if _loading:
+		return   # replaying a save: what happened then makes no sound now
 	var a: Node
 	if at == null:
 		var p := AudioStreamPlayer.new()
@@ -981,3 +996,76 @@ func _set_power(on: bool) -> void:
 	info.keypad_led.visible = on
 	# between the floorboards: lamplight, or only the moon from the windows
 	(info.crack_mat as StandardMaterial3D).albedo_color = Color(0.8, 0.58, 0.32) if on else Color(0.16, 0.18, 0.24)
+
+
+# ------------------------------------------------------------ saving
+
+## Everything about this playthrough that isn't a door, drawer or carried
+## thing (those save themselves, see SaveGame).
+func save_state() -> Dictionary:
+	var f := {}
+	for k in flags:
+		if not (flags[k] is Callable):
+			f[k] = flags[k]
+	var c: Node3D = info.landing_chair
+	return {
+		"flags": f, "items": items.duplicate(true), "batteries": batteries,
+		"battery": player.battery, "light_on": player.light_on,
+		"pos": player.global_position, "yaw": player.yaw, "pitch": player.pitch,
+		"crawling": player.crawling, "t": t, "night": night,
+		"chair": [c.position, c.rotation.y],
+	}
+
+
+## Back to a saved moment: the house as it was built, then everything the
+## flags say has happened since, done again without a sound.
+func load_state(d: Dictionary) -> void:
+	_loading = true
+	var f: Dictionary = d.get("flags", {})
+	if f.get("open_back", false):
+		_open_back()
+	if f.get("open_storm", false):
+		_open_storm()
+	for which in info.hatches:
+		if f.get("open_hatch_" + which, false):
+			_open_hatch(which)
+	if f.get("open_vent", false):
+		_open_vent()
+	for door in ["foot", "wardrobe"]:
+		if f.get("open_" + door, false):
+			_open_door(door)
+	if f.get("gate_closed", false):
+		for side in ["gate_l", "gate_r"]:
+			info[side].node.rotation.y = 0.0
+	if f.get("power_cut", false):
+		_set_power(false)
+	flags = f.duplicate(true)
+	items = (d.get("items", []) as Array).duplicate(true)
+	batteries = int(d.get("batteries", 0))
+	_battery_item()
+	player.battery = float(d.get("battery", player.battery))
+	player.light_on = bool(d.get("light_on", true))
+	t = float(d.get("t", t))
+	night = float(d.get("night", night))
+	var chair: Array = d.get("chair", [])
+	if chair.size() == 2:
+		info.landing_chair.position = chair[0]
+		info.landing_chair.rotation.y = chair[1]
+	player.set_crawl(bool(d.get("crawling", false)))
+	player.global_position = d.get("pos", player.global_position)
+	player.velocity = Vector3.ZERO
+	player.yaw = float(d.get("yaw", player.yaw))
+	player.pitch = float(d.get("pitch", player.pitch))
+	_loading = false
+
+
+## Save now (a save point calls this). False if it couldn't write.
+func save_game() -> bool:
+	return SaveGame.write(self)
+
+
+## Rebuild the chapter and continue from the last save.
+func load_game() -> void:
+	get_tree().set_meta("load_save", true)
+	get_tree().set_meta("boot_scene", "res://chapter1.tscn")
+	get_tree().change_scene_to_file("res://boot.tscn")

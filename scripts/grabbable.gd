@@ -25,6 +25,7 @@ var looks_while_held := false
 
 func _enter_tree() -> void:
 	all.append(self)
+	_note_key.call_deferred()
 
 
 func _exit_tree() -> void:
@@ -33,6 +34,33 @@ func _exit_tree() -> void:
 
 func tag(o: CollisionObject3D) -> void:
 	o.set_meta("grab", self)
+
+
+## Saving (SaveGame): a key that finds the same thing again in a freshly
+## built house (where it stands, what it is), and its state.
+## Taken from where it was built, before anything moved it (a drawer you
+## opened carries what's in it).
+var _key := ""
+
+
+func persist_key() -> String:
+	if _key == "":
+		_note_key()
+	return _key
+
+
+func _note_key() -> void:
+	if _key == "" and is_inside_tree():
+		var p := global_position.snapped(Vector3.ONE * 0.05)
+		_key = "%s@%.2f,%.2f,%.2f" % [label, p.x, p.y, p.z]
+
+
+func save_state() -> Dictionary:
+	return {}
+
+
+func load_state(_d: Dictionary) -> void:
+	pass
 
 
 func prompt() -> String:
