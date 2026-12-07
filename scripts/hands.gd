@@ -1,0 +1,217 @@
+class_name Hands
+extends Node
+## Your hands, Amnesia-style. Look at something you can take hold of (a
+## door, a drawer, a cupboard, a coat pocket, a jar) and hold the left mouse
+## button: while you hold on, the mouse moves your hand instead of your eyes
+## (pull back to open toward you, push away, sweep sideways). Let go to let
+## go. Right click throws what you're carrying. E does a quick, rougher
+## version of the same thing (louder: you're hurrying).
+##
+## The player script routes the mouse here (`player.hands`). Everything you
+## move makes noise through `noise` (pos, reach, kind), the same events the
+## creature hears your footsteps by.
+
+const REACH := 1.75
+const MOUSE := 0.0024        # metres of hand travel per pixel of mouse
+const MASK := 1 | 2 | Grabbable.LAYER_GRAB
+
+var player: Player
+var focus: Grabbable = null
+var focus_mimic: Node = null     # a "coat" that is not a coat
+var held: Grabbable = null
+var noise := Callable()
+## (mimic): you put your hand on it. The game decides what happens.
+var touched := Callable()
+## (text): first-time hint, shown once per kind of thing
+var hint := Callable()
+var _hinted := {}
+## Dev scripts drive the hand without a real mouse button held.
+var sim := false
+
+
+func _init(p: Player) -> void:
+	player = p
+	p.hands = self
+
+
+func holding() -> bool:
+	return held != null
+
+
+## The mouse belongs to the hand, not the eyes, right now.
+func steals_look() -> bool:
+	return held != null and not held.looks_while_held
+
+
+func prompt_text() -> String:
+	if held != null:
+		return ""
+	if focus_mimic != null:
+		return "Search the coat"
+	if focus != null:
+		return focus.prompt()
+	return ""
+
+
+func press() -> bool:
+	if focus_mimic != null:
+		if touched.is_valid():
+			touched.call(focus_mimic)
+		return true
+	if focus == null or not is_instance_valid(focus):
+		return false
+	held = focus
+	held.noise = noise
+	held.grab(_aim_point(), player.camera)
+	if not held.let_go.is_connected(_on_let_go):
+		held.let_go.connect(_on_let_go)
+	_first_hint(held)
+	if not is_instance_valid(held) or held.is_queued_for_deletion():
+		held = null
+	return true
+
+
+func release() -> void:
+	if held != null and is_instance_valid(held):
+		held.release()
+	held = null
+
+
+func throw() -> bool:
+	if held is Carry:
+		var c: Carry = held
+		held = null
+		c.throw(player.camera)
+		return true
+	return false
+
+
+func quick() -> bool:
+	if held != null:
+		return false
+	if focus_mimic != null:
+		if touched.is_valid():
+			touched.call(focus_mimic)
+		return true
+	if focus == null or not is_instance_valid(focus):
+		return false
+	focus.noise = noise
+	focus.quick(player.camera)
+	_first_hint(focus)
+	return true
+
+
+func drag_mouse(rel: Vector2) -> void:
+	if held == null or not is_instance_valid(held):
+		held = null
+		return
+	var cam := player.camera
+	var right := cam.global_transform.basis.x
+	var fwd := -cam.global_transform.basis.z
+	fwd.y = 0.0
+	fwd = fwd.normalized()
+	right.y = 0.0
+	right = right.normalized()
+	held.drag((right * rel.x - fwd * rel.y) * MOUSE, cam)
+
+
+func _on_let_go() -> void:
+	held = null
+	player.shake = maxf(player.shake, 0.6)
+
+
+func _first_hint(g: Grabbable) -> void:
+	if not hint.is_valid():
+		return
+	var k := "carry" if g is Carry else ("pocket" if g is Pocket else ("door" if g is PhysDoor else ("drawer" if g is PhysDrawer else "")))
+	if k == "" or _hinted.has(k):
+		return
+	_hinted[k] = true
+	match k:
+		"door":
+			hint.call("Hold the left button and move the mouse to swing it: back to pull, forward to push. Slowly is quieter.")
+		"drawer":
+			hint.call("Hold the left button and pull the mouse back to slide it out.")
+		"pocket":
+			hint.call("Hold the left button and work the mouse about to rummage.")
+		"carry":
+			hint.call("Let go to put it down. Right click to throw it: things land loud.")
+
+
+func _aim_point() -> Vector3:
+	var cam := player.camera
+	var from := cam.global_position
+	var to := from - cam.global_transform.basis.z * REACH
+	var q := PhysicsRayQueryParameters3D.create(from, to, MASK)
+	q.exclude = [player.get_rid()]
+	var h := player.get_world_3d().direct_space_state.intersect_ray(q)
+	return h.position if not h.is_empty() else to
+
+
+func _physics_process(_delta: float) -> void:
+	if held != null:
+		if not is_instance_valid(held):
+			held = null
+		elif not player.enabled or (not Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT) and not DisplayServer.get_name() == "headless" and not sim):
+			release()
+		elif not held.held:
+			held = null
+		elif held.hand_point().distance_to(player.camera.global_position) > REACH + 0.7:
+			# walked off, or it pulled away from you
+			release()
+		return
+	focus = null
+	focus_mimic = null
+	if not player.enabled or player.hidden != "":
+		return
+	var cam := player.camera
+	var from := cam.global_position
+	var to := from - cam.global_transform.basis.z * REACH
+	var space := player.get_world_3d().direct_space_state
+	var q := PhysicsRayQueryParameters3D.create(from, to, MASK)
+	q.exclude = [player.get_rid()]
+	var h := space.intersect_ray(q)
+	var hit_d := INF if h.is_empty() else from.distance_to(h.position)
+	if not h.is_empty():
+		var g = _grab_of(h.collider)
+		if g != null:
+			focus = g
+			# something small just inside an open drawer wins over the drawer
+			if not (g is Pickup):
+				var q3 := PhysicsRayQueryParameters3D.create(from, to, Grabbable.LAYER_GRAB)
+				q3.exclude = [h.rid]
+				var h3 := space.intersect_ray(q3)
+				if not h3.is_empty() and from.distance_to(h3.position) < hit_d + 0.1:
+					var g3 = _grab_of(h3.collider)
+					if g3 is Pickup:
+						focus = g3
+			return
+		var m := _mimic_of(h.collider)
+		if m != null:
+			focus_mimic = m
+			return
+	# small things just behind a cupboard face or a shelf lip: forgive a few cm
+	var q2 := PhysicsRayQueryParameters3D.create(from, to, Grabbable.LAYER_GRAB)
+	var h2 := space.intersect_ray(q2)
+	if not h2.is_empty() and from.distance_to(h2.position) < hit_d + 0.12:
+		focus = _grab_of(h2.collider)
+
+
+static func _grab_of(o) -> Grabbable:
+	if o is Object and o.has_meta("grab"):
+		var g = o.get_meta("grab")
+		if is_instance_valid(g):
+			return g
+	return null
+
+
+## A disguise you can put your hand on: only the coat rack has pockets to
+## search, so only it invites a touch. Real coat racks have Pockets too.
+static func _mimic_of(o) -> Node:
+	var n: Node = o
+	while n != null:
+		if n is Mimic:
+			var mm: Mimic = n
+			return mm if mm.state == Mimic.State.HIDING and mm.kind == "coat_rack" else null
+		n = n.get_parent()
+	return null

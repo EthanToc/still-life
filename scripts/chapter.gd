@@ -41,6 +41,7 @@ var _gate_t := -1.0
 var batteries := 0
 var _low_warned := false
 var _gate_audio: AudioStreamPlayer3D
+var hands: Hands
 
 
 func _ready() -> void:
@@ -89,6 +90,12 @@ func _ready() -> void:
 	player.recover = 0.0
 	player.battery = 0.45
 	player.interact_requested.connect(_interact)
+	# Amnesia-style hands: doors, drawers, cupboards, pockets, jars
+	hands = Hands.new(player)
+	add_child(hands)
+	hands.noise = func(pos: Vector3, reach: float, kind: String): player.made_sound.emit(pos, reach, kind)
+	hands.hint = func(text: String): ui.say(text, 5.0)
+	FarmHands.build(self, world, info, "--open" in args)
 	add_child(load("res://scripts/looks.gd").new())
 	ui = ChapterUI.new()
 	add_child(ui)
@@ -113,6 +120,8 @@ func _ready() -> void:
 		add_child(load("res://scripts/dev_creature.gd").new())
 	if "--looks" in args:
 		add_child(load("res://scripts/dev_looks.gd").new())
+	if "--hands" in args:
+		add_child(load("res://scripts/dev_hands.gd").new())
 	if "--ch1walk" in args:
 		add_child(load("res://scripts/dev_walk.gd").new())
 	if "--ch1tour" in args:
@@ -254,6 +263,14 @@ func _find_focus() -> void:
 	focus = null
 	if ui.reading or ui.inv_open:
 		ui.set_prompt("")
+		return
+	# your hands come first: a door or drawer right in front of you
+	if hands.holding():
+		ui.set_prompt("")
+		return
+	var hp := hands.prompt_text()
+	if hp != "":
+		ui.set_prompt(hp)
 		return
 	var eye := player.camera.global_position
 	var fwd := player.forward()
@@ -632,11 +649,65 @@ func _use(id: String) -> void:
 
 func _open_door(id: String) -> void:
 	var d: Dictionary = info.doors[id]
+	info.inter = info.inter.filter(func(it): return it.id != id + "_door")
+	# unlocked, a door is just a door: swing it by hand from now on
+	var pd := _to_phys_door(d)
+	if pd != null:
+		pd.w = 2.0
+		return
 	_play(snd.creak, -2.0, d.node.global_position)
 	d.body.queue_free()
 	var tw := create_tween()
 	tw.tween_property(d.node, "rotation:y", 1.4, 0.8)
-	info.inter = info.inter.filter(func(it): return it.id != id + "_door")
+
+
+## Swap a locked door (a box on a pivot) for a PhysDoor in the same frame.
+func _to_phys_door(d: Dictionary) -> PhysDoor:
+	var n: Node3D = d.node
+	var mesh: MeshInstance3D = null
+	for k in n.get_children():
+		if k is MeshInstance3D and (k as MeshInstance3D).mesh is BoxMesh:
+			mesh = k
+			break
+	if mesh == null:
+		return null
+	var size: Vector3 = (mesh.mesh as BoxMesh).size
+	if size.y < 1.5 or size.x < 0.6:
+		return null
+	var along := n.global_transform.basis.x.normalized()
+	var hinge := n.global_position - along * size.x * 0.5 - Vector3(0, size.y * 0.5, 0)
+	var pd := PhysDoor.make(world, hinge, along, size.x, size.y, 1.0, Props.mat("wood_dark"), 0.0)
+	pd.noise = hands.noise
+	n.queue_free()
+	return pd
+
+
+## Something you took out of a drawer, a cupboard or a pocket by hand.
+func _take(id: String) -> void:
+	if id.begins_with("bat:"):
+		_find_battery(id.substr(4))
+		match id:
+			"bat:nightstand":
+				ui.say("The battery out of her alarm clock. The clock stopped at 3:12.", 4.0)
+			"bat:bath_cabinet", "bat:bath_cabinet_2":
+				ui.say("A battery, rolling loose behind the aspirin.", 3.0)
+			_:
+				ui.say("A battery.", 2.0)
+		return
+	match id:
+		"crank":
+			_give("crank", "Clock crank", "item", "A brass crank, for winding something.")
+			ui.say("A brass crank, for winding something.", 3.0)
+		"stubs":
+			_give("stubs", "Cheque stubs", "note")
+			_read("stubs")
+		"sketch":
+			_give("sketch", "Walt's wiring sketch", "note")
+			_read("sketch")
+		"coat_hall":
+			ui.say("Casey's coat. Gloves in one pocket, a pencil stub in the other. She'd never go out in December without it.", 5.0)
+		"coat_mud":
+			ui.say("Walt's work coat, stiff with dirt. Baler twine and a folded seed receipt.", 4.0)
 
 
 ## The nailed back door: boards off, door open, for good.

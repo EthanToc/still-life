@@ -556,6 +556,9 @@ func _follow_path(delta: float) -> void:
 	var target := path[path_i]
 	var to := target - global_position
 	to.y = 0.0
+	if to.length() > 0.05 and _door_in_way(to.normalized(), delta):
+		_animate_gait(delta, 0.0)
+		return
 	var step := speed * delta
 	if to.length() <= step:
 		global_position = Vector3(target.x, 0, target.z)
@@ -565,6 +568,57 @@ func _follow_path(delta: float) -> void:
 		var want := atan2(to.x, to.z)
 		rotation.y = lerp_angle(rotation.y, want, minf(delta * 8.0, 1.0))
 	_animate_gait(delta, speed)
+
+
+## Doors (Amnesia-style, PhysDoor): a shut or half-shut door in its way
+## stops it. It lays a hand on the leaf and pushes, slowly and quietly
+## when it's sneaking, hard when it's hunting or chasing. If you're holding
+## the door shut it strains against you (thumps, the door shudders in your
+## hands); hunting, it smashes through after a couple of seconds; sneaking,
+## it gives up and goes another way. It never closes a door behind itself:
+## a door left ajar that you shut is a trace that it came through.
+var _door: PhysDoor = null
+var _door_t := 0.0
+var _door_thump := 0.0
+
+
+func _door_in_way(dir: Vector3, delta: float) -> bool:
+	var d := PhysDoor.blocking(global_position + Vector3(0, 0.1, 0), global_position + dir * 0.75)
+	if d == null:
+		_door = null
+		_door_t = 0.0
+		return false
+	if d != _door:
+		_door = d
+		_door_t = 0.0
+		_door_thump = 0.0
+	_door_t += delta
+	var angry := state == State.CHASING or state == State.HUNTING
+	# a hand flat on the door, as it feels for the gap
+	if motion != null and fmod(_door_t, 0.8) < delta:
+		var tip := d.tip()
+		var mid := d.global_position.lerp(tip, 0.75) + Vector3(0, 1.2, 0)
+		var n := global_position - mid
+		n.y = 0.0
+		motion.feel(mid, n.normalized(), 0.8)
+	if d.held:
+		_door_thump -= delta
+		if _door_thump <= 0.0:
+			_door_thump = randf_range(0.35, 0.7) if angry else randf_range(0.9, 1.6)
+			d.shove(1.6 if angry else 0.6)
+			HandSfx.play(game, "shove", d.tip() + Vector3(0, 1.0, 0), -2.0 if angry else -10.0, randf_range(0.8, 1.0), 5.0)
+			if game.player != null:
+				game.player.shake = maxf(game.player.shake, 0.35 if angry else 0.15)
+		if angry and _door_t > 2.2:
+			d.bash()
+		elif not angry and _door_t > 3.5:
+			# something is holding it. It lets go and goes another way.
+			_door_t = 0.0
+			withdraw()
+		return true
+	# pushing it open: a creak if it hurries
+	d.shove((5.0 if angry else 1.4) * delta)
+	return true
 
 
 ## Walking on its own feet (CreatureMotion plants them and keeps the gait
@@ -756,7 +810,9 @@ func _chase(delta: float, dist: float) -> void:
 		var to := target - me
 		to.y = 0.0
 		var step := CHASE_SPEED * delta
-		if to.length() <= step:
+		if to.length() > 0.05 and _door_in_way(to.normalized(), delta):
+			pass
+		elif to.length() <= step:
 			path_i += 1
 		else:
 			global_position += to.normalized() * step
@@ -912,6 +968,9 @@ func _hunt(delta: float) -> void:
 	var to := target - global_position
 	to.y = 0.0
 	var spd: float = HUNT_SPEED * (1.0 + 0.08 * game.night) * (1.5 if goal_kind == "sound" else 1.0)
+	if to.length() > 0.05 and _door_in_way(to.normalized(), delta):
+		_animate_gait(delta, 0.0)
+		return
 	var step := spd * delta
 	if to.length() <= step:
 		global_position = Vector3(target.x, 0, target.z)

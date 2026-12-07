@@ -51,6 +51,7 @@ var info := {
 	"nav": {"points": {}, "links": []},  # creature waypoints; a link's 3rd entry names the shortcut that must be open
 	"spots": [],          # {pos, kinds, view, room}: where it can sit as a prop, flatten or hide
 	"hides": [],          # {id, room, pos}: where the player can hide (for when the AI moves in)
+	"doorways": [],       # {axis, c, centre, width, y0, top}: door-sized gaps (FarmHands hangs doors in them)
 }
 
 
@@ -148,6 +149,7 @@ func wall(axis: String, c: float, a0: float, a1: float, y0: float, h: float, neg
 	for o in ops:
 		if o[2] <= 0.0:
 			_casing(axis, c, o[0], o[1], y0 + o[3], neg, pos)
+			info.doorways.append({"axis": axis, "c": c, "centre": o[0], "width": o[1], "y0": y0, "top": y0 + o[3]})
 	var cur := a0
 	for o in ops:
 		var oa: float = o[0] - o[1] * 0.5
@@ -499,10 +501,8 @@ func _ground_furniture() -> void:
 	prop("fridge", Vector3(-1.8, 0, -11.4), PI)
 	inter("fridge", Vector3(-1.8, 1.3, -11.0), "Read the note on the fridge")
 	boxc(Vector3(2.4, 0.9, 0.6), Vector3(-3.4, 0.45, -11.6), "counter")
-	inter("drawer", Vector3(-3.4, 0.85, -11.2), "Kitchen drawer")
 	# downstairs bathroom: a medicine cabinet over the sink
-	boxc(Vector3(0.12, 0.5, 0.6), Vector3(5.92, 1.5, -10.6), "wood_dark")
-	inter("bath_cabinet", Vector3(5.7, 1.5, -10.6), "Bathroom cabinet")
+	# (its medicine cabinet over the sink is a real cupboard: FarmHands)
 	# dining room: seven chairs round the table, the 1989 likeness on the wall
 	prop("table", Vector3(-3.6, 0, -3.0))
 	var chairs := []
@@ -540,7 +540,6 @@ func _ground_furniture() -> void:
 	Props.collider(root, Vector3(0.6, 0.7, 0.6), Vector3(2.0, 0.35, -0.6))
 	# study: Walt's desk
 	boxc(Vector3(1.6, 0.78, 0.8), Vector3(4.6, 0.39, -8.4), "wood_dark")
-	inter("desk", Vector3(4.6, 0.9, -8.0), "Walt's desk")
 	prop("dresser", Vector3(5.6, 0, -5.8), -PI * 0.5)
 	# bath
 	prop("toilet", Vector3(5.5, 0, -11.5), -PI * 0.5)
@@ -663,7 +662,6 @@ func _upstairs() -> void:
 	prop("dresser", Vector3(-1.8, y, -7.0), PI * 0.5)
 	inter("inventory", Vector3(-1.9, y + 1.0, -7.0), "A ledger on the dresser")
 	boxc(Vector3(0.45, 0.55, 0.4), Vector3(-3.3, y + 0.275, -11.7), "wood_dark")
-	inter("nightstand", Vector3(-3.3, y + 0.6, -11.4), "Orla's nightstand")
 	# sewing room: the likeness camera on its marked feet
 	Props.cyl(root, 0.02, 0.02, 1.3, Vector3(3.6, y + 0.65, -3.0), m("wood_dark"))
 	boxc(Vector3(0.3, 0.3, 0.4), Vector3(3.6, y + 1.4, -3.0), "wood_dark", false)
@@ -787,7 +785,6 @@ func _garage() -> void:
 	boxc(Vector3(0.05, 1.2, 2.4), Vector3(17.85, 1.5, -5.0), "card")
 	inter("pegboard", Vector3(17.5, 1.5, -5.0), "Walt's pegboard")
 	boxc(Vector3(0.8, 0.9, 2.0), Vector3(17.4, 0.45, -2.4), "wood_dark")
-	inter("garage_drawers", Vector3(17.0, 0.9, -2.4), "A chest of drawers")
 	# Walt's bench along the back wall, the claw hammer left on it
 	boxc(Vector3(2.4, 0.9, 0.7), Vector3(12.4, 0.45, -8.5), "wood_dark")
 	Props.box(root, Vector3(0.32, 0.04, 0.1), Vector3(12.0, 0.92, -8.4), m("steel"))

@@ -193,6 +193,7 @@ func _ready() -> void:
 	player.burst_requested.connect(burst)
 	player.interact_requested.connect(interact)
 	player.made_sound.connect(make_sound)
+	_hands_setup(world)
 
 	var drone := AudioStreamPlayer.new()
 	drone.stream = snd["drone"]
@@ -218,6 +219,8 @@ func _ready() -> void:
 
 	if "--shots" in OS.get_cmdline_user_args():
 		add_child(preload("res://scripts/dev_shots.gd").new())
+	if "--doordemo" in OS.get_cmdline_user_args():
+		add_child(load("res://scripts/dev_door.gd").new())
 	for a in OS.get_cmdline_user_args():
 		if a.begins_with("--motion="):
 			add_child(load("res://scripts/dev_motion.gd").new())
@@ -644,7 +647,38 @@ func _update_hud() -> void:
 			prompt = _near_hide().prompt
 		elif _near_usable() != null:
 			prompt = _near_usable().prompt
+		elif hands.prompt_text() != "":
+			prompt = "[hold click] " + hands.prompt_text()
 	hud.prompt.text = prompt
+
+
+## Amnesia-style hands (Hands, PhysDoor, Pocket): real doors on the four
+## room doorways, starting open; real pockets in the real coat racks. A
+## "coat rack" that is the creature has pockets too, and a hand in them
+## is a hand on it.
+var hands: Hands
+
+
+func _hands_setup(world: Node3D) -> void:
+	hands = Hands.new(player)
+	add_child(hands)
+	hands.noise = make_sound
+	hands.hint = func(text: String): hud.say(text, 4.0)
+	hands.touched = func(m): on_pounce(m)
+	var wood := Props.mat("wood")
+	for d in [[-1.0, -4.0, -1.0], [-1.0, 4.0, -1.0], [1.0, -3.0, 1.0], [1.0, 5.0, 1.0]]:
+		var hinge := Vector3(d[0], 0.005, d[1] - House.GAP * 0.5)
+		var door := PhysDoor.make(world, hinge, Vector3(0, 0, 1), House.GAP - 0.04, 2.07, d[2], wood, 1.5)
+		door.noise = make_sound
+	for n in world.get_children():
+		if n is Node3D and n.get_meta("prop", "") == "coat_rack":
+			var coat: Node3D = null
+			for k in n.get_children():
+				if k is MeshInstance3D and (k as MeshInstance3D).mesh is CapsuleMesh:
+					coat = k
+					break
+			var pk := Pocket.make(world, (n as Node3D).global_position + Vector3(0, 1.05, 0), "the coat's pockets", func(): hud.say("Tissues, and a bus ticket from years ago.", 3.0), coat)
+			pk.noise = make_sound
 
 
 func play_at(stream: AudioStream, pos: Vector3, db := 0.0) -> void:

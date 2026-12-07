@@ -1,0 +1,205 @@
+extends Node
+## Dev only: a scripted run through the hand interactions on the farm, for
+## a video. Easing the front door open a crack and peeking, pushing it wide,
+## sliding the kitchen drawer out and taking the crank, rummaging a coat,
+## throwing a jar, slamming a door.
+## `godot -- --hands [--part=door|drawer|coat|jar|slam] --write-movie x.avi --fixed-fps 30`
+
+var c: Node
+var p: Player
+var h: Hands
+var part := ""
+
+
+func _ready() -> void:
+	c = get_parent()
+	for a in OS.get_cmdline_user_args():
+		if a.begins_with("--part="):
+			part = a.substr(7)
+	_run()
+
+
+func _frames(n: int) -> void:
+	for i in n:
+		await get_tree().physics_frame
+
+
+func _at(pos: Vector3, look: Vector3) -> void:
+	p.global_position = pos
+	p.velocity = Vector3.ZERO
+	var eye := pos + Vector3(0, 1.55, 0)
+	var d := look - eye
+	p.yaw = atan2(-d.x, -d.z)
+	p.pitch = atan2(d.y, Vector2(d.x, d.z).length())
+	await _frames(2)
+	p._snap_flashlight()
+
+
+## Turn the head smoothly to look at `look` over `n` frames.
+func _turn(look: Vector3, n: int) -> void:
+	var eye := p.camera.global_position
+	var d := look - eye
+	var y1 := atan2(-d.x, -d.z)
+	var p1 := atan2(d.y, Vector2(d.x, d.z).length())
+	var y0 := p.yaw
+	var p0 := p.pitch
+	for i in n:
+		var k := smoothstep(0.0, 1.0, float(i + 1) / n)
+		p.yaw = lerp_angle(y0, y1, k)
+		p.pitch = lerpf(p0, p1, k)
+		await get_tree().physics_frame
+
+
+## Walk toward `to` (flat) over `n` frames.
+func _walk(to: Vector3, n: int) -> void:
+	var a := p.global_position
+	for i in n:
+		var k := float(i + 1) / n
+		var q := a.lerp(to, k)
+		p.global_position = Vector3(q.x, p.global_position.y, q.z)
+		p.bob_t += 0.12
+		await get_tree().physics_frame
+
+
+func _drag(rel: Vector2, n: int) -> void:
+	for i in n:
+		h.drag_mouse(rel)
+		await get_tree().physics_frame
+
+
+func _run() -> void:
+	await get_tree().create_timer(7.5).timeout
+	p = c.player
+	h = c.hands
+	h.sim = true
+	h._hinted = {"door": 1, "drawer": 1, "pocket": 1, "carry": 1}
+	c.ui.title_card("", "", 0.01)
+	p.enabled = true
+	p.light_on = true
+	p.drain = 0.0
+	p.battery = 1.0
+	c.t = 140.0
+	c.flags.gate_closed = true
+	if part == "" or part == "door":
+		await _door()
+	if part == "" or part == "drawer":
+		await _drawer()
+	if part == "" or part == "coat":
+		await _coat()
+	if part == "" or part == "jar":
+		await _jar()
+	if part == "" or part == "slam":
+		await _slam()
+	get_tree().quit()
+
+
+func _door() -> void:
+	# on the porch, the front door shut
+	await _at(Vector3(0.15, 0.05, 1.8), Vector3(0.35, 1.1, 0.0))
+	await _frames(20)
+	await _walk(Vector3(0.2, 0, 1.05), 20)
+	h._physics_process(0.0)
+	h.press()
+	# ease it: a crack, and hold there
+	await _drag(Vector2(0, -2.2), 40)
+	await _drag(Vector2.ZERO, 10)
+	h.release()
+	await _turn(Vector3(-0.2, 1.4, -3.0), 25)
+	await _frames(30)
+	await _turn(Vector3(0.35, 1.0, -0.2), 15)
+	h._physics_process(0.0)
+	h.press()
+	await _drag(Vector2(0, -7.0), 18)
+	h.release()
+	await _frames(30)
+	await _walk(Vector3(0.3, 0, -1.8), 45)
+	await _frames(10)
+
+
+func _drawer() -> void:
+	await _at(Vector3(-3.4, 0.05, -10.35), Vector3(-3.4, 0.8, -11.28))
+	await _frames(20)
+	h._physics_process(0.0)
+	h.press()
+	await _drag(Vector2(0, 3.0), 40)
+	h.release()
+	await _take_near("the brass crank")
+	await _frames(25)
+	await _take_near("a battery")
+	await _frames(40)
+
+
+func _take_near(label: String) -> void:
+	var best: Pickup = null
+	for g in Grabbable.all:
+		if g is Pickup and g.label == label and g.global_position.distance_to(p.global_position) < 2.0:
+			best = g
+	if best == null:
+		print("no pickup ", label)
+		return
+	await _turn(best.global_position + Vector3(0, 0.02, 0), 15)
+	await _frames(12)
+	h._physics_process(0.0)
+	print("take focus ", h.prompt_text())
+	h.press()
+	h.release()
+
+
+func _coat() -> void:
+	await _at(Vector3(0.45, 0.05, -1.55), Vector3(0.75, 1.05, -0.52))
+	await _frames(15)
+	h._physics_process(0.0)
+	print("coat focus ", h.prompt_text())
+	h.press()
+	for i in 80:
+		h.drag_mouse(Vector2(sin(i * 0.7) * 9.0, cos(i * 0.9) * 7.0))
+		await get_tree().physics_frame
+	h.release()
+	await _frames(50)
+
+
+func _jar() -> void:
+	await _at(Vector3(-2.6, 0.05, -10.7), Vector3(-2.6, 0.98, -11.62))
+	await _frames(15)
+	h._physics_process(0.0)
+	h.press()
+	await _frames(10)
+	await _turn(Vector3(-4.0, 1.5, -7.0), 25)
+	await _frames(10)
+	h.throw()
+	await _frames(60)
+
+
+func _slam() -> void:
+	# a hall door: grab it and fling it shut
+	var best: PhysDoor = null
+	var bd := INF
+	for d in PhysDoor.doors:
+		if d.small or d.angle < 0.8:
+			continue
+		var dd: float = d.global_position.distance_to(Vector3(-1.2, 0, -3.0))
+		if dd < bd:
+			bd = dd
+			best = d
+	if best == null:
+		return
+	var tip := best.tip() + Vector3(0, 1.0, 0)
+	var n := (tip - best.global_position)
+	n.y = 0
+	var side := Vector3(n.z, 0, -n.x).normalized() * best.swing
+	var stand := tip - n.normalized() * 0.35 + side * 0.85
+	await _at(Vector3(stand.x, 0.05, stand.z), tip)
+	await _frames(15)
+	best.grab(best.tip() + Vector3(0, 1.0, 0) - n.normalized() * 0.1, p.camera)
+	await _frames(2)
+	# fling it closed: a hard sweep of the hand toward the frame
+	for i in 6:
+		var v := best.hand_point() - best.global_position
+		v.y = 0.0
+		var tangent := best.swing * Vector3(v.z, 0, -v.x)
+		best.drag(-tangent.normalized() * 0.09, p.camera)
+		await get_tree().physics_frame
+	best.release()
+	print("slam w=", best.w, " angle=", best.angle)
+	await _frames(70)
+	print("after angle=", best.angle)

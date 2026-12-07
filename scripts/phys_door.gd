@@ -1,0 +1,267 @@
+class_name PhysDoor
+extends Grabbable
+## A hinged door you swing by hand. Ease it a crack to peek through, hold it
+## shut against something on the other side, or fling it and hear it slam.
+## The leaf is solid (world layer): it stops you, it muffles sound and blocks
+## sight for the creature, and the creature's hands find it like any wall.
+##
+## The node sits on the hinge; local +x runs along the closed leaf. `angle`
+## is how far open (0 shut .. max_open), toward the `swing` side.
+## Small ones (cupboards) use the same code with `small = true`.
+
+const FRICTION := 2.6        # free swing dies away over a fraction of a second
+const SLAM_W := 2.6          # rad/s into the frame: a slam
+const MAX_W := 7.0
+
+static var doors: Array = []
+
+var width := 0.9
+var height := 2.05
+var swing := 1.0
+var max_open := 1.7
+var angle := 0.0
+var w := 0.0                 # angular velocity, rad/s (+ = opening)
+var small := false
+var yaw0 := 0.0
+var leaf: AnimatableBody3D
+var box: BoxShape3D
+var _grab_local := Vector3.ZERO
+var _push := 0.0             # angle your hand asked for since last tick
+var _shove := 0.0            # from the other side (the creature)
+var _creak: AudioStreamPlayer3D
+var _noise_t := 0.0
+var _was_shut := true
+var _pitch := 1.0
+var strain := 0.0            # 0..1: how hard something is pushing on it now
+var opened_by_it := false    # last opened by the creature (a trace)
+
+
+## A door hinged at `hinge` (floor level for doors), leaf running along
+## `along` (horizontal) when shut.
+static func make(parent: Node, hinge: Vector3, along: Vector3, w_: float, h_: float, swing_: float, mat: Material, open := 0.0, small_ := false) -> PhysDoor:
+	var d := PhysDoor.new()
+	d.width = w_
+	d.height = h_
+	d.swing = swing_
+	d.small = small_
+	d.angle = open
+	d.yaw0 = atan2(-along.z, along.x)
+	parent.add_child(d)
+	d.global_position = hinge
+	d._build(mat)
+	return d
+
+
+func _enter_tree() -> void:
+	super()
+	doors.append(self)
+
+
+func _exit_tree() -> void:
+	super()
+	doors.erase(self)
+
+
+func _build(mat: Material) -> void:
+	label = "the cupboard" if small else "the door"
+	verb = "Open"
+	_pitch = randf_range(0.8, 1.15) if not small else randf_range(1.3, 1.7)
+	var th := 0.025 if small else 0.045
+	leaf = AnimatableBody3D.new()
+	leaf.sync_to_physics = false
+	leaf.collision_layer = 1 if not small else LAYER_GRAB
+	leaf.collision_mask = 0
+	add_child(leaf)
+	var cs := CollisionShape3D.new()
+	box = BoxShape3D.new()
+	box.size = Vector3(width, height, th)
+	cs.shape = box
+	cs.position = Vector3(width * 0.5, height * 0.5, 0)
+	leaf.add_child(cs)
+	tag(leaf)
+	Props.box(leaf, Vector3(width, height, th), Vector3(width * 0.5, height * 0.5, 0), mat)
+	if not small:
+		# panels, so it reads as a door and you can see it move in the dark
+		var dark := Props.mat("wood_dark")
+		for side in [-1.0, 1.0]:
+			for py in [0.55, 1.45]:
+				Props.box(leaf, Vector3(width * 0.62, 0.6, 0.012), Vector3(width * 0.5, py, side * (th * 0.5 + 0.004)), dark)
+	var brass := Props.mat("brass")
+	var kh := height * 0.5 if small else 1.0
+	for side in [-1.0, 1.0]:
+		Props.sphere(leaf, 0.028 if not small else 0.014, Vector3(width - 0.08, kh, side * (th * 0.5 + 0.03)), brass)
+	_creak = HandSfx.loop(self, "creak_loop", 2.5 if small else 4.0)
+	_creak.position = Vector3(0, height * 0.5, 0)
+	_apply()
+
+
+func _apply() -> void:
+	rotation = Vector3(0, yaw0 + swing * angle, 0)
+
+
+func is_shut() -> bool:
+	return angle < 0.03
+
+
+func prompt() -> String:
+	if held:
+		return ""
+	return ("Open " if angle < 0.25 else "Close ") + label
+
+
+## The leaf's free edge, in the world.
+func tip() -> Vector3:
+	return global_transform * Vector3(width, 0, 0)
+
+
+func hand_point() -> Vector3:
+	return leaf.global_transform * _grab_local
+
+
+func grab(at: Vector3, cam: Camera3D) -> void:
+	held = true
+	_grab_local = leaf.global_transform.affine_inverse() * at
+	# never right at the hinge: there's no leverage there
+	_grab_local.x = maxf(_grab_local.x, width * 0.45)
+
+
+func release() -> void:
+	held = false
+	_push = 0.0
+
+
+func drag(move: Vector3, _cam: Camera3D) -> void:
+	var p := hand_point()
+	var v := p - global_position
+	v.y = 0.0
+	var r2 := maxf(v.length_squared(), 0.04)
+	# the way the hand point goes as the door opens
+	var tangent := swing * Vector3(v.z, 0, -v.x)
+	_push += move.dot(tangent) / r2
+
+
+func quick(_cam: Camera3D) -> void:
+	# a rough shove: open if mostly shut, otherwise swing it closed
+	w = 2.1 if angle < 0.35 else -2.3
+
+
+## Something pushing from the other side, adding `dw` rad/s toward open.
+## Held, most of it goes into your arms.
+func shove(dw: float, by_it := true) -> void:
+	_shove += dw
+	strain = minf(strain + absf(dw) * 0.8, 1.0)
+	if by_it:
+		opened_by_it = true
+
+
+## Smashed open: out of your hands, flung wide, loud.
+func bash() -> void:
+	if held:
+		held = false
+		let_go.emit()
+	w = MAX_W
+	opened_by_it = true
+	HandSfx.play(self, "slam", tip() + Vector3(0, 1.0, 0), 4.0, 0.8, 7.0)
+	make_noise(tip(), 14.0, "slam")
+
+
+func _physics_process(delta: float) -> void:
+	if held:
+		var want := clampf(_push / maxf(delta, 0.001), -MAX_W, MAX_W)
+		_push = 0.0
+		w = lerpf(w, want, minf(delta * 22.0, 1.0))
+		# your arm takes most of a shove from the far side
+		w += _shove * 0.3
+	else:
+		w *= exp(-(FRICTION * (2.0 if small else 1.0)) * delta)
+		w += _shove
+	_shove = 0.0
+	strain = maxf(strain - delta * 2.0, 0.0)
+	w = clampf(w, -MAX_W, MAX_W)
+	if absf(w) < 0.01:
+		w = 0.0
+		HandSfx.set_level(_creak, 0.0)
+		return
+	var next := angle + w * delta
+	var hit_shut := false
+	var hit_open := false
+	if next <= 0.0:
+		next = 0.0
+		hit_shut = true
+	elif next >= max_open:
+		next = max_open
+		hit_open = true
+	# a door never swings through you: it stops against you
+	if not small and _hits_player(next):
+		w = 0.0
+		HandSfx.set_level(_creak, 0.0)
+		return
+	var speed := absf(w)
+	if hit_shut:
+		if speed > SLAM_W:
+			HandSfx.play(self, "slam", tip() + Vector3(0, height * 0.5, 0), -2.0 if small else 2.0, _pitch * (1.6 if small else 1.0), 6.0)
+			make_noise(tip(), (5.0 if small else 11.0) * minf(speed / SLAM_W, 1.4), "slam")
+		elif speed > 0.15:
+			HandSfx.play(self, "latch", tip() + Vector3(0, height * 0.5, 0), -8.0, _pitch, 3.0)
+			make_noise(tip(), 1.6, "latch")
+		w = 0.0
+	elif hit_open:
+		if speed > 2.0:
+			HandSfx.play(self, "bump", tip() + Vector3(0, height * 0.5, 0), -4.0, 0.7, 4.0)
+			make_noise(tip(), 4.0, "door")
+		w = -w * 0.15
+	if _was_shut and next > 0.0 and not hit_shut:
+		HandSfx.play(self, "latch", tip() + Vector3(0, height * 0.5, 0), -12.0, _pitch * 1.1, 3.0)
+	_was_shut = next <= 0.0
+	angle = next
+	_apply()
+	# the hinges: silent eased slowly, a groan when hurried
+	var level := clampf((speed - 0.35) / 2.2, 0.0, 1.0)
+	HandSfx.set_level(_creak, level, -6.0 if small else 0.0)
+	_creak.pitch_scale = _pitch * (0.85 + speed * 0.06)
+	_noise_t -= delta
+	if level > 0.15 and _noise_t <= 0.0:
+		_noise_t = 0.35
+		make_noise(tip(), 1.5 + level * 5.0, "door")
+
+
+func _hits_player(next: float) -> bool:
+	var space := get_world_3d().direct_space_state
+	var q := PhysicsShapeQueryParameters3D.new()
+	q.shape = box
+	q.collision_mask = 4
+	var b := Basis(Vector3.UP, yaw0 + swing * next)
+	q.transform = Transform3D(b, global_position + b * Vector3(width * 0.5, height * 0.5, 0))
+	q.margin = 0.02
+	return not space.intersect_shape(q, 1).is_empty()
+
+
+## Is a door in the way of a walk from `a` to `b` (flat)? The nearest one
+## that blocks, or null. Doors swung wide are out of the way.
+static func blocking(a: Vector3, b: Vector3) -> PhysDoor:
+	var best: PhysDoor = null
+	var best_d := INF
+	for d in doors:
+		if d.small or not d.is_inside_tree() or d.angle > d.max_open - 0.35:
+			continue
+		var h: Vector3 = d.global_position
+		if absf(h.y - a.y) > 1.5:
+			continue
+		var t: Vector3 = d.tip()
+		if _segments_cross(Vector2(a.x, a.z), Vector2(b.x, b.z), Vector2(h.x, h.z), Vector2(t.x, t.z)):
+			var dd := a.distance_to((h + t) * 0.5)
+			if dd < best_d:
+				best_d = dd
+				best = d
+	return best
+
+
+static func _segments_cross(p1: Vector2, p2: Vector2, q1: Vector2, q2: Vector2) -> bool:
+	var r := p2 - p1
+	var s := q2 - q1
+	var den := r.cross(s)
+	if absf(den) < 1e-6:
+		return false
+	var t := (q1 - p1).cross(s) / den
+	var u := (q1 - p1).cross(r) / den
+	return t >= 0.0 and t <= 1.0 and u >= -0.05 and u <= 1.05

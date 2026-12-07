@@ -51,6 +51,9 @@ var breath := 1.0
 const BREATH_HOLD := 6.0
 const BREATH_BACK := 4.0
 var _crouch := 0.0
+## Your hands (Hands): doors, drawers, pockets, things to carry. While they
+## hold something, the mouse moves the hand instead of your eyes.
+var hands = null
 
 
 func _ready() -> void:
@@ -136,14 +139,23 @@ func _unhandled_input(event: InputEvent) -> void:
 		var rel: Vector2 = event.screen_relative
 		if rel == Vector2.ZERO:
 			rel = event.relative * 4.0
+		if hands != null and hands.steals_look():
+			hands.drag_mouse(rel)
+			return
 		yaw -= rel.x * SENS
 		pitch = clampf(pitch - rel.y * SENS, -1.35, 1.35)
 		if hidden != "":
 			# you can only look out the way the gap faces
 			yaw = _hide_yaw + clampf(angle_difference(_hide_yaw, yaw), -0.9, 0.9)
 			pitch = clampf(pitch, -0.5, 0.4)
-	elif event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT:
-		burst_requested.emit()
+	elif event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT:
+		if not event.pressed:
+			if hands != null:
+				hands.release()
+		elif hands == null or not hands.press():
+			burst_requested.emit()
+	elif event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_RIGHT and hands != null and hands.throw():
+		get_viewport().set_input_as_handled()
 	elif event.is_action_pressed("burst"):
 		burst_requested.emit()
 	elif event.is_action_pressed("flashlight"):
@@ -151,7 +163,8 @@ func _unhandled_input(event: InputEvent) -> void:
 		click_player.play()
 		made_sound.emit(global_position, 2.2, "click")
 	elif event.is_action_pressed("interact"):
-		interact_requested.emit()
+		if hands == null or not hands.quick():
+			interact_requested.emit()
 
 
 func _physics_process(delta: float) -> void:
