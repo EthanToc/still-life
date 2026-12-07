@@ -129,27 +129,79 @@ void fragment() {
 	dlod = exp2(ceil(log2(clamp(px, 0.25, 64.0))));
 	float h = hash(floor(cell / lod));
 	vec3 col = base_color;
+	// big, soft variation every surface gets: age, damp, sun-fading. Low
+	// frequency, so it never aliases and needs no lod.
+	float age = vnoise(cell * 0.035 + 31.0);
 	if (pattern == 0) {
 		col = mix(base_color, alt_color, step(0.72, h) * 0.8 + h * 0.15);
+		col *= 0.9 + 0.2 * vnoise(cell * 0.07 + 3.0);
 	} else if (pattern == 1) {
+		// boards: each its own tone, butt joints, grain running along the
+		// board, the odd dark knot
 		float plank = floor(cell.x / 5.0);
 		float seg = floor((cell.y + hash(vec2(plank, 1.0)) * 40.0) / 40.0);
 		col = mix(base_color, alt_color, hash(vec2(plank, seg)) * 0.8);
+		if (lod < 2.0) {
+			float grain = vnoise(vec2(cell.x * 1.3 + plank * 17.0, cell.y * 0.07 + seg * 5.0));
+			col *= 0.86 + 0.24 * grain;
+			vec2 kc = vec2(plank, floor(cell.y / 14.0));
+			if (hash(kc + 7.7) > 0.9) {
+				vec2 kp = vec2(plank * 5.0 + 1.0 + floor(hash(kc) * 3.0), kc.y * 14.0 + 3.0 + floor(hash(kc + 1.0) * 8.0));
+				float kd = length((cell - kp) * vec2(1.0, 0.6));
+				col *= kd < 1.0 ? 0.55 : (kd < 2.2 ? 0.82 : 1.0);
+			}
+			// the joint at the end of each length of board
+			if (mod(cell.y + hash(vec2(plank, 1.0)) * 40.0, 40.0) < 1.0) col *= 0.7;
+		}
 		// seams average out once they're thinner than a pixel
 		col *= lod >= 4.0 ? 0.92 : (mod(cell.x, 5.0) < 1.0 ? 0.6 : 1.0);
 		col *= 0.92 + 0.08 * h;
 	} else if (pattern == 2) {
+		// 1950s wallpaper: a broad stripe and, between, a small sprig
+		// motif on a half-drop, printed slightly darker than the ground
 		col = lod >= 4.0 ? mix(base_color, alt_color, 0.375) : (mod(cell.x, 8.0) < 3.0 ? alt_color : base_color);
+		if (lod < 2.0) {
+			vec2 t = vec2(mod(cell.x, 8.0), mod(cell.y + (mod(floor(cell.x / 8.0), 2.0) * 5.0), 10.0));
+			bool sprig = (t.x == 5.0 && t.y >= 3.0 && t.y <= 6.0) || (t.y == 4.0 && (t.x == 4.0 || t.x == 6.0));
+			bool bud = t.x == 5.0 && t.y == 2.0;
+			if (sprig) col = mix(col, alt_color * 0.8, 0.7);
+			if (bud) col = mix(col, vec3(0.5, 0.26, 0.22), 0.45);
+			// the line between two drops of paper
+			if (mod(cell.x, 24.0) < 1.0) col *= 0.88;
+		}
 		col *= 0.93 + 0.07 * h;
+		// damp: tea-coloured blotches, darker at their edges
+		float damp = smoothstep(0.6, 0.78, age);
+		col = mix(col, col * vec3(0.86, 0.76, 0.58), damp * 0.7);
+		col *= 1.0 - 0.15 * smoothstep(0.02, 0.0, abs(age - 0.64));
 	} else if (pattern == 3) {
 		bool grout = mod(cell.x, 6.0) < 1.0 || mod(cell.y, 6.0) < 1.0;
-		col = grout ? alt_color : base_color * (0.94 + 0.06 * hash(floor(cell / 6.0)));
+		vec2 tile = floor(cell / 6.0);
+		col = grout ? alt_color * (0.75 + 0.3 * age) : base_color * (0.92 + 0.08 * hash(tile));
+		// the odd cracked or chipped tile
+		if (!grout && lod < 2.0 && hash(tile + 4.4) > 0.93) {
+			vec2 lc = mod(cell, 6.0);
+			if (abs(lc.x - lc.y - (hash(tile) * 2.0 - 1.0)) < 0.6) col *= 0.6;
+		}
 		if (lod >= 4.0) col = mix(base_color, alt_color, 0.3);
 	} else if (pattern == 4) {
 		col = flesh(cell);
 	} else if (pattern == 5) {
 		col = lod >= 2.0 ? mix(base_color, alt_color, 0.5) : (mod(cell.x + cell.y, 2.0) < 1.0 ? base_color : alt_color);
 		col *= 0.92 + 0.08 * h;
+		// worn: rubbed pale and faded in patches, a few old stains
+		float wear = smoothstep(0.58, 0.82, vnoise(cell * 0.06 + 9.0));
+		float lum0 = dot(col, vec3(0.3, 0.59, 0.11));
+		col = mix(col, vec3(lum0) * 1.12, wear * 0.45);
+		col *= 1.0 - 0.22 * smoothstep(0.7, 0.8, age);
+	}
+	// grime: walls and furniture darken toward the floor and into the
+	// ceiling corner, like dirt and soot that a box world doesn't have
+	if (abs(onrm.y) < 0.5 && pattern != 4) {
+		float fl = wpos.y >= 5.59 ? 5.6 : (wpos.y >= 2.79 ? 2.8 : (wpos.y >= -0.01 ? 0.0 : -2.6));
+		float up = wpos.y - fl;
+		col *= 1.0 - 0.28 * (1.0 - smoothstep(0.0, 0.32, up));
+		col *= 1.0 - 0.2 * smoothstep(2.25, 2.58, up) * step(up, 2.62);
 	}
 
 	if (is_mimic > 0.5) {
