@@ -136,7 +136,7 @@ func _piece(axis: String, c: float, a: float, b: float, ylo: float, yhi: float, 
 
 ## Steps from (z_start, y_start) to (z_end, y_end) between x0 and x1, with a
 ## smooth ramp underneath for the walker.
-func stairs(x0: float, x1: float, z_start: float, z_end: float, y_start: float, y_end: float, mat: String) -> void:
+func stairs(x0: float, x1: float, z_start: float, z_end: float, y_start: float, y_end: float, mat: String, solid := true) -> void:
 	var dz := z_end - z_start
 	var dy := y_end - y_start
 	var n := int(ceil(absf(dy) / 0.19))
@@ -145,6 +145,8 @@ func stairs(x0: float, x1: float, z_start: float, z_end: float, y_start: float, 
 		var zb := z_start + dz * float(i + 1) / n
 		var ytop := y_start + dy * float(i + 1) / n if dy > 0.0 else y_start + dy * float(i) / n
 		var ybot := minf(y_start, y_end)
+		if not solid:
+			ybot = ytop - 0.22  # open treads: room underneath
 		var hh := maxf(ytop - ybot, 0.04)
 		Props.box(root, Vector3(x1 - x0, hh, absf(zb - za)), Vector3((x0 + x1) * 0.5, ybot + hh * 0.5, (za + zb) * 0.5), m(mat))
 	var L := sqrt(dz * dz + dy * dy)
@@ -285,7 +287,7 @@ func _hedge(a: Vector3, b: Vector3, h: float) -> void:
 
 func _house() -> void:
 	# floor, with the cellar stairwell cut out
-	slab(-6.0, -12.0, 6.0, 0.0, 0.0, "floor_wood", [-6.0, -11.6, -4.9, -7.6])
+	slab(-6.0, -12.0, 6.0, 0.0, 0.0, "floor_wood", [-1.1, -7.8, -0.1, -4.6])
 	room("hall", -1.2, -12.0, 1.2, 0.0, 0.0)
 	room("dining", -6.0, -6.0, -1.2, 0.0, 0.0)
 	room("kitchen", -6.0, -12.0, -1.2, -6.0, 0.0)
@@ -311,14 +313,16 @@ func _house() -> void:
 	wall("x", -5.0, 1.2, 6.0, 0.0, H, "wall_hall", "wall_living", [[3.6, 1.0, 0.0, 2.1]])
 	wall("x", -9.0, 1.2, 6.0, 0.0, H, "wall_bath", "wall_hall", [])
 	# stairs up: west half of the hall, rising north
-	stairs(-1.1, -0.1, -4.2, -8.6, 0.0, UP, "wood_dark")
-	boxc(Vector3(0.06, 0.9, 4.4), Vector3(-0.08, UP * 0.5 + 0.45, -6.4), "wood_dark")
-	# cellar stairwell in the kitchen's west corner, behind a locked door
-	stairs(-6.0, -4.9, -7.6, -11.6, 0.0, CELLAR, "wood_dark")
-	wall("z", -4.9, -11.6, -6.5, 0.0, H, "wall_kitchen", "wall_kitchen", [[-7.05, 0.9, 0.0, 2.1]])
-	wall("x", -6.5, -6.0, -4.9, 0.0, H, "wall_kitchen", "wall_kitchen", [])
-	door("cellar", Vector3(-4.9, 1.05, -7.05), Vector3(0.08, 2.1, 0.9))
-	inter("cellar_door", Vector3(-4.85, 1.1, -7.05), "Cellar door")
+	# stairs up: west half of the hall, rising north, boxed in on the hall
+	# side. Underneath them, behind a low door at the back, the cellar
+	# stairs go down the other way.
+	stairs(-1.1, -0.1, -4.2, -8.6, 0.0, UP, "wood_dark", false)
+	wall("z", -0.1, -8.6, -4.2, 0.0, UP, "wall_hall", "wall_hall", [])
+	boxc(Vector3(0.06, 0.9, 4.4), Vector3(-0.08, UP * 0.5 + 0.45 + 0.1, -6.4), "wood_dark")
+	wall("x", -8.6, -1.2, -0.1, 0.0, UP, "wall_hall", "wall_hall", [[-0.65, 0.8, 0.0, 2.05]])
+	door("cellar", Vector3(-0.65, 1.02, -8.62), Vector3(0.8, 2.05, 0.06))
+	inter("cellar_door", Vector3(-0.65, 1.1, -8.75), "A low door behind the stairs")
+	stairs(-1.1, -0.1, -7.8, -4.6, 0.0, CELLAR, "wood_dark")
 	# porch
 	boxc(Vector3(5.0, 0.04, 2.4), Vector3(0, 0.02, 1.2), "wood", false)
 	boxc(Vector3(5.4, 0.12, 2.8), Vector3(0, 2.75, 1.3), "roof", false)
@@ -463,7 +467,7 @@ func _cellar() -> void:
 	wall("z", 6.0, -12.0, 0.0, y, H, "concrete", null, [])
 	room("cellar", -6.0, -12.0, 6.0, 0.0, y)
 	# stair rail on the open side
-	boxc(Vector3(0.06, 1.0, 4.0), Vector3(-4.85, y + 0.5 + 1.3, -9.6), "wood_dark", false)
+	boxc(Vector3(0.06, 1.0, 3.2), Vector3(-0.05, y + 0.5 + 1.3, -6.2), "wood_dark", false)
 	# generator, breaker panel, coal bin, the steel door behind it
 	boxc(Vector3(1.4, 1.0, 0.9), Vector3(2.0, y + 0.5, -10.6), "metal")
 	Props.cyl(root, 0.18, 0.18, 0.5, Vector3(1.4, y + 1.25, -10.6), m("metal"))
@@ -481,8 +485,8 @@ func _cellar() -> void:
 	var mat := StandardMaterial3D.new()
 	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	mat.albedo_color = Color(0.45, 0.9, 0.4)
-	for p in [Vector3(-5.2, y + 0.01, -11.2), Vector3(-3.8, y + 0.01, -11.0), Vector3(-2.2, y + 0.01, -10.8),
-			Vector3(-0.6, y + 0.01, -10.7), Vector3(0.8, y + 0.01, -10.6)]:
+	for p in [Vector3(-0.4, y + 0.01, -3.9), Vector3(0.5, y + 0.01, -5.3), Vector3(1.1, y + 0.01, -6.8),
+			Vector3(1.5, y + 0.01, -8.3), Vector3(1.9, y + 0.01, -9.7)]:
 		var mk := MeshInstance3D.new()
 		var pm := PlaneMesh.new()
 		pm.size = Vector2(0.18, 0.18)

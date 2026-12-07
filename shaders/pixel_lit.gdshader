@@ -103,7 +103,7 @@ void fragment() {
 	vec2 d = fwidth(uv);
 	float px = max(max(d.x, d.y), 1e-4);
 	lod = exp2(ceil(log2(max(px, 1.0))));
-	dlod = exp2(ceil(log2(clamp(px, 0.25, 64.0))));
+	dlod = exp2(round(log2(clamp(px, 0.25, 64.0))));
 	float h = hash(floor(cell / lod));
 	vec3 col = base_color;
 	if (pattern == 0) {
@@ -155,9 +155,7 @@ void fragment() {
 	moon *= 1.0 - smoothstep(1.5, 5.0, eye_d);
 	// dither only where it reads as shading: near black, or far away, it
 	// broke into sparse specks, so there it just fades smoothly
-	if (moon * 12.0 > 1.0 && lod < 2.0) {
-		moon = floor(moon * 12.0 + bayer4(floor(uv / dlod))) / 12.0;
-	}
+	moon = floor(moon * 12.0 + bayer4(floor(uv / dlod))) / 12.0;
 	EMISSION = vec3(0.72, 0.78, 0.92) * moon;
 }
 
@@ -168,10 +166,8 @@ void light() {
 	vec2 uv = face_uv(opos, onrm) / texel_size;
 	float b = bayer4(floor(uv / dlod));
 	float q = floor(clamp(i, 0.0, 1.5) * light_levels + b) / light_levels;
-	// no dither in the last step to black or in the distance (sparse specks)
-	if (i * light_levels < 1.0 || lod >= 2.0) {
-		q = min(i, 1.5);
-	}
+	// the last step to black dithers too (sparser and sparser dots), in
+	// cells about one screen pixel big, pinned to the surface
 	if (i > 0.0001) {
 		DIFFUSE_LIGHT += c / i * q;
 	}
