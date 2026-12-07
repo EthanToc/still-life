@@ -11,7 +11,11 @@ extends Node
 ## move makes noise through `noise` (pos, reach, kind), the same events the
 ## creature hears your footsteps by.
 
-const REACH := 1.15        # an arm's length and a lean: your hand really gets there (FPArms)
+const REACH := 1.3         # how far your eyes look for something to take hold of
+## How far your hand gets from your shoulder (FPArms' arm, palm and fingers):
+## only what it can really reach can be taken hold of.
+const ARM := 0.8
+const SHOULDER := Vector3(-0.19, -0.27, 0.08)   # the left one, from your eyes, turned with your body (not your head)
 const MOUSE := 0.0024        # metres of hand travel per pixel of mouse
 const MASK := 1 | 2 | Grabbable.LAYER_GRAB
 
@@ -161,7 +165,7 @@ func _physics_process(_delta: float) -> void:
 			release()
 		elif not held.held:
 			held = null
-		elif held.hand_point().distance_to(player.camera.global_position) > REACH + 0.7:
+		elif not in_reach(held.hand_point(), 0.25):
 			# walked off, or it pulled away from you
 			release()
 		elif held is PhysDoor and not held.small:
@@ -174,6 +178,27 @@ func _physics_process(_delta: float) -> void:
 	focus_mimic = null
 	if not player.enabled or (player.hidden != "" and not player.walk_in):
 		return
+	_look_for()
+	if (focus != null or focus_mimic != null) and not in_reach(_focus_at):
+		focus = null
+		focus_mimic = null
+
+
+## Within your arm's reach (plus `slack`), from your left shoulder.
+func in_reach(p: Vector3, slack := 0.0) -> bool:
+	return p.distance_to(shoulder(SHOULDER)) <= ARM + slack
+
+
+## Where a shoulder is (offset from the eyes): it turns with your body, not
+## with your head, so looking down doesn't bring it closer to the floor.
+func shoulder(off: Vector3) -> Vector3:
+	return player.camera.global_position + player.global_transform.basis * off
+
+
+var _focus_at := Vector3.ZERO
+
+
+func _look_for() -> void:
 	var cam := player.camera
 	var from := cam.global_position
 	var to := from - cam.global_transform.basis.z * REACH
@@ -186,6 +211,7 @@ func _physics_process(_delta: float) -> void:
 		var g = _grab_of(h.collider)
 		if g != null:
 			focus = g
+			_focus_at = h.position
 			# something small just inside an open drawer wins over the drawer
 			if not (g is Pickup):
 				var q3 := PhysicsRayQueryParameters3D.create(from, to, Grabbable.LAYER_GRAB)
@@ -195,16 +221,19 @@ func _physics_process(_delta: float) -> void:
 					var g3 = _grab_of(h3.collider)
 					if g3 is Pickup:
 						focus = g3
+						_focus_at = h3.position
 			return
 		var m := _mimic_of(h.collider)
 		if m != null:
 			focus_mimic = m
+			_focus_at = h.position
 			return
 	# small things just behind a cupboard face or a shelf lip: forgive a few cm
 	var q2 := PhysicsRayQueryParameters3D.create(from, to, Grabbable.LAYER_GRAB)
 	var h2 := space.intersect_ray(q2)
 	if not h2.is_empty() and from.distance_to(h2.position) < hit_d + 0.12:
 		focus = _grab_of(h2.collider)
+		_focus_at = h2.position
 
 
 static func _grab_of(o) -> Grabbable:

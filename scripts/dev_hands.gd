@@ -115,8 +115,9 @@ func _door() -> void:
 	# on the porch, the front door shut
 	await _at(Vector3(0.15, 0.05, 1.8), Vector3(0.35, 1.1, 0.0))
 	await _frames(20)
-	await _walk(Vector3(0.2, 0, 0.7), 20)
+	await _walk(Vector3(0.2, 0, 0.5), 30)
 	h._physics_process(0.0)
+	print("door focus ", h.prompt_text())
 	h.press()
 	# ease it: a crack, and hold there
 	await _drag(Vector2(0, -2.2), 40)
@@ -358,9 +359,10 @@ func _doors_report() -> void:
 
 
 func _drawer() -> void:
-	await _at(Vector3(-3.4, 0.05, -10.62), Vector3(-3.4, 0.8, -11.28))
+	await _at(Vector3(-3.4, 0.05, -10.85), Vector3(-3.4, 0.8, -11.28))
 	await _frames(20)
 	h._physics_process(0.0)
+	print("drawer focus ", h.prompt_text())
 	h.press()
 	await _drag(Vector2(0, 3.0), 40)
 	h.release()
@@ -403,7 +405,7 @@ func _take_near(label: String) -> void:
 
 
 func _coat() -> void:
-	await _at(Vector3(0.55, 0.05, -1.25), Vector3(0.75, 1.05, -0.52))
+	await _at(Vector3(0.6, 0.05, -1.0), Vector3(0.75, 1.05, -0.52))
 	await _frames(15)
 	h._physics_process(0.0)
 	print("coat focus ", h.prompt_text())
@@ -416,7 +418,7 @@ func _coat() -> void:
 
 
 func _jar() -> void:
-	await _at(Vector3(-2.6, 0.05, -10.9), Vector3(-2.6, 0.98, -11.62))
+	await _at(Vector3(-2.6, 0.05, -11.1), Vector3(-2.6, 0.98, -11.62))
 	await _frames(15)
 	h._physics_process(0.0)
 	h.press()

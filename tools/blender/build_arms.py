@@ -38,9 +38,9 @@ FINGERS = {  # x offset toward the little finger (times side), knuckle z back, p
 def rig_bones():
     bones = []
     for side, s in (("L", -1.0), ("R", 1.0)):
-        S = V((s * 0.2, -0.32, 0.14))
-        E = S + V((0, 0, -0.3))
-        W = E + V((0, 0, -0.26))
+        S = V((s * 0.19, -0.27, 0.08))
+        E = S + V((0, 0, -0.32))
+        W = E + V((0, 0, -0.3))
         K = W + V((0, 0, -0.088))
         up = V((0, 1, 0))
         bones.append([side + "_upper", None, S, E, up])

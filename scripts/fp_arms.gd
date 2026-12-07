@@ -15,8 +15,8 @@ extends Node3D
 const ARMS := "res://art/player/arms.glb"
 const RIG := "res://art/player/arms_rig.json"
 const TORCH := "res://art/player/flashlight.glb"
-const UPPER := 0.3
-const FORE := 0.26
+const UPPER := 0.32
+const FORE := 0.3
 # fingers: thumb, index, middle, ring, pinky
 const FINGERS := ["thumb", "index", "middle", "ring", "pinky"]
 const BEND := [0.9, 1.25, 1.45, 1.0]   # how far each joint (and the next) folds at curl 1, radians
@@ -45,8 +45,6 @@ var _fresh := true
 ## "throw", "grabbed", "rest") with what it holds at `demo_at` (camera space).
 var demo := ""
 var demo_at := Vector3(-0.05, -0.1, -0.5)
-var _lean := Vector3.ZERO   # the left shoulder brought forward to reach
-var _lean_to := Vector3.ZERO
 var last_want := {}     # bone -> [head, dir, up] it was last put at (camera space)
 
 
@@ -145,14 +143,7 @@ func _want(s: int) -> Array:
 		if not hit.is_empty():
 			to = hit[0]
 			n = hit[1]
-	var sh: Vector3 = _bones["L_upper"].h0
-	# out of arm's reach: you lean in after it (the shoulder comes forward)
-	_lean_to = Vector3.ZERO
-	if kind in ["door", "pocket", "carry"]:
-		var need := (to - sh).length() - (UPPER + FORE) * 0.95
-		if need > 0.0:
-			_lean_to = (to - sh).normalized() * minf(need, 0.55)
-	sh += _lean_to
+	var sh: Vector3 = to_local(hands.shoulder(_bones["L_upper"].h0)) if hands != null else _bones["L_upper"].h0
 	if (to - sh).length() > (UPPER + FORE) * 0.97:
 		to = sh + (to - sh).normalized() * (UPPER + FORE) * 0.97
 	var fwd := (to - sh).normalized()
@@ -215,7 +206,6 @@ func _process(delta: float) -> void:
 		var c: Array = _c[s]
 		for j in 5:
 			c[j] = lerpf(c[j], w[3][j], minf(delta * 12.0, 1.0) if not _fresh else 1.0)
-	_lean = _lean.lerp(_lean_to, minf(delta * 8.0, 1.0))
 	_fresh = false
 	_pose()
 	_place_torch()
@@ -243,7 +233,7 @@ func _pose() -> void:
 	for s in 2:
 		var side := "L" if s == 0 else "R"
 		var sx := -1.0 if s == 0 else 1.0
-		var S: Vector3 = (_bones[side + "_upper"].h0 as Vector3) + (_lean if s == 0 else Vector3.ZERO)
+		var S: Vector3 = to_local(hands.shoulder(_bones[side + "_upper"].h0)) if hands != null else _bones[side + "_upper"].h0
 		var W: Vector3 = _w[s]
 		var hf: Vector3 = _f[s]
 		var hu: Vector3 = _u[s]
