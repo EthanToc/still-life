@@ -33,6 +33,9 @@ uniform float sculpt = 0.0;
 uniform vec3 flesh_color : source_color = vec3(0.5, 0.43, 0.4);
 uniform vec3 flesh_dark : source_color = vec3(0.17, 0.1, 0.1);
 uniform vec3 hide_grey : source_color = vec3(0.47, 0.45, 0.44);
+// > 0 on the creature's eyes: they throw the torch back like a cat's
+uniform float eyeshine = 0.0;
+uniform vec3 eye_fwd = vec3(0.0, 0.0, 1.0);   // where its head faces (world)
 
 // 0 = your eyes are set for the flashlight (everything else is black),
 // 1 = adjusted to the dark (faint grey moonlight, no colour).
@@ -121,7 +124,9 @@ void fragment() {
 	vec2 d = fwidth(uv);
 	float px = max(max(d.x, d.y), 1e-4);
 	lod = exp2(ceil(log2(max(px, 1.0))));
-	dlod = exp2(round(log2(clamp(px, 0.25, 64.0))));
+	// ceil, not round: a cell must never be smaller than a screen pixel, or
+	// the pattern aliases and glistens as you move (Ethan, 2026-12-07)
+	dlod = exp2(ceil(log2(clamp(px, 0.25, 64.0))));
 	float h = hash(floor(cell / lod));
 	vec3 col = base_color;
 	if (pattern == 0) {
@@ -172,10 +177,33 @@ void fragment() {
 	// it's black, so going without the torch feels blind
 	float eye_d = distance(wpos, CAMERA_POSITION_WORLD);
 	moon *= 1.0 - smoothstep(1.5, 5.0, eye_d);
-	// no dither here: at these faint levels each dither step is a lone
-	// bright speck that glistened as you moved (bathroom tiles, Ethan
-	// 2026-12-07). The film grain on top gives the dark its texture.
+	// dithered grey night vision (Ethan likes it). Cells are at least a
+	// screen pixel (dlod), so they sit still on the surface instead of
+	// glistening.
+	// The faintest step never goes sparser than one cell in four: lone
+	// dots on black read as specks, a quarter-tone reads as grey.
+	float mv = moon * 12.0;
+	if (mv < 1.0) mv = mv < 0.12 ? 0.0 : max(mv, 0.25);
+	moon = floor(mv + bayer4(floor(uv / dlod))) / 12.0;
 	EMISSION = vec3(0.72, 0.78, 0.92) * moon;
+	if (eyeshine > 0.0 && flash_pos.y > -500.0) {
+		// retroreflection: needs the torch's light to reach the eye (inside
+		// the beam or its spill just outside it) and the eye to face you.
+		// Brightest in the spill, where the rest of it is still in the dark:
+		// two or three pale points sitting in a corner.
+		vec3 d = wpos - flash_pos;
+		float dist = length(d);
+		float r = acos(clamp(dot(d / max(dist, 1e-3), flash_dir), -1.0, 1.0)) / radians(27.0);
+		float reach = smoothstep(2.1, 1.05, r);
+		float lit_on = 1.0 - 0.55 * smoothstep(0.95, 0.6, r);
+		vec3 to_cam = normalize(CAMERA_POSITION_WORLD - wpos);
+		float facing = smoothstep(0.35, 0.85, dot(normalize(eye_fwd), to_cam));
+		float range = 1.0 - smoothstep(7.0, 14.0, dist);
+		// it catches for a moment as the angle changes, never a steady lamp
+		float glint = reach * lit_on * facing * range * eyeshine;
+		glint *= 0.75 + 0.25 * sin(TIME * 7.0 + wpos.x * 40.0);
+		EMISSION += vec3(0.85, 0.9, 0.62) * glint * 1.6;
+	}
 }
 
 // The torch's beam pattern, like a cheap reflector torch: a hot centre, a

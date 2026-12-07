@@ -33,9 +33,40 @@ func _shot(name: String, wait := 0.4) -> void:
 	get_tree().root.get_texture().get_image().save_png("%s/%s.png" % [out, name])
 
 
+func _eyes() -> void:
+	# the creature standing in the living room's far corner, in the dark
+	var p: Player = c.player
+	var body := CreatureBody.new()
+	c.world.add_child(body)
+	body.global_position = Vector3(4.6, 0.0, -4.3)
+	var me := Vector3(2.0, 0.05, -0.8)
+	var f := (me - body.global_position)
+	body.rotation.y = atan2(f.x, f.z)
+	body.set_skin({})
+	body.apply(Poses.stand())
+	var to := atan2(-(body.global_position.x - me.x), -(body.global_position.z - me.z))
+	for k in [["a_on_it", -0.4], ["b_beside", -0.05], ["c_further", 0.15], ["d_far_off", 0.35], ["d_torch_off", 0.0]]:
+		p.light_on = k[0] != "d_torch_off"
+		await _at(me, to + k[1], -0.1)
+		await _shot("eyes_" + k[0], 2.0)
+	body.set_skin(Poses.skin("armchair"))
+	p.light_on = true
+	await _at(me, to - 0.05, -0.1)
+	await _shot("eyes_e_under_dust_sheet", 2.0)
+
+
 func _run() -> void:
 	await get_tree().create_timer(5.0).timeout
 	var p: Player = c.player
+	if "--eyes" in OS.get_cmdline_user_args():
+		c.ui.visible = false
+		c.night = 1.0
+		c.t = 999.0
+		c.flags.power_cut = true
+		c._set_power(false)
+		await _eyes()
+		get_tree().quit()
+		return
 	c.ui.visible = false
 	await _shot("00_arrival")
 	p.light_on = false
@@ -70,6 +101,10 @@ func _run() -> void:
 	await _shot("11_living_torch_off", 5.0)
 	await _at(Vector3(-4.5, 0.05, -9.5), PI * 0.5, -0.2)
 	await _shot("12_kitchen_torch_off", 1.0)
-	await _at(Vector3(-0.5, 0.05, -10.5), -PI * 0.5)
+	await _at(Vector3(0.6, 0.05, -10.5), -PI * 0.5)
 	await _shot("13_bathroom_torch_off", 1.0)
+	await _at(Vector3(0.75, 0.05, -10.4), -PI * 0.5 + 0.05)
+	await _shot("13b_bathroom_torch_off_moved", 0.3)
+	await _at(Vector3(12.0, 0.05, -4.0), -PI * 0.5)
+	await _shot("14_garage_torch_off", 1.0)
 	get_tree().quit()
