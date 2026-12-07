@@ -95,6 +95,25 @@ Open the folder in Godot 4.3 or newer and press F5.
   use makes it less likely to fall for that one again, and it starts looking in
   the hiding places you use (`Brain.lure_trust`, `hide_check`, `flush_chance`).
 
+### Organs: how it makes the shapes
+
+It doesn't reshape itself. It uses parts of its own body, on purpose:
+
+- **Frill**: quills round the back of its skull with skin between. Laid back
+  it's a mane; flared down round its bowed head it's a lamp shade (its eyes
+  hang where the bulb would be); flared flat it's a threat display.
+- **Spines**: eight quills down its back that rise in a ripple. Hackles when
+  it rears, fronds when it's a plant.
+- **Bladders**: five sacs (belly, back, throat, both forearms) it blows up
+  into the plant's pot, the coat's bulk, the armchair's seat, arms and back.
+- **Sheet**: it pulls the skin of its cloak over the bladders as a dust sheet.
+
+Going into a disguise it sets its body first, then the skin, then blows up the
+bladders, raises the spines and snaps the frill open last, each part a little
+past the mark and back (`CreatureBody.FOLD`). Coming out, the organs go first
+(`CreatureBody.UNFOLD`). Dev: `-- --motion=match` renders each disguise beside
+the real prop.
+
 ## Look
 
 Everything renders at 320x180 and is scaled up. `shaders/pixel_lit.gdshader`

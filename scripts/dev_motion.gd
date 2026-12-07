@@ -18,20 +18,8 @@ var phase := 0.0
 var props: Array = []
 var shake := 0.0
 
-const UNFOLD := {  # it stands up first, then the arms come down, the head last
-	"legs": Vector2(0.0, 0.6), "belly_r": Vector2(0.0, 0.6),
-	"spine": Vector2(0.1, 0.7), "chest_r": Vector2(0.1, 0.7), "chest_fwd": Vector2(0.1, 0.7),
-	"arms": Vector2(0.2, 0.8), "spread": Vector2(0.2, 0.8), "curl": Vector2(0.2, 0.8),
-	"cloak": Vector2(0.3, 0.95), "cloak_len": Vector2(0.3, 0.95), "cloak_o": Vector2(0.3, 0.95), "web_sag": Vector2(0.3, 0.95),
-	"neck": Vector2(0.45, 1.0), "head_dir": Vector2(0.5, 1.0), "head_up": Vector2(0.5, 1.0), "jaw": Vector2(0.5, 1.0),
-}
-const FOLD := {  # head down first, arms into place, the cloak, and it sinks last
-	"neck": Vector2(0.0, 0.5), "head_dir": Vector2(0.0, 0.5), "head_up": Vector2(0.0, 0.5), "jaw": Vector2(0.0, 0.3),
-	"arms": Vector2(0.1, 0.7), "spread": Vector2(0.1, 0.7), "curl": Vector2(0.1, 0.7),
-	"spine": Vector2(0.2, 0.8), "chest_r": Vector2(0.2, 0.8), "chest_fwd": Vector2(0.2, 0.8),
-	"cloak": Vector2(0.3, 0.95), "cloak_len": Vector2(0.3, 0.95), "cloak_o": Vector2(0.3, 0.95), "web_sag": Vector2(0.3, 0.95),
-	"legs": Vector2(0.35, 1.0), "belly_r": Vector2(0.35, 1.0),
-}
+const UNFOLD := CreatureBody.UNFOLD
+const FOLD := CreatureBody.FOLD
 var clock := 0.0
 
 
@@ -75,6 +63,7 @@ func _run() -> void:
 		"wall": await _wall()
 		"chair": await _chair()
 		"poses": await _poses()
+		"match": await _match()
 	get_tree().quit()
 
 
@@ -134,7 +123,7 @@ func _skin(kind: String, wall := false) -> void:
 		body.set_skin({})
 	elif wall:
 		var m := {}
-		for r in ["torso", "spine", "head", "ribs", "web", "limbs", "hands"]:
+		for r in body.parts.keys():
 			m[r] = "wall_living"
 		body.set_skin(m)
 	else:
@@ -224,7 +213,7 @@ func _unfold() -> void:
 	var dt := 1.0 / FPS
 	var t := 0.0
 	var crawl_at_fold := {}
-	while t < 10.0:
+	while t < 12.0:
 		var eye := Vector3(0.1, CAM_EYE, 0.7)
 		_cam(eye, Vector3(0.1, 0.6, -2.3))
 		if t < 1.2:
@@ -233,14 +222,14 @@ func _unfold() -> void:
 		elif t < 2.1:  # the colour drains out of it in blotches
 			body.apply(plant)
 			_drain(smoothstep(1.2, 2.1, t))
-		elif t < 3.5:  # it unfolds, facing you
-			var u := (t - 2.1) / 1.4
+		elif t < 4.3:  # it unfolds, facing you: organs first, then the body
+			var u := (t - 2.1) / 2.2
 			body.apply(CreatureBody.blend_bones(plant, Poses.listen(0.0, 0.1), u, UNFOLD))
 			pos = a.lerp(a + Vector3(0, 0, 0.5), smoothstep(0.5, 1.0, u))
 			_drain(1.0)
-		elif t < 4.0:  # a beat: it looks at you
+		elif t < 4.8:  # a beat: it looks at you
 			body.apply(Poses.listen(0.0, 0.1))
-		elif t < 7.0:
+		elif t < 7.8:
 			walked += 1.25 * dt
 			var r := _along(path, walked)
 			pos = r[0]
@@ -248,27 +237,27 @@ func _unfold() -> void:
 			_gait(dt, 1.25)
 			body.apply(_gp())
 			if r[2]:
-				t = maxf(t, 6.99)
-		elif t < 7.5:  # turns its back to the wall
+				t = maxf(t, 7.79)
+		elif t < 8.3:  # turns its back to the wall
 			yaw = lerp_angle(yaw, 0.0, 0.3)
 			_gait(dt, 0.6)
 			crawl_at_fold = _gp()
 			body.apply(crawl_at_fold)
-			if t + dt >= 7.5:
+			if t + dt >= 8.3:
 				_skin("lamp")
 				_drain(1.0)
-		elif t < 8.8:  # folds into a lamp
+		elif t < 11.0:  # folds into a lamp: body, then knob, then the shade snaps open
 			yaw = 0.0
-			var u := (t - 7.5) / 1.3
+			var u := (t - 8.3) / 2.7
 			body.apply(CreatureBody.blend_bones(crawl_at_fold, lamp, u, FOLD))
-		elif t < 9.4:  # and the lamp's colours seep back in
+		elif t < 11.6:  # and the lamp's colours seep back in
 			body.apply(lamp)
-			_drain(1.0 - smoothstep(8.8, 9.4, t))
+			_drain(1.0 - smoothstep(11.0, 11.6, t))
 		else:
 			_drain(0.0)
 		_place(pos, yaw)
 		_breathe(t)
-		if t >= 2.1 and t < 9.4:
+		if t >= 2.1 and t < 11.6:
 			for m in body.all_mats():
 				m.set_shader_parameter("mimic_origin", rig.global_position)
 		await _snap()
@@ -416,7 +405,7 @@ func _chair() -> void:
 	var from := {}
 	var chair := Poses.armchair()
 	var arrive := 99.0
-	while t < 9.0:
+	while t < 11.0:
 		if t < arrive:
 			walked += 1.3 * dt
 			var r := _along(path, walked)
@@ -431,16 +420,16 @@ func _chair() -> void:
 			_gait(dt, 0.7)
 			from = _gp()
 			body.apply(from)
-		elif t < arrive + 2.0:
+		elif t < arrive + 3.6:
 			yaw = 0.0
-			var u := (t - arrive - 0.6) / 1.4
+			var u := (t - arrive - 0.6) / 3.0
 			body.apply(CreatureBody.blend_bones(from, chair, u, FOLD))
-			if t + dt >= arrive + 2.0:
+			if t + dt >= arrive + 3.6:
 				_skin("armchair")
 				_drain(1.0)
-		elif t < arrive + 3.0:
+		elif t < arrive + 4.4:
 			body.apply(chair)
-			_drain(1.0 - smoothstep(arrive + 2.0, arrive + 3.0, t))
+			_drain(1.0 - smoothstep(arrive + 3.6, arrive + 4.4, t))
 		else:
 			_drain(0.0)
 		_place(pos, yaw)
@@ -468,3 +457,24 @@ func _poses() -> void:
 			clip = "pose_%s_%s" % [k, v[0]]
 			frame = 0
 			await _snap()
+
+
+## Each disguise beside the real thing: front, side, and the same pose in
+## bare flesh so you can see what the body is doing.
+func _match() -> void:
+	for k in ["lamp", "plant", "coat_rack", "armchair"]:
+		for p in props:
+			p.queue_free()
+		props.clear()
+		_prop(k, Vector3(-0.6, 0, -2.2))
+		body.apply(Poses.get_pose(k))
+		_place(Vector3(0.6, 0, -2.2), 0.0)
+		for sk in ["skin", "flesh"]:
+			_skin(k if sk == "skin" else "flesh")
+			_drain(0.0 if sk == "skin" else 1.0)
+			for v in [["front", Vector3(0, 1.45, 0.6)], ["side", Vector3(2.0, 1.45, -0.4)]]:
+				_cam(v[1], Vector3(0, 0.9, -2.2))
+				clip = "match_%s_%s_%s" % [k, sk, v[0]]
+				frame = 0
+				await _snap()
+				await _snap()

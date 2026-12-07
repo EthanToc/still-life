@@ -230,7 +230,7 @@ func _process(delta: float) -> void:
 			_blend = minf(_blend + delta / 2.0, 1.0)
 			var s: Dictionary = game.spots[target_spot]
 			global_position = global_position.lerp(s.pos, minf(delta * 1.5, 1.0))
-			creature.apply(CreatureBody.blend(_from_pose, Poses.get_pose(refold_kind), _blend))
+			creature.apply(CreatureBody.blend(_from_pose, Poses.get_pose(refold_kind), _blend, CreatureBody.FOLD))
 			set_exposed(1.0 - _blend)
 			if _blend >= 1.0:
 				state = State.HIDING
@@ -378,7 +378,7 @@ func _animate_gait(delta: float, spd: float) -> void:
 	if to.length() < 9.0 and absf(ang) < 1.6:
 		look = lerpf(look, clampf(ang, -1.0, 1.0), 0.8)
 	var p := Poses.walk(gait, stride, lean, look, l.y)
-	creature.apply(CreatureBody.blend(_from_pose, p, _blend) if _blend < 1.0 else p)
+	creature.apply(CreatureBody.blend(_from_pose, p, _blend, CreatureBody.UNFOLD) if _blend < 1.0 else p)
 	var half := int(gait / PI)
 	if half != _last_half:
 		_last_half = half
@@ -738,7 +738,7 @@ func _stare(delta: float, seen: bool, dist: float) -> void:
 	var want := clampf((heat - 0.78) / 0.22, 0.0, 1.0) * 0.3
 	if absf(want - _sag) > 0.002:
 		_sag = move_toward(_sag, want, delta * 0.2)
-		creature.apply(CreatureBody.blend(Poses.get_pose(kind), Poses.listen(0.0, 0.2), _sag))
+		creature.apply(CreatureBody.blend(Poses.get_pose(kind), Poses.listen(0.0, 0.2), _sag, CreatureBody.UNFOLD))
 	if heat >= 1.0:
 		_break_cover()
 

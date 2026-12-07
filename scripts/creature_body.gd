@@ -10,8 +10,15 @@ extends Node3D
 ##   head     a narrow skull, a jaw that can hang open, three milky eyes
 ##   arms     too long: the hands hang at its knees, three long fingers each
 ##   cloak    six long ribs off its shoulder blades with skin webbed between
-##            them. Folded, it hangs down its back. Spread, it's a lamp shade,
-##            a dust sheet, a coat, a bush, or a hood flared round its head.
+##            them. Folded, it hangs down its back. Spread, it's a coat, a
+##            bush, or pulled right over itself as a sheet (see `sheet`).
+##   frill    a ring of quills round the back of its skull with skin between.
+##            Laid back along the neck it's a mane; flared forward it's a
+##            lamp shade; flared flat it's a threat display.
+##   spines   eight quills down its back that lie flat and rise in a ripple:
+##            hackles when it's angry, fronds when it's a plant.
+##   bladders five sacs it can blow up (belly, back, throat, both forearms):
+##            the plant's pot, the armchair's seat, arms and backrest.
 ##
 ## A pose is a set of joint positions (local space, front = +Z), see Poses.
 
@@ -36,10 +43,20 @@ var _arm: Array = [[], []]
 var _leg: Array = [[], []]
 var _fing: Array = [[], []]
 var _cloak: Array = []
+var _mane: Array = []
+var _quills: Array = []
+var _sacs: Array = []
+var mane_mesh: MeshInstance3D
+var sheet_mesh: MeshInstance3D
+
+const MANE := 9
+const QUILLS := 8
+const SACS := 5   # belly, back, throat, left forearm, right forearm
+const SHEET_N := Vector2i(22, 20)
 
 
 func _init() -> void:
-	for region in ["torso", "spine", "head", "ribs", "web", "limbs", "hands"]:
+	for region in ["torso", "spine", "head", "ribs", "web", "limbs", "hands", "mane", "quills", "sacs", "sheet"]:
 		parts[region] = []
 	_chest = _add("torso", _sphere())
 	_belly = _add("torso", _sphere())
@@ -77,6 +94,20 @@ func _init() -> void:
 	web_mesh.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(web_mesh)
 	parts.web.append(web_mesh)
+	for i in MANE:
+		_mane.append(_add("mane", _cone()))
+	mane_mesh = MeshInstance3D.new()
+	mane_mesh.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(mane_mesh)
+	parts.mane.append(mane_mesh)
+	for i in QUILLS:
+		_quills.append(_add("quills", _cone()))
+	for i in SACS:
+		_sacs.append(_add("sacs", _sphere()))
+	_sac_mesh(0.0)
+	sheet_mesh = MeshInstance3D.new()
+	add_child(sheet_mesh)
+	parts.sheet.append(sheet_mesh)
 	for i in 3:
 		var e := MeshInstance3D.new()
 		var s := SphereMesh.new()
@@ -113,16 +144,33 @@ func _cyl() -> MeshInstance3D:
 	return mi
 
 
+func _cone() -> MeshInstance3D:
+	var mi := MeshInstance3D.new()
+	var c := CylinderMesh.new()
+	c.top_radius = 0.15
+	c.bottom_radius = 1.0
+	c.height = 1.0
+	c.radial_segments = 5
+	c.rings = 1
+	mi.mesh = c
+	return mi
+
+
 func _add(region: String, mi: MeshInstance3D) -> MeshInstance3D:
 	add_child(mi)
 	parts[region].append(mi)
 	return mi
 
 
+## The organs take the material of the part they grow from unless a skin
+## names them.
+const SKIN_FALLBACK := {"mane": "head", "quills": "ribs", "sacs": "torso", "sheet": "web"}
+
+
 ## Material set for a disguise: each region copies one household material.
 func set_skin(region_mats: Dictionary) -> void:
 	for region in parts.keys():
-		var name: String = region_mats.get(region, "flesh")
+		var name: String = region_mats.get(region, region_mats.get(SKIN_FALLBACK.get(region, ""), "flesh"))
 		var m := Props.new_mat(name)
 		m.set_shader_parameter("is_mimic", 1.0)
 		m.set_shader_parameter("texel_size", 0.04)
@@ -216,6 +264,240 @@ func apply(p: Dictionary) -> void:
 		tips.append(tip)
 		_cloak[i].transform = _seg(mo, tip, 0.016)
 	_build_web(mo, tips, p.web_sag)
+	_place_mane(hc, hb, p)
+	_place_quills(cb, p)
+	_place_sacs(cb, p)
+	_place_sheet(p)
+
+
+# ------------------------------------------------------------ organs
+
+## The frill: quills on a ring round the back of the skull. `mane` 0 lays
+## them back down the neck, 1 flares them round the face to `mane_ang`
+## from the face direction (small = a lamp shade, ~1.5 = a ruff). They
+## open one after another from the crown, so it reads as a muscle working.
+func _place_mane(hc: Vector3, hb: Basis, p: Dictionary) -> void:
+	var m: float = p.mane
+	var ang: float = p.mane_ang
+	var ln: float = p.mane_len
+	var ringc := hc - hb.z * 0.05 + hb.y * 0.02
+	var roots := []
+	var tips := []
+	for i in MANE:
+		var a := TAU * i / MANE + PI * 0.5
+		var radial := (hb.x * cos(a) + hb.y * sin(a)).normalized()
+		var root := ringc + radial * 0.12
+		var folded := (-hb.z + radial * 0.22).normalized()
+		var flared := (hb.z * cos(ang) + radial * sin(ang)).normalized()
+		# crown first, chin last
+		var order := (1.0 - sin(a)) * 0.5
+		var mi := clampf(minf(m * 1.6 - order * 0.6, m), 0.0, 1.4)
+		var d := swing(folded, flared, mi)
+		var l := ln * lerpf(0.55, 1.0, minf(mi, 1.0))
+		roots.append(root)
+		tips.append(root + d * l)
+		_mane[i].transform = _seg(root, root + d * l, 0.012)
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	for i in MANE:
+		var j := (i + 1) % MANE
+		var a0: Vector3 = roots[i]
+		var a1: Vector3 = roots[j]
+		var b0: Vector3 = tips[i]
+		var b1: Vector3 = tips[j]
+		# skin hangs a little slack between quills
+		var mid := (b0 + b1) * 0.5
+		mid = mid.lerp((a0 + a1) * 0.5, 0.12)
+		for tri in [[a0, b0, mid], [a0, mid, a1], [a1, mid, b1]]:
+			var nrm: Vector3 = ((tri[1] - tri[0]) as Vector3).cross(tri[2] - tri[0]).normalized()
+			for v in tri:
+				st.set_normal(-nrm)
+				st.add_vertex(v)
+			for k in [0, 2, 1]:
+				st.set_normal(nrm)
+				st.add_vertex(tri[k])
+	mane_mesh.mesh = st.commit()
+
+
+## Spines down the back, pelvis to neck. `quills` raises them in a ripple
+## from the base up. Erect, they stand out of the back tipped by
+## `quill_up` (0 straight back, 1 straight up) and fanned left and right
+## by `quill_fan`.
+func _place_quills(cb: Basis, p: Dictionary) -> void:
+	var chain: Array = (p.spine as Array) + [p.neck[1]]
+	var down := ((chain[0] as Vector3) - (chain[3] as Vector3)).normalized()
+	var q: float = p.quills
+	for i in QUILLS:
+		var f := float(i) / (QUILLS - 1) * (chain.size() - 1)
+		var k := mini(int(f), chain.size() - 2)
+		var at: Vector3 = (chain[k] as Vector3).lerp(chain[k + 1], f - k)
+		var root := at - cb.z * 0.05
+		var side := -1.0 if i % 2 == 0 else 1.0
+		var rest := (down * 0.9 - cb.z * 0.25 + cb.x * side * 0.1).normalized()
+		var up: float = p.quill_up
+		var erect: Vector3 = (-cb.z * (1.0 - up) + cb.y * up + cb.x * side * p.quill_fan).normalized()
+		var qi := clampf(minf(q * 1.7 - float(i) / QUILLS * 0.7, q), 0.0, 1.4)
+		var l: float = float(p.quill_len) * (0.55 + 0.45 * sin(PI * (i + 1) / (QUILLS + 1)))
+		l *= lerpf(0.45, 1.0, minf(qi, 1.0))
+		_quills[i].transform = _seg(root, root + swing(rest, erect, qi) * l, 0.014)
+
+
+## The bladders, each hung off a bone, offset by `sac_off[i]` (rig space)
+## and blown up to radii `sac_r[i]`.
+static func sac_anchor(p: Dictionary, i: int) -> Vector3:
+	match i:
+		0: return p.spine[0]
+		1: return p.spine[3]
+		2: return p.neck[1]
+	var arm: Array = p.arms[i - 3]
+	return ((arm[1] as Vector3) + arm[2]) * 0.5
+
+
+func _sac_centres(p: Dictionary) -> Array:
+	var off: Array = p.sac_off
+	var c := []
+	for i in SACS:
+		c.append(sac_anchor(p, i) + off[i])
+	return c
+
+
+var _sac_box := -1.0
+
+
+## Blown-up bladders are taut: rounder than a ball at the sides, flatter
+## on top. `box` 0 = round in plan (a pot), 1 = square in plan (a cushion).
+func _sac_mesh(box: float) -> void:
+	if absf(box - _sac_box) < 0.02:
+		return
+	_sac_box = box
+	var eh := lerpf(2.4, 5.0, box)  # in plan
+	var ev := 4.0                   # top to bottom
+	var nu := 14
+	var nv := 8
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var pts := []
+	for j in nv + 1:
+		var row := []
+		var v := lerpf(-PI * 0.5, PI * 0.5, float(j) / nv)
+		for i in nu + 1:
+			var u := TAU * i / nu
+			var cv := _sgnpow(cos(v), 2.0 / ev)
+			row.append(Vector3(cv * _sgnpow(cos(u), 2.0 / eh), _sgnpow(sin(v), 2.0 / ev), cv * _sgnpow(sin(u), 2.0 / eh)))
+		pts.append(row)
+	for j in nv:
+		for i in nu:
+			var a: Vector3 = pts[j][i]
+			var b: Vector3 = pts[j][i + 1]
+			var c: Vector3 = pts[j + 1][i]
+			var d: Vector3 = pts[j + 1][i + 1]
+			for tri in [[a, b, c], [b, d, c]]:
+				for q in tri:
+					st.set_normal((q as Vector3).normalized())
+					st.add_vertex(q)
+	var mesh := st.commit()
+	for m in _sacs:
+		m.mesh = mesh
+
+
+static func _sgnpow(x: float, e: float) -> float:
+	return signf(x) * pow(absf(x), e)
+
+
+func _place_sacs(cb: Basis, p: Dictionary) -> void:
+	_sac_mesh(p.sac_box)
+	var c := _sac_centres(p)
+	for i in SACS:
+		var r: Vector3 = p.sac_r[i]
+		r = Vector3(maxf(r.x, 0.012), maxf(r.y, 0.012), maxf(r.z, 0.012))
+		_sacs[i].transform = _ball(c[i], r)
+
+
+## Pulls the cloak's skin over everything as a sheet: a grid over
+## `sheet_box` that settles onto whatever is under it (the bladders mostly)
+## and falls to the floor at the edges. `sheet` 0..1 unrolls it out of
+## the cloak root.
+func _place_sheet(p: Dictionary) -> void:
+	var s: float = p.sheet
+	sheet_mesh.visible = s > 0.01
+	web_mesh.visible = s < 0.85
+	for r in _cloak:
+		r.visible = s < 0.85
+	if s <= 0.01:
+		return
+	var box: Array = p.sheet_box
+	var lo: Vector3 = box[0]
+	var hi: Vector3 = box[1]
+	var nx := SHEET_N.x
+	var nz := SHEET_N.y
+	var cell := (hi.x - lo.x) / (nx - 1)
+	# what's under the sheet: blown-up sacs as soft boxes, the rest as balls
+	var sacs := _sac_centres(p)
+	var balls := [_chest.transform, _belly.transform, _skull.transform]
+	for s2 in 2:
+		balls.append(_arm[s2][3].transform)
+		balls.append(_leg[s2][3].transform)
+	var h := PackedFloat32Array()
+	h.resize(nx * nz)
+	for iz in nz:
+		for ix in nx:
+			var x := lerpf(lo.x, hi.x, float(ix) / (nx - 1))
+			var z := lerpf(lo.z, hi.z, float(iz) / (nz - 1))
+			var top := 0.0
+			for i in SACS:
+				var c: Vector3 = sacs[i]
+				var r: Vector3 = p.sac_r[i]
+				if r.x < 0.03:
+					continue
+				var u := absf(x - c.x) / r.x
+				var v := absf(z - c.z) / r.z
+				var k := 1.0 - pow(u, 4.0) - pow(v, 4.0)
+				if k > 0.0:
+					top = maxf(top, c.y + r.y * pow(k, 0.25))
+			for t: Transform3D in balls:
+				var inv := t.affine_inverse()
+				var o := inv * Vector3(x, 0, z)
+				var d := inv.basis * Vector3.UP
+				var a := d.dot(d)
+				var b := 2.0 * o.dot(d)
+				var cc := o.dot(o) - 1.0
+				var disc := b * b - 4.0 * a * cc
+				if disc > 0.0:
+					top = maxf(top, (-b + sqrt(disc)) / (2.0 * a))
+			if ix == 0 or iz == 0 or ix == nx - 1 or iz == nz - 1:
+				top = 0.012
+			h[iz * nx + ix] = top + 0.02
+	# cloth tents between high points and falls steeply off the edges
+	var drop := cell * 2.2
+	for it in 5:
+		for iz in range(1, nz - 1):
+			for ix in range(1, nx - 1):
+				var m := maxf(maxf(h[iz * nx + ix - 1], h[iz * nx + ix + 1]), maxf(h[(iz - 1) * nx + ix], h[(iz + 1) * nx + ix]))
+				h[iz * nx + ix] = maxf(h[iz * nx + ix], m - drop)
+	var centre := Vector3((lo.x + hi.x) * 0.5, 0.0, (lo.z + hi.z) * 0.5)
+	var root: Vector3 = p.cloak_o
+	var e := smoothstep(0.0, 1.0, s)
+	var pts := PackedVector3Array()
+	pts.resize(nx * nz)
+	for iz in nz:
+		for ix in nx:
+			var tgt := Vector3(lerpf(lo.x, hi.x, float(ix) / (nx - 1)), h[iz * nx + ix], lerpf(lo.z, hi.z, float(iz) / (nz - 1)))
+			var start := root + (tgt - centre) * 0.12
+			pts[iz * nx + ix] = start.lerp(tgt, e)
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	for iz in nz - 1:
+		for ix in nx - 1:
+			var a := pts[iz * nx + ix]
+			var b := pts[iz * nx + ix + 1]
+			var c := pts[(iz + 1) * nx + ix]
+			var d := pts[(iz + 1) * nx + ix + 1]
+			for tri in [[a, b, c], [b, d, c]]:
+				var nrm: Vector3 = ((tri[1] - tri[0]) as Vector3).cross(tri[2] - tri[0]).normalized()
+				for v in tri:
+					st.set_normal(-nrm)
+					st.add_vertex(v)
+	sheet_mesh.mesh = st.commit()
 
 
 ## A chain [root, mid, end, tip]: two long bones with knuckles, then the
@@ -280,10 +562,18 @@ static func blend(a: Dictionary, b: Dictionary, t: float, stagger := {}) -> Dict
 	var out := {}
 	for k in a.keys():
 		var tt := t
+		var over := 0.0
 		if stagger.has(k):
-			var w: Vector2 = stagger[k]
+			var w = stagger[k]
 			tt = clampf((t - w.x) / maxf(w.y - w.x, 0.001), 0.0, 1.0)
-		tt = smoothstep(0.0, 1.0, tt)
+			if w is Vector3:
+				over = w.z
+		if over > 0.0:
+			# a muscle snapping a part into place: past the mark, then back
+			var q := tt - 1.0
+			tt = 1.0 + (over + 1.0) * q * q * q + over * q * q
+		else:
+			tt = smoothstep(0.0, 1.0, tt)
 		if k in CHAINS:
 			out[k] = _chain_blend(a[k], b[k], tt)
 		elif k in CHAIN_LISTS:
@@ -301,6 +591,35 @@ static func blend(a: Dictionary, b: Dictionary, t: float, stagger := {}) -> Dict
 		else:
 			out[k] = _lerp_any(a[k], b[k], tt)
 	return out
+
+
+## How it goes into a disguise on purpose: the body gets into position
+## first, then the skin, then it blows up its bladders, raises its spines
+## and last of all snaps its frill open, each past the mark and back.
+const FOLD := {
+	"neck": Vector2(0.0, 0.4), "head_dir": Vector2(0.0, 0.4), "head_up": Vector2(0.0, 0.4), "jaw": Vector2(0.0, 0.25),
+	"legs": Vector2(0.05, 0.45), "belly_r": Vector2(0.05, 0.45),
+	"spine": Vector2(0.05, 0.45), "chest_r": Vector2(0.05, 0.45), "chest_fwd": Vector2(0.05, 0.45),
+	"arms": Vector2(0.15, 0.5), "spread": Vector2(0.2, 0.55), "curl": Vector2(0.2, 0.55),
+	"cloak": Vector2(0.3, 0.6), "cloak_len": Vector2(0.3, 0.6), "cloak_o": Vector2(0.3, 0.6), "web_sag": Vector2(0.3, 0.6),
+	"sac_off": Vector2(0.45, 0.6), "sac_box": Vector2(0.45, 0.5), "sac_r": Vector3(0.48, 0.75, 1.2),
+	"sheet": Vector2(0.62, 0.86), "sheet_box": Vector2(0.45, 0.5),
+	"quills": Vector3(0.55, 0.85, 1.0), "quill_up": Vector2(0.55, 0.7), "quill_fan": Vector2(0.55, 0.7), "quill_len": Vector2(0.55, 0.7),
+	"mane": Vector3(0.75, 0.95, 2.0), "mane_ang": Vector2(0.7, 0.8), "mane_len": Vector2(0.7, 0.8),
+}
+## Coming out of one: the organs go first (frill, spines, bladders, the
+## sheet back into the cloak), then the body stands up, the head last.
+const UNFOLD := {
+	"mane": Vector2(0.0, 0.18), "mane_ang": Vector2(0.0, 0.18), "mane_len": Vector2(0.0, 0.18),
+	"quills": Vector2(0.0, 0.25), "quill_up": Vector2(0.0, 0.25), "quill_fan": Vector2(0.0, 0.25), "quill_len": Vector2(0.0, 0.25),
+	"sheet": Vector2(0.05, 0.3), "sheet_box": Vector2(0.28, 0.32),
+	"sac_r": Vector2(0.1, 0.35), "sac_box": Vector2(0.3, 0.35), "sac_off": Vector2(0.3, 0.4),
+	"legs": Vector2(0.3, 0.75), "belly_r": Vector2(0.3, 0.75),
+	"spine": Vector2(0.35, 0.8), "chest_r": Vector2(0.35, 0.8), "chest_fwd": Vector2(0.35, 0.8),
+	"arms": Vector2(0.4, 0.85), "spread": Vector2(0.4, 0.85), "curl": Vector2(0.4, 0.85),
+	"cloak": Vector2(0.35, 0.9), "cloak_len": Vector2(0.35, 0.9), "cloak_o": Vector2(0.35, 0.9), "web_sag": Vector2(0.35, 0.9),
+	"neck": Vector2(0.6, 1.0), "head_dir": Vector2(0.65, 1.0), "head_up": Vector2(0.65, 1.0), "jaw": Vector2(0.65, 1.0),
+}
 
 
 ## Old name, same thing.
