@@ -14,6 +14,27 @@
 extends Node
 
 const KINDS := ["chase", "ambush", "stalk", "hiding", "wall"]
+## Each variant's sound, [time, layer, dB, at its face?]. "hush" = every
+## other sound in the game drops out (the half-second of nothing before).
+const SCORE := {
+	"chase": [[0.22, "hush", 0, false], [0.22, "rev_short", 0, false], [0.5, "sub", 4, false],
+		[0.5, "grab", 4, true], [0.5, "cluster", -2, false], [0.52, "cracks", 0, true],
+		[0.68, "scream", -3, true], [1.0, "rasp_out", 0, true]],
+	"ambush": [[0.6, "hush", 0, false], [0.9, "held", -6, true], [0.7, "rev_long", 0, false],
+		[1.3, "sub", 4, false], [1.3, "tear", 0, true], [1.3, "cracks", 2, true],
+		[1.33, "grab", 0, true], [1.35, "cluster", -2, false], [1.5, "scream", -2, true]],
+	"stalk": [[0.0, "hush", 0, false], [1.3, "click", -6, true], [1.6, "whisper", -2, true],
+		[2.45, "rev_long", -2, false], [3.05, "sub", 4, false], [3.05, "jaw", 4, true],
+		[3.05, "cluster_low", 0, false], [3.08, "cracks", 0, true], [3.3, "exhale", 0, true]],
+	"hiding": [[0.6, "click", -8, true], [1.25, "click", -8, true], [1.9, "click", -8, true],
+		[2.8, "creak", -2, true], [3.9, "snuffle", -4, true], [4.1, "hush", 0, false],
+		[4.0, "rev_long", 0, false], [4.6, "sub", 4, false], [4.6, "grab", 4, true],
+		[4.6, "cluster", -2, false], [4.63, "cracks", 0, true], [4.8, "scream", -3, true]],
+	"wall": [[1.1, "hush", 0, false], [1.5, "pop", -6, true], [1.6, "tear", -10, true],
+		[1.8, "sub", 4, false], [1.8, "tear", 2, true], [1.8, "cracks", 2, true],
+		[1.82, "cluster", -2, false], [1.85, "grab", -2, true], [1.95, "scream", -2, true]],
+}
+
 const FACE := 0.62         # how close its face ends up (m): close enough to
                            # fill the screen, far enough to see jaw, hands
                            # and the ribs round it
@@ -30,6 +51,9 @@ var black: ColorRect
 var cut_at := 99.0
 var snd: AudioStreamPlayer3D
 var snd2: AudioStreamPlayer3D
+var pool: Array = []       # face-positioned players for the score
+var pool2d: Array = []     # plain players (sub, cluster, breath)
+var _cue := 0
 
 # where you were, to give it back afterwards
 var _pos0: Vector3
@@ -112,6 +136,14 @@ func play(k: String, cb := Callable()) -> void:
 	_mats(-10.0, 0.0)
 	snd = _player()
 	snd2 = _player()
+	_cue = 0
+	if pool.is_empty():
+		for i in 6:
+			pool.append(_player())
+			var a := AudioStreamPlayer.new()
+			a.bus = snd.bus
+			add_child(a)
+			pool2d.append(a)
 	match kind:
 		"chase": _setup_chase()
 		"ambush": _setup_ambush()
@@ -236,17 +268,50 @@ func _process(delta: float) -> void:
 		return
 	t += delta
 	if t < cut_at:
+		_run_score()
 		match kind:
 			"chase": _chase(delta)
 			"ambush": _ambush(delta)
 			"stalk": _stalk(delta)
 			"hiding": _hiding(delta)
 			"wall": _wall(delta)
-		for a in [snd, snd2]:
+		for a in [snd, snd2] + pool:
 			if body != null:
 				a.global_position = body.global_transform * face_local(body.pose) if not body.pose.is_empty() else body.global_position
 	else:
 		_after(t - cut_at)
+
+
+func _run_score() -> void:
+	var sc: Array = SCORE.get(kind, [])
+	while _cue < sc.size() and t >= sc[_cue][0]:
+		var c: Array = sc[_cue]
+		_cue += 1
+		if c[1] == "hush":
+			_hush()
+			continue
+		if fx == null or not fx.v.has(c[1]):
+			continue
+		var list: Array = pool if c[3] else pool2d
+		var a = list[0]
+		for x in list:
+			if not x.playing:
+				a = x
+				break
+		a.stream = fx.v[c[1]]
+		a.volume_db = c[2]
+		a.pitch_scale = randf_range(0.97, 1.03)
+		a.play()
+
+
+## Every other sound drops away: the house, its steps, your breathing.
+func _hush() -> void:
+	if fx != null and fx.bus_world >= 0:
+		AudioServer.set_bus_volume_db(fx.bus_world, -80.0)
+	if fx != null and fx.armed:
+		for a in [fx.step3d, fx.drag3d, fx.bang3d, fx.voice, fx.voice2, fx.breath, fx.heart, fx.drone, fx.scrape]:
+			a.stop()
+		fx._drone_db = -80.0
 
 
 ## The cut: black and silence at once, then (preview only) you're back.
@@ -265,6 +330,8 @@ func _cut() -> void:
 	AudioServer.set_bus_mute(0, true)
 	snd.stop()
 	snd2.stop()
+	for a in pool + pool2d:
+		a.stop()
 
 
 func _after(k: float) -> void:
@@ -349,7 +416,6 @@ func _chase(delta: float) -> void:
 		return
 	var k := t - 0.5
 	if _at(0.5):
-		_say(snd, "grab", 6.0)
 		p.shake = 0.4
 	# yanked back by the shoulders and spun round
 	var spin := _snap(k / 0.3)
@@ -360,8 +426,6 @@ func _chase(delta: float) -> void:
 	if k < 0.4:
 		p.global_position -= fwd0 * 1.4 * delta
 	_final(k, _from, _face_from, 0.3, 0.8)
-	if _at(0.95):
-		_say(snd2, "rasp_out", 2.0)
 
 
 # ------------------------------------------------------------ 2. ambush
@@ -385,12 +449,9 @@ func _ambush(delta: float) -> void:
 		p.head.position.y = 1.55 + sin(t * 7.0) * 0.012
 		p.pitch = lerpf(0.0, 0.12, _ez(t / 1.3))
 		_face_from = body.global_transform * face_local(_from)
-		if _at(0.9):
-			_say(snd2, "held", -6.0)
 		return
 	var k := t - 1.3
 	if _at(1.3):
-		_say(snd, "grab", 6.0)
 		p.shake = 0.5
 	# the hide gives way to flesh as it comes apart
 	_mats(lerpf(Props.FLESH_CUT.lamp, 1.5, _ez(k / 0.5)), _ez(k / 0.45))
@@ -414,9 +475,6 @@ func _setup_stalk() -> void:
 	body.apply(pose)
 	_place_face(pose, _stalk_face(), fwd0)
 	_from = pose
-	# total silence: the house and everything in it goes away
-	if fx != null and fx.bus_world >= 0:
-		AudioServer.set_bus_volume_db(fx.bus_world, -80.0)
 
 
 ## Standing right behind you, stooped over your head; `cover` 0..1 brings its
@@ -452,8 +510,6 @@ func _stalk(delta: float) -> void:
 		_place_face(pose, _stalk_face(), fwd0)
 		# you stand there looking at nothing
 		p.yaw = _yaw0 + sin(t * 0.7) * 0.03
-		if _at(1.3):
-			_say(snd2, "click", -6.0)
 		if t > 1.9:
 			# its hand tips your head back
 			p.pitch = lerpf(0.0, 0.18, _ez((t - 1.9) / 0.5))
@@ -465,8 +521,6 @@ func _stalk(delta: float) -> void:
 	p.yaw = _yaw0 + PI * 0.96 * _ez(k / 0.55)
 	p.pitch = lerpf(0.18, 0.1, _ez(k / 0.55))
 	p.camera.rotation.z = -0.15 * sin(clampf(k / 0.55, 0.0, 1.0) * PI)
-	if _at(2.5):
-		_say(snd2, "exhale", -2.0)
 	if k < 0.55:
 		# the hand slides off as you come round
 		var eyes := body.global_transform.affine_inverse() * (cam0.origin + fwd0 * 0.14 + Vector3(0, 0.27, 0))
@@ -475,8 +529,6 @@ func _stalk(delta: float) -> void:
 		_place_face(pose, _face_from, fwd0)
 		_from = pose
 		return
-	if _at(3.05):
-		_say(snd, "jaw", 4.0)
 	_final(k - 0.55, _from, _face_from, 0.2, 0.75)
 
 
@@ -547,8 +599,6 @@ func _hiding(delta: float) -> void:
 		var u := _ez((t - 2.2) / 0.6)
 		var open := _ez((t - 2.8) / 1.2)
 		_door.rotation.y = -1.25 * open
-		if _at(2.8):
-			_say(snd2, "creak", -2.0)
 		var peer := _ez((t - 3.4) / 0.7)
 		var pose := Poses.stand(0.0)
 		pose.head_dir = Vector3(0, -0.15, 1).normalized()
@@ -559,12 +609,9 @@ func _hiding(delta: float) -> void:
 		var face_at := (out + _door_side * 0.3 + Vector3(0, 1.75 - cam0.origin.y + p.global_position.y, 0)).lerp(cam0.origin + fwd0 * 0.6 + _door_side * 0.2, peer)
 		_place_face(body.pose, face_at, facing)
 		_face_from = face_at
-		if t > 4.0 and _at(4.0):
-			_say(snd2, "snuffle", -4.0)
 		return
 	var k := t - 4.6
 	if _at(4.6):
-		_say(snd, "grab", 6.0)
 		p.shake = 0.7
 	# dragged out by the head
 	if k < 0.3:
@@ -606,12 +653,9 @@ func _wall(delta: float) -> void:
 		p.global_position += fwd0 * 0.12 * delta
 		p.pitch = lerpf(0.0, -0.03, _ez(t / 1.8))
 		_face_from = body.global_transform * face_local(_from)
-		if _at(1.5):
-			_say(snd2, "pop", -6.0)
 		return
 	var k := t - 1.8
 	if _at(1.8):
-		_say(snd, "grab", 6.0)
 		p.shake = 0.5
 	_mats(-10.0, _ez(k / 0.4))
 	if k < 0.25:

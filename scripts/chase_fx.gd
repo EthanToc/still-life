@@ -167,6 +167,11 @@ func _arm() -> void:
 	lp.cutoff_hz = 700.0
 	AudioServer.add_bus_effect(bus_world, lp)
 	AudioServer.set_bus_effect_enabled(bus_world, 0, false)
+	# the scares stack many loud layers: keep them from clipping
+	if AudioServer.get_bus_effect_count(bus_chase) == 0:
+		var lim := AudioEffectHardLimiter.new()
+		lim.ceiling_db = -0.5
+		AudioServer.add_bus_effect(bus_chase, lim)
 	# every game sound already playing or made later goes through the world
 	# bus, so the chase can silence the house without silencing itself
 	_route(get_tree().root)
@@ -864,7 +869,10 @@ func _synth() -> void:
 	v = {"click": _wet_click(), "pop": _joint_pop(), "exhale": _slow_exhale(), "held": _held_breath(),
 		"creak": _sinew_creak(), "hunt_in": _hunt_breath(true), "hunt_out": _hunt_breath(false),
 		"snuffle": _snuffle(), "listen": _listen_clicks(), "ribs": _rib_scrape(),
-		"grab": _grab_shriek(), "rasp_in": _rasp(true), "rasp_out": _rasp(false), "shriek": _shriek(), "jaw": _jaw_clack()}
+		"grab": _grab_shriek(), "rasp_in": _rasp(true),
+		"rev_short": _rev_inhale(0.28), "rev_long": _rev_inhale(0.6), "sub": _sub_hit(),
+		"cluster": _cluster(1.5, 1.0), "cluster_low": _cluster(1.6, 0.5), "cracks": _bone_cracks(0.45, 7),
+		"tear": _skin_tear(0.6), "scream": _almost_scream(), "whisper": _whisper(), "rasp_out": _rasp(false), "shriek": _shriek(), "jaw": _jaw_clack()}
 
 
 static func _wav(s: PackedFloat32Array, loop := false) -> AudioStreamWAV:
@@ -1393,3 +1401,167 @@ func _demo_grab(delta: float) -> void:
 	_demo_turn(t, delta, 10.3, 30.0)
 	if t > 17.0:
 		get_tree().quit()
+
+
+
+# ------------------------------------------------------------ scare layers
+
+## A gasp played backwards: it swells out of nothing and stops dead, the
+## breath before the hit.
+static func _rev_inhale(dur: float) -> AudioStreamWAV:
+	var s := _buf(dur)
+	var b := [0.0, 0.0]
+	var b2 := [0.0, 0.0]
+	for i in s.size():
+		var t := float(i) / RATE
+		# a gasp with a ringing room tail, written forwards...
+		var gasp := _band(b, 700.0, 3200.0) * exp(-t * 9.0)
+		var ring := (sin(TAU * 233.0 * t) + sin(TAU * 247.0 * t) * 0.8 + _band(b2, 200.0, 900.0) * 2.0) * exp(-t * 4.0) * 0.25
+		s[i] = (gasp + ring) * 0.8
+	# ...then reversed, with a hard stop
+	s.reverse()
+	var n := s.size()
+	for i in 40:
+		s[n - 1 - i] *= float(i) / 40.0
+	return _wav(s)
+
+
+## The contact: a sub-bass drop you feel more than hear, with a hard click.
+static func _sub_hit() -> AudioStreamWAV:
+	var s := _buf(1.3)
+	var ph := 0.0
+	for i in s.size():
+		var t := float(i) / RATE
+		ph += (30.0 + 45.0 * exp(-t * 7.0)) / RATE
+		var x := sin(TAU * ph) * exp(-t * 2.2)
+		x += (randf() * 2.0 - 1.0) * exp(-t * 300.0) * 0.8
+		s[i] = tanh(x * 1.8) * 0.9
+	return _wav(s)
+
+
+## Dissonant pitches stacked a semitone and a tritone apart, beating against
+## each other and sagging flat, with a thin glassy pair high above.
+## `hi` 0..1 how much of the high layer.
+static func _cluster(dur: float, hi: float) -> AudioStreamWAV:
+	var s := _buf(dur)
+	var tones := [116.5, 123.5, 174.6, 233.1, 246.9, 349.2, 370.0]
+	var ph: Array = []
+	ph.resize(tones.size())
+	ph.fill(0.0)
+	var lp := 0.0
+	for i in s.size():
+		var t := float(i) / RATE
+		var sag := 1.0 - 0.09 * (t / dur)
+		var x := 0.0
+		for k in tones.size():
+			ph[k] += tones[k] * sag * (1.0 + 0.004 * sin(TAU * (0.7 + k * 0.37) * t)) / RATE
+			x += (fmod(ph[k], 1.0) * 2.0 - 1.0) * (0.22 if k < 3 else 0.15)
+		lp += 0.12 * (x - lp)
+		var glass := (sin(TAU * 1760.0 * t) + sin(TAU * 1797.0 * t) + sin(TAU * 2489.0 * t) * 0.6) * 0.1 * hi
+		var env := minf(t / 0.02, 1.0) * (1.0 - smoothstep(dur * 0.6, dur, t))
+		s[i] = tanh((lp * 1.6 + glass) * env * 1.5) * 0.75
+	return _wav(s)
+
+
+## Bones cracking and wet joints giving as the ribs fling out.
+static func _bone_cracks(dur: float, n: int) -> AudioStreamWAV:
+	var s := _buf(dur)
+	var at := []
+	for k in n:
+		at.append(randf() * dur * 0.75)
+	at.sort()
+	var b := [0.0, 0.0]
+	for i in s.size():
+		var t := float(i) / RATE
+		var x := 0.0
+		for k in n:
+			var tt: float = t - at[k]
+			if tt >= 0.0 and tt < 0.15:
+				var f := 1.0 + 0.25 * (k % 3)
+				x += (randf() * 2.0 - 1.0) * exp(-tt * 500.0) * 1.2
+				x += _ping(tt, 1450.0 * f, 160.0) * 0.4 + _ping(tt, 2700.0 * f, 240.0) * 0.3 + _ping(tt, 190.0, 45.0) * 0.6
+				# wet give after each crack
+				x += _band(b, 150.0, 900.0) * exp(-absf(tt - 0.03) * 60.0) * 1.2
+		s[i] = tanh(x) * 0.85
+	return _wav(s)
+
+
+## Skin tearing off a surface: a crackling rip that speeds up, sticky.
+static func _skin_tear(dur: float) -> AudioStreamWAV:
+	var s := _buf(dur)
+	var b := [0.0, 0.0]
+	var lo := 0.0
+	var last := -1.0
+	for i in s.size():
+		var t := float(i) / RATE
+		var dens := lerpf(60.0, 900.0, t / dur)
+		if randf() < dens / RATE:
+			last = t
+		var x := 0.0
+		if last >= 0.0:
+			x += _band(b, 1000.0, 4500.0) * exp(-(t - last) * 900.0) * 2.0
+		lo += 0.05 * ((randf() * 2.0 - 1.0) - lo)
+		x += lo * 2.0 * (0.5 + 0.5 * sin(TAU * 23.0 * t))
+		s[i] = tanh(x * sin(PI * minf(t / dur, 1.0)) * 1.4) * 0.7
+	return _wav(s)
+
+
+## Something trying to scream like a person and not getting it right: a
+## strained voice dragged from "ah" to "ee", pitch wandering, breaking.
+static func _almost_scream() -> AudioStreamWAV:
+	var dur := 1.0
+	var s := _buf(dur)
+	var c1: Array = []
+	var c2: Array = []
+	var c3: Array = []
+	var ph := 0.0
+	var jit := 0.0
+	var lp := 0.0
+	for i in s.size():
+		var t := float(i) / RATE
+		var k := t / dur
+		if i % 64 == 0:
+			# the vowel slides, and the formant states carry over
+			var st1 := [0.0, 0.0, 0.0, 0.0] if c1.is_empty() else c1.slice(4)
+			var st2 := [0.0, 0.0, 0.0, 0.0] if c2.is_empty() else c2.slice(4)
+			var st3 := [0.0, 0.0, 0.0, 0.0] if c3.is_empty() else c3.slice(4)
+			c1 = _bp_coeffs(lerpf(820.0, 330.0, k), 120.0) + st1
+			c2 = _bp_coeffs(lerpf(1250.0, 2350.0, k), 180.0) + st2
+			c3 = _bp_coeffs(lerpf(2600.0, 3000.0, k), 260.0) + st3
+		jit += 0.003 * ((randf() * 2.0 - 1.0) - jit)
+		var f := lerpf(330.0, 470.0, minf(k * 2.5, 1.0)) * (1.0 + jit * 4.0)
+		if k > 0.55 and k < 0.62:
+			f *= 0.62   # the voice breaks
+		ph += f / RATE
+		var g := fmod(ph, 1.0)
+		var src := (1.0 - g * 2.0) * 0.8 + (randf() * 2.0 - 1.0) * 0.5
+		var y := _bp_run(c1, src) * 1.0 + _bp_run(c2, src) * 0.9 + _bp_run(c3, src) * 0.5
+		var env := minf(t / 0.04, 1.0) * (1.0 if k < 0.7 else exp(-(k - 0.7) * 10.0))
+		var x := tanh(y * 3.5 * env)
+		lp += 0.6 * (x - lp)
+		s[i] = lp * 0.7
+	return _wav(s)
+
+
+## Breath shaped like a word, right in your ear. Not a word you know.
+static func _whisper() -> AudioStreamWAV:
+	var dur := 1.1
+	var s := _buf(dur)
+	var c1: Array = []
+	var c2: Array = []
+	for i in s.size():
+		var t := float(i) / RATE
+		var k := t / dur
+		if i % 64 == 0:
+			var st1 := [0.0, 0.0, 0.0, 0.0] if c1.is_empty() else c1.slice(4)
+			var st2 := [0.0, 0.0, 0.0, 0.0] if c2.is_empty() else c2.slice(4)
+			# two "syllables": oo-ah, then ee-uh
+			var f1 := lerpf(350.0, 750.0, k * 2.0) if k < 0.5 else lerpf(300.0, 600.0, (k - 0.5) * 2.0)
+			var f2 := lerpf(800.0, 1250.0, k * 2.0) if k < 0.5 else lerpf(2300.0, 1300.0, (k - 0.5) * 2.0)
+			c1 = _bp_coeffs(f1, 140.0) + st1
+			c2 = _bp_coeffs(f2, 200.0) + st2
+		var n := randf() * 2.0 - 1.0
+		var syl := pow(sin(PI * fmod(k * 2.0, 1.0)), 0.7)
+		var hiss := n * 0.15 * (1.0 if fmod(k * 2.0, 1.0) < 0.12 else 0.0)
+		s[i] = (_bp_run(c1, n) * 1.2 + _bp_run(c2, n) * 1.0) * syl * 0.9 + hiss
+	return _wav(s)
