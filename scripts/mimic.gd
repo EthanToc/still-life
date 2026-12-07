@@ -18,6 +18,7 @@ enum State { HIDING, CHARGING, POUNCING, GONE, CRAWLING, CAUGHT_OUT, REFOLDING, 
 
 const MAX_HOP := 5.5      # it creeps prop by prop, never across the whole house
 const CRAWL_SPEED := 2.0
+const SNEAK_SPEED := 1.6   # moving between disguises: careful, nearly silent
 const BOLT_SPEED := 3.8
 const CHASE_SPEED := 3.1  # faster than walking, slower than running
 const HUNT_SPEED := 1.45  # a prowl: slower than you walk
@@ -71,6 +72,7 @@ var goal_kind := ""       # "search", "noise", "sound", "look_in"
 var goal_id := ""
 var quiet := false        # sneaking back into hiding: no footsteps
 var _last_room = null
+var _refold_yaw := INF
 
 
 func setup(g: Node) -> void:
@@ -230,14 +232,23 @@ func _process(delta: float) -> void:
 			_blend = minf(_blend + delta / 2.0, 1.0)
 			var s: Dictionary = game.spots[target_spot]
 			global_position = global_position.lerp(s.pos, minf(delta * 1.5, 1.0))
+			if _refold_yaw != INF:
+				rotation.y = lerp_angle(rotation.y, _refold_yaw, minf(delta * 4.0, 1.0))
 			creature.apply(CreatureBody.blend(_from_pose, Poses.get_pose(refold_kind), _blend, CreatureBody.FOLD))
 			set_exposed(1.0 - _blend)
 			if _blend >= 1.0:
 				state = State.HIDING
 				tick = game.move_interval
 				kind = ""  # force a full re-skin and new collider
+				if game.spot_owner.get(target_spot) == self:
+					game.spot_owner.erase(target_spot)
 				place_at(target_spot, refold_kind)
 				target_spot = -1
+				_refold_yaw = INF
+				errand = ""
+				if quiet:
+					quiet = false
+					game.on_hunt_ended()
 		State.CHASING:
 			_chase(delta, dist)
 		State.HUNTING:
@@ -268,8 +279,7 @@ func _creep(max_hop: float, min_gain: float, min_dist := 1.4) -> bool:
 	var here_you: float = game.flat_dist(me, you)
 	var here_lure: float = game.flat_dist(me, lure)
 	var facing: Vector3 = game.player.forward()
-	var best := -1
-	var best_cost := INF
+	var cands := []
 	for i in game.spots.size():
 		if not game.spot_usable(i):
 			continue
@@ -292,14 +302,41 @@ func _creep(max_hop: float, min_gain: float, min_dist := 1.4) -> bool:
 				cost -= 1.5  # it learned you check behind you: comes in from the side
 		elif dot < 0.0:
 			cost -= 1.5
-		if cost < best_cost:
-			best_cost = cost
-			best = i
-	if best >= 0:
-		game.play_at(game.snd["shift"], me + Vector3(0, 0.5, 0), -3.0)
-		place_at(best)
-		return true
+		cands.append([cost, i])
+	cands.sort_custom(func(a, b): return a[0] < b[0])
+	# it walks there for real, so it only picks a spot it can reach by a
+	# route you can't see right now
+	for c in cands:
+		var route: PackedVector3Array = game.path_between(me, game.spots[c[1]].pos)
+		if _route_hidden(me, route):
+			_sneak_to(c[1], route)
+			return true
 	return false
+
+
+## True if no point along the route is in your view at the moment.
+func _route_hidden(from: Vector3, route: PackedVector3Array) -> bool:
+	var a := from
+	for b in route:
+		var n := maxi(1, int(a.distance_to(b) / 0.6))
+		for k in n + 1:
+			var p := a.lerp(b, float(k) / n)
+			if game.is_point_seen(p + Vector3(0, 0.8, 0)):
+				return false
+		a = b
+	return true
+
+
+## Unfold, walk the route on soft feet, and fold into the new spot. The old
+## "prop" is simply gone; the soft shift as it unfolds is the only sound.
+func _sneak_to(i: int, route: PackedVector3Array) -> void:
+	game.play_at(game.snd["shift"], global_position + Vector3(0, 0.5, 0), -3.0)
+	errand = "sneak"
+	target_spot = i
+	_start_path(game.spots[i].pos, SNEAK_SPEED)
+	path = route
+	# hold the spot so nothing else takes it on the way
+	game.spot_owner[i] = self
 
 
 # ------------------------------------------------------------ errands
@@ -343,6 +380,7 @@ func _start_path(target: Vector3, spd: float) -> void:
 	set_exposed(1.0)
 	_from_pose = creature.pose
 	_blend = 0.0
+	steps.volume_db = -14.0 if errand == "sneak" else 0.0
 
 
 func _follow_path(delta: float) -> void:
@@ -401,7 +439,26 @@ func _arrive() -> void:
 			target_spot = s
 			_start_path(game.spots[s].pos, CRAWL_SPEED)
 			return
+	if (errand == "sneak" or errand == "hide") and target_spot >= 0 \
+			and (game.spot_usable(target_spot) or game.spot_owner.get(target_spot) == self):
+		_begin_refold(target_spot)
+		return
 	_settle()
+
+
+## Fold into the spot it walked to: body first, then the organs (FOLD).
+func _begin_refold(i: int) -> void:
+	game.spot_owner[i] = self
+	state = State.REFOLDING
+	target_spot = i
+	refold_kind = game.brain.pick_kind(game.allowed_kinds(i))
+	creature.set_skin(Poses.skin(refold_kind))
+	mats = creature.mats
+	set_exposed(1.0)
+	_from_pose = creature.pose
+	_blend = 0.0
+	var d: Vector3 = game.spots[i].view - game.spots[i].pos
+	_refold_yaw = atan2(d.x, d.z)
 
 
 ## Back into a disguise at the end of an errand or a bolt.
@@ -441,6 +498,9 @@ func _hide_spot(near: Vector3, within: float, far_from_player: bool) -> int:
 # ------------------------------------------------------------ caught in the act
 
 func _caught_out() -> void:
+	if target_spot >= 0 and game.spot_owner.get(target_spot) == self:
+		game.spot_owner.erase(target_spot)
+	errand = ""
 	state = State.CAUGHT_OUT
 	act_t = 1.3
 	game.play_at(game.snd["hiss"], global_position + Vector3(0, 0.6, 0))
