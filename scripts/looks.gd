@@ -213,6 +213,9 @@ func _make_windows() -> void:
 			continue
 		_bar(root, centre - Vector3.UP * (hgt * 0.5 + 0.02) + inside * 0.13, along, wid + 0.12, 0.04, 0.1, frame_m)
 		# the moon's light on the floor: the window projected down and in
+		# (none through an inside window, like the kitchen's into the mudroom)
+		if _in_room(centre - inside * 0.6, w.floor):
+			continue
 		var lat := along * 0.18
 		var dirh := inside * 0.55 + lat
 		var fy: float = w.floor + 0.015
@@ -230,6 +233,13 @@ func _make_windows() -> void:
 		patch.material_override = patch_m
 		patch.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		root.add_child(patch)
+
+
+func _in_room(p: Vector3, floor_y: float) -> bool:
+	for r in info.get("rooms", []):
+		if r.rect.has_point(Vector2(p.x, p.z)) and absf(r.y0 - floor_y) < 0.3:
+			return true
+	return false
 
 
 ## The unit normal pointing into a room from a window in an outside wall,

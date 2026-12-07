@@ -96,7 +96,7 @@ func _run() -> void:
 	await _shot("08_caseys_room_torch")
 	await _at(Vector3(-2.0, -2.55, -9.0), -PI * 0.6)
 	await _shot("09_cellar_torch")
-	await _at(Vector3(0.0, 0.05, -29.5), 0.4)
+	await _at(Vector3(0.0, 0.05, -23.5), 0.4)
 	await _shot("10_barn_torch")
 	p.light_on = false
 	await _at(Vector3(4.5, 0.05, -4.0), PI, -0.2)

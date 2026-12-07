@@ -59,17 +59,17 @@ func _ready() -> void:
 		return
 	# --- true form in the yard, by the yard lamp's pool and beyond it
 	body.apply(Poses.stand())
-	await _place(Vector3(0, 0, 12.0), 0.0)
-	await _view(Vector3(0, 0.05, 15.0), "01_yard_3m_torch", true)
-	await _view(Vector3(2.6, 0.05, 13.6), "01b_yard_3m_side_torch", true)
-	await _view(Vector3(0, 0.05, 15.0), "02_yard_3m_torch_off", false, 5.0)
-	await _view(Vector3(0, 0.05, 22.0), "03_yard_10m_torch", true)
+	await _place(Vector3(0, 0, 6.0), 0.0)
+	await _view(Vector3(0, 0.05, 9.0), "01_yard_3m_torch", true)
+	await _view(Vector3(2.6, 0.05, 7.6), "01b_yard_3m_side_torch", true)
+	await _view(Vector3(0, 0.05, 9.0), "02_yard_3m_torch_off", false, 5.0)
+	await _view(Vector3(0, 0.05, 14.5), "03_yard_10m_torch", true)
 	body.apply(Poses.rear())
-	await _place(Vector3(0, 0, 12.0), 0.0)
-	await _view(Vector3(0, 0.05, 14.2), "04_yard_rearing_2m_torch", true, 0.3)
+	await _place(Vector3(0, 0, 6.0), 0.0)
+	await _view(Vector3(0, 0.05, 8.2), "04_yard_rearing_2m_torch", true, 0.3)
 	body.apply(Poses.listen(0.4, 0.25))
-	await _place(Vector3(0.2, 0, 12.0), 0.0)
-	await _view(Vector3(0, 0.05, 16.0), "05_yard_stalking_4m_torch", true)
+	await _place(Vector3(0.2, 0, 6.0), 0.0)
+	await _view(Vector3(0, 0.05, 10.0), "05_yard_stalking_4m_torch", true)
 	# --- in the dark hall, half round the stair
 	body.apply(Poses.stand(-0.5))
 	await _place(Vector3(0.3, 0, -6.5), 0.0)
@@ -98,7 +98,7 @@ func _kit(kinds: Array) -> void:
 		body.apply(Poses.get_pose(k))
 		# facing the sofa side of the room; front view and three-quarter
 		var yaw := 0.0
-		await _place(Vector3(1.5, 0, -32.0), yaw)
+		await _place(Vector3(1.5, 0, -26.0), yaw)
 		var f := Vector3(sin(yaw), 0, cos(yaw))
 		var sd := Vector3(cos(yaw), 0, -sin(yaw))
 		var low: bool = k in ["hay_bale", "feed_sack", "laundry", "covered_table", "armchair", "hide_corner", "hide_under"]
@@ -113,7 +113,7 @@ func _kit(kinds: Array) -> void:
 ## bladders swell, the ribs and hands drag the skin over, the hide changes.
 func _fold_frames() -> void:
 	_flesh()
-	await _place(Vector3(1.5, 0, -32.0), 0.0)
+	await _place(Vector3(1.5, 0, -26.0), 0.0)
 	var a := Poses.stand()
 	var b := Poses.get_pose(fold_kind)
 	var g := Poses.gather_for(fold_kind)
@@ -131,7 +131,7 @@ func _fold_frames() -> void:
 ## (rib_<mode>_front / _34), then frames of it changing between them.
 func _ribs() -> void:
 	_flesh()
-	await _place(Vector3(1.5, 0, -32.0), 0.0)
+	await _place(Vector3(1.5, 0, -26.0), 0.0)
 	var looks := []
 	for m in Poses.RIB_MODES:
 		looks.append([m, 0])

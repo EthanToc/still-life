@@ -95,9 +95,10 @@ func _ready() -> void:
 	_gate_audio = AudioStreamPlayer3D.new()
 	_gate_audio.unit_size = 8.0
 	add_child(_gate_audio)
-	_gate_audio.global_position = Vector3(0, 1.5, 28.5)
+	_gate_audio.global_position = info.gate_pos + Vector3(0, 0, 0.5)
 	if "--open" in args:
 		flags.open = true
+		_open_shortcuts()
 	# controls first: if the photo bake stalls on some machine, you can
 	# still walk and look around
 	player.enabled = true
@@ -112,6 +113,8 @@ func _ready() -> void:
 		add_child(load("res://scripts/dev_creature.gd").new())
 	if "--looks" in args:
 		add_child(load("res://scripts/dev_looks.gd").new())
+	if "--ch1walk" in args:
+		add_child(load("res://scripts/dev_walk.gd").new())
 	if "--ch1tour" in args:
 		var tour = load("res://scripts/dev_tour.gd").new()
 		add_child(tour)
@@ -519,11 +522,14 @@ func _use(id: String) -> void:
 		"landing_window":
 			ui.say("Out past the yard, a light is burning in the barn.", 4.0)
 		"attic_hatch":
-			if flags.get("open", false) or has("attic_key"):
+			if flags.get("open", false) or flags.get("open_attic", false) or has("attic_key"):
 				_fade_to(info.attic_up)
 			else:
-				ui.say("A hatch in the ceiling, padlocked. The padlock is new.")
+				ui.say("A hatch in the ceiling. It won't give: bolted from above.")
 		"attic_down":
+			if not flags.get("open_attic", false):
+				flags.open_attic = true
+				ui.say("The hatch is bolted on this side. You draw the bolt and let it down. Now it opens from the landing too.", 4.5)
 			_fade_to(info.attic_down)
 		"albums":
 			ui.say("Likeness albums, one for every year from 1966. Every room, every year.", 4.0)
@@ -548,7 +554,72 @@ func _use(id: String) -> void:
 		"truck":
 			ui.say("Walt's truck, up on blocks. The glovebox is locked.")
 		"pegboard":
-			ui.say("Every tool hangs inside its own painted outline. One outline is empty.")
+			if not has("bolt_cutters"):
+				_give("bolt_cutters", "Bolt cutters", "item", "Long-handled bolt cutters off Walt's pegboard.")
+				ui.say("Every tool hangs inside its own painted outline. One outline is empty. You lift the bolt cutters off theirs.", 4.5)
+			else:
+				ui.say("Every tool hangs inside its own painted outline. Two are empty now.")
+		"hammer":
+			if not has("claw_hammer"):
+				_give("claw_hammer", "Claw hammer", "item", "Walt's claw hammer. Good for pulling nails.")
+				ui.say("Walt's bench. A claw hammer lies on it, the only thing in the garage not put away.", 4.0)
+			else:
+				ui.say("Sawdust, and a jar of bent nails.")
+		"back_door":
+			if player.global_position.z < Farm.REAR:
+				ui.say("The back door. It doesn't give at all, as if it's held from inside.")
+			elif has("claw_hammer"):
+				ui.say("You get the claw under each board and lean. The nails shriek coming out. The door opens on the dark behind the house.", 5.0)
+				_open_back()
+			else:
+				ui.say("Boards nailed across it from this side, big nails driven deep. You'd need something to pry them off.", 4.0)
+		"storm_doors":
+			if player.global_position.y < -0.4:
+				ui.say("Storm doors, overhead. You push. A chain rattles on the other side.")
+			elif has("bolt_cutters"):
+				ui.say("The cutters bite through the chain. You haul the doors open on steps going down under the house.", 4.5)
+				_open_storm()
+			else:
+				ui.say("Storm doors over the cellar steps, chained and padlocked. The chain is newer than the doors.", 4.0)
+		"foot_door":
+			if player.global_position.z < -12.0:
+				ui.say("Bolted from the other side.")
+			else:
+				ui.say("You draw the bolt. The door opens on the foot of a second staircase.", 4.0)
+				flags.open_foot = true
+				_open_door("foot")
+		"wardrobe_door":
+			if player.global_position.z > -6.0:
+				ui.say("The closet's back panel moves when you lean on it. It swings through into Orla's wardrobe, among her coats.", 4.5)
+				flags.open_wardrobe = true
+				_open_door("wardrobe")
+			else:
+				ui.say("Orla's coats, smelling of mothballs. The back panel doesn't budge.")
+		"laundry_chute":
+			ui.say("You fold yourself into the chute feet first and let go. A long, dark drop, and then coal.", 4.5)
+			_fade_to(info.chute_land)
+		"coal_bin":
+			ui.say("Behind the bin, a gap in the bricks, swept clean. Something flat was kept in there, and taken out not long ago.", 5.0)
+		"crawl_panel":
+			ui.say("You push the panel up. A crawl space under the roof boards, running back toward the main attic.", 4.0)
+			_fade_to(info.attic_crawl)
+		"crawl_back":
+			_fade_to(info.eaves_in)
+		"tunnel_ladder":
+			ui.say("You climb. The trapdoor lifts on straw and lamplight: the barn.", 3.5)
+			_fade_to(info.tunnel_top)
+		"barn_trap":
+			ui.say("A trapdoor under the straw. A ladder goes down into a brick tunnel, running toward the house.", 4.0)
+			_fade_to(info.tunnel_bottom)
+		"freezer":
+			ui.say("A chest freezer. Empty, and scrubbed very clean.")
+		"pantry_shelves":
+			if _find_battery("pantry"):
+				ui.say("Jars and tins, every label dated in Orla's hand. A battery behind the peaches.", 4.0)
+			else:
+				ui.say("Jars and tins, every label dated in Orla's hand. The newest are this year's.", 4.0)
+		"back_wardrobe":
+			ui.say("Empty hangers, and a man's suit bag, empty too.")
 		"garage_drawers":
 			if _find_battery("garage_drawers"):
 				ui.say("A chest of drawers, each one painted with a tool's outline. A battery in the top one.")
@@ -565,6 +636,38 @@ func _open_door(id: String) -> void:
 	var tw := create_tween()
 	tw.tween_property(d.node, "rotation:y", 1.4, 0.8)
 	info.inter = info.inter.filter(func(it): return it.id != id + "_door")
+
+
+## The nailed back door: boards off, door open, for good.
+func _open_back() -> void:
+	flags.open_back = true
+	if is_instance_valid(info.back_boards):
+		info.back_boards.queue_free()
+	_open_door("back")
+
+
+## The storm doors: chain cut, both leaves thrown back, for good.
+func _open_storm() -> void:
+	flags.open_storm = true
+	var st: Dictionary = info.storm
+	_play(snd.creak, -2.0, Vector3(-4.5, 0.5, -18.8))
+	st.chain.queue_free()
+	st.body.queue_free()
+	var tw := create_tween().set_parallel()
+	tw.tween_property(st.leaves[0], "rotation:z", 1.9, 0.9)
+	tw.tween_property(st.leaves[1], "rotation:z", -1.9, 0.9)
+	info.inter = info.inter.filter(func(it): return it.id != "storm_doors")
+
+
+## `--open`: every shortcut already opened, for walking the greybox.
+func _open_shortcuts() -> void:
+	_open_back()
+	_open_storm()
+	flags.open_foot = true
+	_open_door("foot")
+	flags.open_wardrobe = true
+	_open_door("wardrobe")
+	flags.open_attic = true
 
 
 func _fade_to(pos: Vector3) -> void:
@@ -597,7 +700,7 @@ func _tick_gate(delta: float) -> void:
 	if _gate_t >= 6.0:
 		_gate_t = -1.0
 		_gate_audio.stop()
-		_play(snd.knock, 6.0, Vector3(0, 1.5, 28.5))
+		_play(snd.knock, 6.0, info.gate_pos + Vector3(0, 0, 0.5))
 
 
 ## The lights go, all of them: the house, the yard, the keypad.

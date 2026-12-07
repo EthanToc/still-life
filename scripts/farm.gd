@@ -1,23 +1,39 @@
 class_name Farm
 extends RefCounted
 ## Chapter 1 greybox: the Penner farm inside its hedgerows. The yard with the
-## gate and your car, the farmhouse (ground floor, upstairs, attic, cellar),
-## and the barn, garage and greenhouse. Returns everything the chapter needs
-## to hang its interactions on.
+## gate and your car, the farmhouse (ground floor, upstairs, attic, cellar)
+## with its rear wing, and the barn, garage and greenhouse, all within a
+## short dash of each other. Returns everything the chapter needs to hang its
+## interactions on, plus the creature's nav graph and spots (`nav`, `spots`,
+## `hides`).
 ##
-##   north (-z)          barn  (x -6..6, z -38..-28)
-##                         |
-##   greenhouse      farmhouse (x -6..6, z -12..0)       garage
-##   (-26..-16,             porch                       (14..22, -8..0)
-##    -14..-6)              drive
-##                     car    gate (z 28)
+##   hedge x -22..22, z -36..15
+##   north (-z)   coop      barn (x -6..6, z -32..-22)     woodshed
+##                            |  tunnel (cellar -> barn trapdoor)
+##                 bulkhead  rear wing (z -17.2..-12): mudroom | back stair | pantry
+##   greenhouse  farmhouse (x -6..6, z -12..0) = breezeway = garage
+##   (-17..-7,              porch                            (10..18, -9..-1)
+##    -12..-4)              drive
+##                     car    gate (z 15)
 ##   south (+z)
+##
+## Shortcuts, each locked from one side until you open it once:
+##   back door (mudroom, nailed: claw hammer from the garage bench),
+##   storm doors (root cellar bulkhead, chained outside: bolt cutters, pegboard),
+##   foot door (back stair foot -> main cellar, bolted on the cellar side),
+##   attic hatch (bolted above: crawl in from the eaves storage),
+##   Orla's wardrobe (false back, pushed through from Casey's closet),
+##   laundry chute (upstairs bath -> coal room, one way, always).
 
 const H := 2.6       # storey height, floor to ceiling
 const UP := 2.8      # upstairs floor level
 const ATTIC := 5.6   # attic floor level
 const CELLAR := -2.6
 const T := 0.2       # wall thickness
+const REAR := -17.2  # the rear wing's north wall (main house ends at z -12)
+const STEP_Z0 := -12.8  # back stair flights run from here...
+const STEP_Z1 := -16.3  # ...to here (landing beyond, to REAR)
+const HEDGE := [-22.0, -36.0, 22.0, 15.0]  # x0, z0, x1, z1
 
 var root: Node3D
 var info := {
@@ -29,8 +45,12 @@ var info := {
 	"glow": [],           # Walt's marks, only seen with the torch off
 	"rooms": [],          # {id, rect, y0, y1, lit}
 	"windows": [],        # {axis, c, a, b, y0, y1}: glazed openings (looks.gd)
-	"start_pos": Vector3(4.2, 0.05, 19.0),
+	"start_pos": Vector3(3.6, 0.05, 12.4),
 	"start_yaw": 0.25,
+	"gate_pos": Vector3(0, 1.5, 15.0),
+	"nav": {"points": {}, "links": []},  # creature waypoints; a link's 3rd entry names the shortcut that must be open
+	"spots": [],          # {pos, kinds, view, room}: where it can sit as a prop, flatten or hide
+	"hides": [],          # {id, room, pos}: where the player can hide (for when the AI moves in)
 }
 
 
@@ -45,7 +65,13 @@ static func build(r: Node3D) -> Dictionary:
 	f._barn()
 	f._garage()
 	f._greenhouse()
+	f._rear_wing()
+	f._links()
+	f._bulkhead()
+	f._tunnel()
+	f._yard_cover()
 	f._dressing()
+	f._creature_data()
 	return f.info
 
 
@@ -62,21 +88,44 @@ func boxc(size: Vector3, pos: Vector3, mat: String, collide := true) -> MeshInst
 	return mi
 
 
-## A floor/ceiling slab with its top at `ytop`, optionally with one
-## rectangular hole [x0, z0, x1, z1]. `under` paints a ceiling underneath.
+## A floor/ceiling slab with its top at `ytop`, optionally with holes:
+## one [x0, z0, x1, z1] or a list of them. `under` paints a ceiling underneath.
 func slab(x0: float, z0: float, x1: float, z1: float, ytop: float, mat: String, hole := [], under := "", th := 0.2) -> void:
+	var holes := []
+	if not hole.is_empty():
+		holes = hole if hole[0] is Array else [hole]
+	var xs := [x0, x1]
+	var zs := [z0, z1]
+	for h in holes:
+		for v in [h[0], h[2]]:
+			if v > x0 and v < x1 and not xs.has(v):
+				xs.append(v)
+		for v in [h[1], h[3]]:
+			if v > z0 and v < z1 and not zs.has(v):
+				zs.append(v)
+	xs.sort()
+	zs.sort()
 	var rects := []
-	if hole.is_empty():
-		rects.append([x0, z0, x1, z1])
-	else:
-		var hx0: float = hole[0]
-		var hz0: float = hole[1]
-		var hx1: float = hole[2]
-		var hz1: float = hole[3]
-		rects.append([x0, z0, x1, hz0])
-		rects.append([x0, hz1, x1, z1])
-		rects.append([x0, hz0, hx0, hz1])
-		rects.append([hx1, hz0, x1, hz1])
+	for j in zs.size() - 1:
+		var run := []  # merge solid cells along x
+		for i in xs.size() - 1:
+			var cx: float = (xs[i] + xs[i + 1]) * 0.5
+			var cz: float = (zs[j] + zs[j + 1]) * 0.5
+			var solid := true
+			for h in holes:
+				if cx > h[0] and cx < h[2] and cz > h[1] and cz < h[3]:
+					solid = false
+					break
+			if solid:
+				if run.is_empty():
+					run = [xs[i], zs[j], xs[i + 1], zs[j + 1]]
+				else:
+					run[2] = xs[i + 1]
+			elif not run.is_empty():
+				rects.append(run)
+				run = []
+		if not run.is_empty():
+			rects.append(run)
 	for r in rects:
 		var w: float = r[2] - r[0]
 		var d: float = r[3] - r[1]
@@ -265,15 +314,16 @@ func room(id: String, x0: float, z0: float, x1: float, z1: float, y0: float) -> 
 
 func _yard() -> void:
 	# ground, with the house's footprint cut out for the cellar stairs to work
-	slab(-60, -60, 60, 50, 0.0, "grass", [-6.0, -12.0, 6.0, 0.0])
+	# (and the storm doors' well behind the rear wing)
+	slab(-60, -60, 60, 50, 0.0, "grass", [[-6.0, REAR, 6.0, 0.0], [-5.1, -20.5, -3.9, REAR]])
 	# the drive, from the gate to the porch
-	Props.box(root, Vector3(3.6, 0.02, 26.0), Vector3(0, 0.01, 15.0), m("gravel"))
-	Props.box(root, Vector3(14.0, 0.02, 5.0), Vector3(6.0, 0.01, 24.0), m("gravel"))
+	Props.box(root, Vector3(3.6, 0.02, 12.8), Vector3(0, 0.01, 8.8), m("gravel"))
+	Props.box(root, Vector3(10.0, 0.02, 4.6), Vector3(5.0, 0.01, 10.4), m("gravel"))
 	# hedgerows: too tall to see over, the walls of the map
-	var hx0 := -34.0
-	var hx1 := 34.0
-	var hz0 := -44.0
-	var hz1 := 29.0
+	var hx0: float = HEDGE[0]
+	var hx1: float = HEDGE[2]
+	var hz0: float = HEDGE[1]
+	var hz1: float = HEDGE[3]
 	var hh := 3.6
 	_hedge(Vector3(hx0, 0, hz0), Vector3(hx1, 0, hz0), hh)
 	_hedge(Vector3(hx0, 0, hz0), Vector3(hx0, 0, hz1), hh)
@@ -281,9 +331,9 @@ func _yard() -> void:
 	_hedge(Vector3(hx0, 0, hz1), Vector3(-3.4, 0, hz1), hh)
 	_hedge(Vector3(3.4, 0, hz1), Vector3(hx1, 0, hz1), hh)
 	# the lane outside the gate: a short dead end in the dark
-	_hedge(Vector3(-3.4, 0, hz1), Vector3(-3.4, 0, 40), hh)
-	_hedge(Vector3(3.4, 0, hz1), Vector3(3.4, 0, 40), hh)
-	_hedge(Vector3(-3.4, 0, 40), Vector3(3.4, 0, 40), hh)
+	_hedge(Vector3(-3.4, 0, hz1), Vector3(-3.4, 0, hz1 + 11.0), hh)
+	_hedge(Vector3(3.4, 0, hz1), Vector3(3.4, 0, hz1 + 11.0), hh)
+	_hedge(Vector3(-3.4, 0, hz1 + 11.0), Vector3(3.4, 0, hz1 + 11.0), hh)
 	# the gate: two tall leaves on steel posts, open when you arrive
 	for s in [-1.0, 1.0]:
 		boxc(Vector3(0.3, 4.2, 0.3), Vector3(s * 3.2, 2.1, hz1), "steel")
@@ -299,16 +349,16 @@ func _yard() -> void:
 		leaf.rotation.y = s * -1.45  # swung open, inward
 		info["gate_" + ("l" if s < 0.0 else "r")] = {"node": leaf, "body": col, "side": s}
 	# keypad on a post just inside
-	boxc(Vector3(0.15, 1.3, 0.15), Vector3(4.2, 0.65, 27.4), "steel")
-	Props.box(root, Vector3(0.22, 0.3, 0.1), Vector3(4.2, 1.35, 27.32), m("black"))
-	var led := light(Vector3(4.2, 1.45, 27.2), 0.6, 1.2, Color(0.3, 1.0, 0.4), false)
+	boxc(Vector3(0.15, 1.3, 0.15), Vector3(4.2, 0.65, hz1 - 1.6), "steel")
+	Props.box(root, Vector3(0.22, 0.3, 0.1), Vector3(4.2, 1.35, hz1 - 1.68), m("black"))
+	var led := light(Vector3(4.2, 1.45, hz1 - 1.8), 0.6, 1.2, Color(0.3, 1.0, 0.4), false)
 	info.keypad_led = led
-	inter("keypad", Vector3(4.2, 1.35, 27.2), "Use the keypad")
-	inter("gate", Vector3(0, 1.4, 28.0), "Look at the gate", 2.6)
+	inter("keypad", Vector3(4.2, 1.35, hz1 - 1.8), "Use the keypad")
+	inter("gate", Vector3(0, 1.4, hz1 - 1.0), "Look at the gate", 2.6)
 	# your car, parked in the yard
 	var car := Node3D.new()
 	root.add_child(car)
-	car.position = Vector3(6.0, 0, 22.5)
+	car.position = Vector3(6.0, 0, 9.8)
 	car.rotation.y = 0.15
 	Props.box(car, Vector3(1.8, 0.75, 4.4), Vector3(0, 0.65, 0), m("car"))
 	Props.box(car, Vector3(1.6, 0.6, 2.2), Vector3(0, 1.3, -0.2), m("car"))
@@ -317,7 +367,7 @@ func _yard() -> void:
 		for wz in [-1.4, 1.4]:
 			Props.cyl(car, 0.33, 0.33, 0.25, Vector3(wx, 0.33, wz), m("black")).rotation.z = PI * 0.5
 	Props.collider(car, Vector3(1.9, 1.6, 4.5), Vector3(0, 0.8, 0))
-	inter("car", Vector3(5.2, 1.0, 22.0), "Your car")
+	inter("car", Vector3(5.2, 1.0, 9.3), "Your car")
 	# a yard lamp on a pole by the drive
 	boxc(Vector3(0.12, 4.0, 0.12), Vector3(2.4, 2.0, 7.0), "wood_dark")
 	Props.box(root, Vector3(0.4, 0.15, 0.3), Vector3(2.4, 4.0, 6.85), m("metal"))
@@ -357,10 +407,14 @@ func _house() -> void:
 	var win := 0.9
 	var pin := "wall_living"
 	wall("x", 0.0, -6.0, 6.0, 0.0, H, pin, "siding", [[0.0, 1.1, 0.0, 2.1], [-3.6, 1.2, win, 2.0], [3.6, 1.2, win, 2.0]])
-	wall("x", -12.0, -6.0, 6.0, 0.0, H, "siding", pin, [[-3.6, 1.0, win, 2.0]])
+	# the old back wall: now inside, between the house and the rear wing.
+	# The kitchen's back window looks into the mudroom.
+	wall("x", -12.0, -6.0, -1.2, 0.0, H, "wall_kitchen", pin, [[-3.6, 1.0, win, 2.0], [-5.3, 0.9, 0.0, 2.1]])
+	wall("x", -12.0, -1.2, 1.2, 0.0, H, "wall_hall", pin, [[0.0, 1.0, 0.0, 2.1]])
+	wall("x", -12.0, 1.2, 6.0, 0.0, H, "wall_kitchen", pin, [])
 	wall("z", -6.0, -12.0, 0.0, 0.0, H, "siding", pin, [[-3.0, 1.2, win, 2.0], [-9.0, 1.0, win, 2.0]])
 	wall("z", 6.0, -12.0, 0.0, 0.0, H, pin, "siding", [[-2.5, 1.2, win, 2.0], [-7.0, 1.2, win, 2.0]])
-	_paper_rooms(0.0, {"s": [[0.0, 1.1, 0.0, 2.1], [-3.6, 1.2, win, 2.0], [3.6, 1.2, win, 2.0]], "n": [[-3.6, 1.0, win, 2.0]],
+	_paper_rooms(0.0, {"s": [[0.0, 1.1, 0.0, 2.1], [-3.6, 1.2, win, 2.0], [3.6, 1.2, win, 2.0]], "n": [[-3.6, 1.0, win, 2.0], [-5.3, 0.9, 0.0, 2.1], [0.0, 1.0, 0.0, 2.1]],
 		"w": [[-3.0, 1.2, win, 2.0], [-9.0, 1.0, win, 2.0]], "e": [[-2.5, 1.2, win, 2.0], [-7.0, 1.2, win, 2.0]]},
 		{"dining": "wall_living", "kitchen": "wall_kitchen", "hall": "wall_hall", "living": "wall_living", "study": "wall_bed", "bath": "wall_bath"})
 	# hall walls: west side doors to dining and kitchen, east to living, study, bath
@@ -368,7 +422,8 @@ func _house() -> void:
 	wall("z", 1.2, -12.0, 0.0, 0.0, H, "wall_hall", "wall_living", [[-2.5, 1.0, 0.0, 2.1], [-7.0, 1.0, 0.0, 2.1], [-10.5, 0.9, 0.0, 2.1]])
 	wall("x", -6.0, -6.0, -1.2, 0.0, H, "wall_kitchen", "wall_living", [[-3.0, 1.0, 0.0, 2.1]])
 	wall("x", -5.0, 1.2, 6.0, 0.0, H, "wall_hall", "wall_living", [[3.6, 1.0, 0.0, 2.1]])
-	wall("x", -9.0, 1.2, 6.0, 0.0, H, "wall_bath", "wall_hall", [])
+	# study <-> bath: a second way out of the study
+	wall("x", -9.0, 1.2, 6.0, 0.0, H, "wall_bath", "wall_hall", [[2.2, 0.9, 0.0, 2.1]])
 	# stairs up: west half of the hall, rising north
 	# stairs up: west half of the hall, rising north, boxed in on the hall
 	# side. Underneath them, behind a low door at the back, the cellar
@@ -522,7 +577,12 @@ func _cellar() -> void:
 	# its ceiling is the underside of the ground floor; paint it
 	Props.box(root, Vector3(12.0, 0.02, 12.0), Vector3(0, -0.21, -6.0), m("ceiling"))
 	wall("x", 0.0, -6.0, 6.0, y, H, "concrete", null, [])
-	wall("x", -12.0, -6.0, 6.0, y, H, null, "concrete", [])
+	# the north wall: a door through to the foot of the back stair,
+	# bolted on this side
+	wall("x", -12.0, -6.0, 6.0, y, H, "concrete", "concrete", [[0.6, 0.9, 0.0, 2.1]])
+	door("foot", Vector3(0.6, y + 1.05, -11.86), Vector3(0.9, 2.1, 0.06), "wood")
+	Props.box(root, Vector3(0.16, 0.05, 0.05), Vector3(0.95, y + 1.1, -11.8), m("steel"))  # the bolt
+	inter("foot_door", Vector3(0.6, y + 1.1, -12.0), "A door in the north wall", 1.9)
 	wall("z", -6.0, -12.0, 0.0, y, H, null, "concrete", [])
 	wall("z", 6.0, -12.0, 0.0, y, H, "concrete", null, [])
 	room("cellar", -6.0, -12.0, 6.0, 0.0, y)
@@ -573,15 +633,19 @@ func _upstairs() -> void:
 	var pin := "wall_bed"
 	wall("x", 0.0, -6.0, 6.0, y, H, pin, "siding", [[-3.6, 1.2, win, 2.0], [3.6, 1.2, win, 2.0]])
 	# the landing window looks north, at the barn
-	wall("x", -12.0, -6.0, 6.0, y, H, "siding", pin, [[0.0, 1.0, 0.9, 2.1], [-3.6, 1.0, win, 2.0]])
+	# the old back wall: the landing window is a door to the back stair now
+	wall("x", -12.0, -6.0, -1.2, y, H, "wall_bed", pin, [])
+	wall("x", -12.0, -1.2, 1.2, y, H, "wall_hall", pin, [[0.0, 1.0, 0.0, 2.1]])
+	wall("x", -12.0, 1.2, 6.0, y, H, "wall_attic", pin, [])
 	wall("z", -6.0, -12.0, 0.0, y, H, "siding", pin, [[-3.0, 1.2, win, 2.0], [-9.0, 1.0, win, 2.0]])
 	wall("z", 6.0, -12.0, 0.0, y, H, pin, "siding", [[-4.0, 1.2, win, 2.0]])
-	_paper_rooms(y, {"s": [[-3.6, 1.2, win, 2.0], [3.6, 1.2, win, 2.0]], "n": [[0.0, 1.0, 0.9, 2.1], [-3.6, 1.0, win, 2.0]],
+	_paper_rooms(y, {"s": [[-3.6, 1.2, win, 2.0], [3.6, 1.2, win, 2.0]], "n": [[0.0, 1.0, 0.0, 2.1]],
 		"w": [[-3.0, 1.2, win, 2.0], [-9.0, 1.0, win, 2.0]], "e": [[-4.0, 1.2, win, 2.0]]},
 		{"casey": "wall_casey", "orla": "wall_bed", "landing": "wall_hall", "sewing": "wall_living", "bath_up": "wall_bath"})
 	wall("z", -1.2, -12.0, 0.0, y, H, "wall_casey", "wall_hall", [[-2.0, 1.0, 0.0, 2.1], [-10.2, 1.0, 0.0, 2.1]])
 	wall("z", 1.2, -12.0, 0.0, y, H, "wall_hall", "wall_living", [[-3.0, 1.0, 0.0, 2.1], [-10.0, 0.9, 0.0, 2.1]])
-	wall("x", -6.0, -6.0, -1.2, y, H, "wall_bed", "wall_casey", [])
+	# Orla | Casey: the back of Orla's wardrobe is a door (see _links)
+	wall("x", -6.0, -6.0, -1.2, y, H, "wall_bed", "wall_casey", [[-3.4, 0.9, 0.0, 2.0]])
 	wall("x", -8.0, 1.2, 6.0, y, H, "wall_bath", "wall_living", [])
 	# banister round the stairwell
 	boxc(Vector3(0.06, 0.9, 4.4), Vector3(-0.08, y + 0.45, -6.4), "wood_dark")
@@ -619,7 +683,7 @@ func _upstairs() -> void:
 	# a chair on the landing that shouldn't be there
 	# (in the corner by the window, clear of the walkway beside the stairwell)
 	info["landing_chair"] = _chair(Vector3(-0.8, y, -11.3), 0.0)
-	inter("landing_window", Vector3(0.0, y + 1.5, -11.7), "Look out of the window")
+	inter("landing_window", Vector3(-0.6, y + 1.5, REAR + 0.25), "Look out of the window")
 	# the attic hatch in the landing ceiling
 	door("attic", Vector3(0, y + H - 0.03, -1.0), Vector3(0.9, 0.06, 0.9))
 	inter("attic_hatch", Vector3(0, y + 2.2, -1.0), "The attic hatch", 1.9)
@@ -650,6 +714,10 @@ func _attic() -> void:
 	boxc(Vector3(1.0, 0.55, 0.55), Vector3(2.0, y + 0.275, -10.0), "wood")
 	inter("trunk", Vector3(2.0, y + 0.6, -9.6), "Walt's trunk")
 	inter("attic_down", Vector3(0, y + 0.4, -1.0), "Climb down", 1.4)
+	# the crawl space from the rear wing's eaves comes in through the gable
+	Props.box(root, Vector3(0.7, 0.6, 0.04), Vector3(2.5, y + 0.4, -11.9), m("black"))
+	inter("crawl_back", Vector3(2.5, y + 0.4, -11.7), "The crawl space to the eaves", 1.6)
+	info.attic_crawl = Vector3(2.5, y + 0.05, -10.8)
 	light(Vector3(0, y + 1.6, -6.0), 0.9, 7.0)
 
 
@@ -668,43 +736,44 @@ func _shed(x0: float, z0: float, x1: float, z1: float, h: float, mat_out: String
 
 
 func _barn() -> void:
-	_shed(-6.0, -38.0, 6.0, -28.0, 5.2, "barn", "wood", "s", 0.0, 3.2)
-	Props.box(root, Vector3(12.0, 0.02, 10.0), Vector3(0, 0.01, -33.0), m("straw_floor"))
-	room("barn", -6.0, -38.0, 6.0, -28.0, 0.0)
+	_shed(-6.0, -32.0, 6.0, -22.0, 5.2, "barn", "wood", "s", 0.0, 3.2)
+	Props.box(root, Vector3(12.0, 0.02, 10.0), Vector3(0.0, 0.01, -27.0), m("straw_floor"))
+	room("barn", -6.0, -32.0, 6.0, -22.0, 0.0)
 	# the hayloft over the back half; the ladder's hauled up
-	slab(-6.0, -38.0, 6.0, -34.0, 3.0, "wood")
+	slab(-6.0, -32.0, 6.0, -28.0, 3.0, "wood")
 	for k in 4:
-		boxc(Vector3(1.1, 0.6, 0.5), Vector3(-4.0 + k * 1.3, 3.3, -36.5), "hay")
-	boxc(Vector3(0.5, 0.6, 0.4), Vector3(3.5, 3.3, -35.0), "metal")  # the fuel can
+		boxc(Vector3(1.1, 0.6, 0.5), Vector3(-4.0 + k * 1.3, 3.3, -30.5), "hay")
+	boxc(Vector3(0.5, 0.6, 0.4), Vector3(3.5, 3.3, -29.0), "metal")  # the fuel can
 	# Walt's bench and the lamp left burning over it (you see it from the landing)
-	boxc(Vector3(2.4, 0.9, 0.7), Vector3(-3.6, 0.45, -29.0), "wood_dark")
-	var lamp := light(Vector3(-3.6, 1.9, -29.3), 1.6, 8.0, Color(1.0, 0.82, 0.5), false)
+	boxc(Vector3(2.4, 0.9, 0.7), Vector3(-3.6, 0.45, -23.0), "wood_dark")
+	var lamp := light(Vector3(-3.6, 1.9, -23.3), 1.6, 8.0, Color(1.0, 0.82, 0.5), false)
 	info.barn_lamp = lamp
-	inter("barn_bench", Vector3(-3.6, 1.0, -29.3), "Walt's bench")
-	boxc(Vector3(0.4, 0.4, 0.4), Vector3(2.0, 0.2, -33.6), "metal")  # winch
+	inter("barn_bench", Vector3(-3.6, 1.0, -23.3), "Walt's bench")
+	boxc(Vector3(0.4, 0.4, 0.4), Vector3(2.0, 0.2, -27.6), "metal")  # winch
 	# down on the barn floor: bales and feed sacks along the west stalls
 	# (the kind of thing it can be)
-	boxc(Vector3(1.1, 0.5, 0.5), Vector3(-5.2, 0.25, -32.0), "hay")
-	boxc(Vector3(1.1, 0.5, 0.5), Vector3(-5.2, 0.25, -32.7), "hay")
-	boxc(Vector3(1.1, 0.5, 0.5), Vector3(-5.2, 0.75, -32.35), "hay")
+	boxc(Vector3(1.1, 0.5, 0.5), Vector3(-5.2, 0.25, -26.0), "hay")
+	boxc(Vector3(1.1, 0.5, 0.5), Vector3(-5.2, 0.25, -26.7), "hay")
+	boxc(Vector3(1.1, 0.5, 0.5), Vector3(-5.2, 0.75, -26.35), "hay")
 	for k in 3:
-		var sk := Props.sphere(root, 0.27, Vector3(-5.3 + k * 0.62, 0.36, -30.5), m("burlap"), 0.72)
+		var sk := Props.sphere(root, 0.27, Vector3(-5.3 + k * 0.62, 0.36, -24.5), m("burlap"), 0.72)
 		sk.scale = Vector3(1.0, 1.0, 0.8)
-		Props.collider(root, Vector3(0.5, 0.7, 0.45), Vector3(-5.3 + k * 0.62, 0.35, -30.5))
-	inter("winch", Vector3(2.0, 0.8, -33.4), "A winch")
+		Props.collider(root, Vector3(0.5, 0.7, 0.45), Vector3(-5.3 + k * 0.62, 0.35, -24.5))
+	inter("winch", Vector3(2.0, 0.8, -27.4), "A winch")
 	# stalls along the east side
-	for z in [-36.0, -33.5, -31.0]:
+	for z in [-30.0, -27.5, -25.0]:
 		boxc(Vector3(2.4, 1.3, 0.1), Vector3(4.8, 0.65, z), "wood")
 
 
 func _garage() -> void:
-	_shed(14.0, -8.0, 22.0, 0.0, 3.2, "siding", "concrete", "w", -4.0, 3.0)
-	Props.box(root, Vector3(8.0, 0.02, 8.0), Vector3(18.0, 0.01, -4.0), m("concrete"))
-	room("garage", 14.0, -8.0, 22.0, 0.0, 0.0)
+	# pulled in beside the house, joined to it by a roofed breezeway
+	_shed(10.0, -9.0, 18.0, -1.0, 3.2, "siding", "concrete", "w", -5.0, 3.0)
+	Props.box(root, Vector3(8.0, 0.02, 8.0), Vector3(14.0, 0.01, -5.0), m("concrete"))
+	room("garage", 10.0, -9.0, 18.0, -1.0, 0.0)
 	# Walt's truck, up on blocks
 	var tr := Node3D.new()
 	root.add_child(tr)
-	tr.position = Vector3(18.0, 0.35, -4.0)
+	tr.position = Vector3(14.0, 0.35, -5.0)
 	tr.rotation.y = PI * 0.5
 	Props.box(tr, Vector3(2.0, 0.9, 5.0), Vector3(0, 0.8, 0), m("fabric_green"))
 	Props.box(tr, Vector3(1.9, 0.8, 1.8), Vector3(0, 1.6, -0.8), m("fabric_green"))
@@ -712,26 +781,37 @@ func _garage() -> void:
 		for bz in [-1.6, 1.6]:
 			Props.box(tr, Vector3(0.4, 0.35, 0.4), Vector3(bx, -0.175, bz), m("concrete"))
 	Props.collider(tr, Vector3(2.1, 2.1, 5.1), Vector3(0, 1.0, 0))
-	inter("truck", Vector3(17.0, 1.2, -4.0), "Walt's truck")
+	inter("truck", Vector3(13.0, 1.2, -5.0), "Walt's truck")
 	# the pegboard with its painted outlines
-	boxc(Vector3(0.05, 1.2, 2.4), Vector3(21.85, 1.5, -4.0), "card")
-	inter("pegboard", Vector3(21.5, 1.5, -4.0), "Walt's pegboard")
-	boxc(Vector3(0.8, 0.9, 2.0), Vector3(21.4, 0.45, -1.4), "wood_dark")
-	inter("garage_drawers", Vector3(21.0, 0.9, -1.4), "A chest of drawers")
+	boxc(Vector3(0.05, 1.2, 2.4), Vector3(17.85, 1.5, -5.0), "card")
+	inter("pegboard", Vector3(17.5, 1.5, -5.0), "Walt's pegboard")
+	boxc(Vector3(0.8, 0.9, 2.0), Vector3(17.4, 0.45, -2.4), "wood_dark")
+	inter("garage_drawers", Vector3(17.0, 0.9, -2.4), "A chest of drawers")
+	# Walt's bench along the back wall, the claw hammer left on it
+	boxc(Vector3(2.4, 0.9, 0.7), Vector3(12.4, 0.45, -8.5), "wood_dark")
+	Props.box(root, Vector3(0.32, 0.04, 0.1), Vector3(12.0, 0.92, -8.4), m("steel"))
+	inter("hammer", Vector3(12.0, 1.0, -8.2), "Walt's bench")
+	# the breezeway: a roof on posts from the house's east wall to the garage door
+	Props.box(root, Vector3(4.4, 0.12, 3.0), Vector3(8.0, 2.7, -5.0), m("roof"))
+	for px in [7.0, 9.0]:
+		for pz in [-6.4, -3.6]:
+			boxc(Vector3(0.12, 2.65, 0.12), Vector3(px, 1.32, pz), "wood")
+	Props.box(root, Vector3(4.0, 0.02, 2.6), Vector3(8.0, 0.012, -5.0), m("concrete"))
 
 
 func _greenhouse() -> void:
-	var x0 := -26.0
-	var z0 := -14.0
-	var x1 := -16.0
-	var z1 := -6.0
+	# a lean-to against the house's west side, a body's width away from it
+	var x0 := -17.0
+	var z0 := -12.0
+	var x1 := -7.0
+	var z1 := -4.0
 	room("greenhouse", x0, z0, x1, z1, 0.0)
 	Props.box(root, Vector3(x1 - x0, 0.02, z1 - z0), Vector3((x0 + x1) * 0.5, 0.01, (z0 + z1) * 0.5), m("soil"))
 	# low brick walls with a frame of glazing bars above; you can see in
 	wall("x", z1, x0, x1, 0.0, 0.8, "concrete", "concrete", [])
 	wall("x", z0, x0, x1, 0.0, 0.8, "concrete", "concrete", [])
 	wall("z", x0, z0, z1, 0.0, 0.8, "concrete", "concrete", [])
-	wall("z", x1, z0, z1, 0.0, 0.8, "concrete", "concrete", [[-10.0, 1.2, 0.0, 0.8]])
+	wall("z", x1, z0, z1, 0.0, 0.8, "concrete", "concrete", [[-8.0, 1.2, 0.0, 0.8]])
 	for z in range(int(z0), int(z1) + 1, 2):
 		for x in [x0, x1]:
 			boxc(Vector3(0.06, 2.4, 0.06), Vector3(x, 2.0, z), "white", false)
@@ -748,11 +828,11 @@ func _greenhouse() -> void:
 		var r := Props.box(root, Vector3(5.4, 0.04, z1 - z0), Vector3((x0 + x1) * 0.5 + s * 2.5, 3.6, (z0 + z1) * 0.5), m("white"))
 		r.rotation.z = -s * 0.4
 	# benches of dead seedlings and the big plants
-	boxc(Vector3(6.0, 0.8, 0.8), Vector3(-21.0, 0.4, -13.0), "wood")
-	inter("potting_bench", Vector3(-21.0, 1.0, -12.6), "The potting bench")
-	for p in [Vector3(-24.5, 0, -8.0), Vector3(-22.0, 0, -8.0), Vector3(-19.5, 0, -8.0), Vector3(-24.5, 0, -10.5)]:
+	boxc(Vector3(6.0, 0.8, 0.8), Vector3(-12.0, 0.4, -11.0), "wood")
+	inter("potting_bench", Vector3(-12.0, 1.0, -10.6), "The potting bench")
+	for p in [Vector3(-15.5, 0, -6.0), Vector3(-13.0, 0, -6.0), Vector3(-10.5, 0, -6.0), Vector3(-15.5, 0, -8.5)]:
 		prop("plant", p)
-	info.likeness["greenhouse"] = {"eye": Vector3(-17.0, 1.55, -10.0), "look": Vector3(-22.0, 0.6, -9.0), "hide": []}
+	info.likeness["greenhouse"] = {"eye": Vector3(-8.0, 1.55, -8.0), "look": Vector3(-13.0, 0.6, -7.0), "hide": []}
 
 
 # ------------------------------------------------------------ set dressing
@@ -786,11 +866,12 @@ func _dressing() -> void:
 	# kitchen: a calendar, a shelf of jars and plates, a kettle and a bread bin
 	d.call(Vector3(0.012, 0.42, 0.3), Vector3(-5.89, 1.5, -7.2), "paper")
 	d.call(Vector3(0.014, 0.12, 0.3), Vector3(-5.885, 1.66, -7.2), "fabric_red")
-	d.call(Vector3(1.4, 0.03, 0.24), Vector3(-5.1, 1.65, -11.78), "wood")
+	# (on the west wall: the back wall has the door to the mudroom now)
+	d.call(Vector3(0.24, 0.03, 1.4), Vector3(-5.78, 1.65, -11.0), "wood")
 	for k in 4:
-		Props.cyl(root, 0.05, 0.05, 0.16, Vector3(-5.6 + k * 0.17, 1.745, -11.76), m("glass" if k % 2 == 0 else "pot"), 8)
+		Props.cyl(root, 0.05, 0.05, 0.16, Vector3(-5.76, 1.745, -11.5 + k * 0.17), m("glass" if k % 2 == 0 else "pot"), 8)
 	for k in 3:
-		d.call(Vector3(0.22, 0.22, 0.015), Vector3(-4.75 + k * 0.08, 1.78, -11.84), "white", Vector3(-0.15, 0, 0))
+		d.call(Vector3(0.015, 0.22, 0.22), Vector3(-5.84, 1.78, -10.65 + k * 0.08), "white", Vector3(0, 0, 0.15))
 	Props.cyl(root, 0.08, 0.1, 0.18, Vector3(-2.6, 0.99, -11.6), m("metal"), 10)
 	d.call(Vector3(0.36, 0.2, 0.26), Vector3(-4.2, 1.0, -11.62), "wood_dark")
 	# study: a typewriter and loose papers on Walt's desk, a framed map
@@ -807,3 +888,351 @@ func _dressing() -> void:
 	Props.cyl(root, 0.13, 0.13, 0.045, Vector3(-1.32, 1.85, -1.6), m("white"), 14).rotation.z = PI * 0.5
 	_frame(Vector3(-5.88, 1.6, -5.0), PI * 0.5, 0.34, 0.42)
 	_frame(Vector3(-5.88, 1.6, -1.2), PI * 0.5, 0.34, 0.42)
+
+
+# ------------------------------------------------------------ rear wing
+
+## Three storeys behind the old back wall (z -12 .. REAR): mudroom | back
+## stair | pantry on the ground, root cellar | stair foot | coal room under
+## them, back bedroom | stair | eaves storage over them. The back stair is two
+## flights side by side: up on the east lane, down to the cellar on the west.
+func _rear_wing() -> void:
+	var z0 := REAR
+	var z1 := -12.0
+	var zc := (z0 + z1) * 0.5
+	var win := 0.9
+	# --- cellar
+	var y := CELLAR
+	slab(-6.0, z0, 6.0, z1, y, "concrete")
+	Props.box(root, Vector3(4.9, 0.02, z1 - z0), Vector3(-3.55, -0.21, zc), m("ceiling"))
+	Props.box(root, Vector3(6.05, 0.02, z1 - z0), Vector3(2.975, -0.21, zc), m("ceiling"))
+	# out to the storm doors (west) and the tunnel to the barn (east)
+	wall("x", z0, -6.0, 6.0, y, H, null, "concrete", [[-4.5, 1.0, 0.0, 2.0], [2.4, 1.2, 0.0, 2.0]])
+	wall("z", -6.0, z0, z1, y, H, null, "concrete", [])
+	wall("z", 6.0, z0, z1, y, H, "concrete", null, [])
+	wall("z", -1.2, z0, z1, y, H, "concrete", "concrete", [[-16.75, 0.8, 0.0, 2.0]])
+	wall("z", 1.2, z0, z1, y, H, "concrete", "concrete", [[-14.5, 0.9, 0.0, 2.0]])
+	room("root_cellar", -6.0, z0, -1.2, z1, y)
+	room("stair_foot", -1.2, z0, 1.2, z1, y)
+	room("coal_room", 1.2, z0, 6.0, z1, y)
+	# root cellar: shelves of jars, potato bins
+	boxc(Vector3(3.2, 1.8, 0.4), Vector3(-3.6, y + 0.9, -12.35), "wood")
+	for k in 12:
+		Props.cyl(root, 0.05, 0.05, 0.16, Vector3(-5.0 + k * 0.25, y + 0.98 + (k % 3) * 0.55, -12.35), m("glass"), 6)
+	boxc(Vector3(0.9, 0.7, 0.9), Vector3(-5.4, y + 0.35, -15.0), "wood")
+	boxc(Vector3(0.9, 0.7, 0.9), Vector3(-5.4, y + 0.35, -14.0), "wood")
+	light(Vector3(-3.6, y + 2.3, -14.6), 0.8, 6.0)
+	# coal room: the heap under the laundry chute, the old bin
+	Props.box(root, Vector3(0.7, 0.5, 0.7), Vector3(4.4, -0.45, -12.5), m("steel"))  # chute mouth
+	var heap := Props.sphere(root, 0.9, Vector3(4.4, y, -12.9), m("black"), 0.5)
+	heap.scale = Vector3(1.0, 1.0, 0.8)
+	boxc(Vector3(1.6, 1.0, 1.2), Vector3(5.1, y + 0.5, -16.4), "black")
+	inter("coal_bin", Vector3(5.1, y + 1.1, -15.7), "The coal bin")
+	info.chute_land = Vector3(3.8, y + 0.05, -13.8)
+	light(Vector3(3.6, y + 2.3, -14.6), 0.7, 6.0)
+	# --- ground floor
+	y = 0.0
+	slab(-6.0, z0, 6.0, z1, y, "floor_wood", [-1.1, STEP_Z1, -0.05, STEP_Z0])
+	Props.box(root, Vector3(4.8, 0.02, z1 - z0 - 0.1), Vector3(-3.6, 0.011, zc), m("floor_tile"))
+	room("mudroom", -6.0, z0, -1.2, z1, y)
+	room("back_stair", -1.2, z0, 1.2, z1, y)
+	room("pantry", 1.2, z0, 6.0, z1, y)
+	# outside: the back door and a window in the mudroom, a slit in the pantry
+	wall("x", z0, -6.0, -1.2, y, H, "siding", "wall_kitchen", [[-2.6, 1.0, 0.0, 2.1], [-4.6, 1.0, win, 2.0]])
+	wall("x", z0, -1.2, 1.2, y, H, "siding", "wall_hall", [])
+	wall("x", z0, 1.2, 6.0, y, H, "siding", "wall_kitchen", [[3.6, 0.8, 1.2, 1.9]])
+	wall("z", -6.0, z0, z1, y, H, "siding", "wall_kitchen", [[-14.6, 1.0, win, 2.0]])
+	wall("z", 6.0, z0, z1, y, H, "wall_kitchen", "siding", [])
+	# inside: both side rooms open off the strip at the foot of the stair
+	wall("z", -1.2, z0, z1, y, H, "wall_kitchen", "wall_hall", [[-12.4, 0.75, 0.0, 2.1]])
+	wall("z", 1.2, z0, z1, y, H, "wall_hall", "wall_kitchen", [[-12.4, 0.75, 0.0, 2.1]])
+	# the back stair: up on the east lane, down to the cellar on the west,
+	# a wall between them
+	stairs(0.05, 1.1, STEP_Z0, STEP_Z1, 0.0, UP, "wood_dark")
+	stairs(-1.1, -0.05, STEP_Z0, STEP_Z1, 0.0, CELLAR, "wood_dark")
+	wall("z", 0.0, STEP_Z1, STEP_Z0, 0.0, UP, "wall_hall", "wall_hall", [])
+	# the back door, nailed shut from inside: boards across it
+	door("back", Vector3(-2.6, 1.05, z0 + 0.02), Vector3(1.0, 2.1, 0.06))
+	var boards := Node3D.new()
+	root.add_child(boards)
+	for k in 3:
+		Props.box(boards, Vector3(1.3, 0.14, 0.04), Vector3(-2.6, 0.5 + k * 0.6, z0 + 0.1), m("wood"), Vector3(0, 0, 0.12 * (k - 1)))
+	info.back_boards = boards
+	inter("back_door", Vector3(-2.6, 1.1, z0), "The back door", 1.9)
+	info.back_out = Vector3(-2.6, 0.05, z0 - 1.2)
+	# mudroom: boot bench, coats on hooks, the chest freezer, a coat stand
+	boxc(Vector3(0.4, 0.45, 1.6), Vector3(-5.75, 0.225, -13.4), "wood")
+	Props.box(root, Vector3(0.05, 0.05, 1.8), Vector3(-5.88, 1.75, -13.4), m("wood_dark"))
+	for k in 3:
+		Props.box(root, Vector3(0.14, 0.85, 0.4), Vector3(-5.78, 1.3, -12.8 - k * 0.55), m("coat"))
+	boxc(Vector3(1.0, 0.85, 0.65), Vector3(-4.0, 0.425, -12.45), "white")
+	inter("freezer", Vector3(-4.0, 1.0, -12.9), "The chest freezer")
+	prop("coat_rack", Vector3(-1.7, 0, -16.7))
+	# pantry: shelves floor to ceiling, a tall broom cupboard you could stand in
+	boxc(Vector3(0.4, 2.2, 3.6), Vector3(5.75, 1.1, -14.9), "wood")
+	boxc(Vector3(2.6, 2.2, 0.4), Vector3(3.2, 1.1, z0 + 0.3), "wood")
+	for k in 10:
+		Props.box(root, Vector3(0.25, 0.22, 0.25), Vector3(5.7, 0.55 + (k % 4) * 0.5, -13.4 - k * 0.32), m("card"))
+	boxc(Vector3(0.7, 2.1, 0.55), Vector3(5.55, 1.05, -12.45), "wood_dark")
+	inter("pantry_shelves", Vector3(5.4, 1.2, -14.9), "Pantry shelves")
+	for r in [Vector3(-3.6, 2.4, -14.6), Vector3(0.0, 2.4, -12.4), Vector3(3.6, 2.4, -14.6)]:
+		light(r, 1.1, 6.0)
+	# --- upstairs
+	y = UP
+	slab(-6.0, z0, 6.0, z1, y, "floor_wood", [0.05, STEP_Z1, 1.1, STEP_Z0], "ceiling")
+	room("back_bedroom", -6.0, z0, -1.2, z1, y)
+	room("back_stair_up", -1.2, z0, 1.2, z1, y)
+	room("eaves", 1.2, z0, 6.0, z1, y)
+	wall("x", z0, -6.0, -1.2, y, H, "siding", "wall_bed", [[-3.6, 1.2, win, 2.0]])
+	# the window at the top of the back stair looks straight at the barn
+	wall("x", z0, -1.2, 1.2, y, H, "siding", "wall_hall", [[-0.6, 0.9, 0.9, 2.0]])
+	wall("x", z0, 1.2, 6.0, y, H, "siding", "wall_attic", [])
+	wall("z", -6.0, z0, z1, y, H, "siding", "wall_bed", [[-14.6, 1.0, win, 2.0]])
+	wall("z", 6.0, z0, z1, y, H, "wall_attic", "siding", [])
+	wall("z", -1.2, z0, z1, y, H, "wall_bed", "wall_hall", [[-12.4, 0.75, 0.0, 2.1]])
+	wall("z", 1.2, z0, z1, y, H, "wall_hall", "wall_attic", [[-12.4, 0.75, 0.0, 2.1]])
+	# banister round the stairwell
+	boxc(Vector3(0.06, 0.9, STEP_Z0 - STEP_Z1), Vector3(0.0, y + 0.45, (STEP_Z0 + STEP_Z1) * 0.5), "wood_dark")
+	boxc(Vector3(1.05, 0.9, 0.06), Vector3(0.575, y + 0.45, STEP_Z0), "wood_dark")
+	# its own flat roof, under the main gable
+	slab(-6.0, z0, 6.0, z1, y + H + 0.2, "roof", [], "ceiling")
+	Props.box(root, Vector3(12.6, 0.12, z1 - z0 + 0.3), Vector3(0, y + H + 0.26, zc - 0.15), m("roof"))
+	# back bedroom: a stripped bed, a wardrobe, a lamp, a chair
+	prop("bed", Vector3(-4.6, y, -16.0))
+	boxc(Vector3(1.2, 2.0, 0.6), Vector3(-2.2, y + 1.0, z0 + 0.4), "wood_dark")
+	inter("back_wardrobe", Vector3(-2.2, y + 1.2, z0 + 0.8), "A wardrobe")
+	prop("lamp", Vector3(-5.5, y, -12.6))
+	_chair(Vector3(-2.4, y, -13.6), -PI * 0.5)
+	# eaves storage: boxes, an armchair under a sheet, the crawl panel in the
+	# ceiling where the wing's roof meets the house's
+	prop("boxes", Vector3(5.3, y, -16.5))
+	prop("boxes", Vector3(5.3, y, -15.4), 0.4)
+	prop("armchair", Vector3(2.2, y, -16.4))
+	Props.box(root, Vector3(0.8, 0.04, 0.8), Vector3(4.0, y + H - 0.02, -13.2), m("wood_dark"))
+	for k in 5:
+		Props.box(root, Vector3(0.5, 0.04, 0.06), Vector3(4.0, y + 0.3 + k * 0.45, -12.2), m("wood"))
+	Props.box(root, Vector3(0.05, 2.5, 0.06), Vector3(3.73, y + 1.25, -12.2), m("wood"))
+	Props.box(root, Vector3(0.05, 2.5, 0.06), Vector3(4.27, y + 1.25, -12.2), m("wood"))
+	inter("crawl_panel", Vector3(4.0, y + 2.1, -12.8), "A panel in the ceiling", 2.0)
+	info.eaves_in = Vector3(4.0, y + 0.05, -13.4)
+	for r in [Vector3(-3.6, y + 2.4, -14.6), Vector3(-0.6, y + 2.4, -14.6), Vector3(3.6, y + 2.4, -14.6)]:
+		light(r, 1.0, 6.0)
+
+
+# ------------------------------------------------------------ links
+
+## The doors and drops that turn dead ends into loops.
+func _links() -> void:
+	var y := UP
+	# Orla's wardrobe with a false back, and Casey's closet on the other side
+	for zc in [-6.4, -5.6]:
+		boxc(Vector3(0.06, 2.1, 0.6), Vector3(-3.88, y + 1.05, zc), "wood_dark")
+		boxc(Vector3(0.06, 2.1, 0.6), Vector3(-2.92, y + 1.05, zc), "wood_dark")
+		Props.box(root, Vector3(1.0, 0.06, 0.62), Vector3(-3.4, y + 2.1, zc), m("wood_dark"))
+		Props.box(root, Vector3(0.9, 0.03, 0.03), Vector3(-3.4, y + 1.85, zc), m("metal"))
+	for k in 3:
+		Props.box(root, Vector3(0.22, 0.9, 0.28), Vector3(-3.7 + k * 0.3, y + 1.35, -6.42), m("coat"))
+	door("wardrobe", Vector3(-3.4, y + 1.0, -6.0), Vector3(0.88, 2.0, 0.05))
+	inter("wardrobe_door", Vector3(-3.4, y + 1.2, -6.0), "The back of the wardrobe", 1.5)
+	# the laundry chute: a hatch in the upstairs bathroom's back wall
+	Props.box(root, Vector3(0.5, 0.45, 0.04), Vector3(4.3, y + 1.1, -11.88), m("steel"))
+	inter("laundry_chute", Vector3(4.3, y + 1.1, -11.8), "The laundry chute")
+
+
+## The bulkhead: concrete steps up from the root cellar to a pair of storm
+## doors in the yard, chained on the outside.
+func _bulkhead() -> void:
+	stairs(-5.0, -4.0, REAR - 0.1, -20.4, CELLAR, 0.0, "concrete")
+	wall("z", -5.1, -20.5, REAR, CELLAR, -CELLAR + 0.35, "concrete", "concrete", [])
+	wall("z", -3.9, -20.5, REAR, CELLAR, -CELLAR + 0.35, "concrete", "concrete", [])
+	var zc := (REAR - 20.5) * 0.5
+	var leaves := []
+	for s in [-1.0, 1.0]:
+		var leaf := Node3D.new()
+		root.add_child(leaf)
+		leaf.position = Vector3(-4.5 + s * 0.6, 0.38, zc)
+		Props.box(leaf, Vector3(0.6, 0.05, 3.3), Vector3(-s * 0.3, 0, 0), m("barn"))
+		Props.box(leaf, Vector3(0.06, 0.06, 3.3), Vector3(-s * 0.04, 0.04, 0), m("steel"))
+		leaves.append(leaf)
+	var chain := Props.box(root, Vector3(0.3, 0.06, 0.08), Vector3(-4.5, 0.44, -19.4), m("steel"))
+	var body := Props.collider(root, Vector3(1.2, 0.42, 3.3), Vector3(-4.5, 0.21, zc))
+	info.storm = {"leaves": leaves, "chain": chain, "body": body}
+	inter("storm_doors", Vector3(-4.5, 0.3, -19.0), "The storm doors", 2.2)
+
+
+## The one tunnel in chapter 1: from the coal room under the yard to a
+## trapdoor in the barn floor.
+func _tunnel() -> void:
+	var y := CELLAR
+	var zs := REAR
+	var ze := -23.6
+	slab(1.8, ze, 3.0, zs, y, "concrete")
+	boxc(Vector3(1.4, 0.2, zs - ze), Vector3(2.4, y + 2.1, (zs + ze) * 0.5), "concrete")
+	wall("z", 1.8, ze, zs, y, 2.0, null, "concrete", [])
+	wall("z", 3.0, ze, zs, y, 2.0, "concrete", null, [])
+	wall("x", ze, 1.7, 3.1, y, 2.0, null, "concrete", [])
+	room("tunnel", 1.8, ze, 3.0, zs, y)
+	for k in 6:
+		Props.box(root, Vector3(0.5, 0.04, 0.05), Vector3(2.4, y + 0.3 + k * 0.4, ze + 0.12), m("metal"))
+	inter("tunnel_ladder", Vector3(2.4, y + 1.6, ze + 0.3), "A ladder up", 1.9)
+	info.tunnel_bottom = Vector3(2.4, y + 0.05, ze + 1.0)
+	# the barn end: a trapdoor half under the straw
+	Props.box(root, Vector3(0.9, 0.03, 0.9), Vector3(2.4, 0.025, ze + 0.6), m("wood_dark"))
+	inter("barn_trap", Vector3(2.4, 0.3, ze + 0.6), "A trapdoor in the floor", 1.8)
+	info.tunnel_top = Vector3(2.4, 0.05, ze - 0.5)
+
+
+## Cover in the yard: places to duck behind on the dash between buildings.
+func _yard_cover() -> void:
+	# the chicken coop, empty, north-west of the barn
+	_shed(-15.0, -27.0, -11.0, -24.0, 2.0, "wood", "wood", "s", -13.0, 0.9)
+	room("coop", -15.0, -27.0, -11.0, -24.0, 0.0)
+	# the woodshed: open-fronted, a woodpile you can crouch behind
+	wall("x", -26.0, 9.0, 13.0, 0.0, 2.2, "wood", "wood", [])
+	wall("z", 9.0, -26.0, -23.4, 0.0, 2.2, "wood", "wood", [])
+	wall("z", 13.0, -26.0, -23.4, 0.0, 2.2, "wood", "wood", [])
+	Props.box(root, Vector3(4.6, 0.12, 3.2), Vector3(11.0, 2.3, -24.6), m("roof"))
+	boxc(Vector3(3.2, 1.0, 0.7), Vector3(11.0, 0.5, -24.4), "wood_dark")
+	room("woodshed", 9.0, -26.0, 13.0, -23.4, 0.0)
+	# the tractor, left where it stopped
+	var tr := Node3D.new()
+	root.add_child(tr)
+	tr.position = Vector3(14.0, 0, -15.0)
+	tr.rotation.y = 0.4
+	Props.box(tr, Vector3(1.2, 0.9, 2.4), Vector3(0, 1.0, 0), m("fabric_red"))
+	Props.box(tr, Vector3(0.9, 0.9, 0.9), Vector3(0, 1.85, 0.5), m("fabric_red"))
+	for wx in [-0.8, 0.8]:
+		Props.cyl(tr, 0.7, 0.7, 0.35, Vector3(wx, 0.7, 0.6), m("black")).rotation.z = PI * 0.5
+		Props.cyl(tr, 0.4, 0.4, 0.25, Vector3(wx, 0.4, -0.9), m("black")).rotation.z = PI * 0.5
+	Props.collider(tr, Vector3(2.0, 2.3, 2.8), Vector3(0, 1.15, 0))
+	# the clothesline, west of the house, two sheets left out
+	for px in [-14.0, -8.0]:
+		boxc(Vector3(0.1, 2.0, 0.1), Vector3(px, 1.0, 3.0), "wood")
+	Props.box(root, Vector3(6.0, 0.02, 0.02), Vector3(-11.0, 1.95, 3.0), m("white"))
+	Props.box(root, Vector3(1.4, 1.3, 0.02), Vector3(-12.4, 1.3, 3.0), m("sheet"))
+	Props.box(root, Vector3(1.2, 1.2, 0.02), Vector3(-9.6, 1.35, 3.0), m("sheet"))
+
+
+# ------------------------------------------------------------ for the creature
+
+func _p(id: String, x: float, y: float, z: float) -> void:
+	info.nav.points[id] = Vector3(x, y, z)
+
+
+func _l(a: String, b: String, gate := "") -> void:
+	info.nav.links.append([a, b, gate])
+
+
+func _spot(room_id: String, pos: Vector3, kinds: Array, view: Vector3) -> void:
+	info.spots.append({"room": room_id, "pos": pos, "kinds": kinds, "view": view})
+
+
+## Waypoints the creature walks between (each pair in a straight line on one
+## floor, or a stair/ladder/drop between floors), where it can sit as a prop
+## or flatten itself in the new rooms, and where the player can hide. A link
+## with a gate only works once that shortcut is open (chapter flags
+## "open_<gate>"); `oneway` links only go from the first to the second.
+func _creature_data() -> void:
+	var U := UP
+	var C := CELLAR
+	var A := ATTIC
+	# --- yard
+	_p("gate", 0, 0, 12.0); _p("porch", 0, 0, 2.2); _p("yard_e", 7.5, 0, 1.0); _p("breeze", 8.0, 0, -5.0)
+	_p("garage", 12.5, 0, -3.0); _p("chute_out", 7.4, 0, -2.0); _p("yard_ne", 9.0, 0, -14.0)
+	_p("woodshed", 11.0, 0, -23.0); _p("yard_n", -1.0, 0, -19.5); _p("barn_door", 0, 0, -21.0)
+	_p("barn", 0, 0, -25.5); _p("barn_trap", 2.4, 0, -23.6); _p("storm_top", -4.5, 0, -21.3)
+	_p("back_out", -2.6, 0, -18.4); _p("yard_nw", -9.0, 0, -18.0); _p("coop", -13.0, 0, -23.0)
+	_p("yard_w2", -6.6, 0, -14.0); _p("gh_gap", -6.5, 0, -8.0); _p("greenhouse", -10.0, 0, -8.0)
+	_p("gh_gap_s", -6.5, 0, -3.0); _p("yard_w", -9.0, 0, -1.0); _p("line", -11.0, 0, 5.0)
+	_p("yard_ne2", 7.0, 0, -19.5); _p("yard_sw", -6.5, 0, 3.5)
+	for k in [["gate", "porch"], ["porch", "yard_e"], ["yard_e", "chute_out"], ["chute_out", "breeze"], ["breeze", "garage"],
+			["breeze", "yard_ne"], ["yard_ne", "woodshed"], ["yard_ne", "yard_ne2"], ["yard_ne2", "yard_n"], ["yard_n", "barn_door"], ["barn_door", "barn"],
+			["barn", "barn_trap"], ["yard_n", "back_out"], ["yard_n", "storm_top"], ["storm_top", "yard_nw"], ["yard_nw", "coop"],
+			["yard_nw", "yard_w2"], ["yard_w2", "gh_gap"], ["gh_gap", "greenhouse"], ["gh_gap", "gh_gap_s"], ["gh_gap_s", "yard_w"],
+			["yard_w", "yard_sw"], ["yard_sw", "porch"], ["yard_w", "line"], ["line", "gate"]]:
+		_l(k[0], k[1])
+	# --- ground floor
+	_p("hall_s", 0.4, 0, -1.6); _p("stair_bot", -0.6, 0, -3.4); _p("hall_dd", 0.3, 0, -2.8); _p("hall_sd", 0.6, 0, -7.0)
+	_p("hall_n", 0.4, 0, -10.5); _p("hall_back", 0, 0, -11.6); _p("cellar_top", -0.6, 0, -9.3)
+	_p("dining_door", -1.7, 0, -3.0); _p("dining", -2.0, 0, -1.0); _p("dk_door", -3.0, 0, -5.4); _p("kitchen", -3.6, 0, -8.5)
+	_p("kitchen_door", -1.7, 0, -10.5); _p("km_door", -5.3, 0, -11.6)
+	_p("living_door", 1.7, 0, -2.5); _p("living", 2.6, 0, -3.6); _p("ls_door", 3.6, 0, -5.0)
+	_p("study", 2.6, 0, -6.6); _p("study_door", 1.7, 0, -7.0); _p("sb_door", 2.2, 0, -9.0)
+	_p("bath", 2.4, 0, -10.2); _p("bath_door", 1.7, 0, -10.5)
+	for k in [["porch", "hall_s"], ["hall_s", "stair_bot"], ["hall_s", "hall_dd"], ["hall_dd", "hall_sd"], ["hall_sd", "hall_n"],
+			["hall_n", "hall_back"], ["hall_n", "cellar_top"], ["hall_dd", "dining_door"], ["dining_door", "dining"],
+			["dining_door", "dk_door"], ["dk_door", "kitchen"], ["kitchen", "kitchen_door"], ["kitchen_door", "hall_n"],
+			["kitchen", "km_door"], ["hall_dd", "living_door"], ["living_door", "living"], ["living", "ls_door"],
+			["ls_door", "study"], ["study", "study_door"], ["study_door", "hall_sd"], ["study", "sb_door"], ["sb_door", "bath"],
+			["bath", "bath_door"], ["bath_door", "hall_n"]]:
+		_l(k[0], k[1])
+	# --- rear wing, ground
+	_p("back_strip", 0, 0, -12.4); _p("mud_door", -1.7, 0, -12.4); _p("mudroom", -3.2, 0, -14.4); _p("mud_s", -5.0, 0, -13.0)
+	_p("back_in", -2.6, 0, -16.5); _p("pantry_door", 1.7, 0, -12.4); _p("pantry", 3.4, 0, -14.6)
+	_p("back_up_bot", 0.6, 0, -12.4); _p("back_cellar_top", -0.6, 0, -12.4)
+	for k in [["hall_back", "back_strip"], ["back_strip", "mud_door"], ["mud_door", "mudroom"], ["mudroom", "mud_s"],
+			["mud_s", "km_door"], ["mudroom", "back_in"], ["back_strip", "pantry_door"], ["pantry_door", "pantry"],
+			["back_strip", "back_up_bot"], ["back_strip", "back_cellar_top"]]:
+		_l(k[0], k[1])
+	_l("back_in", "back_out", "back")
+	# --- cellars
+	_p("cellar_bot", -0.6, C, -3.8); _p("cellar_c", 1.0, C, -6.0); _p("cellar_chute", 4.6, C, -3.0); _p("cellar_n", 0.6, C, -11.2)
+	_p("foot_s", 0.6, C, -12.8); _p("foot_m", 0.6, C, -14.5); _p("foot_n", 0.3, C, -16.75); _p("back_cellar_bot", -0.6, C, -16.75)
+	_p("root_door", -1.7, C, -16.75); _p("root", -3.6, C, -15.0); _p("storm_bot", -4.5, C, -16.6)
+	_p("coal_door", 1.7, C, -14.5); _p("coal", 3.6, C, -14.6); _p("tunnel_s", 2.4, C, -16.6); _p("tunnel_n", 2.4, C, -22.6)
+	for k in [["cellar_top", "cellar_bot"], ["cellar_bot", "cellar_c"], ["cellar_c", "cellar_chute"], ["cellar_c", "cellar_n"],
+			["foot_s", "foot_m"], ["foot_m", "foot_n"], ["foot_n", "back_cellar_bot"], ["back_cellar_top", "back_cellar_bot"],
+			["back_cellar_bot", "root_door"], ["root_door", "root"], ["root", "storm_bot"], ["foot_m", "coal_door"],
+			["coal_door", "coal"], ["coal", "tunnel_s"], ["tunnel_s", "tunnel_n"], ["tunnel_n", "barn_trap"]]:
+		_l(k[0], k[1])
+	_l("cellar_n", "foot_s", "foot")
+	_l("storm_bot", "storm_top", "storm")
+	# --- upstairs
+	_p("stair_top", -0.6, U, -9.4); _p("land_n", 0.5, U, -11.0); _p("land_m", 0.6, U, -6.4); _p("land_s", 0, U, -2.0)
+	_p("casey_door", -1.7, U, -2.0); _p("casey", -3.0, U, -2.6); _p("wardrobe_c", -3.4, U, -5.2)
+	_p("orla_door", -1.7, U, -10.2); _p("orla", -3.0, U, -8.8); _p("wardrobe_o", -3.4, U, -6.9)
+	_p("sewing_door", 1.7, U, -3.0); _p("land_sd", 0.6, U, -3.0); _p("land_bd", 0.6, U, -10.0); _p("sewing", 3.0, U, -4.0); _p("bath_up_door", 1.7, U, -10.0); _p("bath_up", 3.0, U, -10.0)
+	_p("back_strip_up", 0, U, -12.4); _p("back_hall_up", -0.6, U, -14.6); _p("back_up_top", 0.6, U, -16.8); _p("back_land", -0.6, U, -16.8)
+	_p("bb_door", -1.7, U, -12.4); _p("back_bed", -3.4, U, -14.0); _p("eaves_door", 1.7, U, -12.4); _p("eaves", 3.6, U, -14.0)
+	_p("attic_s", 0, A, -2.2); _p("attic_m", 3.0, A, -8.5); _p("attic_n", 3.0, A, -11.0)
+	for k in [["stair_bot", "stair_top"], ["stair_top", "land_n"], ["land_n", "land_m"], 
+			["land_s", "casey_door"], ["casey_door", "casey"], ["casey", "wardrobe_c"], ["land_n", "orla_door"],
+			["orla_door", "orla"], ["orla", "wardrobe_o"], ["land_m", "land_sd"], ["land_sd", "land_s"], ["land_sd", "sewing_door"], ["sewing_door", "sewing"],
+			["land_n", "land_bd"], ["land_bd", "bath_up_door"], ["bath_up_door", "bath_up"], ["land_n", "back_strip_up"],
+			["back_strip_up", "back_hall_up"], ["back_hall_up", "back_land"], ["back_land", "back_up_top"], ["back_up_top", "back_up_bot"],
+			["back_strip_up", "bb_door"], ["bb_door", "back_bed"], ["back_strip_up", "eaves_door"], ["eaves_door", "eaves"],
+			["eaves", "attic_n"], ["attic_n", "attic_m"], ["attic_m", "attic_s"]]:
+		_l(k[0], k[1])
+	_l("wardrobe_c", "wardrobe_o", "wardrobe")
+	_l("attic_s", "land_s", "attic")
+	info.nav.oneway = [["bath_up", "coal"], ["cellar_chute", "chute_out"]]
+	# --- creature spots in the new rooms and the yard. Disguises where its
+	# size fits; flattening beside doors and in the corners you only see once
+	# you've turned; under the back bed.
+	_spot("mudroom", Vector3(-5.5, 0, -16.6), ["lamp", "coat_rack", "laundry"], Vector3(-3.0, 0, -13.0))
+	_spot("mudroom", Vector3(-1.75, 0, -15.4), ["laundry", "plant"], Vector3(-4.0, 0, -13.2))
+	_spot("mudroom", Vector3(-1.45, 0, -13.35), ["hide_door"], Vector3(-4.5, 0, -13.35))
+	_spot("mudroom", Vector3(-3.6, 0, -16.95), ["hide_door"], Vector3(-3.6, 0, -13.0))
+	_spot("back_stair", Vector3(-0.6, 0, -16.9), ["hide_corner"], Vector3(-0.6, 0, -12.6))
+	_spot("pantry", Vector3(1.55, 0, -16.8), ["hide_corner"], Vector3(4.0, 0, -12.6))
+	_spot("pantry", Vector3(1.75, 0, -14.8), ["laundry", "plant"], Vector3(4.5, 0, -13.5))
+	_spot("root_cellar", Vector3(-5.5, C, -16.7), ["laundry", "hide_corner"], Vector3(-1.9, C, -15.0))
+	_spot("coal_room", Vector3(5.6, C, -12.5), ["hide_corner"], Vector3(1.9, C, -15.0))
+	_spot("tunnel", Vector3(2.4, C, -23.2), ["hide_corner"], Vector3(2.4, C, -17.0))
+	_spot("back_bedroom", Vector3(-4.6, U, -16.0), ["hide_under"], Vector3(-4.6, U, -12.8))
+	_spot("back_bedroom", Vector3(-1.75, U, -14.6), ["lamp", "coat_rack", "plant"], Vector3(-4.5, U, -13.0))
+	_spot("back_bedroom", Vector3(-1.45, U, -13.35), ["hide_door"], Vector3(-4.5, U, -13.35))
+	_spot("back_stair_up", Vector3(-0.6, U, -16.9), ["hide_corner"], Vector3(-0.6, U, -12.6))
+	_spot("eaves", Vector3(5.5, U, -12.7), ["lamp", "coat_rack", "plant", "laundry"], Vector3(2.0, U, -15.0))
+	_spot("eaves", Vector3(1.45, U, -13.35), ["hide_door"], Vector3(4.5, U, -13.35))
+	_spot("casey", Vector3(-1.6, U, -5.6), ["hide_corner"], Vector3(-4.0, U, -2.0))
+	_spot("bath", Vector3(3.2, 0, -9.4), ["hide_door"], Vector3(3.2, 0, -11.4))
+	_spot("barn", Vector3(-5.3, 0, -27.5), ["laundry", "hide_corner"], Vector3(0.0, 0, -23.0))
+	_spot("yard", Vector3(-11.0, 0, 3.4), ["laundry"], Vector3(-11.0, 0, 8.0))
+	_spot("yard", Vector3(11.0, 0, -23.6), ["hide_corner"], Vector3(11.0, 0, -19.0))
+	_spot("yard", Vector3(-4.5, 0, -16.9), ["hide_door"], Vector3(-4.5, 0, -22.0))
+	# --- where the player can hide (for when the hunt comes to the farm)
+	for h in [["pantry_cupboard", "pantry", Vector3(5.55, 0, -12.45)], ["back_wardrobe", "back_bedroom", Vector3(-2.2, U, -16.8)],
+			["back_bed", "back_bedroom", Vector3(-4.6, U, -16.0)], ["woodpile", "woodshed", Vector3(11.0, 0, -25.3)],
+			["coop", "coop", Vector3(-13.0, 0, -25.5)], ["casey_closet", "casey", Vector3(-3.4, U, -5.6)]]:
+		info.hides.append({"id": h[0], "room": h[1], "pos": h[2]})

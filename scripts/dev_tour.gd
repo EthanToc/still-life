@@ -51,11 +51,29 @@ func _walks() -> void:
 	await get_tree().create_timer(1.0).timeout
 	print("through cellar door and down (should reach y ~ -2.6): ", await _walk(Vector3(-0.6, 0.05, -10.0), PI, 5.0))
 	print("back up the cellar stairs (should reach y ~0, z < -8.6): ", await _walk(Vector3(-0.6, -2.55, -4.0), 0.0, 6.0))
-	print("into barn: ", await _walk(Vector3(0.0, 0.05, -24.0), 0.0, 4.0))
-	print("out the gate (should stop at ~z 27.8): ", await _walk(Vector3(0.0, 0.05, 24.0), PI, 4.0))
+	print("into barn (should reach z < -23): ", await _walk(Vector3(0.0, 0.05, -19.0), 0.0, 3.0))
+	print("out the gate (should stop at ~z 14): ", await _walk(Vector3(0.0, 0.05, 10.0), PI, 3.0))
 	print("through front door: ", await _walk(Vector3(0.0, 0.05, 3.0), 0.0, 2.5))
-	print("into garage: ", await _walk(Vector3(11.0, 0.05, -4.0), -PI * 0.5, 2.5))
-	print("into greenhouse: ", await _walk(Vector3(-13.0, 0.05, -10.0), PI * 0.5, 2.5))
+	print("into garage (should reach x > 11): ", await _walk(Vector3(7.0, 0.05, -5.0), -PI * 0.5, 2.5))
+	print("into greenhouse (should reach x < -8): ", await _walk(Vector3(-6.5, 0.05, -8.0), PI * 0.5, 2.0))
+	# --- the rear wing and its shortcuts
+	print("hall into the back stair strip (z < -12.2): ", await _walk(Vector3(0.0, 0.05, -10.6), 0.0, 1.0))
+	print("up the back stair (y ~2.8, z < -16.3): ", await _walk(Vector3(0.6, 0.05, -12.3), 0.0, 3.0))
+	print("down the cellar flight (y ~-2.6, z < -16.3): ", await _walk(Vector3(-0.6, 0.05, -12.3), 0.0, 3.0))
+	print("foot door bolted (should stop z ~ -12.3): ", await _walk(Vector3(0.6, -2.55, -13.5), PI, 1.5))
+	print("into the mudroom (x < -2): ", await _walk(Vector3(0.0, 0.05, -12.4), PI * 0.5, 1.5))
+	print("back door nailed (should stop z ~ -16.8): ", await _walk(Vector3(-2.6, 0.05, -15.0), 0.0, 2.0))
+	print("kitchen into mudroom (z < -12.5): ", await _walk(Vector3(-5.3, 0.05, -10.8), 0.0, 1.2))
+	print("study into bath (z < -9.4): ", await _walk(Vector3(2.2, 0.05, -8.0), 0.0, 1.0))
+	print("storm doors chained, from outside (on top, y ~0 or blocked): ", await _walk(Vector3(-4.5, 0.05, -21.5), PI, 1.5))
+	print("tunnel to the barn end (z < -23): ", await _walk(Vector3(2.4, -2.55, -16.0), 0.0, 3.5))
+	c._open_shortcuts()
+	await get_tree().create_timer(1.2).timeout
+	print("back door open, out (z < -17.6): ", await _walk(Vector3(-2.6, 0.05, -15.5), 0.0, 2.0))
+	print("storm doors open, down the steps (y ~ -2.6): ", await _walk(Vector3(-4.5, 0.05, -21.0), PI, 3.0))
+	print("foot door open, into main cellar (z > -11.5): ", await _walk(Vector3(0.6, -2.55, -13.5), PI, 1.5))
+	print("root cellar out the bulkhead (y ~0, z < -20.3): ", await _walk(Vector3(-4.5, -2.55, -16.4), 0.0, 3.5))
+	print("Casey's closet through the wardrobe into Orla's room (z < -6.6): ", await _walk(Vector3(-3.4, 2.85, -4.8), 0.0, 1.5))
 
 
 func _run() -> void:
@@ -101,7 +119,7 @@ func _run() -> void:
 	p.light_on = true
 	await _at(Vector3(-0.6, 0.05, -3.4), 0.0, 0.35)
 	await _shot("12_stairs_by_torch")
-	await _at(Vector3(0.0, 2.85, -10.8), 0.0, -0.05)
+	await _at(Vector3(-0.6, 2.85, -14.8), 0.0, -0.05)
 	p.light_on = false
 	await _shot("13_landing_window_barn_light", 4.5)
 	p.light_on = true
@@ -119,14 +137,24 @@ func _run() -> void:
 	p.light_on = false
 	await _shot("19_cellar_glow_marks_torch_off", 4.5)
 	p.light_on = true
-	await _at(Vector3(0.0, 0.05, -24.0), 0.0)
+	await _at(Vector3(0.0, 0.05, -18.6), 0.0)
 	await _shot("20_barn_outside")
-	await _at(Vector3(0.0, 0.05, -29.5), 0.4)
+	await _at(Vector3(0.0, 0.05, -23.5), 0.4)
 	await _shot("21_barn_inside")
-	await _at(Vector3(12.0, 0.05, -4.0), -PI * 0.5)
+	await _at(Vector3(8.0, 0.05, -5.0), -PI * 0.5)
 	await _shot("22_garage")
-	await _at(Vector3(-14.0, 0.05, -10.0), PI * 0.5)
+	await _at(Vector3(-6.5, 0.05, -8.0), PI * 0.5)
 	await _shot("23_greenhouse")
-	await _at(Vector3(0.0, 0.05, 24.0), PI)
+	await _at(Vector3(0.0, 0.05, 10.0), PI)
 	await _shot("24_gate_at_night")
+	await _at(Vector3(0.0, 0.05, -11.0), 0.0)
+	await _shot("25_back_stair_from_hall")
+	await _at(Vector3(-4.8, 0.05, -12.8), 0.5)
+	await _shot("26_mudroom")
+	await _at(Vector3(1.8, 2.85, -12.6), -PI * 0.5)
+	await _shot("27_eaves")
+	await _at(Vector3(-0.6, -2.55, -16.6), -PI * 0.5)
+	await _shot("28_stair_foot")
+	await _at(Vector3(2.4, -2.55, -17.6), 0.0)
+	await _shot("29_tunnel")
 	get_tree().quit()
