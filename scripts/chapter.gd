@@ -1,0 +1,490 @@
+extends Node3D
+## Chapter 1, milestone 1: walking the Penner farm. No creature yet. You
+## arrive at dusk, the gate shuts behind you, the power dies while you search
+## the house, and the notes, photographs and the likeness viewer tell the
+## rest. Run with `-- --open` to have every lock open (for walking the greybox).
+
+const NOTES := {
+	"postcard": ["Postcard, from Casey",
+		"Greetings from Harlow County (a cow, badly coloured in).\n\nGot the job. Old lady's farm, winter sitting, they pay stupid money for it. House rules are on the fridge and they are WEIRD. You'd hate it.\n\nDon't tell Mum where I am yet.\n\n- C."],
+	"fridge": ["Typed card, taped to the fridge",
+		"HOUSE RULES\n1. Count the chairs before bed. There are six.\n2. If there are not six, do not sit down. Leave the room, close the door, count again in the morning.\n3. Keep the likenesses current. Every room, every year, from the marked spot.\n4. Never tell a guest to make themselves at home.\n5. Lights out by ten. The house prefers it.\n\n- O.P."],
+	"polaroid_1": ["Polaroid, in Casey's writing",
+		"\"Day 1. Seven chairs.\nCounted twice.\""],
+	"envelopes": ["A bundle of envelopes",
+		"All to P.O. Box 19, Harlow, typed. No return address.\n\nEach one is empty except for a printed slip:\n\"Likenesses received, 12 of 12. Thank you.\"\n\nThey go back years. The newest is postmarked last week."],
+	"stubs": ["Cheque stubs, Harlow Agricultural Trust",
+		"Monthly. \"Maintenance - Penner, W.\"\n\nThe first is March 1966. The amount goes up every few years, never down.\n\nThe last stub is November 1994. Filled in, signed, never torn out."],
+	"sketch": ["Pencil sketch, Walt's hand",
+		"HOUSE: mains from the pole. Panel in cellar. 4 circuits.\n\nGATE: NOT on house. Own feed. Comes UP from under the cellar.\n\nDo not trace it.\n5th circuit is theirs.\n\n- W.P. '71"],
+	"casey_bag": ["Casey's bag",
+		"Half packed. A jumper, a phone charger, a torch with no batteries.\n\nA work order, folded small, the top half torn away. All that's left:\n\"...retrieval of field records, Harlow site. Discretion assumed.\"\n\nCasey's name is typed at the bottom. The signature isn't theirs."],
+	"inventory": ["Orla's ledger: sitting room",
+		"1986  Sofa. Armchairs, 2. Standard lamp. Fern (large). Coat stand.\n1987  Sofa. Armchairs, 2. Standard lamp. Fern. Coat stand.\n1988  Armchairs, 2. The second one is warmer.\n1989  Armchairs, 2. Walt says leave it be.\n1990  Armchair, 1."],
+}
+
+var player: Player
+var ui: ChapterUI
+var info: Dictionary
+var world: Node3D
+var sun: DirectionalLight3D
+var env: Environment
+var flags := {}
+var items: Array = []         # {id, name, kind: note/photo/item}
+var photos := {}              # id -> {tex, caption, eye}
+var t := 0.0
+var dark_adapt := 0.0
+var focus = null
+var night := 0.0              # 0 dusk .. 1 full night
+var snd := {}
+var _gate_t := -1.0
+var _gate_audio: AudioStreamPlayer3D
+
+
+func _ready() -> void:
+	var args := OS.get_cmdline_user_args()
+	for a in args:
+		if a == "--shots" or a.begins_with("--motion=") or a == "--night":
+			get_tree().change_scene_to_file.call_deferred("res://main.tscn")
+			return
+	randomize()
+	snd = {"click": Sfx.click(), "ring": Sfx.ring(), "drone": Sfx.drone(), "knock": Sfx.knock(),
+		"creak": Sfx.creak(), "pop": Sfx.pop(), "dial": Sfx.dial_tone(), "cloth": Sfx.cloth(), "tick": Sfx.tick()}
+	env = Environment.new()
+	env.background_mode = Environment.BG_COLOR
+	env.background_color = Color(0.16, 0.15, 0.2)
+	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
+	env.ambient_light_color = Color(0.3, 0.32, 0.42)
+	env.ambient_light_energy = 0.25
+	env.tonemap_mode = Environment.TONE_MAPPER_LINEAR
+	env.fog_enabled = true
+	env.fog_light_color = Color(0.16, 0.15, 0.2)
+	env.fog_density = 0.035
+	var we := WorldEnvironment.new()
+	we.environment = env
+	add_child(we)
+	world = Node3D.new()
+	world.name = "Farm"
+	add_child(world)
+	info = Farm.build(world)
+	sun = DirectionalLight3D.new()
+	sun.light_color = Color(1.0, 0.7, 0.5)
+	sun.light_energy = 0.55
+	sun.shadow_enabled = true
+	sun.directional_shadow_max_distance = 40.0
+	sun.rotation = Vector3(-0.22, -2.3, 0)
+	add_child(sun)
+	player = Player.new()
+	add_child(player)
+	player.reset(info.start_pos, info.start_yaw)
+	player.light_on = false
+	player.drain = 1.0 / 900.0
+	player.interact_requested.connect(_interact)
+	ui = ChapterUI.new()
+	add_child(ui)
+	_gate_audio = AudioStreamPlayer3D.new()
+	_gate_audio.unit_size = 8.0
+	add_child(_gate_audio)
+	_gate_audio.global_position = Vector3(0, 1.5, 28.5)
+	if "--open" in args:
+		flags.open = true
+	await _bake_photos()
+	_give("postcard", "Postcard from Casey", "note")
+	player.enabled = true
+	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+	ui.title_card("Penner farm", "Harlow County, December. Dusk.\nCasey's last postcard came from here.", 3.5)
+	if "--ch1tour" in args:
+		var tour = load("res://scripts/dev_tour.gd").new()
+		add_child(tour)
+
+
+# ------------------------------------------------------------ photographs
+
+## Old photographs are real renders of the house, taken before you arrive,
+## with whatever was different back then put back the way it was.
+func _bake_photos() -> void:
+	var shots := [
+		{"id": "dining_1989", "caption": "Dining room, 1989", "eye": info.likeness.dining_1989.eye,
+			"look": info.likeness.dining_1989.look, "hide": info.likeness.dining_1989.hide, "sepia": true},
+		{"id": "polaroid_1", "caption": "\"Day 1. Seven chairs.\"", "eye": Vector3(-1.7, 1.45, -1.2),
+			"look": Vector3(-4.0, 0.6, -3.4), "hide": [], "sepia": false},
+	]
+	for s in shots:
+		for n in s.hide:
+			n.visible = false
+		var vp := SubViewport.new()
+		vp.size = Vector2i(160, 120)
+		vp.render_target_update_mode = SubViewport.UPDATE_ONCE
+		add_child(vp)
+		var cam := Camera3D.new()
+		cam.fov = 62.0
+		vp.add_child(cam)
+		cam.global_position = s.eye
+		cam.look_at(s.look)
+		cam.current = true
+		for i in 3:
+			await RenderingServer.frame_post_draw
+		var img := vp.get_texture().get_image()
+		_age(img, s.sepia)
+		photos[s.id] = {"tex": ImageTexture.create_from_image(img), "caption": s.caption, "eye": s.eye}
+		vp.queue_free()
+		for n in s.hide:
+			n.visible = true
+
+
+func _age(img: Image, sepia: bool) -> void:
+	img.convert(Image.FORMAT_RGBA8)
+	for y in img.get_height():
+		for x in img.get_width():
+			var c := img.get_pixel(x, y)
+			var l := c.r * 0.3 + c.g * 0.59 + c.b * 0.11
+			if sepia:
+				c = Color(l * 1.15 + 0.05, l * 0.98 + 0.03, l * 0.75, 1.0)
+			else:
+				# a Polaroid: washed out, greenish shadows, warm highlights
+				c = Color(c.r * 0.8 + 0.1, c.g * 0.82 + 0.1, c.b * 0.7 + 0.08, 1.0)
+			img.set_pixel(x, y, c)
+
+
+# ------------------------------------------------------------ the loop
+
+func _process(delta: float) -> void:
+	t += delta
+	# dusk drains away over the first few minutes; the power cut finishes it
+	var target := smoothstep(0.0, 300.0, t)
+	if flags.get("power_cut", false):
+		target = maxf(target, 0.85)
+	night = move_toward(night, target, delta * 0.05)
+	sun.light_energy = lerpf(0.55, 0.03, night)
+	sun.light_color = Color(1.0, 0.7, 0.5).lerp(Color(0.5, 0.6, 0.9), night)
+	env.background_color = Color(0.16, 0.15, 0.2).lerp(Color(0.02, 0.02, 0.035), night)
+	env.fog_light_color = env.background_color
+	env.ambient_light_energy = lerpf(0.25, 0.04, night)
+	_adapt_eyes(delta)
+	_tick_gate(delta)
+	# Walt's marks only show with your torch off
+	for g in info.glow:
+		g.visible = not player.beam_on()
+	if not flags.get("gate_closed", false) and player.global_position.distance_to(info.porch) < 2.6:
+		_close_gate()
+	_find_focus()
+	if ui.holding != "":
+		var e: Vector3 = photos[ui.holding].eye
+		if player.camera.global_position.distance_to(e) < 0.8:
+			ui.prompt.text = "You're standing where it was taken."
+
+
+func _adapt_eyes(delta: float) -> void:
+	var lit: bool = player.beam_on() or (not flags.get("power_cut", false) and _indoors()) or night < 0.5
+	if lit:
+		dark_adapt = maxf(dark_adapt - delta * 3.0, 0.0)
+	else:
+		dark_adapt = minf(dark_adapt + delta / 4.5, 1.0)
+	RenderingServer.global_shader_parameter_set("dark_adapt", dark_adapt * dark_adapt)
+
+
+func _indoors() -> bool:
+	var p := player.global_position
+	for r in info.rooms:
+		if r.rect.has_point(Vector2(p.x, p.z)) and p.y > r.y0 - 0.5 and p.y < r.y1:
+			return true
+	return false
+
+
+func _find_focus() -> void:
+	focus = null
+	if ui.reading or ui.inv_open:
+		ui.set_prompt("")
+		return
+	var eye := player.camera.global_position
+	var fwd := player.forward()
+	var best := 0.0
+	for it in info.inter:
+		var to: Vector3 = it.pos - eye
+		var d := to.length()
+		if d > it.r:
+			continue
+		var dot := fwd.dot(to / maxf(d, 0.01))
+		var need := 0.9 if d > 0.9 else 0.6
+		if dot > need and dot > best:
+			best = dot
+			focus = it
+	ui.set_prompt(focus.prompt if focus != null else "")
+
+
+func _unhandled_input(event: InputEvent) -> void:
+	if event is InputEventKey and event.pressed and not event.echo:
+		if event.keycode == KEY_TAB:
+			if ui.reading:
+				return
+			if ui.inv_open:
+				ui.hide_inventory()
+				player.enabled = true
+			else:
+				ui.lower_photo()
+				ui.show_inventory(items)
+				player.enabled = false
+		elif ui.inv_open and (event.keycode == KEY_W or event.keycode == KEY_UP):
+			ui.inv_sel = maxi(ui.inv_sel - 1, 0)
+			ui.refresh_inventory(items)
+		elif ui.inv_open and (event.keycode == KEY_S or event.keycode == KEY_DOWN):
+			ui.inv_sel = mini(ui.inv_sel + 1, items.size() - 1)
+			ui.refresh_inventory(items)
+		elif ui.inv_open and event.keycode == KEY_E:
+			_use_item()
+		elif ui.reading and event.keycode == KEY_E:
+			_interact()
+		elif event.keycode == KEY_ESCAPE:
+			Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+	elif event is InputEventMouseButton and event.pressed:
+		if Input.mouse_mode != Input.MOUSE_MODE_CAPTURED:
+			Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+		elif event.button_index == MOUSE_BUTTON_RIGHT and ui.holding != "":
+			ui.lower_photo()
+
+
+func _use_item() -> void:
+	if items.is_empty():
+		return
+	var it: Dictionary = items[ui.inv_sel]
+	ui.hide_inventory()
+	match it.kind:
+		"note":
+			_read(it.id)
+		"photo":
+			ui.hold_photo(it.id, photos[it.id].tex, photos[it.id].caption)
+			player.enabled = true
+			ui.say("Hold it up against the room. Right click to lower it.", 3.0)
+		_:
+			player.enabled = true
+			ui.say(it.get("desc", it.name), 3.0)
+
+
+func _give(id: String, name: String, kind: String, desc := "") -> void:
+	for it in items:
+		if it.id == id:
+			return
+	items.append({"id": id, "name": name, "kind": kind, "desc": desc})
+
+
+func has(id: String) -> bool:
+	for it in items:
+		if it.id == id:
+			return true
+	return false
+
+
+func _read(id: String) -> void:
+	var n: Array = NOTES[id]
+	ui.read(n[0], n[1])
+	player.enabled = false
+	_play(snd.cloth, -10.0)
+
+
+func _play(stream: AudioStream, db := 0.0, at = null) -> void:
+	var a: Node
+	if at == null:
+		var p := AudioStreamPlayer.new()
+		p.stream = stream
+		p.volume_db = db
+		add_child(p)
+		p.play()
+		a = p
+	else:
+		var p3 := AudioStreamPlayer3D.new()
+		p3.stream = stream
+		p3.volume_db = db
+		p3.unit_size = 6.0
+		add_child(p3)
+		p3.global_position = at
+		p3.play()
+		a = p3
+	get_tree().create_timer(6.0).timeout.connect(a.queue_free)
+
+
+# ------------------------------------------------------------ using things
+
+func _interact() -> void:
+	if ui.reading:
+		ui.close_paper()
+		player.enabled = true
+		var after = flags.get("after_read", null)
+		flags.erase("after_read")
+		if after != null:
+			after.call()
+		return
+	if ui.inv_open or focus == null:
+		return
+	_use(focus.id)
+
+
+func _use(id: String) -> void:
+	var cut: bool = flags.get("power_cut", false)
+	match id:
+		"car":
+			ui.say("Your car. It isn't going anywhere now either." if flags.get("gate_closed", false) else "Your car. Casey's postcard is in your pocket (Tab).")
+		"keypad":
+			if cut:
+				ui.say("Dead. Not even the little light.")
+			else:
+				_play(snd.click, -6.0)
+				ui.say("The light's green. You press the button. Nothing. The gate stays shut." if flags.get("gate_closed", false) else "The light's green. The gate's open.")
+		"gate":
+			ui.say("Chain-link on a steel frame, taller than the hedges. The motor housing is warm." if flags.get("gate_closed", false) else "The gate stands open. The hedges either side are taller than you.")
+		"fridge":
+			_give("fridge", "House rules (fridge)", "note")
+			_read("fridge")
+		"drawer":
+			if not has("crank"):
+				_give("crank", "Clock crank", "item", "A brass crank, for winding something.")
+				ui.say("Cutlery, string, a box of matches. And a brass crank.")
+			else:
+				ui.say("Cutlery, string, matches.")
+		"chairs":
+			flags.counted = flags.get("counted", 0) + 1
+			ui.say("You count them. Seven." if flags.counted == 1 else "Seven. You count again. Seven.")
+		"likeness_dining":
+			if not has("dining_1989"):
+				_give("dining_1989", "Likeness: dining room, 1989", "photo")
+				ui.say("A photograph of this room, dated 1989 on the back. You take it off its nail.")
+			else:
+				ui.say("A pale square on the wallpaper where it hung.")
+		"polaroid_1":
+			_give("polaroid_1", "Casey's Polaroid: day 1", "photo")
+			_read("polaroid_1")
+		"clock":
+			if has("crank") and not flags.get("wound", false):
+				flags.wound = true
+				_play(snd.ring, 4.0, Vector3(-0.8, 1.5, -1.2))
+				ui.say("You wind it. It strikes, far too loud. Something drops inside the case: a key.", 5.0)
+				_give("cellar_key", "Cellar key", "item", "A heavy key, newer than the house.")
+			elif flags.get("wound", false):
+				ui.say("Ticking now. Ten past two, it says. It isn't.")
+			else:
+				ui.say("Stopped at ten past two. The winding crank isn't in the case.")
+		"bureau":
+			_give("envelopes", "Envelopes, P.O. Box 19", "note")
+			_read("envelopes")
+			if not cut:
+				flags.after_read = _power_cut
+		"phone":
+			if cut:
+				ui.say("Dead.")
+			else:
+				_play(snd.dial, -8.0)
+				ui.say("A dial tone. You don't know who you'd call.")
+		"desk":
+			_give("stubs", "Cheque stubs", "note")
+			_give("sketch", "Walt's wiring sketch", "note")
+			_read("stubs")
+			flags.after_read = func(): _read("sketch")
+		"cellar_door":
+			if has("cellar_key") or flags.get("open", false):
+				_open_door("cellar")
+				ui.say("The key turns. Cold air comes up the stairs.")
+			else:
+				ui.say("Locked. The deadbolt is newer than the door.")
+		"casey_bag":
+			_give("casey_bag", "Work order (Casey's bag)", "note")
+			_read("casey_bag")
+		"inventory":
+			_give("inventory", "Orla's ledger page", "note")
+			_read("inventory")
+		"camera":
+			ui.say("A big wooden camera on a tripod. A card tied to it: LIKENESS. DO NOT MOVE THE FEET.", 4.5)
+		"landing_window":
+			ui.say("Out past the yard, a light is burning in the barn.", 4.0)
+		"attic_hatch":
+			if flags.get("open", false) or has("attic_key"):
+				_fade_to(info.attic_up)
+			else:
+				ui.say("A hatch in the ceiling, padlocked. The padlock is new.")
+		"attic_down":
+			_fade_to(info.attic_down)
+		"albums":
+			ui.say("Likeness albums, one for every year from 1966. Every room, every year.", 4.0)
+		"trunk":
+			ui.say("Walt's trunk. A number lock, four wheels.")
+		"generator":
+			ui.say("A generator. The fuel gauge reads empty.")
+		"breaker":
+			ui.say("Five switches. The labels have been crossed out and rewritten. The fifth has no handle.", 4.0)
+		"steel_door":
+			ui.say("Steel, newer than anything else down here. No handle on this side.")
+		"chute":
+			ui.say("You haul yourself up the chute and out into the yard. There's no getting back down that way.", 4.0)
+			_fade_to(info.chute_out)
+		"barn_bench":
+			ui.say("A work lamp left burning over Walt's bench. Someone was here not long ago.", 4.0)
+		"winch":
+			ui.say("A winch for the loft ladder. The ladder's been hauled up. It'll be loud.")
+		"truck":
+			ui.say("Walt's truck, up on blocks. The glovebox is locked.")
+		"pegboard":
+			ui.say("Every tool hangs inside its own painted outline. One outline is empty.")
+		"garage_drawers":
+			ui.say("A chest of drawers, each one painted with a tool's outline.")
+		"potting_bench":
+			ui.say("Seed trays, labels in Orla's hand. Everything in here is dead except the big plants.", 4.0)
+
+
+func _open_door(id: String) -> void:
+	var d: Dictionary = info.doors[id]
+	_play(snd.creak, -2.0, d.node.global_position)
+	d.body.queue_free()
+	var tw := create_tween()
+	tw.tween_property(d.node, "rotation:y", 1.4, 0.8)
+	info.inter = info.inter.filter(func(it): return it.id != id + "_door")
+
+
+func _fade_to(pos: Vector3) -> void:
+	player.enabled = false
+	var tw := create_tween()
+	tw.tween_property(ui.fade, "color:a", 1.0, 0.35)
+	tw.tween_callback(func(): player.global_position = pos; player.velocity = Vector3.ZERO)
+	tw.tween_property(ui.fade, "color:a", 0.0, 0.45)
+	tw.tween_callback(func(): player.enabled = true)
+
+
+# ------------------------------------------------------------ events
+
+func _close_gate() -> void:
+	flags.gate_closed = true
+	_gate_t = 0.0
+	_gate_audio.stream = snd.drone
+	_gate_audio.play()
+	ui.say("Behind you, a motor whines. The gate is closing.", 4.0)
+
+
+func _tick_gate(delta: float) -> void:
+	if _gate_t < 0.0:
+		return
+	_gate_t += delta
+	var k := smoothstep(0.0, 6.0, _gate_t)
+	for side in ["gate_l", "gate_r"]:
+		var g: Dictionary = info[side]
+		g.node.rotation.y = lerpf(g.side * -1.45, 0.0, k)
+	if _gate_t >= 6.0:
+		_gate_t = -1.0
+		_gate_audio.stop()
+		_play(snd.knock, 6.0, Vector3(0, 1.5, 28.5))
+
+
+## The lights go, all of them: the house, the yard, the keypad.
+func _power_cut() -> void:
+	flags.power_cut = true
+	var tw := create_tween()
+	for i in 3:
+		tw.tween_callback(func(): _set_power(false))
+		tw.tween_interval(0.08 + i * 0.05)
+		tw.tween_callback(func(): _set_power(true))
+		tw.tween_interval(0.15)
+	tw.tween_callback(func(): _set_power(false); _play(snd.pop, -2.0))
+	tw.tween_interval(1.2)
+	tw.tween_callback(func(): ui.say("The power's gone. All of it. The gate won't open without it.", 5.0))
+
+
+func _set_power(on: bool) -> void:
+	for l in info.lights + info.yard_lights:
+		l.node.visible = on
+	info.keypad_led.visible = on
