@@ -1,9 +1,15 @@
 ## Playtest mock of the chase "adrenaline" effects (sound + screen), so each
 ## one can be judged on its own before the real chase uses them. No AI: a
 ## fake pursuer follows your own path behind you and closes in.
-##   F7   start a fake chase / press again to lose it (the release)
-##   F8   show or hide the toggle list; while it's up, keys 1-9, 0, -, =
-##        and Backspace switch single effects on and off
+##   F7        start a fake chase / press again to lose it (the release)
+##   Shift+F7  fake HUNT: it prowls openly behind you, keeps its distance
+##   Ctrl+F7   fake STALK: it creeps up behind you almost silently
+##   F9        creature voice for the F3/F4 viewer creature: auto (follows
+##             the form) / stalk / disguised / hunt / chase / off
+##   F8   show or hide the toggle list; while it's up, keys 1-9, 0, -, =,
+##        Backspace, \, [, ], ; and ' switch single effects on and off
+## Its voice follows what it's doing: quiet when it's close and dangerous,
+## loud only once you already know where it is.
 ## Everything here is placeholder synth audio made in code.
 extends Node
 
@@ -22,11 +28,17 @@ const FX := [
 	["stutter", "=", "Frame stutter when you look back at it"],
 	["smear", "BKSP", "Smear on fast turns"],
 	["body", "\\", "Show the creature behind you"],
+	["v_stalk", "[", "Voice, stalking: rare wet click / joint pop / exhale, close only"],
+	["v_disguise", "]", "Voice, disguised: one tiny tell right next to it"],
+	["v_hunt", ";", "Voice, hunting: breath, snuffles, listening clicks, rib scrape"],
+	["v_chase", "'", "Voice, chasing: shriek on spotting, rasping, jaw clacks"],
 ]
+const VOICE_MODES := ["auto", "stalk", "disguised", "hunt", "chase", "off"]
 const KEYS := {KEY_1: "steps", KEY_2: "breath", KEY_3: "heart", KEY_4: "ambience",
 	KEY_5: "drone", KEY_6: "bangs", KEY_7: "release", KEY_8: "tear", KEY_9: "jitter",
 	KEY_0: "close", KEY_MINUS: "torch", KEY_EQUAL: "stutter", KEY_BACKSPACE: "smear",
-	KEY_BACKSLASH: "body"}
+	KEY_BACKSLASH: "body", KEY_BRACKETLEFT: "v_stalk", KEY_BRACKETRIGHT: "v_disguise",
+	KEY_SEMICOLON: "v_hunt", KEY_APOSTROPHE: "v_chase"}
 const RATE := 22050
 const FAR := 16.0
 const NEAR := 2.2
@@ -37,11 +49,14 @@ var boot       # the boot screen (holds the CRT material and the game viewport)
 var on := {}
 var armed := false
 var state := "idle"   # idle / chase / lost
+var mode := "chase"   # what the fake pursuer is doing: chase / hunt / stalk
 var st := 0.0         # time in this state
 var dist := FAR       # fake pursuer distance along your path
 var level := 0.0      # how close it is, 0..1
 var arousal := 0.0    # your body: up fast, settles slowly
 var trail: Array = [] # where you've been, newest last
+var _back0 := Vector3.BACK
+var stalk_time := 25.0
 var _trail_t := 0.0
 
 var bus_world := -1
@@ -79,9 +94,20 @@ var _drone_db := -80.0
 var body: CreatureBody
 var _gait := 0.0
 
+var viewer          # the F3/F4 creature viewer, if it's in the scene
+var voice_pick := 0 # index into VOICE_MODES for the viewer creature
+var voice: AudioStreamPlayer3D    # its breathing
+var voice2: AudioStreamPlayer3D   # one-off noises
+var v := {}                       # voice samples by name
+var _voice_was := ""
+var _vt := 1.0
+var _vt2 := 2.0
+var _vin := true
+
 var panel: CanvasLayer
 var panel_label: Label
 var demo := false
+var voice_demo := false
 var demo_t := 0.0
 var demo_out := ""
 
@@ -96,9 +122,16 @@ func _ready() -> void:
 	for f in FX:
 		on[f[0]] = true
 	_yaw_prev = p.yaw
+	for n in c.get_children():
+		if n.get_script() == load("res://scripts/creature_viewer.gd"):
+			viewer = n
 	for a in OS.get_cmdline_user_args():
 		if a == "--chasedemo":
 			demo = true
+		elif a == "--voicedemo":
+			demo = true
+			voice_demo = true
+			stalk_time = 9.0
 		elif a.begins_with("--out="):
 			demo_out = a.substr(6)
 	if demo:
@@ -132,6 +165,8 @@ func _arm() -> void:
 	drag3d = _player3d()
 	bang3d = _player3d()
 	bang3d.unit_size = 9.0
+	voice = _player3d()
+	voice2 = _player3d()
 	body = CreatureBody.new()
 	body.visible = false
 	c.world.add_child(body)
@@ -199,7 +234,14 @@ func _unhandled_input(event: InputEvent) -> void:
 		if state == "chase":
 			_lose()
 		else:
-			_start()
+			_start("stalk" if event.ctrl_pressed else ("hunt" if event.shift_pressed else "chase"))
+		get_viewport().set_input_as_handled()
+	elif event.keycode == KEY_F9:
+		_arm()
+		voice_pick = (voice_pick + 1) % VOICE_MODES.size()
+		c.ui.say("Creature voice: " + VOICE_MODES[voice_pick], 1.5)
+		if panel != null and panel.visible:
+			_refresh_panel()
 		get_viewport().set_input_as_handled()
 	elif event.keycode == KEY_F8:
 		_arm()
@@ -212,17 +254,21 @@ func _unhandled_input(event: InputEvent) -> void:
 		get_viewport().set_input_as_handled()
 
 
-func _start() -> void:
+func _start(m := "chase") -> void:
+	mode = m
 	state = "chase"
+	_back0 = -p.forward()
+	_back0.y = 0.0
+	_back0 = _back0.normalized()
 	st = 0.0
-	dist = FAR
+	dist = FAR if mode == "chase" else (13.0 if mode == "hunt" else 12.0)
 	trail.clear()
 	_trail_t = 0.0
 	_step_t = 0.0
 	_bang_t = randf_range(2.0, 4.0)
 	_tear_t = randf_range(0.6, 1.4)
 	# the house goes quiet first: that's how you know
-	if on.ambience:
+	if on.ambience and mode == "chase":
 		_world_db = -42.0
 		AudioServer.set_bus_effect_enabled(bus_world, 0, true)
 
@@ -248,8 +294,20 @@ func _process(delta: float) -> void:
 	st += delta
 	_track(delta)
 	var running := p.noise() >= 2.0
-	match state:
-		"chase":
+	match (state + ":" + mode) if state == "chase" else state:
+		"chase:hunt":
+			# prowling openly: it keeps 6-11 m behind, drifting in and out
+			var target := 8.5 + sin(st * 0.35) * 2.5
+			dist = move_toward(dist, target, delta * 1.2)
+			level = clampf((FAR - dist) / (FAR - NEAR), 0.0, 1.0) * 0.4
+			arousal = move_toward(arousal, 0.35, delta * 0.15)
+		"chase:stalk":
+			# creeping: closes from 12 m to arm's length over ~25 s, and you
+			# hear almost nothing (your body doesn't know yet)
+			dist = move_toward(dist, lerpf(12.0, 1.3, clampf(st / stalk_time, 0.0, 1.0)), delta * 1.0)
+			level = 0.0
+			arousal = move_toward(arousal, 0.0, delta * 0.3)
+		"chase:chase":
 			# it closes in over ~7 s, then surges and drops back a little
 			var ramp := clampf(st / 7.0, 0.0, 1.0)
 			var target := lerpf(FAR, NEAR, ramp) + (sin(st * 0.9) * 0.5 + 0.5) * 2.2 * ramp
@@ -275,6 +333,7 @@ func _process(delta: float) -> void:
 	if running and state != "idle":
 		arousal = minf(arousal + delta * 0.05, 1.0)
 	_audio(delta)
+	_voice(delta)
 	_screen(delta)
 	_creature(delta)
 	if panel != null and panel.visible:
@@ -308,8 +367,7 @@ func _behind(d: float) -> Array:
 			return [at, (cur - q).normalized()]
 		left -= seg
 		cur = q
-	var back := -p.forward()
-	back.y = 0.0
+	var back := _back0
 	if trail.size() > 1:
 		back = (trail[0] - trail[1])
 		back.y = 0.0
@@ -318,7 +376,8 @@ func _behind(d: float) -> Array:
 
 
 func _audio(delta: float) -> void:
-	var chasing := state == "chase"
+	var chasing := state == "chase" and mode == "chase"
+	var hunting := state == "chase" and mode == "hunt"
 	var spot: Array = _behind(dist)
 	var at: Vector3 = spot[0] + Vector3(0, 0.3, 0)
 	step3d.global_position = at
@@ -333,18 +392,19 @@ func _audio(delta: float) -> void:
 	if not on.ambience:
 		AudioServer.set_bus_effect_enabled(bus_world, 0, false)
 
-	# its footsteps: heavy, uneven (long-short), faster the closer it is
-	if chasing and on.steps:
+	# its footsteps: heavy, uneven (long-short), faster the closer it is.
+	# Hunting: a slow, deliberate walk you can hear. Stalking: none.
+	if (chasing or hunting) and on.steps:
 		_step_t -= delta
 		if _step_t <= 0.0:
 			_step_i += 1
-			var base := lerpf(0.78, 0.3, level)
+			var base := lerpf(0.78, 0.3, level) if chasing else 0.95
 			_step_t = base * (1.25 if _step_i % 2 == 0 else 0.75) * randf_range(0.9, 1.12)
 			step3d.stream = s_step[randi() % s_step.size()]
 			step3d.pitch_scale = randf_range(0.82, 1.0)
-			step3d.volume_db = lerpf(-4.0, 6.0, level)
+			step3d.volume_db = lerpf(-4.0, 6.0, level) if chasing else -6.0
 			step3d.play()
-			if _step_i % 2 == 1 and randf() < 0.7:
+			if chasing and _step_i % 2 == 1 and randf() < 0.7:
 				drag3d.stream = s_drag
 				drag3d.pitch_scale = randf_range(0.85, 1.1)
 				drag3d.volume_db = lerpf(-8.0, 2.0, level)
@@ -419,7 +479,8 @@ func _screen(delta: float) -> void:
 	var lv := level
 	# tape tracking tears: brief, more often and bigger the closer it is
 	var tear := 0.0
-	if state == "chase" and on.tear and lv > 0.1:
+	var chasing := state == "chase" and mode == "chase"
+	if chasing and on.tear and lv > 0.1:
 		_tear_t -= delta
 		if _tear_left > 0.0:
 			_tear_left -= delta
@@ -434,7 +495,7 @@ func _screen(delta: float) -> void:
 		_tear_left = 0.0
 	# jitter: the whole picture hops a game pixel for a frame or two
 	var jit := 0.0
-	if state == "chase" and on.jitter:
+	if chasing and on.jitter:
 		if _jit_left > 0:
 			_jit_left -= 1
 			jit = 1.0
@@ -460,7 +521,7 @@ func _screen(delta: float) -> void:
 		_frozen -= 1
 		if _frozen == 0 and boot != null:
 			boot.sub.render_target_update_mode = SubViewport.UPDATE_ALWAYS
-	elif state == "chase" and on.stutter and absf(rate) > 4.0 and _stutter_cd <= 0.0 and lv > 0.25:
+	elif chasing and on.stutter and absf(rate) > 4.0 and _stutter_cd <= 0.0 and lv > 0.25:
 		# only when the turn brings it into view
 		var to: Vector3 = _behind(dist)[0] - p.global_position
 		to.y = 0.0
@@ -476,7 +537,7 @@ func _screen(delta: float) -> void:
 		m.set_shader_parameter("close_in", close)
 		m.set_shader_parameter("smear", _smear if absf(_smear) > 0.5 else 0.0)
 	# the torch shakes in your hand, worse when you run
-	if on.torch and state != "idle":
+	if on.torch and state != "idle" and arousal > 0.05:
 		var a := (0.012 + 0.03 * lv) * (1.8 if p.noise() >= 2.0 else 1.0) * maxf(arousal, lv)
 		var t := Time.get_ticks_msec() * 0.001
 		var rx := (sin(t * 23.0) * 0.6 + sin(t * 37.0 + 1.3) * 0.4) * a
@@ -497,10 +558,106 @@ func _creature(delta: float) -> void:
 	var h: Vector3 = spot[1]
 	if h.length() > 0.01:
 		body.rotation.y = atan2(h.x, h.z)
-	var spd := 2.6 + level * 1.5
-	_gait += delta * spd / (0.42 * 4.0) * TAU * Poses.hitch(_gait)
 	var l := Poses.life(st)
-	body.apply(Poses.walk(_gait, 0.42, 0.35, l.x * 0.4, l.y * 0.8))
+	match mode:
+		"hunt":
+			_gait += delta * 1.2 / (0.32 * 4.0) * TAU * Poses.hitch(_gait)
+			body.apply(Poses.walk(_gait, 0.32, 0.1, l.x * 1.0, l.y * 0.5))
+		"stalk":
+			_gait += delta * 0.7 / (0.26 * 4.0) * TAU * Poses.hitch(_gait)
+			body.apply(Poses.walk(_gait, 0.26, 0.2, l.x * 0.3, l.y * 0.2))
+		_:
+			var spd := 2.6 + level * 1.5
+			_gait += delta * spd / (0.42 * 4.0) * TAU * Poses.hitch(_gait)
+			body.apply(Poses.walk(_gait, 0.42, 0.35, l.x * 0.4, l.y * 0.8))
+
+
+# ------------------------------------------------------------ its voice
+
+## What its voice should be doing now, and where it is: the fake pursuer
+## while one is running, otherwise the F3/F4 viewer creature.
+func _voice_mode() -> Array:
+	if state == "chase":
+		return [mode, _behind(dist)[0]]
+	if viewer != null and viewer.body != null:
+		var vm: String = VOICE_MODES[voice_pick]
+		if vm == "auto":
+			var form: String = viewer.FORMS[viewer.i]
+			match form:
+				"standing", "walking": vm = "stalk"
+				"listening": vm = "hunt"
+				"rearing": vm = "chase"
+				_: vm = "disguised"
+		if vm == "off":
+			vm = ""
+		return [vm, viewer.body.global_position]
+	return ["", Vector3.ZERO]
+
+
+func _one(a: AudioStreamPlayer3D, s: AudioStream, unit: float, maxd: float, db: float) -> void:
+	a.stream = s
+	a.unit_size = unit
+	a.max_distance = maxd
+	a.volume_db = db
+	a.pitch_scale = randf_range(0.94, 1.06)
+	a.play()
+
+
+func _voice(delta: float) -> void:
+	var r := _voice_mode()
+	var vm: String = r[0]
+	var at: Vector3 = r[1] + Vector3(0, 1.6, 0)
+	voice.global_position = at
+	voice2.global_position = at
+	if vm != _voice_was:
+		_voice_was = vm
+		voice.stop()
+		voice2.stop()
+		_vt = randf_range(0.4, 1.2)
+		_vt2 = randf_range(1.0, 2.5)
+		if vm == "chase" and on.v_chase:
+			# it has seen you: a strained shriek, once
+			_one(voice2, v.shriek, 8.0, 40.0, 4.0)
+			_vt2 = 1.6
+			_vt = 1.0
+	if vm == "":
+		return
+	var near := p.global_position.distance_to(r[1])
+	_vt -= delta
+	_vt2 -= delta
+	match vm:
+		"stalk":
+			# rare small mistakes, audible only within a few metres
+			if on.v_stalk and _vt <= 0.0:
+				_vt = randf_range(3.5, 8.0)
+				var pick: Array = [v.click, v.click, v.pop, v.exhale]
+				_one(voice2, pick[randi() % pick.size()], 0.8, 5.0, -2.0)
+		"disguised":
+			# silent, unless you are right up against it
+			if on.v_disguise and near < 1.8 and _vt <= 0.0:
+				_vt = randf_range(5.0, 10.0)
+				_one(voice2, v.held if randf() < 0.6 else v.creak, 0.4, 2.2, -4.0)
+		"hunt":
+			if on.v_hunt:
+				if _vt <= 0.0:
+					_one(voice, v.hunt_in if _vin else v.hunt_out, 3.0, 20.0, -4.0)
+					_vt = (1.4 if _vin else 1.9) * randf_range(0.85, 1.2)
+					_vin = not _vin
+				if _vt2 <= 0.0:
+					_vt2 = randf_range(2.5, 5.0)
+					var k := randf()
+					var sfx: AudioStream = v.listen if k < 0.45 else (v.snuffle if k < 0.8 else v.ribs)
+					_one(voice2, sfx, 4.0, 22.0, -1.0)
+		"chase":
+			if on.v_chase:
+				if _vt <= 0.0:
+					_one(voice, v.rasp_in if _vin else v.rasp_out, 6.0, 35.0, 1.0)
+					_vt = lerpf(0.8, 0.45, clampf((10.0 - near) / 8.0, 0.0, 1.0)) * randf_range(0.85, 1.2)
+					_vin = not _vin
+				# jaw clacks as it closes in
+				if _vt2 <= 0.0 and near < 6.0:
+					_vt2 = randf_range(0.9, 2.0)
+					_one(voice2, v.jaw, 5.0, 25.0, 2.0)
 
 
 # ------------------------------------------------------------ panel
@@ -513,7 +670,7 @@ func _toggle_panel() -> void:
 		var bg := ColorRect.new()
 		bg.color = Color(0, 0, 0, 0.72)
 		bg.position = Vector2(12, 12)
-		bg.size = Vector2(470, 380)
+		bg.size = Vector2(600, 470)
 		bg.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		panel.add_child(bg)
 		panel_label = Label.new()
@@ -527,8 +684,9 @@ func _toggle_panel() -> void:
 
 
 func _refresh_panel() -> void:
-	var t := "CHASE MOCK   F7 %s   F8 hide\n" % ("lose it" if state == "chase" else "start chase")
-	t += "state: %s   closeness %.2f   your body %.2f\n\n" % [state, level, arousal]
+	var t := "CHASE MOCK   F7 %s  (Shift hunt, Ctrl stalk)   F8 hide\n" % ("lose it" if state == "chase" else "chase")
+	t += "state: %s %s   closeness %.2f   your body %.2f\n" % [state, mode if state == "chase" else "", level, arousal]
+	t += "F9 viewer voice: %s   now: %s\n\n" % [VOICE_MODES[voice_pick], _voice_was if _voice_was != "" else "-"]
 	for f in FX:
 		t += "%-5s [%s] %s\n" % [f[1], "x" if on[f[0]] else " ", f[2]]
 	panel_label.text = t
@@ -539,6 +697,9 @@ func _refresh_panel() -> void:
 ## `--chasedemo`: a scripted run for recording (walk, chase, two look-backs,
 ## lose it, settle).
 func _demo(delta: float) -> void:
+	if voice_demo:
+		_demo_voice(delta)
+		return
 	demo_t += delta
 	var t := demo_t
 	if t > 1.0 and t - delta <= 1.0:
@@ -588,6 +749,10 @@ func _synth() -> void:
 		s_in.append(_breath_sample(true, float(i) / 2.0))
 		s_out.append(_breath_sample(false, float(i) / 2.0))
 	s_heart = _heartbeat()
+	v = {"click": _wet_click(), "pop": _joint_pop(), "exhale": _slow_exhale(), "held": _held_breath(),
+		"creak": _sinew_creak(), "hunt_in": _hunt_breath(true), "hunt_out": _hunt_breath(false),
+		"snuffle": _snuffle(), "listen": _listen_clicks(), "ribs": _rib_scrape(),
+		"rasp_in": _rasp(true), "rasp_out": _rasp(false), "shriek": _shriek(), "jaw": _jaw_clack()}
 
 
 static func _wav(s: PackedFloat32Array, loop := false) -> AudioStreamWAV:
@@ -770,3 +935,250 @@ static func _ambience_bed() -> AudioStreamWAV:
 				tick += (randf() * 2.0 - 1.0) * exp(-tt * 120.0) * 0.4
 		s[i] = wind * 0.5 + tick
 	return _wav(_loopify(s, 0.5), true)
+
+
+# ------------------------------------------------------------ voice synth
+
+## Resonant ping: a decaying sine at f.
+static func _ping(t: float, f: float, decay: float) -> float:
+	return sin(TAU * f * t) * exp(-t * decay) if t >= 0.0 else 0.0
+
+
+## Noise filtered to a band between two one-pole cutoffs. state: [lo, lo2]
+static func _band(st: Array, lo_hz: float, hi_hz: float) -> float:
+	var n := randf() * 2.0 - 1.0
+	st[0] += (1.0 - exp(-TAU * hi_hz / RATE)) * (n - st[0])
+	st[1] += (1.0 - exp(-TAU * lo_hz / RATE)) * (n - st[1])
+	return st[0] - st[1]
+
+
+## A wet tongue/mouth click.
+static func _wet_click() -> AudioStreamWAV:
+	var s := _buf(0.16)
+	var b := [0.0, 0.0]
+	for i in s.size():
+		var t := float(i) / RATE
+		var x := _ping(t, 2600.0, 90.0) * 0.6 + _ping(t, 900.0, 60.0) * 0.4
+		x += _ping(t - 0.035, 2100.0, 120.0) * 0.3
+		x += _band(b, 600.0, 3000.0) * exp(-t * 50.0) * 1.2
+		s[i] = x * 0.8
+	return _wav(s)
+
+
+## A knuckle or joint popping.
+static func _joint_pop() -> AudioStreamWAV:
+	var s := _buf(0.3)
+	var b := [0.0, 0.0]
+	for i in s.size():
+		var t := float(i) / RATE
+		var grind := _band(b, 200.0, 1500.0) * 0.6 * (1.0 if t < 0.06 else 0.0)
+		var crack := 0.0
+		var tc := t - 0.06
+		if tc >= 0.0:
+			crack = (randf() * 2.0 - 1.0) * exp(-tc * 220.0) + _ping(tc, 190.0, 35.0) * 0.6
+		s[i] = (grind + crack) * 0.7
+	return _wav(s)
+
+
+## A long, slow, wet exhale through teeth.
+static func _slow_exhale() -> AudioStreamWAV:
+	var s := _buf(2.0)
+	var b := [0.0, 0.0]
+	var h := [0.0, 0.0]
+	for i in s.size():
+		var t := float(i) / RATE
+		var env := pow(sin(PI * t / 2.0), 1.5)
+		var air := _band(b, 250.0, 1200.0) * 0.8 + _band(h, 2500.0, 5000.0) * 0.4
+		var flutter := 0.7 + 0.3 * sin(TAU * 11.0 * t)
+		s[i] = air * env * flutter * 0.6
+	return _wav(s)
+
+
+## Breath held, then let slip: the tell when you're right next to it.
+static func _held_breath() -> AudioStreamWAV:
+	var s := _buf(0.6)
+	var b := [0.0, 0.0]
+	for i in s.size():
+		var t := float(i) / RATE
+		var env := clampf(t / 0.3, 0.0, 1.0) * (1.0 if t < 0.34 else 0.0)
+		s[i] = _band(b, 700.0, 2000.0) * env * 0.5 + _ping(t - 0.34, 1500.0, 140.0) * 0.25
+	return _wav(s)
+
+
+## Sinew creaking under strain (stick-slip pulses).
+static func _sinew_creak() -> AudioStreamWAV:
+	var s := _buf(0.7)
+	var ph := 0.0
+	var last := -1.0
+	for i in s.size():
+		var t := float(i) / RATE
+		ph += (35.0 + 25.0 * sin(TAU * 1.3 * t)) / RATE
+		if ph >= 1.0:
+			ph -= 1.0
+			last = t
+		var x := _ping(t - last, 720.0, 160.0) if last >= 0.0 else 0.0
+		s[i] = x * sin(PI * t / 0.7) * 0.6
+	return _wav(s)
+
+
+## Hunting breath: low, slow and wet, with a rough voice under it.
+static func _hunt_breath(inhale: bool) -> AudioStreamWAV:
+	var dur := 1.1 if inhale else 1.5
+	var s := _buf(dur)
+	var b := [0.0, 0.0]
+	var g := 0.0
+	for i in s.size():
+		var t := float(i) / RATE
+		var k := t / dur
+		var env := pow(sin(PI * k), 0.8) * (0.5 + 0.5 * k if inhale else 1.0 - 0.4 * k)
+		g += 0.02 * ((randf() * 2.0 - 1.0) - g)
+		var f := 64.0 if inhale else 72.0
+		var vo := (fmod(t * f, 1.0) * 2.0 - 1.0) * (0.5 + g * 6.0)
+		var air := _band(b, 350.0, 1500.0)
+		s[i] = (air * 0.9 + vo * (0.12 if inhale else 0.25)) * env * 0.7
+	return _wav(s)
+
+
+## Quick sniffs, like it's tasting the air.
+static func _snuffle() -> AudioStreamWAV:
+	var s := _buf(1.0)
+	var b := [0.0, 0.0]
+	var hits := [0.0, 0.14, 0.26, 0.47, 0.58]
+	for i in s.size():
+		var t := float(i) / RATE
+		var env := 0.0
+		for h in hits:
+			var tt: float = t - h
+			if tt >= 0.0 and tt < 0.1:
+				env += sin(PI * tt / 0.1) * (0.6 + 0.4 * randf())
+		s[i] = _band(b, 1200.0, 3500.0) * env * 0.9
+	return _wav(s)
+
+
+## A pattern of clicks, like it's listening for the echo.
+static func _listen_clicks() -> AudioStreamWAV:
+	var s := _buf(1.2)
+	var at := [0.0, 0.11, 0.22, 0.7, 0.8]
+	for i in s.size():
+		var t := float(i) / RATE
+		var x := 0.0
+		for a in at:
+			var tt: float = t - a
+			if tt >= 0.0:
+				x += _ping(tt, 1850.0, 110.0) * 0.6 + _ping(tt, 620.0, 70.0) * 0.4
+		s[i] = x * 0.7
+	return _wav(s)
+
+
+## Bone ribs dragged along a doorframe.
+static func _rib_scrape() -> AudioStreamWAV:
+	var s := _buf(1.3)
+	var ph := 0.0
+	var last := -1.0
+	var b := [0.0, 0.0]
+	for i in s.size():
+		var t := float(i) / RATE
+		ph += (90.0 + 110.0 * sin(TAU * 0.6 * t) * sin(TAU * 2.3 * t)) / RATE
+		if ph >= 1.0:
+			ph -= 1.0
+			last = t
+		var x := 0.0
+		if last >= 0.0:
+			x = _ping(t - last, 1100.0, 220.0) * 0.6 + _ping(t - last, 2300.0, 300.0) * 0.3
+		x += _band(b, 800.0, 4000.0) * 0.25
+		s[i] = x * pow(sin(PI * t / 1.3), 0.6) * 0.7
+	return _wav(s)
+
+
+## Loud ragged rasping, through a throat that isn't built for it.
+static func _rasp(inhale: bool) -> AudioStreamWAV:
+	var dur := 0.5 if inhale else 0.65
+	var s := _buf(dur)
+	var b := [0.0, 0.0]
+	var g := 0.0
+	for i in s.size():
+		var t := float(i) / RATE
+		var env := pow(sin(PI * t / dur), 0.6)
+		g += 0.05 * ((randf() * 2.0 - 1.0) - g)
+		var fry := (1.0 if fmod(t * (95.0 + g * 200.0), 1.0) < 0.15 else 0.0) * 1.2
+		var air := _band(b, 300.0, 2600.0) * 1.6
+		var x := (air + fry * (0.3 if inhale else 0.6)) * env
+		s[i] = tanh(x * 2.2) * 0.6
+	return _wav(s)
+
+
+## A strained shriek: the moment it sees you.
+static func _shriek() -> AudioStreamWAV:
+	var s := _buf(1.3)
+	var ph := 0.0
+	var b := [0.0, 0.0]
+	for i in s.size():
+		var t := float(i) / RATE
+		var f := 520.0 + 520.0 * minf(t / 0.35, 1.0) + 40.0 * sin(TAU * 17.0 * t) + (randf() - 0.5) * 60.0
+		if t > 0.6 and t < 0.68:
+			f *= 1.45   # the voice cracks
+		ph += f / RATE
+		var x := 0.0
+		for hk in [1.0, 2.0, 3.0, 4.5]:
+			x += sin(TAU * ph * hk) / hk
+		x += _band(b, 1000.0, 5000.0) * 0.8
+		var env := minf(t / 0.05, 1.0) * (1.0 if t < 0.8 else exp(-(t - 0.8) * 6.0))
+		s[i] = tanh(x * 2.5 * env) * 0.55
+	return _wav(s)
+
+
+## Teeth clacking together.
+static func _jaw_clack() -> AudioStreamWAV:
+	var s := _buf(0.35)
+	for i in s.size():
+		var t := float(i) / RATE
+		var x := 0.0
+		for a in [0.0, 0.09]:
+			var tt: float = t - a
+			if tt >= 0.0:
+				x += (randf() * 2.0 - 1.0) * exp(-tt * 300.0) + _ping(tt, 2100.0, 140.0) * 0.5 + _ping(tt, 3400.0, 200.0) * 0.3
+		s[i] = x * 0.7
+	return _wav(s)
+
+
+
+## `--voicedemo`: stalk (stand still, it creeps up, turn round), hunt (walk
+## on while it prowls behind), chase (it sees you, run, lose it).
+func _demo_voice(delta: float) -> void:
+	demo_t += delta
+	var t := demo_t
+	var was := t - delta
+	if t > 1.0 and was <= 1.0:
+		p.light_on = true
+	if t > 2.0 and was <= 2.0:
+		_start("stalk")
+	_demo_turn(t, delta, 11.5, 1.6)
+	if t > 14.0 and was <= 14.0:
+		_lose()
+		_start("hunt")
+		Input.action_press("move_forward")
+	_demo_turn(t, delta, 20.5, 1.4)
+	if t > 25.0 and was <= 25.0:
+		_lose()
+		_start("chase")
+		Input.action_press("sprint")
+	_demo_turn(t, delta, 30.0, 1.0)
+	if t > 34.0 and was <= 34.0:
+		Input.action_release("sprint")
+		Input.action_release("move_forward")
+		_lose()
+	if t > 39.0:
+		get_tree().quit()
+
+
+## Look over your shoulder at `at` for `hold` seconds, then back.
+func _demo_turn(t: float, delta: float, at: float, hold: float) -> void:
+	var f := func(k: float) -> float:
+		if k <= 0.0:
+			return 0.0
+		var o := PI * 0.95 * clampf(k / 0.3, 0.0, 1.0)
+		if k > hold:
+			o = PI * 0.95 * (1.0 - clampf((k - hold) / 0.3, 0.0, 1.0))
+		return o
+	if t > at and t - delta < at + hold + 0.4:
+		p.yaw += f.call(t - at) - f.call(t - delta - at)
