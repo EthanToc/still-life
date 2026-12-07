@@ -69,7 +69,10 @@ vec3 flesh(vec2 cell) {
 }
 
 void vertex() {
-	opos = VERTEX;
+	// object space, but in metres: scaled meshes (the creature's limbs) keep
+	// the same texel size as everything else
+	vec3 sc = vec3(length(MODEL_MATRIX[0].xyz), length(MODEL_MATRIX[1].xyz), length(MODEL_MATRIX[2].xyz));
+	opos = VERTEX * sc;
 	onrm = NORMAL;
 	wpos = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
 }

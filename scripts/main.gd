@@ -78,6 +78,9 @@ var porch_on := true
 var porch_light: OmniLight3D
 var loops := {}           # looping sound players by id
 var _ray := PhysicsRayQueryParameters3D.new()
+var brain := Brain.new()
+var _yaw_hist := []       # recent yaw samples, to notice quick look-behinds
+var _turn_cd := 0.0
 
 
 func _ready() -> void:
@@ -144,7 +147,7 @@ func _ready() -> void:
 		"while you can see it. If a thing is gone, or one too many...\n\n" +
 		"WASD move  Shift run  E use  F light  Tab list\n" +
 		"Click or Q: overcharge the light (last resort)\n\n" +
-		"Click to begin")
+		"Click to begin" + ("\n(It remembers you. Backspace to make it forget.)" if not brain.unlocks.is_empty() else ""))
 
 	if "--shots" in OS.get_cmdline_user_args():
 		add_child(preload("res://scripts/dev_shots.gd").new())
@@ -187,6 +190,7 @@ func start_night(n: int) -> void:
 	hud.hide_screen()
 	hud.say("Night %d" % (n + 1), 3.0)
 	spawn_times = [0.0]
+	brain.reset_night()
 	state = PLAYING
 	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 
@@ -196,6 +200,7 @@ func _process(delta: float) -> void:
 	if state != PLAYING:
 		return
 	elapsed += delta
+	_watch_player(delta)
 	while not spawn_times.is_empty() and elapsed >= spawn_times[0]:
 		spawn_times.pop_front()
 		_spawn()
@@ -230,12 +235,15 @@ func _night_done() -> void:
 	player.enabled = false
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 	_stop_loops()
+	var learned := "\n".join(brain.end_night())
+	if learned != "":
+		learned = "\n\n" + learned
 	if night >= NIGHTS.size() - 1:
 		state = WON
-		hud.show_screen("6:00 AM", "Mrs Penner comes home. She counts the chairs.\nShe smiles at you for a long time.\n\nClick to play again")
+		hud.show_screen("6:00 AM", "Mrs Penner comes home. She counts the chairs.\nShe smiles at you for a long time." + learned + "\n\nClick to play again")
 	else:
 		state = NIGHT_DONE
-		hud.show_screen("6:00 AM", "Night %d survived.\nTomorrow it will be faster, and bolder.\n\nClick to continue" % (night + 1))
+		hud.show_screen("6:00 AM", ("Night %d survived." % (night + 1)) + learned + "\n\nClick to continue")
 
 
 func _lose(title: String, text: String, fade := 0.5) -> void:
@@ -261,6 +269,10 @@ func on_pounce(m: Mimic) -> void:
 
 
 func _unhandled_input(event: InputEvent) -> void:
+	if event is InputEventKey and event.pressed and event.keycode == KEY_BACKSPACE and state == TITLE:
+		brain.forget()
+		hud.subtitle.text = hud.subtitle.text.replace("\n(It remembers you. Backspace to make it forget.)", "\n(It has forgotten you.)")
+		return
 	if event is InputEventKey and event.pressed and event.keycode == KEY_ESCAPE:
 		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 		return
@@ -324,6 +336,7 @@ func burst() -> void:
 		hud.say("No charge left.", 1.5)
 		return
 	bursts -= 1
+	brain.on_burst()
 	player.fire_burst()
 	play_at(snd["burst"], player.camera.global_position)
 	agitation += 0.1
@@ -391,6 +404,7 @@ func _end(id: String) -> void:
 
 func _complete(id: String) -> void:
 	tasks[id] = "done"
+	brain.on_task_done()
 	match id:
 		"phone":
 			loops.ring.stop()
@@ -419,6 +433,7 @@ func _count_chairs() -> void:
 			hud.say(COUNT[_chair_total() - 1], 1.5)
 	if chairs_seen.size() >= fx.chairs.size():
 		tasks.chairs = "done"
+		brain.on_task_done()
 		hud.say("Five. You count again. Four." if extra_chair else "Four chairs. Good.", 4.0)
 
 
@@ -499,3 +514,29 @@ func play_at(stream: AudioStream, pos: Vector3, db := 0.0) -> void:
 	p.global_position = pos
 	p.finished.connect(p.queue_free)
 	p.play()
+
+
+# ---------------------------------------------------------------- learning
+
+## Feed the brain: how much you use the light, how often you whip round, and
+## which disguises you walk up to and study versus glance at and pass.
+func _watch_player(delta: float) -> void:
+	brain.observe(delta, player.light_on)
+	_yaw_hist.append(player.yaw)
+	if _yaw_hist.size() > 24:
+		_yaw_hist.pop_front()
+	_turn_cd -= delta
+	if _turn_cd <= 0.0 and absf(angle_difference(_yaw_hist[0], player.yaw)) > 2.3:
+		brain.on_quick_turn()
+		_turn_cd = 1.0
+	for m in mimics:
+		if m.state != Mimic.State.HIDING or not is_mimic_seen(m):
+			continue
+		var d := player.camera.global_position.distance_to(m.global_position + Vector3(0, 0.8, 0))
+		if d < 2.4:
+			m.inspect_t += delta
+			if m.inspect_t > 1.0 and not m.inspected:
+				m.inspected = true
+				brain.on_inspected(m.kind)
+		elif d < 8.0:
+			m.glance_t += delta

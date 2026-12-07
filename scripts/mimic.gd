@@ -14,10 +14,15 @@ var spot := -1
 var state := State.HIDING
 var mats := {}
 var body: Node3D
+var creature: CreatureBody
+var collider: StaticBody3D
 var tick := 0.0
 var charge_t := 0.0
 var close_unseen := 0.0
 var t := 0.0
+var inspect_t := 0.0   # time you've studied it up close in this spot
+var inspected := false
+var glance_t := 0.0    # time you've looked at it from a distance
 var growl: AudioStreamPlayer3D
 var voice: AudioStreamPlayer3D
 
@@ -46,27 +51,38 @@ func height() -> float:
 func _set_kind(k: String) -> void:
 	if k == kind and body != null:
 		return
-	if body != null:
-		body.queue_free()
 	kind = k
-	mats = {}
-	body = Props.build(kind, mats, Props.LAYER_MIMIC)
-	Props.eyes(body, kind)
-	add_child(body)
+	if body == null:
+		body = Node3D.new()
+		add_child(body)
+		creature = CreatureBody.new()
+		body.add_child(creature)
+	if collider != null:
+		collider.queue_free()
+	# the same body, refolded and reskinned
+	creature.set_skin(Poses.skin(kind))
+	creature.apply(Poses.get_pose(kind))
+	mats = creature.mats
+	var fp: Array = Poses.FOOTPRINT[kind]
+	collider = Props.collider(body, fp[0], fp[1], Props.LAYER_MIMIC)
 	for m in mats.values():
-		m.set_shader_parameter("is_mimic", 1.0)
-		m.set_shader_parameter("texel_size", 0.04)
 		m.set_shader_parameter("flesh_cut", Props.FLESH_CUT.get(kind, -0.1))
 
 
 func place_at(i: int, k := "") -> void:
+	# leaving a spot where you looked right at it and walked on: that worked
+	if spot >= 0 and glance_t > 0.8 and not inspected:
+		game.brain.on_fooled(kind)
+	inspect_t = 0.0
+	inspected = false
+	glance_t = 0.0
 	if spot >= 0 and game.spot_owner.get(spot) == self:
 		game.spot_owner.erase(spot)
 	spot = i
 	game.spot_owner[i] = self
 	var s: Dictionary = game.spots[i]
 	if k == "":
-		k = s.kinds.pick_random()
+		k = game.brain.pick_kind(s.kinds)
 	_set_kind(k)
 	global_position = s.pos
 	var d: Vector3 = s.view - s.pos
@@ -102,7 +118,10 @@ func _process(delta: float) -> void:
 			if seen:
 				close_unseen = 0.0
 				return
-			tick -= delta * game.agitation
+			var boost := 1.0
+			if game.brain.has("dark") and (not game.player.beam_on() or game.player.battery < 0.25):
+				boost = 2.0
+			tick -= delta * game.agitation * boost
 			if dist < game.pounce_range:
 				close_unseen += delta
 				if close_unseen > game.close_grace:
@@ -162,10 +181,15 @@ func _creep(max_hop: float, min_gain: float, min_dist := 1.4) -> bool:
 			continue
 		if game.is_spot_seen(s.pos):
 			continue
-		var cost: float = s.pos.distance_to(me) * 0.5 + ld * 0.8 + pd * 0.4 + randf() * 1.5
+		var route_w := 1.4 if game.brain.has("route") else 0.8
+		var cost: float = s.pos.distance_to(me) * 0.5 + ld * route_w + pd * 0.4 + randf() * 1.5
 		var to: Vector3 = s.pos - you
 		to.y = 0.0
-		if to.normalized().dot(Vector3(facing.x, 0, facing.z).normalized()) < 0.0:
+		var dot := to.normalized().dot(Vector3(facing.x, 0, facing.z).normalized())
+		if game.brain.has("sides"):
+			if absf(dot) < 0.45:
+				cost -= 1.5  # it learned you check behind you: comes in from the side
+		elif dot < 0.0:
 			cost -= 1.5
 		if cost < best_cost:
 			best_cost = cost
@@ -184,13 +208,14 @@ func repel() -> void:
 	growl.stop()
 	state = State.HIDING
 	close_unseen = 0.0
-	tick = game.move_interval * 1.5
+	tick = game.move_interval * (0.6 if game.brain.has("flare") else 1.5)
+	var flee_dist := 4.5 if game.brain.has("flare") else 7.0
 	var far := []
 	for i in game.spots.size():
 		if game.spot_owner.has(i):
 			continue
 		var s: Dictionary = game.spots[i]
-		if game.flat_dist(s.pos, game.player.global_position) > 7.0 and not game.is_spot_seen(s.pos):
+		if game.flat_dist(s.pos, game.player.global_position) > flee_dist and not game.is_spot_seen(s.pos):
 			far.append(i)
 	game.play_at(game.snd["shriek"], global_position + Vector3(0, 0.8, 0))
 	if not far.is_empty():

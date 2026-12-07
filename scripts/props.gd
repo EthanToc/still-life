@@ -27,6 +27,7 @@ const MATS := {
 	"coat": [Color(0.32, 0.27, 0.22), Color(0.26, 0.21, 0.17), 5],
 	"coat2": [Color(0.2, 0.22, 0.28), Color(0.16, 0.18, 0.23), 5],
 	"wicker": [Color(0.6, 0.5, 0.32), Color(0.44, 0.35, 0.21), 5],
+	"dust_sheet": [Color(0.66, 0.64, 0.58), Color(0.58, 0.56, 0.5), 5],
 	"sheet": [Color(0.72, 0.7, 0.64), Color(0.64, 0.62, 0.57), 5],
 	"eye": [Color(0.86, 0.84, 0.74), Color(0.74, 0.72, 0.64), 0],
 	"pupil": [Color(0.15, 0.1, 0.1), Color(0.2, 0.12, 0.12), 0],
@@ -136,14 +137,14 @@ static func solid(parent: Node3D, size: Vector3, pos: Vector3, m: Material) -> v
 
 # Approximate height of each prop (used for visibility checks).
 const HEIGHT := {
-	"lamp": 1.75, "plant": 1.6, "armchair": 1.0, "coat_rack": 1.8, "boxes": 0.75,
+	"lamp": 1.75, "plant": 1.6, "armchair": 1.0, "coat_rack": 1.8, "boxes": 0.75, "laundry": 0.5,
 }
 
 # How far back (metres behind its centre, toward the wall) the hide gives way
 # to flesh. Only the rear of each disguise is wrong, so from the front and
 # most side angles it passes.
 const FLESH_CUT := {
-	"lamp": -0.12, "plant": -0.2, "armchair": -0.26, "coat_rack": -0.08, "boxes": -0.14,
+	"lamp": -0.12, "plant": -0.2, "armchair": -0.26, "coat_rack": -0.08, "boxes": -0.14, "laundry": -0.2,
 }
 
 # Where a mimic hides its three eyes on each body: the back, away from the front.
@@ -174,7 +175,8 @@ static func build(type: String, ctx = null, layer := LAYER_WORLD) -> Node3D:
 			sphere(n, 0.21, Vector3(0.02, 1.52, 0.0), _m("leaf", ctx))
 			collider(n, Vector3(0.8, 1.6, 0.8), Vector3(0, 0.8, 0), layer)
 		"armchair":
-			var f := _m("fabric_green", ctx)
+			# Mrs Penner keeps her armchairs under dust sheets
+			var f := _m("dust_sheet", ctx)
 			box(n, Vector3(0.8, 0.42, 0.75), Vector3(0, 0.21, 0.02), f)
 			box(n, Vector3(0.8, 0.62, 0.18), Vector3(0, 0.72, -0.31), f)
 			box(n, Vector3(0.15, 0.24, 0.72), Vector3(-0.4, 0.54, 0.02), f)
@@ -191,6 +193,13 @@ static func build(type: String, ctx = null, layer := LAYER_WORLD) -> Node3D:
 			box(n, Vector3(0.55, 0.4, 0.42), Vector3(0, 0.2, 0), _m("card", ctx))
 			box(n, Vector3(0.42, 0.32, 0.36), Vector3(0.03, 0.56, 0.01), _m("card", ctx), Vector3(0, 0.25, 0))
 			collider(n, Vector3(0.58, 0.75, 0.45), Vector3(0, 0.37, 0), layer)
+		"laundry":
+			# a real heap of washing, for the sitter to copy
+			sphere(n, 0.38, Vector3(0, 0.16, 0), _m("sheet", ctx), 0.36)
+			capsule(n, 0.07, 0.6, Vector3(-0.2, 0.2, 0.15), _m("fabric_red", ctx)).rotation = Vector3(0.3, 0.4, 1.4)
+			capsule(n, 0.08, 0.7, Vector3(0.18, 0.28, -0.05), _m("fabric_blue", ctx)).rotation = Vector3(0.2, -0.6, 1.3)
+			sphere(n, 0.2, Vector3(0.12, 0.33, 0.05), _m("sheet", ctx), 0.22)
+			collider(n, Vector3(0.85, 0.45, 0.75), Vector3(0, 0.22, 0), layer)
 		"sofa":
 			var s := _m("fabric_red", ctx)
 			box(n, Vector3(2.0, 0.42, 0.85), Vector3(0, 0.21, 0), s)

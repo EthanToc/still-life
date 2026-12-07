@@ -144,11 +144,13 @@ static func _furniture(root: Node3D) -> void:
 	_place(root, "bed", 6.6, -6.85)
 	_place(root, "dresser", 7.65, -2.5, Vector3(-1, 0, 0))
 	_place(root, "lamp", 4.9, -7.5)
+	_place(root, "laundry", 4.6, -4.9, Vector3(1, 0, 0))
 	_place(root, "armchair", 7.2, 1.2, Vector3(-1, 0, -1))
 	# bathroom
 	Props.solid(root, Vector3(0.8, 0.6, 1.9), Vector3(7.5, 0.3, 5.0), Props.mat("white"))
 	Props.box(root, Vector3(0.6, 0.02, 1.7), Vector3(7.5, 0.61, 5.0), Props.mat("black"))
 	_place(root, "toilet", 4.2, 7.6, Vector3(0, 0, -1))
+	_place(root, "laundry", 3.4, 3.0, Vector3(0, 0, 1))
 	_place(root, "sink", 2.3, 7.65, Vector3(0, 0, -1))
 
 
@@ -157,34 +159,34 @@ static func _furniture(root: Node3D) -> void:
 static func _spots() -> Array:
 	var raw := [
 		# living
-		[-7.4, -2.8, ["lamp", "plant", "armchair", "boxes"], -1.5, -4.0],
-		[-1.6, -1.0, ["plant", "lamp", "coat_rack", "boxes"], -5.0, -4.0],
-		[-2.7, -7.5, ["lamp", "plant", "boxes"], -1.5, -4.0],
+		[-7.4, -2.8, ["lamp", "plant", "armchair", "laundry"], -1.5, -4.0],
+		[-1.6, -1.0, ["plant", "lamp", "coat_rack", "laundry"], -5.0, -4.0],
+		[-2.7, -7.5, ["lamp", "plant", "laundry"], -1.5, -4.0],
 		[-7.4, -1.0, ["lamp", "coat_rack", "plant"], -1.5, -4.0],
 		[-6.0, -7.5, ["lamp", "plant"], -2.0, -4.0],
 		# kitchen
-		[-5.2, 7.5, ["boxes", "plant", "lamp", "coat_rack"], -1.5, 4.0],
-		[-1.6, 0.6, ["plant", "boxes", "lamp"], -5.0, 4.0],
-		[-6.7, 5.4, ["boxes"], -1.5, 4.0],
+		[-5.2, 7.5, ["laundry", "plant", "lamp", "coat_rack"], -1.5, 4.0],
+		[-1.6, 0.6, ["plant", "laundry", "lamp"], -5.0, 4.0],
+		[-6.7, 5.4, ["laundry"], -1.5, 4.0],
 		[-3.2, 7.5, ["lamp", "armchair", "plant"], -1.5, 4.0],
-		[-4.5, 0.6, ["armchair", "boxes", "plant"], -4.0, 5.0],
+		[-4.5, 0.6, ["armchair", "laundry", "plant"], -4.0, 5.0],
 		# hall
 		[0.6, -7.4, ["coat_rack", "lamp", "plant"], 0.0, 4.0],
-		[-0.6, -7.4, ["plant", "boxes"], 0.0, 4.0],
+		[-0.6, -7.4, ["plant", "laundry"], 0.0, 4.0],
 		[0.65, 0.5, ["coat_rack", "lamp", "plant"], 0.0, 6.0],
-		[-0.65, -1.6, ["lamp", "coat_rack", "boxes"], 0.0, 5.0],
-		[-0.65, 6.2, ["boxes", "plant"], 0.0, -4.0],
+		[-0.65, -1.6, ["lamp", "coat_rack", "laundry"], 0.0, 5.0],
+		[-0.65, 6.2, ["laundry", "plant"], 0.0, -4.0],
 		# bedroom
 		[1.6, -7.4, ["lamp", "coat_rack", "plant"], 2.0, -2.0],
-		[3.6, -7.5, ["plant", "boxes"], 2.0, -3.0],
-		[7.4, -4.2, ["armchair", "boxes", "lamp"], 1.5, -3.0],
-		[4.5, 1.4, ["plant", "lamp", "coat_rack", "boxes"], 4.0, -4.0],
+		[3.6, -7.5, ["plant", "laundry"], 2.0, -3.0],
+		[7.4, -4.2, ["armchair", "laundry", "lamp"], 1.5, -3.0],
+		[4.5, 1.4, ["plant", "lamp", "coat_rack", "laundry"], 4.0, -4.0],
 		[1.6, 1.4, ["coat_rack", "lamp", "plant"], 5.0, -3.0],
 		# bathroom
-		[1.6, 2.6, ["boxes", "plant", "coat_rack"], 5.0, 5.0],
-		[5.6, 2.6, ["boxes", "plant", "lamp"], 1.5, 5.0],
-		[7.4, 7.5, ["plant", "boxes"], 1.5, 5.0],
-		[6.0, 7.6, ["boxes", "lamp"], 2.0, 4.0],
+		[1.6, 2.6, ["laundry", "plant", "coat_rack"], 5.0, 5.0],
+		[5.6, 2.6, ["laundry", "plant", "lamp"], 1.5, 5.0],
+		[7.4, 7.5, ["plant", "laundry"], 1.5, 5.0],
+		[6.0, 7.6, ["laundry", "lamp"], 2.0, 4.0],
 	]
 	var out := []
 	for r in raw:

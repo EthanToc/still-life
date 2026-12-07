@@ -48,6 +48,9 @@ func _sitter(spot: int, kind: String) -> Mimic:
 
 
 func _run() -> void:
+	if "--lineup" in OS.get_cmdline_user_args():
+		await _lineup()
+		return
 	if "--disguise" in OS.get_cmdline_user_args():
 		await _disguise()
 		return
@@ -87,7 +90,7 @@ func _run() -> void:
 	await _frames(4)
 	await _shot("06_burst")
 	await get_tree().create_timer(2.5).timeout
-	var box := _sitter(13, "boxes")
+	var box := _sitter(13, "laundry")
 	await _look(Vector3(0, 0.05, 3.0), Vector3(0, 0.8, -4.0))
 	await _shot("07_hall_north")
 	await _look(Vector3(-4.2, 0.05, 1.4), Vector3(-4.2, 0.8, 7.0))
@@ -142,7 +145,7 @@ func _scare() -> void:
 	g.close_grace = 99999.0
 	# exposed forms, lit by the flashlight
 	var i := 0
-	for k in ["lamp", "plant", "coat_rack", "boxes", "armchair"]:
+	for k in ["lamp", "plant", "coat_rack", "laundry", "armchair"]:
 		var m := _sitter(12, k)
 		m.set_exposed(1.0)
 		await _look(Vector3(-0.3, 0.05, 2.6), m.global_position + Vector3(0, m.height() * 0.55, 0))
@@ -192,4 +195,43 @@ func _disguise() -> void:
 	await _shot("d5_plant_inspect_close")
 	await _look(Vector3(-6.0, 0.05, -6.3), Vector3(-6.0, 1.4, -7.5))
 	await _shot("d6_lamp_inspect_close")
+	get_tree().quit()
+
+
+## Each real prop next to the sitter folded into it, outside the house on a
+## bare floor: front, three-quarter and back views. Real prop on the left.
+func _lineup() -> void:
+	await _frames(3)
+	g.start_night(0)
+	for m in g.mimics:
+		m.queue_free()
+	g.mimics.clear()
+	g.spot_owner.clear()
+	g.spawn_times.clear()
+	g.move_interval = 99999.0
+	g.close_grace = 99999.0
+	g.touch_range = -1.0
+	g.pounce_range = -1.0
+	Props.solid(g, Vector3(20, 0.1, 10), Vector3(0, -0.05, 14), Props.mat("floor_wood"))
+	Props.box(g, Vector3(20, 3, 0.1), Vector3(0, 1.5, 10.5), Props.mat("wall_living"))
+	Poses.report()
+	var i := 0
+	for k in ["lamp", "plant", "coat_rack", "armchair", "laundry"]:
+		var x := -6.0 + i * 3.0
+		var real := Props.build(k)
+		real.position = Vector3(x - 0.55, 0, 11.3)
+		g.add_child(real)
+		g.spots.append({"pos": Vector3(x + 0.55, 0, 11.3), "kinds": [k], "view": Vector3(x + 0.55, 0, 20)})
+		var m := _sitter(g.spots.size() - 1, k)
+		var c := Vector3(x, 0.8, 11.3)
+		await _look(Vector3(x, 0.05, 14.4), c)
+		await _shot("l%d_%s_a_front" % [i, k])
+		await _look(Vector3(x + 2.3, 0.05, 13.3), c)
+		await _shot("l%d_%s_b_side" % [i, k])
+		await _look(Vector3(x + 1.6, 0.05, 11.0), c + Vector3(0.55, 0, 0))
+		await _shot("l%d_%s_c_close" % [i, k])
+		real.queue_free()
+		g.mimics.erase(m)
+		m.queue_free()
+		i += 1
 	get_tree().quit()

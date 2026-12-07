@@ -40,6 +40,18 @@ Open the folder in Godot 4.3 or newer and press F5.
   that is closer to you *or* to your current task, and prefers spots behind
   your back (`Mimic.creep`). When it leaves, the prop it was posing as is just
   gone, and the only clue is a soft shift sound where it used to be.
+- **One body.** Every disguise is the same creature (`scripts/creature_body.gd`):
+  a soft torso, a three-joint spine ending in a head with a webbed hood of six
+  ribs, and four two-joint arms with padded hands. Bone lengths never change;
+  `scripts/poses.gd` folds it into a floor lamp (torso = base, spine = pole,
+  hood = shade), a big floor plant, a coat rack, an armchair under a dust sheet
+  and a laundry pile, and recolours each region to match. Poses can be blended
+  for unfolding animations later.
+- **It learns** (`scripts/brain.gd`, saved between sessions; Backspace on the
+  title screen makes it forget). Disguises you walk up and study get used less;
+  ones you glance at and pass get used more. Between nights it unlocks counters
+  to your habits: always keeping the light on, checking behind you, leaning on
+  overcharges, sticking to the list. The morning screen tells you what it learned.
 - **Spotting it.** Its disguise only works from the front: from the side you see
   flesh and three milky eyes. Up close (within ~2 m) you can see seams in its hide, it is a
   touch greyer than the real furniture, and it breathes very slowly. These tells
