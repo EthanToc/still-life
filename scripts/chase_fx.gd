@@ -128,6 +128,13 @@ func _ready() -> void:
 	for a in OS.get_cmdline_user_args():
 		if a == "--chasedemo":
 			demo = true
+		elif a.begins_with("--voicewavs="):
+			_synth()
+			var dir := a.substr(12)
+			DirAccess.make_dir_recursive_absolute(dir)
+			for k in v:
+				v[k].save_to_wav(dir.path_join(k + ".wav"))
+			get_tree().quit()
 		elif a == "--voicedemo":
 			demo = true
 			voice_demo = true
@@ -1021,22 +1028,17 @@ static func _sinew_creak() -> AudioStreamWAV:
 	return _wav(s)
 
 
-## Hunting breath: low, slow and wet, with a rough voice under it.
+## Hunting breath: low, slow and wet, a growl rumbling in it.
 static func _hunt_breath(inhale: bool) -> AudioStreamWAV:
 	var dur := 1.1 if inhale else 1.5
-	var s := _buf(dur)
-	var b := [0.0, 0.0]
-	var g := 0.0
-	for i in s.size():
-		var t := float(i) / RATE
+	var env := func(t: float) -> float:
 		var k := t / dur
-		var env := pow(sin(PI * k), 0.8) * (0.5 + 0.5 * k if inhale else 1.0 - 0.4 * k)
-		g += 0.02 * ((randf() * 2.0 - 1.0) - g)
-		var f := 64.0 if inhale else 72.0
-		var vo := (fmod(t * f, 1.0) * 2.0 - 1.0) * (0.5 + g * 6.0)
-		var air := _band(b, 350.0, 1500.0)
-		s[i] = (air * 0.9 + vo * (0.12 if inhale else 0.25)) * env * 0.7
-	return _wav(s)
+		return pow(sin(PI * k), 0.8) * (0.5 + 0.5 * k if inhale else 1.0 - 0.4 * k)
+	var f0 := func(_t: float) -> float: return 52.0 if inhale else 60.0
+	var out := _throat(dur, f0, env, 0.12 if inhale else 0.3, 0.8, 0.0, 1.4)
+	for i in out.size():
+		out[i] = clampf(out[i] * 2.4, -1.0, 1.0)
+	return _wav(out)
 
 
 ## Quick sniffs, like it's tasting the air.
@@ -1090,41 +1092,104 @@ static func _rib_scrape() -> AudioStreamWAV:
 	return _wav(s)
 
 
-## Loud ragged rasping, through a throat that isn't built for it.
+## Loud ragged rasping through a big, wet throat: noisy air through the
+## same vocal tract as the roar, with a growl rumbling underneath.
 static func _rasp(inhale: bool) -> AudioStreamWAV:
-	var dur := 0.5 if inhale else 0.65
-	var s := _buf(dur)
-	var b := [0.0, 0.0]
-	var g := 0.0
-	for i in s.size():
-		var t := float(i) / RATE
-		var env := pow(sin(PI * t / dur), 0.6)
-		g += 0.05 * ((randf() * 2.0 - 1.0) - g)
-		var fry := (1.0 if fmod(t * (95.0 + g * 200.0), 1.0) < 0.15 else 0.0) * 1.2
-		var air := _band(b, 300.0, 2600.0) * 1.6
-		var x := (air + fry * (0.3 if inhale else 0.6)) * env
-		s[i] = tanh(x * 2.2) * 0.6
-	return _wav(s)
+	var dur := 0.55 if inhale else 0.75
+	var env := func(t: float) -> float: return pow(sin(PI * t / dur), 0.6)
+	var f0 := func(t: float) -> float: return (58.0 if inhale else 66.0) - 8.0 * t
+	var out := _throat(dur, f0, env, 0.35 if inhale else 0.6, 0.9, 0.0, 2.0)
+	for i in out.size():
+		out[i] = clampf(out[i] * 2.2, -1.0, 1.0)
+	return _wav(out)
 
 
-## A strained shriek: the moment it sees you.
+## The moment it sees you: a roar from a chest much bigger than a person's.
+## Low, throaty and torn, with a little strained screech riding on top.
 static func _shriek() -> AudioStreamWAV:
-	var s := _buf(1.3)
+	var dur := 1.9
+	var env := func(t: float) -> float:
+		return minf(t / 0.09, 1.0) * (1.0 if t < 1.1 else exp(-(t - 1.1) * 3.5))
+	var f0 := func(t: float) -> float:
+		# swells up, holds, then sags as it runs out of breath
+		if t < 0.25:
+			return lerpf(70.0, 118.0, t / 0.25)
+		return lerpf(118.0, 78.0, clampf((t - 0.25) / 1.6, 0.0, 1.0))
+	return _wav(_throat(dur, f0, env, 1.0, 0.55, 0.22, 3.2))
+
+
+## A voice through a vocal tract. f0(t) the pitch, env(t) the loudness;
+## voiced 0..1 how much is vocal folds (vs breath), breath the air noise,
+## screech the strained high layer, drive the throat distortion.
+static func _throat(dur: float, f0: Callable, env: Callable, voiced: float, breath: float,
+		screech: float, drive: float) -> PackedFloat32Array:
+	var s := _buf(dur)
+	# formants of a huge open throat ("aah", stretched low), gains
+	var forms := [[280.0, 110.0, 1.0], [690.0, 160.0, 1.0], [1650.0, 260.0, 0.6], [2700.0, 420.0, 0.3]]
+	var bq: Array = []
+	for f in forms:
+		bq.append(_bp_coeffs(f[0], f[1]) + [0.0, 0.0, 0.0, 0.0])
+	var hi: Array = _bp_coeffs(2300.0, 500.0) + [0.0, 0.0, 0.0, 0.0]
 	var ph := 0.0
-	var b := [0.0, 0.0]
+	var ph2 := 0.0
+	var period := 0
+	var jit := 0.0
+	var rough := 0.0
+	var lp := 0.0
 	for i in s.size():
 		var t := float(i) / RATE
-		var f := 520.0 + 520.0 * minf(t / 0.35, 1.0) + 40.0 * sin(TAU * 17.0 * t) + (randf() - 0.5) * 60.0
-		if t > 0.6 and t < 0.68:
-			f *= 1.45   # the voice cracks
+		# pitch wobble and roughness (slow random, plus a ~30 Hz flutter)
+		jit += 0.002 * ((randf() * 2.0 - 1.0) - jit)
+		rough += 0.01 * ((randf() * 2.0 - 1.0) - rough)
+		var f: float = f0.call(t) * (1.0 + jit * 2.5)
 		ph += f / RATE
-		var x := 0.0
-		for hk in [1.0, 2.0, 3.0, 4.5]:
-			x += sin(TAU * ph * hk) / hk
-		x += _band(b, 1000.0, 5000.0) * 0.8
-		var env := minf(t / 0.05, 1.0) * (1.0 if t < 0.8 else exp(-(t - 0.8) * 6.0))
-		s[i] = tanh(x * 2.5 * env) * 0.55
-	return _wav(s)
+		if ph >= 1.0:
+			ph -= 1.0
+			period += 1
+		# glottal pulse, every other period weaker: the torn, doubled sound
+		# Rosenberg-style: slow opening, sharp closing (rich, buzzy harmonics)
+		var g := 0.0
+		if ph < 0.4:
+			g = 0.5 * (1.0 - cos(PI * ph / 0.4))
+		elif ph < 0.55:
+			g = cos(PI * 0.5 * (ph - 0.4) / 0.15)
+		g = (g - 0.28) * (1.0 if period % 2 == 0 else 0.55 + rough * 0.6)
+		g *= 0.7 + 0.3 * sin(TAU * 31.0 * t + rough * 8.0)
+		var n := randf() * 2.0 - 1.0
+		var air := n * (breath + 0.6 * voiced * maxf(g, 0.0))   # breath gets through on each pulse
+		var src := g * voiced * 1.4 + air * 0.6
+		var y := 0.0
+		for k in bq.size():
+			y += _bp_run(bq[k], src) * forms[k][2]
+		# a thin, strained screech above it (kept low: no cartoon cry)
+		if screech > 0.0:
+			ph2 += f * 6.3 / RATE
+			var sc: float = (fmod(ph2, 1.0) * 2.0 - 1.0) * 0.4 + n * 0.6
+			y += _bp_run(hi, sc) * screech
+		var e: float = env.call(t)
+		var x := tanh(y * drive * e) * 0.75
+		lp += 0.55 * (x - lp)   # take the fizz off the top
+		s[i] = lp
+	return s
+
+
+## RBJ band-pass (0 dB peak): returns [b0, b2, a1, a2] (b1 is 0).
+static func _bp_coeffs(fc: float, bw: float) -> Array:
+	var w := TAU * fc / RATE
+	var q := fc / bw
+	var alpha := sin(w) / (2.0 * q)
+	var a0 := 1.0 + alpha
+	return [alpha / a0, -alpha / a0, -2.0 * cos(w) / a0, (1.0 - alpha) / a0]
+
+
+## One sample through a band-pass made by _bp_coeffs (+ 4 state slots).
+static func _bp_run(c: Array, x: float) -> float:
+	var y: float = c[0] * x + c[1] * c[5] - c[2] * c[6] - c[3] * c[7]
+	c[5] = c[4]
+	c[4] = x
+	c[7] = c[6]
+	c[6] = y
+	return y
 
 
 ## Teeth clacking together.
