@@ -28,6 +28,7 @@ var info := {
 	"likeness": {},       # id -> {eye, look, hide: [Node3D]}
 	"glow": [],           # Walt's marks, only seen with the torch off
 	"rooms": [],          # {id, rect, y0, y1, lit}
+	"windows": [],        # {axis, c, a, b, y0, y1}: glazed openings (looks.gd)
 	"start_pos": Vector3(4.2, 0.05, 19.0),
 	"start_yaw": 0.25,
 }
@@ -101,6 +102,7 @@ func wall(axis: String, c: float, a0: float, a1: float, y0: float, h: float, neg
 		var bot: float = o[2]
 		var top: float = o[3]
 		if bot > 0.0:
+			info.windows.append({"axis": axis, "c": c, "a": oa, "b": ob, "y0": y0 + bot, "y1": y0 + top, "floor": y0})
 			_piece(axis, c, oa, ob, y0, y0 + bot, neg, pos, true)
 			# glass you can't climb through
 			var gsize := Vector3(ob - oa, top - bot, T) if axis == "x" else Vector3(T, top - bot, ob - oa)

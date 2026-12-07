@@ -32,6 +32,23 @@ burst={"deadzone": 0.5, "events": [Object(InputEventKey,"resource_local_to_scene
 
 [shader_globals]
 
+flash_pos={
+"type": "vec3",
+"value": Vector3(0, -100, 0)
+}
+flash_dir={
+"type": "vec3",
+"value": Vector3(0, 0, -1)
+}
+flash_up={
+"type": "vec3",
+"value": Vector3(0, 1, 0)
+}
+moon={
+"type": "float",
+"value": 0.0
+}
+
 dark_adapt={
 "type": "float",
 "value": 0.0

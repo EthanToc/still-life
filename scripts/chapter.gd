@@ -89,6 +89,7 @@ func _ready() -> void:
 	player.recover = 0.0
 	player.battery = 0.45
 	player.interact_requested.connect(_interact)
+	add_child(load("res://scripts/looks.gd").new())
 	ui = ChapterUI.new()
 	add_child(ui)
 	_gate_audio = AudioStreamPlayer3D.new()

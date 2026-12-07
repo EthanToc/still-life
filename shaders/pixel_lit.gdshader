@@ -37,6 +37,11 @@ uniform vec3 hide_grey : source_color = vec3(0.47, 0.45, 0.44);
 // 0 = your eyes are set for the flashlight (everything else is black),
 // 1 = adjusted to the dark (faint grey moonlight, no colour).
 global uniform float dark_adapt;
+// the torch, in world space (scripts/looks.gd keeps these up to date);
+// light() knows the torch's light because it comes from flash_pos.
+global uniform vec3 flash_pos;
+global uniform vec3 flash_dir;
+global uniform vec3 flash_up;
 
 varying vec3 opos;
 varying vec3 onrm;
@@ -167,15 +172,42 @@ void fragment() {
 	// it's black, so going without the torch feels blind
 	float eye_d = distance(wpos, CAMERA_POSITION_WORLD);
 	moon *= 1.0 - smoothstep(1.5, 5.0, eye_d);
-	// dither only where it reads as shading: near black, or far away, it
-	// broke into sparse specks, so there it just fades smoothly
-	moon = floor(moon * 12.0 + bayer4(floor(uv / dlod))) / 12.0;
+	// no dither here: at these faint levels each dither step is a lone
+	// bright speck that glistened as you moved (bathroom tiles, Ethan
+	// 2026-12-07). The film grain on top gives the dark its texture.
 	EMISSION = vec3(0.72, 0.78, 0.92) * moon;
+}
+
+// The torch's beam pattern, like a cheap reflector torch: a hot centre, a
+// dimmer band, a bright rim ring, uneven streaks from the dented reflector.
+// r: 0 on the beam axis .. 1 at the edge of the cone.
+float torch_cookie(vec3 p) {
+	vec3 d = p - flash_pos;
+	float dist = length(d);
+	vec3 dn = d / max(dist, 1e-4);
+	float ca = clamp(dot(dn, flash_dir), -1.0, 1.0);
+	float r = acos(ca) / radians(27.0);
+	vec3 side = normalize(cross(flash_dir, flash_up));
+	vec3 up = cross(side, flash_dir);
+	float th = atan(dot(dn, up), dot(dn, side));
+	float k = 0.72;
+	k += 0.75 * exp(-r * r / 0.03);                         // hot spot
+	k -= 0.3 * exp(-pow((r - 0.52) / 0.12, 2.0));            // dim band
+	k += 0.45 * exp(-pow((r - 0.84) / 0.06, 2.0));           // rim ring
+	// reflector dents: streaks round the cone, stronger towards the rim
+	float streak = sin(th * 5.0 + 1.3) * 0.5 + sin(th * 11.0 + r * 6.0) * 0.35 + sin(th * 3.0 - 0.7) * 0.4;
+	k *= 1.0 + streak * 0.07 * smoothstep(0.1, 0.8, r);
+	return max(k, 0.0);
 }
 
 void light() {
 	float ndl = clamp(dot(NORMAL, LIGHT), 0.0, 1.0);
 	vec3 c = LIGHT_COLOR * ATTENUATION * ndl / PI;
+	// is this the torch? Its light arrives from exactly where the torch is
+	vec3 to_torch = normalize((VIEW_MATRIX * vec4(flash_pos - wpos, 0.0)).xyz);
+	if (!LIGHT_IS_DIRECTIONAL && dot(to_torch, LIGHT) > 0.9995) {
+		c *= torch_cookie(wpos);
+	}
 	float i = max(c.r, max(c.g, c.b));
 	vec2 uv = face_uv(opos, tnrm) / texel_size;
 	float b = bayer4(floor(uv / dlod));

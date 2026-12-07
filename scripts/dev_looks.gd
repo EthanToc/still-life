@@ -70,4 +70,6 @@ func _run() -> void:
 	await _shot("11_living_torch_off", 5.0)
 	await _at(Vector3(-4.5, 0.05, -9.5), PI * 0.5, -0.2)
 	await _shot("12_kitchen_torch_off", 1.0)
+	await _at(Vector3(-0.5, 0.05, -10.5), -PI * 0.5)
+	await _shot("13_bathroom_torch_off", 1.0)
 	get_tree().quit()
