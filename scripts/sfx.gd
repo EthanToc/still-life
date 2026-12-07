@@ -301,14 +301,15 @@ static func gasp() -> AudioStreamWAV:
 
 
 ## Recorded layers for a sound, if any are in the project:
-## res://audio/creature/<name>_1.ogg (or .wav) up to _8, played as a
+## res://audio/<folder>/<name>_1.ogg (or .wav) up to _8, played as a
 ## randomizer (pitch 0.92-1.08, +-2 dB) so no two are the same. Without any,
-## the synthesized `fallback`.
-static func recorded(name: String, fallback: AudioStream) -> AudioStream:
+## the synthesized `fallback` (which may be null). Sources and licences:
+## docs/audio_sources.md.
+static func recorded(name: String, fallback: AudioStream, folder := "creature") -> AudioStream:
 	var r := AudioStreamRandomizer.new()
 	for i in range(1, 9):
 		for ext in ["ogg", "wav"]:
-			var path := "res://audio/creature/%s_%d.%s" % [name, i, ext]
+			var path := "res://audio/%s/%s_%d.%s" % [folder, name, i, ext]
 			if ResourceLoader.exists(path):
 				r.add_stream(-1, load(path))
 	if r.streams_count == 0:
@@ -316,3 +317,17 @@ static func recorded(name: String, fallback: AudioStream) -> AudioStream:
 	r.random_pitch = 1.08
 	r.random_volume_offset_db = 2.0
 	return r
+
+
+## A recorded loop, res://audio/<folder>/<name>.wav, cut to the length the
+## synth loop had (tick: 2 s, knock: 3 s) so the game's timing holds; else
+## the synthesized `fallback`.
+static func recorded_loop(name: String, fallback: AudioStream, folder := "house") -> AudioStream:
+	var path := "res://audio/%s/%s.wav" % [folder, name]
+	if not ResourceLoader.exists(path):
+		return fallback
+	var w: AudioStreamWAV = load(path).duplicate()
+	w.loop_mode = AudioStreamWAV.LOOP_FORWARD
+	w.loop_begin = 0
+	w.loop_end = int(w.get_length() * w.mix_rate)
+	return w

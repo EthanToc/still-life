@@ -56,8 +56,11 @@ func _ready() -> void:
 		get_tree().change_scene_to_file.call_deferred("res://boot.tscn")
 		return
 	randomize()
-	snd = {"click": Sfx.click(), "ring": Sfx.ring(), "drone": Sfx.drone(), "knock": Sfx.knock(),
-		"creak": Sfx.creak(), "pop": Sfx.pop(), "dial": Sfx.dial_tone(), "cloth": Sfx.cloth(), "tick": Sfx.tick(), "step": Sfx.step()}
+	# recorded where there are files in res://audio/ (docs/audio_sources.md), else the synth
+	snd = {"click": Sfx.click(), "ring": Sfx.ring(), "drone": Sfx.drone(),
+		"knock": Sfx.recorded_loop("knock", Sfx.knock()), "creak": Sfx.recorded("door", Sfx.creak(), "house"),
+		"pop": Sfx.pop(), "dial": Sfx.dial_tone(), "cloth": Sfx.recorded("cloth", Sfx.cloth(), "house"),
+		"tick": Sfx.recorded_loop("tick", Sfx.tick()), "step": Sfx.recorded("step", Sfx.step())}
 	env = Environment.new()
 	env.background_mode = Environment.BG_COLOR
 	env.background_color = Color(0.09, 0.085, 0.12)

@@ -76,7 +76,7 @@ var heart: AudioStreamPlayer
 var drone: AudioStreamPlayer
 var scrape: AudioStreamPlayer
 var s_step: Array = []
-var s_drag: AudioStreamWAV
+var s_drag: AudioStream
 var s_bang: Array = []
 var s_in: Array = []
 var s_out: Array = []
@@ -105,6 +105,10 @@ var voice_pick := 0 # index into VOICE_MODES for the viewer creature
 var voice: AudioStreamPlayer3D    # its breathing
 var voice2: AudioStreamPlayer3D   # one-off noises
 var v := {}                       # voice samples by name
+## Voice samples that take recorded layers: v key -> file name in res://audio/creature/
+const RECORDED := {"grab": "grab", "shriek": "shriek", "cracks": "cracks", "tear": "tear", "scream": "scream",
+	"hunt_in": "breath", "hunt_out": "breath", "snuffle": "snuffle", "click": "click", "ribs": "nails",
+	"creak": "creak"}
 var _voice_was := ""
 var _vt := 1.0
 var _vt2 := 2.0
@@ -140,7 +144,8 @@ func _ready() -> void:
 			var dir := a.substr(12)
 			DirAccess.make_dir_recursive_absolute(dir)
 			for k in v:
-				v[k].save_to_wav(dir.path_join(k + ".wav"))
+				if v[k] is AudioStreamWAV:
+					v[k].save_to_wav(dir.path_join(k + ".wav"))
 			get_tree().quit()
 		elif a == "--grabdemo":
 			demo = true
@@ -178,7 +183,7 @@ func _arm() -> void:
 	get_tree().node_added.connect(_on_node_added)
 	_synth()
 	_slow_t = 0.0
-	ambience = _player2d(_ambience_bed(), "ChaseWorld", -14.0)
+	ambience = _player2d(Sfx.recorded_loop("ambience", _ambience_bed()), "ChaseWorld", -14.0)
 	ambience.play()
 	breath = _player2d(null, "ChaseFx", -8.0)
 	heart = _player2d(null, "ChaseFx", -30.0)
@@ -891,6 +896,17 @@ func _synth() -> void:
 		"rev_short": _rev_inhale(0.28), "rev_long": _rev_inhale(0.6), "sub": _sub_hit(),
 		"cluster": _cluster(1.5, 1.0), "cluster_low": _cluster(1.6, 0.5), "cracks": _bone_cracks(0.45, 7),
 		"tear": _skin_tear(0.6), "scream": _almost_scream(), "whisper": _whisper(), "rasp_out": _rasp(false), "shriek": _shriek(), "jaw": _jaw_clack()}
+	# recorded layers where res://audio/ has them (docs/audio_sources.md)
+	for k in RECORDED:
+		v[k] = Sfx.recorded(RECORDED[k], v[k])
+	s_step = _recorded_or("run", s_step)
+	s_bang = _recorded_or("bang", s_bang, "house")
+	s_drag = Sfx.recorded("drag", s_drag)
+
+
+func _recorded_or(name: String, synth: Array, folder := "creature") -> Array:
+	var r := Sfx.recorded(name, null, folder)
+	return [r] if r != null else synth
 
 
 static func _wav(s: PackedFloat32Array, loop := false) -> AudioStreamWAV:

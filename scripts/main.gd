@@ -121,8 +121,10 @@ func _ready() -> void:
 		"growl": Sfx.recorded("growl", Sfx.growl()), "creak": Sfx.recorded("creak", Sfx.creak()),
 		"shift": Sfx.recorded("shift", Sfx.shift()), "shriek": Sfx.recorded("shriek", Sfx.shriek()),
 		"scream": Sfx.scream(), "drone": Sfx.drone(), "burst": Sfx.burst(), "pop": Sfx.pop(),
-		"click": Sfx.click(), "ring": Sfx.ring(), "tick": Sfx.tick(), "knock": Sfx.knock(),
-		"step": Sfx.recorded("step", Sfx.step()), "hiss": Sfx.hiss(), "call": Sfx.hunt_call(), "cloth": Sfx.cloth(),
+		"click": Sfx.click(), "ring": Sfx.ring(), "tick": Sfx.recorded_loop("tick", Sfx.tick()),
+		"knock": Sfx.recorded_loop("knock", Sfx.knock()), "step": Sfx.recorded("step", Sfx.step()),
+		"hiss": Sfx.recorded("hiss", Sfx.hiss()), "call": Sfx.recorded("call", Sfx.hunt_call()),
+		"cloth": Sfx.recorded("cloth", Sfx.cloth(), "house"),
 		"lure_radio": Sfx.radio(), "lure_kettle": Sfx.kettle(), "lure_alarm": Sfx.alarm(),
 		"lure_phone": Sfx.dial_tone(), "gasp": Sfx.gasp(),
 	}
