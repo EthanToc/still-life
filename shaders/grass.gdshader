@@ -32,34 +32,56 @@ float dstep(float v, float b) {
 	return floor(v) + step(b, f - 0.001) * step(0.001, f);
 }
 
-vec3 push(vec3 w, vec4 p, float k, float h) {
-	if (p.w <= 0.0) return vec3(0.0);
-	vec2 d = w.xz - p.xz;
+// Something standing in the grass bends the blades out and down around it,
+// like real stems pressed aside: each blade swings about its root, so it
+// keeps its length (no stretching), and the bend grows towards the tip.
+vec3 bend(vec3 w, vec2 from, float a, float hw) {
+	vec2 d = w.xz - from;
 	float dist = length(d);
-	float f = (1.0 - smoothstep(0.25, 1.15, dist)) * p.w * step(abs(w.y - p.y), 1.6);
 	vec2 away = dist > 0.001 ? d / dist : vec2(1.0, 0.0);
+	return vec3(away.x, 0.0, away.y) * hw * sin(a) + vec3(0.0, hw * (cos(a) - 1.0), 0.0);
+}
+
+float push(vec3 w, vec4 p) {
+	if (p.w <= 0.0) return 0.0;
+	float dist = length(w.xz - p.xz);
+	float f = (1.0 - smoothstep(0.4, 1.3, dist)) * p.w * step(abs(w.y - p.y), 1.6);
 	// shiver: something is moving in there
-	float shiver = sin(TIME * 11.0 + w.x * 5.0 + w.z * 3.0) * 0.07;
-	vec3 o = vec3(away.x, 0.0, away.y) * (0.5 + shiver) * f * k;
-	o.y = -0.35 * f * k * h;
-	return o;
+	return f * (1.0 + sin(TIME * 7.0 + w.x * 5.0 + w.z * 3.0) * 0.05);
 }
 
 void vertex() {
 	tip = UV.y;
 	tone = COLOR.r;
 	vec3 w = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
+	// a blade close to the lens would fill the screen as a huge wedge: slim
+	// it towards its middle line so it never looks wider than it would from
+	// about 1.3 m away
+	float cam_d = distance(w, CAMERA_POSITION_WORLD);
+	float slim = clamp(cam_d / 1.3, 0.15, 1.0);
+	vec3 side = normalize(vec3(-NORMAL.z, 0.0, NORMAL.x));
+	VERTEX -= side * (COLOR.g * 2.0 - 1.0) * COLOR.b * 0.1 * (1.0 - slim);
+	w = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
 	float k = pow(tip, 1.5);
-	float h = VERTEX.y;
+	float hw = max(w.y - MODEL_MATRIX[3].y, 0.0);
 	// a breath of wind, slow and small: the grass is mostly still
 	vec3 o = vec3(sin(TIME * 0.9 + w.x * 0.6 + w.z * 0.4), 0.0, cos(TIME * 0.7 + w.z * 0.5)) * 0.035 * k;
-	o += push(w, grass_push_a, k, h);
-	o += push(w, grass_push_b, k, h);
+	// and nothing pokes into your eye: blades near the camera lean further
+	// away, so up close you look over or between them, never through
+	vec3 cam = CAMERA_POSITION_WORLD;
+	vec3 root = MODEL_MATRIX[3].xyz;
+	float near = 1.0 - smoothstep(0.5, 1.4, length(root.xz - cam.xz) + max(root.y - cam.y + 1.2, 0.0));
+	float a = min(1.2 * push(w, grass_push_a) + 0.9 * near, 1.45);
+	o += bend(w, grass_push_a.w > 0.0 ? grass_push_a.xz : cam.xz, a * tip, hw);
+	o += bend(w, grass_push_b.xz, 1.2 * tip * push(w, grass_push_b), hw);
 	VERTEX += inverse(mat3(MODEL_MATRIX)) * o;
 	wpos = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
 }
 
 void fragment() {
+	// a blade right against the lens would smear across the whole screen:
+	// leave out what is closer than the camera can focus
+	if (distance(wpos, CAMERA_POSITION_WORLD) < 0.4) discard;
 	vec3 col = mix(root_color, tip_color, smoothstep(0.0, 0.9, tip)) * (0.75 + 0.45 * tone);
 	ALBEDO = col;
 	ROUGHNESS = 1.0;

@@ -84,6 +84,23 @@ func _run() -> void:
 			await _shot("chase_%d" % k, 0.05)
 		get_tree().quit()
 		return
+	if "--grass" in OS.get_cmdline_user_args():
+		c.ui.visible = false
+		p.light_on = true
+		var k := 0
+		for pitch in [-1.4, -0.9, -0.5, 0.0]:
+			await _at(Vector3(-19.0, 0.05, -15.0), 0.3, pitch)
+			await _shot("grass_%d" % k, 0.5)
+			k += 1
+		# crouched in the middle of the patch, looking round and down
+		Input.action_press("crouch")
+		for v in [[-1.3, 0.0], [-0.7, 1.2], [-0.3, 2.4], [0.0, 3.6]]:
+			await _at(Vector3(-19.0, 0.05, -16.5), v[1], v[0])
+			await _shot("grass_%d" % k, 0.8)
+			k += 1
+		Input.action_release("crouch")
+		get_tree().quit()
+		return
 	if "--eyes" in OS.get_cmdline_user_args():
 		c.ui.visible = false
 		c.night = 1.0

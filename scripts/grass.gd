@@ -69,8 +69,13 @@ static func _clump(variant: int) -> ArrayMesh:
 		for k in 3:
 			var p0: Array = pts[k]
 			var p1: Array = pts[k + 1]
-			for v in [[p0[0], p0[2]], [p0[1], p0[2]], [p1[1], p1[2]], [p0[0], p0[2]], [p1[1], p1[2]], [p1[0], p1[2]]]:
-				st.set_color(Color(tone, 0, 0))
+			# COLOR.g: which edge of the blade (0 left, 1 right); COLOR.b: its
+			# half width x10 at that height, so the shader can slim blades
+			# that come right up to the camera
+			var w0: float = wid * (1.0 - float(p0[2]) * 0.85)
+			var w1: float = wid * (1.0 - float(p1[2]) * 0.85)
+			for v in [[p0[0], p0[2], 0.0, w0], [p0[1], p0[2], 1.0, w0], [p1[1], p1[2], 1.0, w1], [p0[0], p0[2], 0.0, w0], [p1[1], p1[2], 1.0, w1], [p1[0], p1[2], 0.0, w1]]:
+				st.set_color(Color(tone, v[2], v[3] * 10.0))
 				st.set_uv(Vector2(0, v[1]))
 				st.set_normal(out)
 				st.add_vertex(v[0])
