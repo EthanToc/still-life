@@ -59,6 +59,7 @@ var repath_t := 0.0
 var target_spot := -1
 var refold_kind := ""
 var _from_pose: Dictionary = {}
+var _gather: Dictionary = {}
 var _blend := 1.0
 var _step_acc := 0.0
 var _last_half := 0
@@ -238,13 +239,16 @@ func _process(delta: float) -> void:
 			if act_t <= 0.0:
 				_after_caught(dist)
 		State.REFOLDING:
-			_blend = minf(_blend + delta / 2.0, 1.0)
+			# crouch over the spot, curl up, swell, drag the skin over (the
+			# same fold as the viewer); the hide changes in blotches at the end
+			_blend = minf(_blend + delta / (4.5 if not _gather.is_empty() else 4.0), 1.0)
 			var s: Dictionary = game.spots[target_spot]
 			global_position = global_position.lerp(s.pos, minf(delta * 1.5, 1.0))
 			if _refold_yaw != INF:
 				rotation.y = lerp_angle(rotation.y, _refold_yaw, minf(delta * 4.0, 1.0))
-			creature.apply(CreatureBody.blend(_from_pose, Poses.get_pose(refold_kind), _blend, CreatureBody.FOLD))
-			set_exposed(1.0 - _blend)
+			creature.apply(CreatureBody.fold(_from_pose, Poses.get_pose(refold_kind), _blend, _gather))
+			set_exposed(0.0)
+			creature.set_flesh_mix(1.0 - smoothstep(0.72, 1.0, _blend))
 			if _blend >= 1.0:
 				state = State.HIDING
 				tick = game.move_interval
@@ -478,6 +482,7 @@ func _begin_refold(i: int) -> void:
 	mats = creature.mats
 	set_exposed(1.0)
 	_from_pose = creature.pose
+	_gather = Poses.gather_for(refold_kind)
 	_blend = 0.0
 	var d: Vector3 = game.spots[i].view - game.spots[i].pos
 	_refold_yaw = atan2(d.x, d.z)
@@ -553,6 +558,7 @@ func _after_caught(dist: float) -> void:
 		mats = creature.mats
 		set_exposed(1.0)
 		_from_pose = creature.pose
+		_gather = Poses.gather_for(refold_kind)
 		_blend = 0.0
 	else:
 		var s := _hide_spot(global_position, 0.0, true)

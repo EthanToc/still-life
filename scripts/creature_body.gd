@@ -767,6 +767,44 @@ const DIRS := ["head_dir", "head_up", "chest_fwd"]
 ## their bone lengths and swing joint by joint. `stagger` maps a pose key to
 ## Vector2(start, end) inside 0..1 so parts can move in sequence.
 static func blend(a: Dictionary, b: Dictionary, t: float, stagger := {}) -> Dictionary:
+	var out := _blend_raw(a, b, t, stagger)
+	# Keep it one body: every limb and the neck stay rooted where they join
+	# the spine, which swings on its own timing. (Blended on their own, a
+	# neck that finishes early would leave the head on the floor while the
+	# body was still standing.)
+	var ts := _stag(t, stagger.get("spine", null))
+	var sp: Array = out.spine
+	var chest: Vector3 = sp[3]
+	var pelvis: Vector3 = sp[0]
+	out.neck = _reroot(out.neck, chest)
+	for key in ["arms", "legs"]:
+		var base_a: Vector3 = a.spine[3] if key == "arms" else a.spine[0]
+		var base_b: Vector3 = b.spine[3] if key == "arms" else b.spine[0]
+		var base: Vector3 = chest if key == "arms" else pelvis
+		var ls := []
+		for i in (out[key] as Array).size():
+			var off: Vector3 = ((a[key][i][0] as Vector3) - base_a).lerp((b[key][i][0] as Vector3) - base_b, ts)
+			ls.append(_reroot(out[key][i], base + off))
+		out[key] = ls
+	out.cloak_o = chest + ((a.cloak_o as Vector3) - a.spine[3]).lerp((b.cloak_o as Vector3) - b.spine[3], ts)
+	return out
+
+
+static func _stag(t: float, w) -> float:
+	if w == null:
+		return smoothstep(0.0, 1.0, t)
+	return smoothstep(0.0, 1.0, clampf((t - w.x) / maxf(w.y - w.x, 0.001), 0.0, 1.0))
+
+
+static func _reroot(ch: Array, root: Vector3) -> Array:
+	var d: Vector3 = root - ch[0]
+	var r := []
+	for q in ch:
+		r.append((q as Vector3) + d)
+	return r
+
+
+static func _blend_raw(a: Dictionary, b: Dictionary, t: float, stagger := {}) -> Dictionary:
 	var out := {}
 	for k in a.keys():
 		var tt := t
@@ -805,7 +843,7 @@ static func blend(a: Dictionary, b: Dictionary, t: float, stagger := {}) -> Dict
 ## first, then the skin, then it blows up its bladders, raises its spines
 ## and last of all snaps its frill open, each past the mark and back.
 const FOLD := {
-	"neck": Vector2(0.0, 0.4), "head_dir": Vector2(0.0, 0.4), "head_up": Vector2(0.0, 0.4), "jaw": Vector2(0.0, 0.25),
+	"neck": Vector2(0.1, 0.55), "head_dir": Vector2(0.15, 0.6), "head_up": Vector2(0.15, 0.6), "jaw": Vector2(0.0, 0.25),
 	"legs": Vector2(0.05, 0.45), "belly_r": Vector2(0.05, 0.45),
 	"spine": Vector2(0.05, 0.45), "chest_r": Vector2(0.05, 0.45), "chest_fwd": Vector2(0.05, 0.45),
 	"arms": Vector2(0.15, 0.5), "spread": Vector2(0.2, 0.55), "curl": Vector2(0.2, 0.55),
@@ -835,7 +873,7 @@ const UNFOLD := {
 ## Low disguises: it first crouches over the spot (ribs up, hands down),
 ## then curls into the shape, then works the organs. `u` 0..1.
 const GATHER := {
-	"neck": Vector2(0.0, 0.5), "head_dir": Vector2(0.0, 0.5), "head_up": Vector2(0.0, 0.5), "jaw": Vector2(0.0, 0.3),
+	"neck": Vector2(0.15, 0.85), "head_dir": Vector2(0.2, 0.9), "head_up": Vector2(0.2, 0.9), "jaw": Vector2(0.0, 0.3),
 	"spine": Vector2(0.1, 0.75), "chest_r": Vector2(0.1, 0.75), "chest_fwd": Vector2(0.1, 0.75),
 	"legs": Vector2(0.15, 0.85), "arms": Vector2(0.3, 1.0), "spread": Vector2(0.5, 1.0), "curl": Vector2(0.5, 1.0),
 	"cloak": Vector2(0.35, 1.0), "cloak_len": Vector2(0.35, 1.0), "web_reach": Vector2(0.35, 1.0), "rib_curl": Vector2(0.35, 1.0),
