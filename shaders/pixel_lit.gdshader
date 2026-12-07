@@ -132,6 +132,10 @@ void fragment() {
 	// big, soft variation every surface gets: age, damp, sun-fading. Low
 	// frequency, so it never aliases and needs no lod.
 	float age = vnoise(cell * 0.035 + 31.0);
+	// fine lines (seams, grout, stripes) fade into their average gradually
+	// as they shrink below a couple of pixels, instead of all switching
+	// off at one distance (Ethan saw a hard "blurry" line on the hall tiles)
+	float far = smoothstep(1.2, 4.5, px);
 	if (pattern == 0) {
 		col = mix(base_color, alt_color, step(0.72, h) * 0.8 + h * 0.15);
 		col *= 0.9 + 0.2 * vnoise(cell * 0.07 + 3.0);
@@ -154,12 +158,12 @@ void fragment() {
 			if (mod(cell.y + hash(vec2(plank, 1.0)) * 40.0, 40.0) < 1.0) col *= 0.7;
 		}
 		// seams average out once they're thinner than a pixel
-		col *= lod >= 4.0 ? 0.92 : (mod(cell.x, 5.0) < 1.0 ? 0.6 : 1.0);
+		col *= mix(mod(cell.x, 5.0) < 1.0 ? 0.6 : 1.0, 0.92, far);
 		col *= 0.92 + 0.08 * h;
 	} else if (pattern == 2) {
 		// 1950s wallpaper: a broad stripe and, between, a small sprig
 		// motif on a half-drop, printed slightly darker than the ground
-		col = lod >= 4.0 ? mix(base_color, alt_color, 0.375) : (mod(cell.x, 8.0) < 3.0 ? alt_color : base_color);
+		col = mix(mod(cell.x, 8.0) < 3.0 ? alt_color : base_color, mix(base_color, alt_color, 0.375), far);
 		if (lod < 2.0) {
 			vec2 t = vec2(mod(cell.x, 8.0), mod(cell.y + (mod(floor(cell.x / 8.0), 2.0) * 5.0), 10.0));
 			bool sprig = (t.x == 5.0 && t.y >= 3.0 && t.y <= 6.0) || (t.y == 4.0 && (t.x == 4.0 || t.x == 6.0));
@@ -183,11 +187,11 @@ void fragment() {
 			vec2 lc = mod(cell, 6.0);
 			if (abs(lc.x - lc.y - (hash(tile) * 2.0 - 1.0)) < 0.6) col *= 0.6;
 		}
-		if (lod >= 4.0) col = mix(base_color, alt_color, 0.3);
+		col = mix(col, mix(base_color, alt_color, 0.3) * (0.92 + 0.08 * hash(tile)), far);
 	} else if (pattern == 4) {
 		col = flesh(cell);
 	} else if (pattern == 5) {
-		col = lod >= 2.0 ? mix(base_color, alt_color, 0.5) : (mod(cell.x + cell.y, 2.0) < 1.0 ? base_color : alt_color);
+		col = mix(mod(cell.x + cell.y, 2.0) < 1.0 ? base_color : alt_color, mix(base_color, alt_color, 0.5), smoothstep(0.6, 1.6, px));
 		col *= 0.92 + 0.08 * h;
 		// worn: rubbed pale and faded in patches, a few old stains
 		float wear = smoothstep(0.58, 0.82, vnoise(cell * 0.06 + 9.0));
