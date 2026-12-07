@@ -149,6 +149,10 @@ void fragment() {
 	// upward faces, dithered like everything else
 	float lum = dot(col, vec3(0.3, 0.59, 0.11));
 	float moon = lum * dark_adapt * (0.22 + 0.1 * clamp(onrm.y, 0.0, 1.0));
+	// adjusted eyes only make out dim shapes a few metres away; beyond that
+	// it's black, so going without the torch feels blind
+	float eye_d = distance(wpos, CAMERA_POSITION_WORLD);
+	moon *= 1.0 - smoothstep(1.5, 5.0, eye_d);
 	moon = floor(moon * 12.0 + bayer4(floor(uv / dlod))) / 12.0;
 	EMISSION = vec3(0.72, 0.78, 0.92) * moon;
 }
