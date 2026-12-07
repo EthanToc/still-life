@@ -12,6 +12,7 @@ var kit_only: Array = []
 var ribs_only := false
 var glow_only := false
 var outdoor_only := false
+var crawl_only := false
 
 
 func _ready() -> void:
@@ -23,6 +24,8 @@ func _ready() -> void:
 			glow_only = true
 		elif a == "--outdoor":
 			outdoor_only = true
+		elif a == "--crawl":
+			crawl_only = true
 		elif a == "--ribs":
 			ribs_only = true
 		elif a.begins_with("--kit="):
@@ -41,6 +44,10 @@ func _ready() -> void:
 	body = CreatureBody.new()
 	c.world.add_child(body)
 	_flesh()
+	if crawl_only:
+		await _crawl()
+		get_tree().quit()
+		return
 	if outdoor_only:
 		await _outdoor()
 		get_tree().quit()
@@ -278,3 +285,60 @@ func _outdoor() -> void:
 		await _place(pos, PI)
 		Grass.push(1, pos, 1.0)
 		await _view(eye, "grass_%02d" % i, i % 30 < 18, 0.0, null, 0.5)
+
+
+## `--crawl`: the crawlspace. You on your belly under the dining room, torch
+## on, house lights on (crawl_NN): it comes at you prone between the piers.
+## Then from the kitchen, with the trapdoor open (reach_NN): its arm comes up
+## through the hole and its hand lays itself flat on the boards.
+func _crawl() -> void:
+	c._set_power(true)
+	c._open_hatch("kitchen")
+	var p: Player = c.player
+	var eye := Vector3(-3.0, -0.95, -1.4)
+	p.set_crawl(true)
+	var a := Vector3(-3.0, -1.0, -8.2)
+	var b := Vector3(-3.0, -1.0, -3.2)
+	var n := 0 if "--reach" in OS.get_cmdline_user_args() else 64
+	for i in n:
+		var u := float(i) / (n - 1)
+		var pos := a.lerp(b, u)
+		body.apply(Poses.prone(0.01 + i * 0.55))
+		await _place(pos, 0.0)
+		p.global_position = eye
+		p.velocity = Vector3.ZERO
+		p.yaw = 0.0
+		p.pitch = 0.12
+		p.light_on = i > 12
+		p.battery = 1.0
+		c.dark_adapt = 1.0
+		for k in 2:
+			await get_tree().physics_frame
+		await RenderingServer.frame_post_draw
+		get_tree().root.get_texture().get_image().save_png("%s/crawl_%02d.png" % [out, i])
+	# the kitchen: standing by the counter, the open trapdoor ahead
+	p.set_crawl(false)
+	await _place(Vector3(-4.32, -1.0, -8.15), PI)
+	Input.action_press("crouch")
+	p.global_position = Vector3(-4.3, 0.05, -10.0)
+	await get_tree().create_timer(0.6).timeout
+	var m := 48
+	for i in m:
+		var r := smoothstep(0.0, 1.0, clampf(float(i - 6) / (m - 14), 0.0, 1.0))
+		var pz := Poses.prone(0.0, r)
+		# the fingers open as it feels about, then grip the boards
+		pz.spread = [0.6, 0.8 + r * 1.2]
+		body.apply(pz)
+		await get_tree().process_frame
+		p.global_position = Vector3(-4.3, 0.05, -10.0)
+		p.velocity = Vector3.ZERO
+		var to := Vector3(-4.6, 0.3, -8.6) - (p.global_position + Vector3(0, 0.95, 0))
+		p.yaw = atan2(-to.x, -to.z)
+		p.pitch = atan2(to.y, Vector2(to.x, to.z).length())
+		p.light_on = true
+		p.battery = 1.0
+		c.dark_adapt = 0.0
+		for k in 2:
+			await get_tree().physics_frame
+		await RenderingServer.frame_post_draw
+		get_tree().root.get_texture().get_image().save_png("%s/reach_%02d.png" % [out, i])

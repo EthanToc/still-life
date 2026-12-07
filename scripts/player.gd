@@ -15,6 +15,8 @@ var skip_motion := false
 const WALK := 2.3
 const RUN := 3.6
 const CREEP := 1.1     # crouched (C or Ctrl): slow, low and nearly silent
+const CRAWL := 1.4     # on your belly under the floor (faster than it can follow)
+const SCRAMBLE := 1.8  # crawling with Shift: quicker, and loud on the boards above
 const FOV := 72.0
 const LAYER_PLAYER := 4
 const DRAIN := 1.0 / 95.0     # a full battery gives ~95 s of light
@@ -54,6 +56,9 @@ var _crouch := 0.0
 ## Your hands (Hands): doors, drawers, pockets, things to carry. While they
 ## hold something, the mouse moves the hand instead of your eyes.
 var hands = null
+var crawling := false
+var _shape: CollisionShape3D
+var _scrape: AudioStreamPlayer
 
 
 func _ready() -> void:
@@ -66,6 +71,7 @@ func _ready() -> void:
 	cs.shape = cap
 	cs.position.y = 0.85
 	add_child(cs)
+	_shape = cs
 
 	head = Node3D.new()
 	head.position.y = 1.55
@@ -91,6 +97,10 @@ func _ready() -> void:
 	step_player.stream = Sfx.step()
 	step_player.volume_db = -14.0
 	add_child(step_player)
+	_scrape = AudioStreamPlayer.new()
+	_scrape.stream = Sfx.scrape()
+	_scrape.volume_db = -10.0
+	add_child(_scrape)
 	click_player = AudioStreamPlayer.new()
 	click_player.stream = Sfx.click()
 	click_player.volume_db = -8.0
@@ -98,6 +108,7 @@ func _ready() -> void:
 
 
 func reset(pos: Vector3, facing_yaw: float) -> void:
+	set_crawl(false)
 	global_position = pos
 	velocity = Vector3.ZERO
 	yaw = facing_yaw
@@ -190,6 +201,9 @@ func _physics_process(delta: float) -> void:
 		input = Input.get_vector("move_left", "move_right", "move_forward", "move_back")
 	crouched = enabled and Input.is_action_pressed("crouch")
 	var speed := CREEP if crouched else (RUN if Input.is_action_pressed("sprint") else WALK)
+	if crawling:
+		crouched = false
+		speed = SCRAMBLE if Input.is_action_pressed("sprint") else CRAWL
 	var dir := (transform.basis * Vector3(input.x, 0, input.y)).normalized()
 	var target := dir * speed
 	velocity.x = move_toward(velocity.x, target.x, 20.0 * delta)
@@ -206,11 +220,35 @@ func _physics_process(delta: float) -> void:
 		var step_i := int(bob_t / PI)
 		if step_i != _last_step:
 			_last_step = step_i
-			step_player.pitch_scale = randf_range(0.8, 1.1)
-			step_player.volume_db = -14.0 if crouched else 0.0
-			step_player.play()
+			if crawling:
+				# elbows and knees dragging through dirt and old nails
+				_scrape.pitch_scale = randf_range(0.8, 1.2)
+				_scrape.volume_db = -4.0 if hspeed > CRAWL + 0.2 else -10.0
+				_scrape.play()
+			else:
+				step_player.pitch_scale = randf_range(0.8, 1.1)
+				step_player.volume_db = -14.0 if crouched else 0.0
+				step_player.play()
 	_crouch = move_toward(_crouch, 1.0 if crouched else 0.0, delta * 4.0)
-	head.position.y = lerpf(1.55, 0.95, _crouch) + sin(bob_t * 2.0) * 0.025 * minf(hspeed, 1.0)
+	if crawling:
+		# head low, rolling side to side with each pull forward
+		head.position.y = 0.45 + sin(bob_t) * 0.02 * minf(hspeed, 1.0)
+		head.rotation.z = sin(bob_t) * 0.04 * minf(hspeed, 1.0)
+	else:
+		head.rotation.z = 0.0
+		head.position.y = lerpf(1.55, 0.95, _crouch) + sin(bob_t * 2.0) * 0.025 * minf(hspeed, 1.0)
+
+
+## Down on your belly (in the crawlspace) or back up. The body shrinks to
+## 0.6 m so it fits under the joists.
+func set_crawl(on: bool) -> void:
+	if on == crawling or _shape == null:
+		return
+	crawling = on
+	var cap := _shape.shape as CapsuleShape3D
+	cap.height = 0.6 if on else 1.7
+	_shape.position.y = 0.3 if on else 0.85
+	head.position.y = 0.45 if on else 1.55
 
 
 ## Squeeze into a hiding place: you stop moving, your light goes off, and you
@@ -249,6 +287,8 @@ func noise() -> float:
 	var hs := Vector2(velocity.x, velocity.z).length()
 	if hs < 0.3:
 		return 0.0
+	if crawling:
+		return 1.5 if hs > CRAWL + 0.2 else 0.6
 	if crouched:
 		return 0.5
 	return 2.0 if hs > WALK + 0.4 else 1.0

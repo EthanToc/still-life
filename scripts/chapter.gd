@@ -42,6 +42,9 @@ var batteries := 0
 var _low_warned := false
 var _gate_audio: AudioStreamPlayer3D
 var hands: Hands
+var _over_t := 8.0            # crawlspace: seconds until the next steps cross overhead
+var _over := {}               # the steps crossing now: {pos, dir, n, t}
+var _dimmed := {}             # crack mesh -> seconds left in shadow
 
 
 func _ready() -> void:
@@ -54,7 +57,7 @@ func _ready() -> void:
 		return
 	randomize()
 	snd = {"click": Sfx.click(), "ring": Sfx.ring(), "drone": Sfx.drone(), "knock": Sfx.knock(),
-		"creak": Sfx.creak(), "pop": Sfx.pop(), "dial": Sfx.dial_tone(), "cloth": Sfx.cloth(), "tick": Sfx.tick()}
+		"creak": Sfx.creak(), "pop": Sfx.pop(), "dial": Sfx.dial_tone(), "cloth": Sfx.cloth(), "tick": Sfx.tick(), "step": Sfx.step()}
 	env = Environment.new()
 	env.background_mode = Environment.BG_COLOR
 	env.background_color = Color(0.09, 0.085, 0.12)
@@ -197,6 +200,7 @@ func _process(delta: float) -> void:
 	env.ambient_light_energy = lerpf(0.1, 0.0, night)
 	_adapt_eyes(delta)
 	Grass.push(0, player.global_position)
+	_tick_crawl(delta)
 	if player.battery < 0.15 and player.light_on and not _low_warned:
 		_low_warned = true
 		ui.say("The torch is going yellow. R to change the battery, if you have one." if batteries > 0 else "The torch is going yellow. You need batteries.", 3.5)
@@ -643,6 +647,38 @@ func _use(id: String) -> void:
 				ui.say("A chest of drawers, each one painted with a tool's outline. A battery in the top one.")
 			else:
 				ui.say("A chest of drawers, each one painted with a tool's outline.")
+		"dining_hatch", "kitchen_hatch", "dining_hatch_up", "kitchen_hatch_up":
+			var which := id.split("_")[0]
+			var cr: Dictionary = info.crawl
+			if player.crawling or player.global_position.y < -0.5:
+				if not flags.get("open_hatch_" + which, false):
+					_open_hatch(which)
+					ui.say("You put your shoulder to the boards overhead. They lift, hinges grinding, and light falls in.", 3.5)
+				_fade_to(cr[which + "_out"])
+			elif not flags.get("open_hatch_" + which, false):
+				_open_hatch(which)
+				ui.say("A ring set flush in the boards. You lift: a square trapdoor, and under it a cold smell of dirt. The space under the house.", 4.5)
+			else:
+				if not flags.get("crawled", false):
+					flags.crawled = true
+					ui.say("You lie down and pull yourself in. Joists an inch from your head. The house's light comes through between the boards.", 5.0)
+				_fade_to(cr[which + "_in"], true)
+		"crawl_hole":
+			ui.say("You get your elbows over the edge and haul yourself up into the gap, belly on the dirt.", 3.5)
+			_fade_to(info.crawl.hole_in, true)
+		"crawl_vent":
+			if not flags.get("open_vent", false):
+				ui.say("A vent grille, screwed in from this side. Rusted. You get on your back and kick until it bursts out into the little well beyond.", 5.0)
+				_open_vent()
+			else:
+				ui.say("You squirm out through the vent, push the grating up, and roll onto the grass.", 3.5)
+				_fade_to(info.crawl.vent_out)
+		"vent_well":
+			if flags.get("open_vent", false):
+				ui.say("You lift the grating, drop into the well and wriggle in through the vent.", 3.5)
+				_fade_to(info.crawl.vent_in, true)
+			else:
+				ui.say("A grating over a little well dug beside the wall. At the bottom, a vent grille into the dark under the house, screwed in from the other side.", 5.0)
 		"potting_bench":
 			ui.say("Seed trays, labels in Orla's hand. Everything in here is dead except the big plants.", 4.0)
 
@@ -731,10 +767,121 @@ func _open_storm() -> void:
 	info.inter = info.inter.filter(func(it): return it.id != "storm_doors")
 
 
+## A crawlspace trapdoor: swung up on its hinges, and left that way. An
+## invisible kerb round the hole so you can't walk into it upright.
+func _open_hatch(which: String) -> void:
+	flags["open_hatch_" + which] = true
+	var h: Dictionary = info.hatches[which]
+	if h.has("block"):
+		return
+	var hole: Array = h.hole
+	_play(snd.creak, -4.0, h.node.global_position)
+	for k in h.rim:
+		info.cracks.erase(k)
+		k.queue_free()
+	var tw := create_tween()
+	tw.tween_property(h.node, "rotation:z", 1.75, 0.7).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+	h.block = Props.collider(world, Vector3(hole[2] - hole[0], 0.8, hole[3] - hole[1]), Vector3((hole[0] + hole[2]) * 0.5, 0.4, (hole[1] + hole[3]) * 0.5))
+
+
+## The vent grille, kicked out into the well. Loud.
+func _open_vent() -> void:
+	if flags.get("open_vent", false):
+		return
+	flags.open_vent = true
+	var v: Dictionary = info.vent
+	_play(snd.knock, 2.0, v.node.global_position)
+	v.body.queue_free()
+	var tw := create_tween()
+	tw.tween_property(v.node, "position", v.node.position + Vector3(-0.55, -0.3, 0.0), 0.35).set_ease(Tween.EASE_IN)
+	tw.parallel().tween_property(v.node, "rotation:z", 1.45, 0.35)
+	player.made_sound.emit(v.node.global_position, 14.0, "bang")
+
+
+## Under the floor: down on your belly while you're in there (and up again
+## when you drop out into the cellar), and every so often something walks
+## across the boards above you. Each step creaks, sifts dust down and puts
+## the cracks under it in shadow.
+func _tick_crawl(delta: float) -> void:
+	var cr: Dictionary = info.crawl
+	var p := player.global_position
+	var r: Rect2 = cr.rect
+	var under: bool = r.has_point(Vector2(p.x, p.z)) and p.y > cr.y - 0.3 and p.y < -0.5
+	if player.crawling and not under and player.hidden == "":
+		player.set_crawl(false)
+	elif under and not player.crawling:
+		player.set_crawl(true)
+	for k in _dimmed.keys():
+		_dimmed[k] -= delta
+		if _dimmed[k] <= 0.0:
+			if is_instance_valid(k):
+				k.visible = true
+			_dimmed.erase(k)
+	if not player.crawling:
+		return
+	if _over.is_empty():
+		_over_t -= delta
+		if _over_t <= 0.0:
+			_over_t = randf_range(9.0, 20.0)
+			# from somewhere near you, across, in a straight line
+			var a := Vector3(p.x + randf_range(-2.0, 2.0), 0.0, p.z + randf_range(-2.5, 2.5))
+			var dir := Vector3.FORWARD.rotated(Vector3.UP, randf() * TAU)
+			_over = {"pos": a - dir * 2.0, "dir": dir, "n": randi_range(4, 7), "t": 0.0}
+		return
+	_over.t -= delta
+	if _over.t > 0.0:
+		return
+	_over.t = randf_range(0.7, 0.95)
+	_over.pos += _over.dir * 0.75
+	_over.n -= 1
+	var at: Vector3 = _over.pos
+	if r.has_point(Vector2(at.x, at.z)):
+		_play(snd.step, -3.0, at + Vector3(0, -0.1, 0))
+		if randf() < 0.6:
+			_play(snd.creak, -14.0, at)
+		for c in info.cracks:
+			if c.visible and Vector2(c.global_position.x - at.x, c.global_position.z - at.z).length() < 0.5:
+				c.visible = false
+				_dimmed[c] = 0.55
+		_dust(at + Vector3(0, -0.23, 0))
+	if _over.n <= 0:
+		_over = {}
+
+
+func _dust(at: Vector3) -> void:
+	var d := CPUParticles3D.new()
+	d.one_shot = true
+	d.amount = 14
+	d.lifetime = 1.4
+	d.explosiveness = 0.8
+	d.emission_shape = CPUParticles3D.EMISSION_SHAPE_BOX
+	d.emission_box_extents = Vector3(0.25, 0.01, 0.25)
+	d.direction = Vector3.DOWN
+	d.spread = 15.0
+	d.initial_velocity_min = 0.05
+	d.initial_velocity_max = 0.2
+	d.gravity = Vector3(0, -0.4, 0)
+	var q := QuadMesh.new()
+	q.size = Vector2(0.012, 0.012)
+	var mat := StandardMaterial3D.new()
+	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	mat.billboard_mode = BaseMaterial3D.BILLBOARD_ENABLED
+	mat.albedo_color = Color(0.55, 0.48, 0.38)
+	q.material = mat
+	d.mesh = q
+	add_child(d)
+	d.global_position = at
+	d.emitting = true
+	get_tree().create_timer(2.0).timeout.connect(d.queue_free)
+
+
 ## `--open`: every shortcut already opened, for walking the greybox.
 func _open_shortcuts() -> void:
 	_open_back()
 	_open_storm()
+	_open_hatch("dining")
+	_open_hatch("kitchen")
+	_open_vent()
 	flags.open_foot = true
 	_open_door("foot")
 	flags.open_wardrobe = true
@@ -742,11 +889,11 @@ func _open_shortcuts() -> void:
 	flags.open_attic = true
 
 
-func _fade_to(pos: Vector3) -> void:
+func _fade_to(pos: Vector3, crawl := false) -> void:
 	player.enabled = false
 	var tw := create_tween()
 	tw.tween_property(ui.fade, "color:a", 1.0, 0.35)
-	tw.tween_callback(func(): player.global_position = pos; player.velocity = Vector3.ZERO)
+	tw.tween_callback(func(): player.set_crawl(crawl); player.global_position = pos; player.velocity = Vector3.ZERO)
 	tw.tween_property(ui.fade, "color:a", 0.0, 0.45)
 	tw.tween_callback(func(): player.enabled = true)
 
@@ -806,3 +953,5 @@ func _set_power(on: bool) -> void:
 	for l in info.lights + info.yard_lights:
 		l.node.visible = on
 	info.keypad_led.visible = on
+	# between the floorboards: lamplight, or only the moon from the windows
+	(info.crack_mat as StandardMaterial3D).albedo_color = Color(0.8, 0.58, 0.32) if on else Color(0.16, 0.18, 0.24)

@@ -34,6 +34,14 @@ const REAR := -17.2  # the rear wing's north wall (main house ends at z -12)
 const STEP_Z0 := -12.8  # back stair flights run from here...
 const STEP_Z1 := -16.3  # ...to here (landing beyond, to REAR)
 const HEDGE := [-22.0, -36.0, 22.0, 15.0]  # x0, z0, x1, z1
+# the crawlspace under the dining room and kitchen (the cellar only runs
+# under the east half): dirt floor CRAWL_Y, floorboards overhead at -0.2
+const CRAWL := [-6.0, -12.0, -1.2, 0.0]
+const CRAWL_Y := -1.0
+const HATCH_DINING := [-5.55, -5.4, -4.85, -4.7]
+const HATCH_KITCHEN := [-4.95, -8.95, -4.25, -8.25]
+const VENT_Z := -1.5     # the vent in the west foundation wall
+const HOLE_Z := -10.0    # the gap in the stem wall, down into the cellar
 
 var root: Node3D
 var info := {
@@ -50,6 +58,9 @@ var info := {
 	"gate_pos": Vector3(0, 1.5, 15.0),
 	"nav": {"points": {}, "links": []},  # creature waypoints; a link's 3rd entry names the shortcut that must be open
 	"spots": [],          # {pos, kinds, view, room}: where it can sit as a prop, flatten or hide
+	"hatches": {},        # id -> {node, body, block, hole: [x0, z0, x1, z1]}: crawlspace trapdoors
+	"cracks": [],         # light between the floorboards, seen from the crawlspace
+	"crawl": {},          # crawlspace data: rect, floor y, entry points
 	"hides": [],          # {id, room, pos}: where the player can hide (for when the AI moves in)
 	"doorways": [],       # {axis, c, centre, width, y0, top}: door-sized gaps (FarmHands hangs doors in them)
 }
@@ -61,6 +72,7 @@ static func build(r: Node3D) -> Dictionary:
 	f._yard()
 	f._house()
 	f._cellar()
+	f._crawlspace()
 	f._upstairs()
 	f._attic()
 	f._barn()
@@ -318,7 +330,7 @@ func room(id: String, x0: float, z0: float, x1: float, z1: float, y0: float) -> 
 func _yard() -> void:
 	# ground, with the house's footprint cut out for the cellar stairs to work
 	# (and the storm doors' well behind the rear wing)
-	slab(-60, -60, 60, 50, 0.0, "grass", [[-6.0, REAR, 6.0, 0.0], [-5.1, -20.5, -3.9, REAR]])
+	slab(-60, -60, 60, 50, 0.0, "grass", [[-6.0, REAR, 6.0, 0.0], [-5.1, -20.5, -3.9, REAR], [-7.0, VENT_Z - 0.5, -6.0, VENT_Z + 0.5]])
 	# the drive, from the gate to the porch
 	Props.box(root, Vector3(3.6, 0.02, 12.8), Vector3(0, 0.01, 8.8), m("gravel"))
 	Props.box(root, Vector3(10.0, 0.02, 4.6), Vector3(5.0, 0.01, 10.4), m("gravel"))
@@ -397,7 +409,8 @@ func _hedge(a: Vector3, b: Vector3, h: float) -> void:
 
 func _house() -> void:
 	# floor, with the cellar stairwell cut out
-	slab(-6.0, -12.0, 6.0, 0.0, 0.0, "floor_wood", [-1.1, -7.8, -0.1, -4.6])
+	# (and the two crawlspace trapdoors: dining corner, kitchen floor)
+	slab(-6.0, -12.0, 6.0, 0.0, 0.0, "floor_wood", [[-1.1, -7.8, -0.1, -4.6], HATCH_DINING, HATCH_KITCHEN])
 	room("hall", -1.2, -12.0, 1.2, 0.0, 0.0)
 	room("dining", -6.0, -6.0, -1.2, 0.0, 0.0)
 	room("kitchen", -6.0, -12.0, -1.2, -6.0, 0.0)
@@ -405,7 +418,10 @@ func _house() -> void:
 	room("study", 1.2, -9.0, 6.0, -5.0, 0.0)
 	room("bath", 1.2, -12.0, 6.0, -9.0, 0.0)
 	Props.box(root, Vector3(2.4, 0.02, 12.0), Vector3(0, 0.011, -6.0), m("floor_tile"))
-	Props.box(root, Vector3(4.8, 0.02, 6.0), Vector3(-3.6, 0.011, -9.0), m("floor_tile"))
+	# kitchen lino, cut round the trapdoor
+	var hk: Array = HATCH_KITCHEN
+	for r in [[-6.0, -12.0, hk[0], -6.0], [hk[2], -12.0, -1.2, -6.0], [hk[0], -12.0, hk[2], hk[1]], [hk[0], hk[3], hk[2], -6.0]]:
+		Props.box(root, Vector3(r[2] - r[0], 0.02, r[3] - r[1]), Vector3((r[0] + r[2]) * 0.5, 0.011, (r[1] + r[3]) * 0.5), m("floor_tile"))
 	# outside walls (siding out, paper in), with the front door and windows
 	var win := 0.9
 	var pin := "wall_living"
@@ -575,7 +591,7 @@ func _cellar() -> void:
 	var y := CELLAR
 	slab(-6.0, -12.0, 6.0, 0.0, y, "concrete")
 	# its ceiling is the underside of the ground floor; paint it
-	Props.box(root, Vector3(12.0, 0.02, 12.0), Vector3(0, -0.21, -6.0), m("ceiling"))
+	Props.box(root, Vector3(7.2, 0.02, 12.0), Vector3(2.4, -0.21, -6.0), m("ceiling"))
 	wall("x", 0.0, -6.0, 6.0, y, H, "concrete", null, [])
 	# the north wall: a door through to the foot of the back stair,
 	# bolted on this side
@@ -583,9 +599,12 @@ func _cellar() -> void:
 	door("foot", Vector3(0.6, y + 1.05, -11.86), Vector3(0.9, 2.1, 0.06), "wood")
 	Props.box(root, Vector3(0.16, 0.05, 0.05), Vector3(0.95, y + 1.1, -11.8), m("steel"))  # the bolt
 	inter("foot_door", Vector3(0.6, y + 1.1, -12.0), "A door in the north wall", 1.9)
-	wall("z", -6.0, -12.0, 0.0, y, H, null, "concrete", [])
+	# the west foundation wall: crawlspace behind it now (see _crawlspace),
+	# with the vent out to the yard near the front
+	wall("z", -6.0, -12.0, 0.0, y, CRAWL_Y - y, null, "concrete", [])
+	wall("z", -6.0, -12.0, 0.0, CRAWL_Y, -CRAWL_Y, null, "concrete", [[VENT_Z, 0.75, 0.0, 0.7]])
 	wall("z", 6.0, -12.0, 0.0, y, H, "concrete", null, [])
-	room("cellar", -6.0, -12.0, 6.0, 0.0, y)
+	room("cellar", -1.2, -12.0, 6.0, 0.0, y)
 	# stair rail on the open side
 	boxc(Vector3(0.06, 1.0, 3.2), Vector3(-0.05, y + 0.5 + 1.3, -6.2), "wood_dark", false)
 	# generator, breaker panel, coal bin, the steel door behind it
@@ -617,6 +636,127 @@ func _cellar() -> void:
 		mk.rotation.y = PI * 0.25
 		mk.visible = false
 		info.glow.append(mk)
+
+
+# ------------------------------------------------------------ crawlspace
+
+## Under the dining room and kitchen the house never got a cellar: a crawl
+## space, 0.8 m from the dirt to the joists. Two trapdoors up into the rooms
+## (dining corner, kitchen floor), a vent out to the yard at the front of the
+## west wall, and a gap in the stem wall where you can drop down into the
+## cellar. You crawl faster than it can: it has to fold its whole height into
+## here. It makes up for that with reach.
+func _crawlspace() -> void:
+	var r: Array = CRAWL
+	var y := CRAWL_Y
+	var holes := [HATCH_DINING, HATCH_KITCHEN]
+	slab(r[0], r[1], r[2], r[3], y, "soil")
+	# retaining wall to the cellar, and the stem wall above it with the gap
+	wall("z", r[2], r[1], r[3], CELLAR, y - CELLAR, null, "concrete", [])
+	wall("z", r[2], r[1], r[3], y, -y, "concrete", "concrete", [[HOLE_Z, 0.8, 0.0, -y]])
+	# a few rough bricks fallen out of the stem wall, on the cellar floor
+	for k in 3:
+		Props.box(root, Vector3(0.22, 0.07, 0.11), Vector3(r[2] + 0.35 + k * 0.17, CELLAR + 0.035, HOLE_Z + 0.2 - k * 0.25), m("brick"), Vector3(0, k * 0.7, 0))
+	inter("crawl_hole", Vector3(r[2] + 0.3, y - 0.2, HOLE_Z), "A gap in the wall, up at head height", 1.6)
+	# underside of the floorboards, joists across them
+	slab(r[0], r[1], r[2], r[3], -0.2, "wood_dark", holes, "", 0.02)
+	# joists run front to back, so looking along the crawlspace you see down
+	# the bays between them to the far end
+	var jx: float = r[0] + 0.35
+	while jx < r[2] - 0.1:
+		var clear := true
+		for h in holes:
+			if jx > h[0] - 0.06 and jx < h[2] + 0.06:
+				clear = false
+		if clear:
+			Props.box(root, Vector3(0.05, 0.14, r[3] - r[1]), Vector3(jx, -0.29, (r[1] + r[3]) * 0.5), m("wood"))
+		jx += 0.6
+	# brick piers holding the floor up: cover to break its line of reach
+	for pz in [Vector2(-3.6, -2.6), Vector2(-2.4, -6.6), Vector2(-3.4, -10.6), Vector2(-3.8, -6.9), Vector2(-2.0, -3.9)]:
+		boxc(Vector3(0.42, -0.2 - y, 0.42), Vector3(pz.x, (y - 0.2) * 0.5, pz.y), "brick")
+	# lumber stacked in two corners: a gap behind each just big enough to lie in
+	boxc(Vector3(1.3, 0.34, 0.3), Vector3(-5.2, y + 0.17, -10.9), "wood")
+	boxc(Vector3(0.3, 0.34, 0.9), Vector3(-1.9, y + 0.17, -0.95), "wood")
+	# junk: a rusted tin, a jar, a child's shoe
+	Props.cyl(root, 0.06, 0.06, 0.12, Vector3(-3.0, y + 0.06, -8.4), m("metal"), 8)
+	Props.cyl(root, 0.05, 0.05, 0.14, Vector3(-4.1, y + 0.03, -3.3), m("glass"), 8).rotation.z = PI * 0.5
+	Props.box(root, Vector3(0.08, 0.06, 0.17), Vector3(-2.7, y + 0.03, -1.2), m("fabric_red"), Vector3(0, 0.6, 0))
+	# the light between the boards: warm while the house has power, a thin
+	# grey when only the moon's in the windows. One shared material.
+	var cm := StandardMaterial3D.new()
+	cm.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	cm.albedo_color = Color(0.8, 0.58, 0.32)
+	info.crack_mat = cm
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 1958
+	# boards run side to side; the gaps between them cross the bays
+	var gz: float = r[1] + 0.1
+	while gz < r[3] - 0.05:
+		if rng.randf() < 0.5:
+			var xa: float = r[0]
+			while xa < r[2]:
+				var L := rng.randf_range(0.3, 1.6)
+				var xb := minf(xa + L, r[2])
+				var mid := Vector3((xa + xb) * 0.5, -0.224, gz)
+				var in_hole := false
+				for h in holes:
+					if gz > h[1] - 0.05 and gz < h[3] + 0.05 and xb > h[0] - 0.3 and xa < h[2] + 0.3:
+						in_hole = true
+				if not in_hole and rng.randf() < 0.65:
+					info.cracks.append(Props.box(root, Vector3(xb - xa, 0.004, 0.02), mid, cm))
+				xa = xb + rng.randf_range(0.2, 1.0)
+		gz += 0.13
+	# the trapdoors: a square of boards on hinges, light leaking round the edges
+	for id in ["dining", "kitchen"]:
+		var h: Array = HATCH_DINING if id == "dining" else HATCH_KITCHEN
+		var w: float = h[2] - h[0]
+		var d: float = h[3] - h[1]
+		var hinge := Node3D.new()
+		root.add_child(hinge)
+		hinge.position = Vector3(h[0], 0.0, (h[1] + h[3]) * 0.5)  # hinged on the west edge
+		Props.box(hinge, Vector3(w - 0.02, 0.05, d - 0.02), Vector3(w * 0.5, -0.025, 0), m("floor_wood"))
+		Props.cyl(hinge, 0.04, 0.04, 0.012, Vector3(w - 0.1, 0.004, 0), m("metal"), 8)  # the ring
+		var body := Props.collider(hinge, Vector3(w, 0.05, d), Vector3(w * 0.5, -0.025, 0))
+		var rim := []
+		for ez in [h[1], h[3]]:
+			rim.append(Props.box(root, Vector3(w, 0.004, 0.016), Vector3(h[0] + w * 0.5, -0.224, ez), cm))
+		for ex in [h[0], h[2]]:
+			rim.append(Props.box(root, Vector3(0.016, 0.004, d), Vector3(ex, -0.224, (h[1] + h[3]) * 0.5), cm))
+		info.cracks.append_array(rim)
+		info.hatches[id] = {"node": hinge, "body": body, "hole": h, "rim": rim}
+		var c := Vector3((h[0] + h[2]) * 0.5, 0.0, (h[1] + h[3]) * 0.5)
+		inter(id + "_hatch", c + Vector3(0, 0.3, 0), "A trapdoor in the floor", 1.8)
+		inter(id + "_hatch_up", c + Vector3(0, -0.5, 0), "The trapdoor overhead", 1.1)
+	# the vent: a well dug down beside the foundation outside, grating over
+	# it; the grille is screwed in from the inside
+	var vz := VENT_Z
+	slab(-7.0, vz - 0.5, -6.1, vz + 0.5, y, "soil")
+	wall("z", -7.0, vz - 0.6, vz + 0.6, y, -y, null, "concrete", [])
+	wall("x", vz - 0.5, -7.1, -6.1, y, -y, null, "concrete", [])
+	wall("x", vz + 0.5, -7.1, -6.1, y, -y, "concrete", null, [])
+	for k in 6:
+		Props.box(root, Vector3(0.03, 0.03, 0.96), Vector3(-6.95 + k * 0.16, 0.0, vz), m("metal"))
+	Props.collider(root, Vector3(0.95, 0.1, 1.0), Vector3(-6.55, -0.035, vz))
+	var vent := Node3D.new()
+	root.add_child(vent)
+	vent.position = Vector3(-6.0, y + 0.35, vz)
+	for k in 5:
+		Props.box(vent, Vector3(0.03, 0.66, 0.025), Vector3(0, 0, -0.3 + k * 0.15), m("metal"))
+	Props.box(vent, Vector3(0.03, 0.04, 0.74), Vector3(0, 0.31, 0), m("metal"))
+	Props.box(vent, Vector3(0.03, 0.04, 0.74), Vector3(0, -0.31, 0), m("metal"))
+	var vb := Props.collider(vent, Vector3(0.2, 0.7, 0.75), Vector3.ZERO)
+	info.vent = {"node": vent, "body": vb}
+	inter("crawl_vent", Vector3(-5.8, y + 0.35, vz), "A vent grille, daylight-grey behind it", 1.2)
+	inter("vent_well", Vector3(-6.5, 0.2, vz), "A grating over a little well by the wall", 1.8)
+	# rooms and entry points
+	info.rooms.append({"id": "crawlspace", "rect": Rect2(r[0], r[1], r[2] - r[0], r[3] - r[1]), "y0": y, "y1": -0.2})
+	info.crawl = {
+		"rect": Rect2(r[0], r[1], r[2] - r[0], r[3] - r[1]), "y": y,
+		"dining_in": Vector3(-5.2, y + 0.05, -4.2), "dining_out": Vector3(-4.3, 0.05, -4.2),
+		"kitchen_in": Vector3(-4.6, y + 0.05, -7.6), "kitchen_out": Vector3(-3.8, 0.05, -8.6),
+		"vent_in": Vector3(-5.5, y + 0.05, vz), "vent_out": Vector3(-7.5, 0.05, vz + 1.2),
+		"hole_in": Vector3(r[2] - 0.7, y + 0.05, HOLE_Z),
+	}
 
 
 # ------------------------------------------------------------ upstairs
@@ -1262,6 +1402,29 @@ func _creature_data() -> void:
 		_l(k[0], k[1])
 	_l("wardrobe_c", "wardrobe_o", "wardrobe")
 	_l("attic_s", "land_s", "attic")
+	# --- the crawlspace: it can follow you in, but only at a crawl (nav.crawl
+	# lists the points where it must go prone; CRAWL_SPEED in mimic terms is
+	# slower than you on your belly). Up through either trapdoor, out the vent
+	# once it's kicked out, down the gap into the cellar.
+	var Y := CRAWL_Y
+	_p("crawl_dh", -5.0, Y, -4.2); _p("crawl_m", -3.0, Y, -4.8); _p("crawl_s", -3.0, Y, -1.4)
+	_p("crawl_kh", -4.6, Y, -7.6); _p("crawl_n", -4.2, Y, -10.0); _p("crawl_hole", -1.8, Y, HOLE_Z)
+	_p("crawl_vent", -5.4, Y, VENT_Z); _p("cellar_w", -0.6, C, HOLE_Z); _p("vent_out", -7.5, 0, VENT_Z + 1.2)
+	_p("dining_w", -4.3, 0, -4.4); _p("kitchen_w", -3.8, 0, -8.6)
+	for k in [["dining_w", "dk_door"], ["kitchen", "kitchen_w"],
+			["crawl_dh", "crawl_m"], ["crawl_m", "crawl_s"], ["crawl_s", "crawl_vent"], ["crawl_dh", "crawl_vent"],
+			["crawl_dh", "crawl_kh"], ["crawl_kh", "crawl_n"], ["crawl_n", "crawl_hole"], ["crawl_m", "crawl_kh"],
+			["cellar_w", "cellar_n"], ["cellar_w", "cellar_c"], ["vent_out", "yard_sw"], ["vent_out", "gh_gap_s"],
+			["dining_w", "crawl_dh"], ["kitchen_w", "crawl_kh"], ["crawl_hole", "cellar_w"]]:
+		_l(k[0], k[1])
+	_l("crawl_vent", "vent_out", "vent")
+	info.nav.crawl_speed = 0.8  # m/s prone; you crawl at 1.4 (1.8 scrambling)
+	info.nav.crawl = ["crawl_dh", "crawl_m", "crawl_s", "crawl_kh", "crawl_n", "crawl_hole", "crawl_vent"]
+	# where its arm comes up through the floor: from under each trapdoor
+	info.nav.reach = {"dining": "crawl_dh", "kitchen": "crawl_kh"}
+	_spot("crawlspace", Vector3(-5.5, Y, -11.5), ["hide_under"], Vector3(-3.0, Y, -8.0))
+	_spot("crawlspace", Vector3(-1.6, Y, -0.5), ["hide_under"], Vector3(-4.0, Y, -3.0))
+	_spot("crawlspace", Vector3(-2.6, Y, -6.0), ["hide_under"], Vector3(-4.8, Y, -2.0))
 	info.nav.oneway = [["bath_up", "coal"], ["cellar_chute", "chute_out"]]
 	# --- creature spots in the new rooms and the yard. Disguises where its
 	# size fits; flattening beside doors and in the corners you only see once
@@ -1305,5 +1468,6 @@ func _creature_data() -> void:
 			["back_bed", "back_bedroom", Vector3(-4.6, U, -16.0)], ["woodpile", "woodshed", Vector3(11.0, 0, -25.3)],
 			["coop", "coop", Vector3(-13.0, 0, -25.5)], ["casey_closet", "casey", Vector3(-3.4, U, -5.6)],
 			["grass_west", "yard", Vector3(-19.0, 0, -15.0)], ["grass_barn", "yard", Vector3(-1.0, 0, -33.6)],
-			["grass_east", "yard", Vector3(19.6, 0, -20.0)], ["grass_coop", "yard", Vector3(-13.0, 0, -29.0)]]:
+			["grass_east", "yard", Vector3(19.6, 0, -20.0)], ["grass_coop", "yard", Vector3(-13.0, 0, -29.0)],
+			["crawl_nook_n", "crawlspace", Vector3(-5.2, CRAWL_Y, -11.4)], ["crawl_nook_s", "crawlspace", Vector3(-1.55, CRAWL_Y, -0.95)]]:
 		info.hides.append({"id": h[0], "room": h[1], "pos": h[2]})

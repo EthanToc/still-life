@@ -16,6 +16,8 @@ func _init() -> void:
 	for i in 8:
 		poses["walk %d" % i] = Poses.walk(TAU * i / 8.0, 0.32, 0.0, 0.3, 0.2)
 		poses["run %d" % i] = Poses.walk(TAU * i / 8.0, 0.5, 0.6, 0.0, 0.0)
+		poses["prone %d" % i] = Poses.prone(TAU * i / 8.0 + 0.01)
+		poses["prone reach %d" % i] = Poses.prone(0.0, i / 7.0)
 	for m in Poses.RIB_MODES:
 		var rp := Poses.stand()
 		Poses.ribs_mode(rp, m)

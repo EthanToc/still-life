@@ -23,6 +23,9 @@ func _run() -> void:
 	for id in info.doors:
 		info.doors[id].body.queue_free()
 	info.storm.body.queue_free()
+	info.vent.body.queue_free()
+	for id in info.hatches:
+		info.hatches[id].body.queue_free()
 	for i in 3:
 		await physics_frame
 	var space := world.get_world_3d().direct_space_state
@@ -33,7 +36,8 @@ func _run() -> void:
 		var b: Vector3 = pts[l[1]]
 		if absf(a.y - b.y) > 0.1:
 			continue
-		for h in [0.45, 1.3]:
+		var low := absf(a.y - Farm.CRAWL_Y) < 0.05  # crawlspace: under the joists
+		for h in ([0.3, 0.55] if low else [0.45, 1.3]):
 			var q := PhysicsRayQueryParameters3D.create(a + Vector3(0, h, 0), b + Vector3(0, h, 0))
 			var hit := space.intersect_ray(q)
 			if not hit.is_empty():
@@ -44,7 +48,8 @@ func _run() -> void:
 	var sh := SphereShape3D.new()
 	sh.radius = 0.22
 	var check := func(label: String, p: Vector3) -> void:
-		for h in [0.5, 1.2]:
+		var low := absf(p.y - Farm.CRAWL_Y) < 0.05
+		for h in ([0.25, 0.4] if low else [0.5, 1.2]):
 			var sq := PhysicsShapeQueryParameters3D.new()
 			sq.shape = sh
 			sq.transform = Transform3D(Basis(), p + Vector3(0, h, 0))
@@ -67,7 +72,7 @@ func _run() -> void:
 			bad += 1
 	var closed := _reach(info, false, "")
 	print("reachable from the porch with every shortcut shut: %d of %d points" % [closed.size(), pts.size()])
-	for g in ["back", "storm", "foot", "wardrobe", "attic"]:
+	for g in ["back", "storm", "foot", "wardrobe", "attic", "vent"]:
 		var r := _reach(info, false, g)
 		print("  opening %-9s adds no points (it's a loop)" % g if r.size() == closed.size() else "  opening %s adds %d" % [g, r.size() - closed.size()])
 	print("nav: %d points, %d links; %d creature spots; %d hides" % [pts.size(), info.nav.links.size(), info.spots.size(), info.hides.size()])

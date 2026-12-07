@@ -67,6 +67,17 @@ func _walks() -> void:
 	print("study into bath (z < -9.4): ", await _walk(Vector3(2.2, 0.05, -8.0), 0.0, 1.0))
 	print("storm doors chained, from outside (on top, y ~0 or blocked): ", await _walk(Vector3(-4.5, 0.05, -21.5), PI, 1.5))
 	print("tunnel to the barn end (z < -23): ", await _walk(Vector3(2.4, -2.55, -16.0), 0.0, 3.5))
+	# --- crawlspace (vent and hatches still shut)
+	print("walk over the shut kitchen trapdoor (y ~0, z < -9.4): ", await _walk(Vector3(-4.6, 0.05, -7.4), 0.0, 1.0))
+	c.player.set_crawl(true)
+	var t0 := Vector3(-3.0, -0.95, -1.0)
+	var e := await _walk(t0, 0.0, 3.0)
+	print("crawl 3 s under the dining room (y ~-1, ~4 m at 1.4 m/s): ", e, " moved %.2f" % t0.distance_to(e), " crawling ", c.player.crawling)
+	c.player.set_crawl(true)
+	print("vent shut (should stop x ~ -5.6): ", await _walk(Vector3(-4.6, -0.95, -1.5), PI * 0.5, 1.5))
+	c.player.set_crawl(true)
+	e = await _walk(Vector3(-2.6, -0.95, -10.0), -PI * 0.5, 2.5)
+	print("crawl east out the stem-wall gap, drop into the cellar (y ~-2.6, x > -1.1): ", e, " crawling ", c.player.crawling)
 	c._open_shortcuts()
 	await get_tree().create_timer(1.2).timeout
 	print("back door open, out (z < -17.6): ", await _walk(Vector3(-2.6, 0.05, -15.5), 0.0, 2.0))
@@ -74,6 +85,16 @@ func _walks() -> void:
 	print("foot door open, into main cellar (z > -11.5): ", await _walk(Vector3(0.6, -2.55, -13.5), PI, 1.5))
 	print("root cellar out the bulkhead (y ~0, z < -20.3): ", await _walk(Vector3(-4.5, -2.55, -16.4), 0.0, 3.5))
 	print("Casey's closet through the wardrobe into Orla's room (z < -6.6): ", await _walk(Vector3(-3.4, 2.85, -4.8), 0.0, 1.5))
+	await get_tree().create_timer(1.0).timeout
+	print("open kitchen trapdoor is kerbed (should stop z ~ -7.7): ", await _walk(Vector3(-4.6, 0.05, -7.0), 0.0, 1.0))
+	c.player.set_crawl(true)
+	print("vent open, into the well (x < -6.3): ", await _walk(Vector3(-4.6, -0.95, -1.5), PI * 0.5, 2.0))
+	c._use("crawl_vent")
+	await get_tree().create_timer(1.5).timeout
+	print("out through the vent (on the grass, y ~0, crawling false): ", c.player.global_position, " ", c.player.crawling)
+	c._use("kitchen_hatch")
+	await get_tree().create_timer(1.5).timeout
+	print("down the kitchen trapdoor (y ~-1, crawling): ", c.player.global_position, " ", c.player.crawling)
 
 
 func _run() -> void:

@@ -342,6 +342,8 @@ static func get_pose(kind: String) -> Dictionary:
 		"hide_corner": return hide_corner()
 		"hide_door": return hide_door()
 		"hide_under": return hide_under()
+		"prone": return prone()
+		"prone_reach": return prone(0.0, 1.0)
 		"lamp_lit": return lamp_lit()
 		"wall_light": return wall_light()
 		"lure": return lure()
@@ -947,6 +949,70 @@ static func hide_under() -> Dictionary:
 		cl.append(Vector3(sin(a), 0.02, -1))
 	p.cloak = cl
 	p.cloak_len = 0.6
+	p.cloak_o = chest + Vector3(0, 0.05, -0.1)
+	p.web_reach = 1.0
+	p.web_sag = 0.05
+	return p
+
+
+## Crawling under the floorboards: belly a hand off the dirt, ribs folded
+## flat down its back, elbows and knees splayed out to the sides like a
+## lizard's so its whole height stays under 0.65 m. `phase` drives the crawl
+## (diagonal pairs, like a newt: left hand with right foot). It is slow like
+## this, every limb has to find room. `reach` 0..1 takes the right arm off
+## the dirt and straight up (through a trapdoor overhead), and at the top
+## the hand turns over and lays its fingers flat on the floor above, out
+## in front of it.
+static func prone(phase := 0.0, reach := 0.0) -> Dictionary:
+	var moving := phase != 0.0
+	var sway := sin(phase) * 0.05 if moving else 0.0
+	var pelvis := Vector3(sway, 0.24, -0.5)
+	# reaching, it rears its chest up off the dirt on the other elbow
+	var spine := _chain(pelvis, [Vector3(-sway, 0.12, 1), Vector3(-sway, 0.06 + reach * 0.2, 1), Vector3(0, 0.04 + reach * 0.6, 1)], SPINE)
+	var up := reach * 0.6
+	var p := _base(spine, [Vector3(0, 0.05 + up * 0.5, 1), Vector3(0, -0.1 + up, 1)])
+	p.head_dir = Vector3(0, -0.1 + up, 1).normalized()
+	p.head_up = Vector3(0, 1, 0.1 - up).normalized()
+	p.chest_fwd = Vector3(0, -1, 0.15)
+	p.chest_r = Vector3(0.2, 0.09, 0.15)
+	p.belly_r = Vector3(0.12, 0.07, 0.09)
+	var chest: Vector3 = spine[3]
+	var legs := []
+	var arms := []
+	for s in [-1.0, 1.0]:
+		# diagonal pairs: this side's foot moves with the other side's hand
+		var ph: float = phase + (PI if s > 0 else 0.0)
+		var swing := sin(ph) * 0.22 if moving else 0.0
+		var lift := maxf(cos(ph), 0.0) * 0.06 if moving else 0.0
+		legs.append(leg(pelvis + Vector3(s * 0.12, 0.0, 0), Vector3(s * 0.55, 0.06 + lift, -0.85 + swing), Vector3(s * 1.0, 0.25, 0.1), Vector3(s * 0.25, -0.1, -1)))
+		var sh := chest + Vector3(s * 0.2, 0.0, -0.02)
+		var hswing := -swing
+		var hlift := maxf(-cos(ph), 0.0) * 0.06 if moving else 0.0
+		var planted := Vector3(s * 0.5, 0.04 + hlift, chest.z + 0.38 + hswing)
+		if s > 0 and reach > 0.0:
+			# up through the hatch; past half way the wrist bends and the
+			# fingers come down flat on the boards above
+			# first straight up, forearm out into the room, fingers spread
+			# feeling the air; then over and down, the hand laid flat on
+			# the boards beside the hole with its fingers out across them
+			var top_a := sh + Vector3(0.05, 1.07, 0.1)
+			var top_b := sh + Vector3(0.1, 0.72, 0.42)
+			var w := planted.lerp(top_a, smoothstep(0.0, 0.6, reach)).lerp(top_b, smoothstep(0.65, 1.0, reach))
+			var hd := Vector3(0.5, -0.25, 0.6).lerp(Vector3(0, 1, 0.1), smoothstep(0.0, 0.5, reach)).lerp(Vector3(0.25, -0.05, 1), smoothstep(0.65, 1.0, reach))
+			arms.append(arm(sh, w, Vector3(0.3, -0.4, -1), hd))
+		else:
+			arms.append(arm(sh, planted, Vector3(s * 1.0, 0.3, -0.2), Vector3(s * 0.3, -0.25, 1)))
+	p.legs = legs
+	p.arms = arms
+	p.spread = [0.6, 0.8 + reach * 0.8]
+	p.hand_web = [0.0, reach * 0.8]  # the reaching hand opens into its paddle
+	p.curl = [0.3, 0.3 - reach * 0.2]
+	var cl := []
+	for i in 6:
+		var a := (i - 2.5) * 0.2
+		cl.append(Vector3(sin(a) * 0.9, 0.08, -1))
+	p.cloak = cl
+	p.cloak_len = 0.62
 	p.cloak_o = chest + Vector3(0, 0.05, -0.1)
 	p.web_reach = 1.0
 	p.web_sag = 0.05

@@ -275,6 +275,18 @@ static func cloth() -> AudioStreamWAV:
 	return _wav(s)
 
 
+## Crawling: cloth and skin dragged over packed dirt, a little grit.
+static func scrape() -> AudioStreamWAV:
+	var s := _buf(0.45)
+	var y := 0.0
+	for i in s.size():
+		var t := float(i) / RATE
+		y += 0.45 * ((randf() * 2.0 - 1.0) - y)
+		var grit := (randf() * 2.0 - 1.0) * 0.6 if randf() < 0.004 else 0.0
+		s[i] = (y * 0.55 + grit) * sin(PI * t / 0.45) * (0.6 + 0.4 * sin(TAU * 7.0 * t))
+	return _wav(s)
+
+
 ## You ran out of air: a ragged, loud intake.
 static func gasp() -> AudioStreamWAV:
 	var s := _buf(0.6)

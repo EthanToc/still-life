@@ -62,6 +62,7 @@ const MATS := {
 	"wall_attic": [Color(0.4, 0.32, 0.22), Color(0.33, 0.26, 0.17), 1],
 	"soil": [Color(0.22, 0.16, 0.11), Color(0.17, 0.12, 0.08), 0],
 	"tarp": [Color(0.24, 0.3, 0.26), Color(0.19, 0.24, 0.21), 5],
+	"brick": [Color(0.38, 0.22, 0.17), Color(0.3, 0.17, 0.13), 3],
 }
 
 static var _cache := {}
