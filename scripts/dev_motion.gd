@@ -66,6 +66,7 @@ func _run() -> void:
 		"match": await _match()
 		"stalk": await _stalk()
 		"house": await _house()
+		"wardrobe": await _wardrobe()
 	get_tree().quit()
 
 
@@ -542,6 +543,48 @@ func _match() -> void:
 ## the house. It prowls out of the living room, folds up through the
 ## doorway, comes down the hall feeling along the walls, stops to listen,
 ## sees you and comes for you. Run with --fixed-fps 30: one frame per step.
+## Hiding in the wardrobe while it hunts the bedroom: it comes to the
+## wardrobe, runs a hand over the slats, and goes. --view=in films it
+## through the slats from where you hide; --view=out from across the room.
+func _wardrobe() -> void:
+	rig.queue_free()
+	seed(3)
+	var inside := "--view=out" not in OS.get_cmdline_user_args()
+	var h: Dictionary = g.hides[0]
+	g._hide(h)
+	var m := Mimic.new()
+	g.add_child(m)
+	m.setup(g)
+	g.mimics.append(m)
+	m._set_kind("lamp")
+	m.creature.set_skin({})
+	m.mats = m.creature.mats
+	m.set_exposed(1.0)
+	m.global_position = Vector3(5.4, 0, -3.2)
+	m.rotation.y = -PI * 0.75
+	m.motion.snap(Poses.stand())
+	m._from_pose = m.creature.pose
+	m._blend = 1.0
+	m._start_hunt()
+	m.listen_t = 0.6
+	m._go(h.check, "look_in", "bed")  # it means to look somewhere else: you aren't found
+	var t := 0.0
+	while t < 14.0:
+		t += 1.0 / 30.0
+		var at := m.global_position
+		if inside:
+			cam.global_position = h.eye
+			cam.look_at(Vector3(at.x, 1.2, lerpf(-6.3, at.z, 0.5)))
+		else:
+			cam.global_position = Vector3(4.2, 1.6, -4.4)
+			cam.look_at(Vector3(2.0, 1.0, -6.2))
+		await get_tree().process_frame
+		await RenderingServer.frame_post_draw
+		get_viewport().get_texture().get_image().save_png("%s/%s_%04d.png" % [out, clip, frame])
+		print("frame %d  pos %s  state %d  listen %.1f  feel %.1f  grips %s  events %s" % [frame, at, m.state, m.listen_t, m.motion._feel_t, m.motion._grip.map(func(x): return x != null), m.motion.events])
+		frame += 1
+
+
 func _house() -> void:
 	rig.queue_free()
 	g.player.reset(Vector3(0.2, 0, 6.4), 0.0)

@@ -8,9 +8,12 @@ extends RefCounted
 ##            has walked away from it, so they never slide. The gait clock
 ##            (`phase`) runs off the steps, so the lurch, the bob and the arm
 ##            swing follow the feet.
-##   hands    reach out and take hold of walls, door jambs and corners it
-##            passes close to, hang on while the body goes by, and let go
-##            behind it, hand over hand.
+##   hands    reach out to walls, door jambs, corners and table tops it
+##            passes close to. Sometimes a hand grips and hangs on while the
+##            body goes by (always in a doorway: it pulls itself through),
+##            sometimes it drags along the surface, sometimes it leaves it.
+##            `feel()` sends a hand to search a spot (a wardrobe door, the
+##            edge of a bed) and stroke over it.
 ##   doorways it folds its back ribs down flat and ducks to fit through a
 ##            narrow gap, then unfurls them on the far side with a shudder.
 ##   things   a hand trails over table tops and chair backs it passes; a
@@ -61,7 +64,7 @@ var phase := 0.0              # the gait clock, advanced by the steps
 var landed := 0               # footfalls so far (for footstep sounds)
 var squeeze := 0.0            # 0 open .. 1 folded tight in a doorway
 var unfurled := 0             # times it has unfurled out of a doorway (for sounds)
-var events: Array = []        # [what, where, prop]: "knock", "touch", "squeeze" (the owner plays them and clears it)
+var events: Array = []        # [what, where, prop]: "knock", "touch", "scrape", "squeeze" (the owner plays them and clears it)
 
 var _s := {}                  # path -> [y, yd, xp]
 var _hist := {}               # path -> [[t, target], ...] for the root-to-tip lag
@@ -81,6 +84,14 @@ var _since_step := 0.0
 var _grip: Array = [null, null]
 var _grip_n: Array = [Vector3.ZERO, Vector3.ZERO]
 var _grip_at: Array = [Vector3.ZERO, Vector3.ZERO]   # kept while the hand lets go
+var _drag: Array = [false, false]      # sliding along the surface, not gripping it
+var _drag_w: Array = [0.0, 0.0]        # how much the hand lies as dragging (eased)
+var _drag_t: Array = [0.0, 0.0]        # how long it keeps dragging before it lifts the hand
+var _scraped: Array = [0.0, 0.0]       # distance dragged since the last scrape sound
+var _feel_at := Vector3.ZERO           # a spot it's searching with one hand (feel())
+var _feel_n := Vector3.ZERO
+var _feel_t := 0.0
+var _feel_hand := 0
 var _grip_w: Array = [0.0, 0.0]
 var _grip_cd: Array = [0.0, 0.0]
 var _squeeze_to := 0.0
@@ -534,16 +545,20 @@ func _hands(dt: float, g: Transform3D, p: Dictionary) -> void:
 		var sh: Vector3 = g * (ar[0] as Vector3)
 		var feel := Vector3(sh.x, g.origin.y + SHOULDER_H, sh.z)
 		_grip_cd[s] = maxf(_grip_cd[s] - dt, 0.0)
-		if _grip[s] != null:
-			var gp: Vector3 = _grip[s]
-			var behind := (sh - gp).dot(fwd)
-			if behind > 0.45 or sh.distance_to(gp) > Poses.UPPER + Poses.FORE + Poses.HAND or _hands_w < 0.5:
-				_grip[s] = null
-				_grip_cd[s] = 0.2
+		if _feel_t > 0.0 and s == _feel_hand:
+			_feel_hand_to(s, dt)
+		elif _grip[s] != null:
+			if _drag[s]:
+				_slide(s, dt, space, feel, side, fwd, g)
+			if _grip[s] != null:
+				var gp: Vector3 = _grip[s]
+				var behind := (sh - gp).dot(fwd)
+				if behind > 0.45 or sh.distance_to(gp) > Poses.UPPER + Poses.FORE + Poses.HAND or _hands_w < 0.5:
+					_let_go(s)
 		elif moving and _grip_cd[s] <= 0.0 and _hands_w > 0.5:
 			# close by: a jamb or corner it's passing, a wall it's hugging
 			for dir in [(side * 0.55 + fwd * 0.85).normalized(), side]:
-				var hit := _ray(space, feel, feel + dir * (0.95 if dir != side else 0.65))
+				var hit := _ray(space, feel, feel + dir * (0.95 if dir != side else 0.9))
 				if not hit.is_empty() and absf((hit.normal as Vector3).y) < 0.5:
 					_take(s, hit)
 					break
@@ -555,14 +570,18 @@ func _hands(dt: float, g: Transform3D, p: Dictionary) -> void:
 				if not hit.is_empty() and (hit.normal as Vector3).y > 0.7 and (hit.position as Vector3).y < g.origin.y + 1.2:
 					_take(s, hit)
 		_grip_w[s] = move_toward(_grip_w[s], 1.0 if _grip[s] != null else 0.0, dt * 6.0)
+		if _grip[s] != null:
+			_drag_w[s] = move_toward(_drag_w[s], 1.0 if _drag[s] else 0.0, dt * 4.0)
+		var dw: float = _drag_w[s]
 		var w: float = _grip_w[s] * _hands_w
 		if w <= 0.0:
 			continue
 		var gp: Vector3 = _grip_at[s]
 		var n: Vector3 = _grip_n[s]
-		# palm flat on the wall, fingers wrapped round the edge
-		var wrist_w := gp + n * 0.12 + up * 0.1 - fwd * 0.05
-		var hand_w := (-n * 0.7 + fwd * 0.6 - up * 0.2).normalized()
+		# palm flat on the wall, fingers wrapped round the edge; dragged, the
+		# hand lies back, fingertips trailing over the surface behind it
+		var wrist_w := gp + n * lerpf(0.12, 0.1, dw) + up * 0.1 - fwd * lerpf(0.05, -0.08, dw)
+		var hand_w := (-n * lerpf(0.7, 0.55, dw) + fwd * lerpf(0.6, -0.6, dw) - up * lerpf(0.2, 0.35, dw)).normalized()
 		var sx := -1.0 if s == 0 else 1.0
 		var reach := Poses.arm(ar[0], gi * wrist_w, Vector3(sx, 0.4, -0.6), gi.basis * hand_w)
 		# the wrist only bends so far (RigRules ROM.wrist): the hand turns
@@ -577,20 +596,90 @@ func _hands(dt: float, g: Transform3D, p: Dictionary) -> void:
 		p.arms[s] = CreatureBody._chain_blend(ar, reach, e)
 		var cu: Array = (p.curl as Array).duplicate()
 		var sp: Array = (p.spread as Array).duplicate()
-		cu[s] = lerpf(cu[s], 0.9, e)
-		sp[s] = lerpf(sp[s], 1.2, e)
+		cu[s] = lerpf(cu[s], lerpf(0.9, 0.3, dw), e)
+		sp[s] = lerpf(sp[s], lerpf(1.2, 0.9, dw), e)
 		p.curl = cu
 		p.spread = sp
 
 
-## Lay hand `s` on what the ray hit; if it's a prop, it rocks under the hand.
+## Lay hand `s` on what the ray hit; if it's a prop, it rocks under the
+## hand. Not every time: sometimes it passes the wall by. In a doorway it
+## always grips (it pulls itself through); elsewhere it as often drags the
+## hand along as grips.
 func _take(s: int, hit: Dictionary) -> void:
+	var door := _squeeze_to > 0.5
+	if not door and randf() < 0.3:
+		_grip_cd[s] = randf_range(0.8, 2.0)
+		return
+	_drag[s] = not door and randf() < 0.65
+	_drag_t[s] = randf_range(1.2, 4.0)
+	_scraped[s] = 0.0
 	_grip[s] = hit.position + hit.normal * 0.04
 	_grip_at[s] = _grip[s]
 	_grip_n[s] = hit.normal
 	var prop := _prop_of(hit.collider)
 	if prop != null:
 		_knock(prop, (hit.position as Vector3) - prop.global_position, 0.5, "touch")
+
+
+## The hand lifts off; a while before it reaches for anything again, so it
+## never paws at the wall.
+func _let_go(s: int) -> void:
+	_grip[s] = null
+	_drag[s] = false
+	_grip_cd[s] = randf_range(0.6, 1.8)
+
+
+## A dragging hand keeps to the surface beside the shoulder, a little
+## ahead, sliding as the body walks. It lifts off where the surface ends,
+## or when it has dragged long enough.
+func _slide(s: int, dt: float, space: PhysicsDirectSpaceState3D, feel: Vector3, side: Vector3, fwd: Vector3, g: Transform3D) -> void:
+	_drag_t[s] -= dt
+	var n: Vector3 = _grip_n[s]
+	var hit: Dictionary
+	if n.y > 0.7:
+		var over := feel + side * 0.5 + fwd * 0.2
+		hit = _ray(space, over, Vector3(over.x, g.origin.y + 0.45, over.z))
+	else:
+		var from := feel + fwd * 0.2
+		hit = _ray(space, from, from - n * 1.0)
+	if hit.is_empty() or (hit.normal as Vector3).dot(n) < 0.8 or _drag_t[s] <= 0.0:
+		_let_go(s)
+		return
+	var to: Vector3 = hit.position + hit.normal * 0.04
+	if n.y <= 0.7:
+		to.y = (_grip[s] as Vector3).y  # it keeps its height on the wall
+	var was: Vector3 = _grip[s]
+	_grip[s] = was.lerp(to, minf(dt * 8.0, 1.0))
+	_grip_at[s] = _grip[s]
+	_scraped[s] += was.distance_to(_grip[s])
+	if _scraped[s] > 0.7:
+		_scraped[s] = 0.0
+		events.append(["scrape", _grip[s], ""])
+
+
+## Search a spot with one hand for `secs` seconds: it lays the hand there
+## and strokes it slowly over the surface (a wardrobe door, a bed's edge).
+## `n` is the surface's outward normal.
+func feel(at: Vector3, n: Vector3, secs: float) -> void:
+	var g := body.global_transform
+	_feel_at = at
+	_feel_n = n.normalized()
+	_feel_t = secs
+	_feel_hand = 0 if (at - g.origin).dot(g.basis.x) < 0.0 else 1
+	events.append(["touch", at, ""])
+
+
+func _feel_hand_to(s: int, dt: float) -> void:
+	_feel_t -= dt
+	var t := Vector3.UP.cross(_feel_n).normalized()
+	var stroke := t * sin(_clock * 1.3) * 0.18 + Vector3.UP * sin(_clock * 0.7) * 0.05
+	_grip[s] = _feel_at + _feel_n * 0.04 + stroke
+	_grip_at[s] = _grip[s]
+	_grip_n[s] = _feel_n
+	_drag[s] = false
+	if _feel_t <= 0.0:
+		_let_go(s)
 
 
 # ------------------------------------------------------------ things in the room
