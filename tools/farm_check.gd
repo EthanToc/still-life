@@ -44,6 +44,29 @@ func _run() -> void:
 				print("BLOCKED link %s -> %s at h %.2f, hit at %s" % [l[0], l[1], h, hit.position])
 				bad += 1
 				break
+	# 1b. crawlspace lanes: its splayed body is ~1.6 m wide; sweep a flat
+	# disc (r 0.78, knee height) along each one, ends excepted (it pulls
+	# its limbs in at doorways, vents and walls)
+	var disc := CylinderShape3D.new()
+	disc.radius = 0.78
+	disc.height = 0.24
+	for l in info.nav.links:
+		var a: Vector3 = pts[l[0]]
+		var b: Vector3 = pts[l[1]]
+		if absf(a.y - Farm.CRAWL_Y) > 0.05 or absf(b.y - Farm.CRAWL_Y) > 0.05:
+			continue
+		var L := a.distance_to(b)
+		var t := 0.9
+		while t < L - 0.9:
+			var dq := PhysicsShapeQueryParameters3D.new()
+			dq.shape = disc
+			dq.transform = Transform3D(Basis(), a.lerp(b, t / L) + Vector3(0, 0.3, 0))
+			var hits := space.intersect_shape(dq, 1)
+			if not hits.is_empty():
+				print("CRAMPED crawl lane %s -> %s at %.1f m" % [l[0], l[1], t])
+				bad += 1
+				break
+			t += 0.2
 	# 2. room for a body at each point and spot
 	var sh := SphereShape3D.new()
 	sh.radius = 0.22

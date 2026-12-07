@@ -671,8 +671,10 @@ func _crawlspace() -> void:
 		if clear:
 			Props.box(root, Vector3(0.05, 0.14, r[3] - r[1]), Vector3(jx, -0.29, (r[1] + r[3]) * 0.5), m("wood"))
 		jx += 0.6
-	# brick piers holding the floor up: cover to break its line of reach
-	for pz in [Vector2(-3.6, -2.6), Vector2(-2.4, -6.6), Vector2(-3.4, -10.6), Vector2(-3.8, -6.9), Vector2(-2.0, -3.9)]:
+	# brick piers holding the floor up: cover to break its line of reach,
+	# each kept 1 m or more off the creature's lanes (it's 1.6 m wide splayed;
+	# farm_check sweeps them)
+	for pz in [Vector2(-4.1, -3.0), Vector2(-1.7, -3.4), Vector2(-2.4, -6.6), Vector2(-1.6, -8.6), Vector2(-3.0, -11.4)]:
 		boxc(Vector3(0.42, -0.2 - y, 0.42), Vector3(pz.x, (y - 0.2) * 0.5, pz.y), "brick")
 	# lumber stacked in two corners: a gap behind each just big enough to lie in
 	boxc(Vector3(1.3, 0.34, 0.3), Vector3(-5.2, y + 0.17, -10.9), "wood")
@@ -1412,7 +1414,7 @@ func _creature_data() -> void:
 	_p("crawl_vent", -5.4, Y, VENT_Z); _p("cellar_w", -0.6, C, HOLE_Z); _p("vent_out", -7.5, 0, VENT_Z + 1.2)
 	_p("dining_w", -4.3, 0, -4.4); _p("kitchen_w", -3.8, 0, -8.6)
 	for k in [["dining_w", "dk_door"], ["kitchen", "kitchen_w"],
-			["crawl_dh", "crawl_m"], ["crawl_m", "crawl_s"], ["crawl_s", "crawl_vent"], ["crawl_dh", "crawl_vent"],
+			["crawl_dh", "crawl_m"], ["crawl_m", "crawl_s"], ["crawl_s", "crawl_vent"],
 			["crawl_dh", "crawl_kh"], ["crawl_kh", "crawl_n"], ["crawl_n", "crawl_hole"], ["crawl_m", "crawl_kh"],
 			["cellar_w", "cellar_n"], ["cellar_w", "cellar_c"], ["vent_out", "yard_sw"], ["vent_out", "gh_gap_s"],
 			["dining_w", "crawl_dh"], ["kitchen_w", "crawl_kh"], ["crawl_hole", "cellar_w"]]:

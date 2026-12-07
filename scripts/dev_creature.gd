@@ -297,14 +297,18 @@ func _crawl() -> void:
 	var p: Player = c.player
 	var eye := Vector3(-3.0, -0.95, -1.4)
 	p.set_crawl(true)
-	var a := Vector3(-3.0, -1.0, -8.2)
-	var b := Vector3(-3.0, -1.0, -3.2)
+	# along its lanes: up from under the kitchen trapdoor, then straight at you
+	var route := [Vector3(-4.6, -1.0, -7.6), Vector3(-3.0, -1.0, -4.8), Vector3(-3.0, -1.0, -3.0)]
 	var n := 0 if "--reach" in OS.get_cmdline_user_args() else 64
+	var total: float = route[0].distance_to(route[1]) + route[1].distance_to(route[2])
 	for i in n:
-		var u := float(i) / (n - 1)
-		var pos := a.lerp(b, u)
+		var d := total * float(i) / (n - 1)
+		var seg := 0 if d < route[0].distance_to(route[1]) else 1
+		var d0: float = d if seg == 0 else d - route[0].distance_to(route[1])
+		var dir: Vector3 = (route[seg + 1] - route[seg]).normalized()
+		var pos: Vector3 = route[seg] + dir * d0
 		body.apply(Poses.prone(0.01 + i * 0.55))
-		await _place(pos, 0.0)
+		await _place(pos, atan2(dir.x, dir.z))
 		p.global_position = eye
 		p.velocity = Vector3.ZERO
 		p.yaw = 0.0

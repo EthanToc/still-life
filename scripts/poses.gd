@@ -990,11 +990,11 @@ static func prone(phase := 0.0, reach := 0.0) -> Dictionary:
 		var swing := sin(ph) * 0.22 if moving else 0.0
 		var lift := maxf(cos(ph), 0.0) * 0.06 if moving else 0.0
 		# knees out flat to the sides, not up: they'd hit the joists
-		legs.append(leg(pelvis + Vector3(s * 0.12, 0.0, 0), Vector3(s * 0.78, 0.06 + lift, -0.72 + swing), Vector3(s * 0.3, -0.3, 1), Vector3(s * 0.25, -0.1, -1)))
+		legs.append(leg(pelvis + Vector3(s * 0.12, 0.0, 0), Vector3(s * 0.62, 0.06 + lift, -0.78 + swing), Vector3(s * 0.3, -0.3, 1), Vector3(s * 0.25, 0.02, -1)))
 		var sh := chest + Vector3(s * 0.2, 0.0, -0.02)
 		var hswing := -swing
 		var hlift := maxf(-cos(ph), 0.0) * 0.06 if moving else 0.0
-		var planted := Vector3(s * 0.5, 0.07 + hlift, chest.z + 0.38 + hswing)
+		var planted := Vector3(s * 0.44, 0.07 + hlift, chest.z + 0.38 + hswing)
 		if s > 0 and reach > 0.0:
 			# up through the hatch; past half way the wrist bends and the
 			# fingers come down flat on the boards above
