@@ -90,6 +90,9 @@ func _run() -> void:
 	await _shot("05_dining_torch", 1.0)
 	await _at(Vector3(-0.6, 0.05, -3.4), 0.0, 0.35)
 	await _shot("06_stairs_torch")
+	for k in 3:
+		await _at(Vector3(-2.0 - k * 0.6, 0.05, -8.0), PI * 0.5 + 0.5 - k * 0.35, -0.1)
+		await _shot("06%s_kitchen_torch_grazing" % ["a", "b", "c"][k])
 	await _at(Vector3(3.6, 0.05, -1.4), 0.6, -0.15)
 	await _shot("07_living_torch")
 	await _at(Vector3(-2.0, 2.85, -2.0), PI * 0.5)

@@ -24,6 +24,11 @@ func _ready() -> void:
 	player = p.player
 	info = p.info if "info" in p and p.info is Dictionary else {}
 	player.flashlight.light_specular = TORCH_SPEC
+	# generous bias: on some GPUs the torch shadowed the very wall it lit in
+	# diagonal bands that slid as the beam moved (shadow acne, Ethan
+	# 2026-12-07). Nothing in the house is thin enough to leak at this bias.
+	player.flashlight.shadow_bias = 0.15
+	player.flashlight.shadow_normal_bias = 3.0
 	_make_haze()
 	if info.has("windows"):
 		_make_windows()
