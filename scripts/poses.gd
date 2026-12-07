@@ -963,6 +963,11 @@ static func hide_under() -> Dictionary:
 ## the dirt and straight up (through a trapdoor overhead), and at the top
 ## the hand turns over and lays its fingers flat on the floor above, out
 ## in front of it.
+## Where the middle of a trapdoor must be (rig space, body facing +Z) for
+## prone(_, reach) to pass the whole arm through it without touching the boards.
+const REACH_HOLE := Vector3(0.33, 0.0, 0.2)
+
+
 static func prone(phase := 0.0, reach := 0.0) -> Dictionary:
 	var moving := phase != 0.0
 	var sway := sin(phase) * 0.05 if moving else 0.0
@@ -984,11 +989,12 @@ static func prone(phase := 0.0, reach := 0.0) -> Dictionary:
 		var ph: float = phase + (PI if s > 0 else 0.0)
 		var swing := sin(ph) * 0.22 if moving else 0.0
 		var lift := maxf(cos(ph), 0.0) * 0.06 if moving else 0.0
-		legs.append(leg(pelvis + Vector3(s * 0.12, 0.0, 0), Vector3(s * 0.55, 0.06 + lift, -0.85 + swing), Vector3(s * 1.0, 0.25, 0.1), Vector3(s * 0.25, -0.1, -1)))
+		# knees out flat to the sides, not up: they'd hit the joists
+		legs.append(leg(pelvis + Vector3(s * 0.12, 0.0, 0), Vector3(s * 0.78, 0.06 + lift, -0.72 + swing), Vector3(s * 0.3, -0.3, 1), Vector3(s * 0.25, -0.1, -1)))
 		var sh := chest + Vector3(s * 0.2, 0.0, -0.02)
 		var hswing := -swing
 		var hlift := maxf(-cos(ph), 0.0) * 0.06 if moving else 0.0
-		var planted := Vector3(s * 0.5, 0.04 + hlift, chest.z + 0.38 + hswing)
+		var planted := Vector3(s * 0.5, 0.07 + hlift, chest.z + 0.38 + hswing)
 		if s > 0 and reach > 0.0:
 			# up through the hatch; past half way the wrist bends and the
 			# fingers come down flat on the boards above
@@ -996,12 +1002,14 @@ static func prone(phase := 0.0, reach := 0.0) -> Dictionary:
 			# feeling the air; then over and down, the hand laid flat on
 			# the boards beside the hole with its fingers out across them
 			var top_a := sh + Vector3(0.05, 1.07, 0.1)
-			var top_b := sh + Vector3(0.1, 0.72, 0.42)
+			# wrist just above the boards (floor level is 1.0 m above the
+			# dirt), elbow folded back under them so nothing goes through
+			var top_b := Vector3(sh.x + 0.1, 1.04, sh.z + 0.25)
 			var w := planted.lerp(top_a, smoothstep(0.0, 0.6, reach)).lerp(top_b, smoothstep(0.65, 1.0, reach))
-			var hd := Vector3(0.5, -0.25, 0.6).lerp(Vector3(0, 1, 0.1), smoothstep(0.0, 0.5, reach)).lerp(Vector3(0.25, -0.05, 1), smoothstep(0.65, 1.0, reach))
-			arms.append(arm(sh, w, Vector3(0.3, -0.4, -1), hd))
+			var hd := Vector3(0.5, -0.25, 0.6).lerp(Vector3(0, 1, 0.1), smoothstep(0.0, 0.3, reach)).lerp(Vector3(0.25, -0.05, 1), smoothstep(0.65, 1.0, reach))
+			arms.append(arm(sh, w, Vector3(0.3, -0.4, -1).lerp(Vector3(0, -0.6, -1), smoothstep(0.65, 1.0, reach)), hd))
 		else:
-			arms.append(arm(sh, planted, Vector3(s * 1.0, 0.3, -0.2), Vector3(s * 0.3, -0.25, 1)))
+			arms.append(arm(sh, planted, Vector3(s * 0.3, 0.2, -1), Vector3(s * 0.3, -0.1, 1)))
 	p.legs = legs
 	p.arms = arms
 	p.spread = [0.6, 0.8 + reach * 0.8]

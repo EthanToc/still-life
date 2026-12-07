@@ -318,7 +318,8 @@ func _crawl() -> void:
 		get_tree().root.get_texture().get_image().save_png("%s/crawl_%02d.png" % [out, i])
 	# the kitchen: standing by the counter, the open trapdoor ahead
 	p.set_crawl(false)
-	await _place(Vector3(-4.32, -1.0, -8.15), PI)
+	# trapdoor centre minus Poses.REACH_HOLE turned by its yaw (PI)
+	await _place(Vector3(-4.6 + Poses.REACH_HOLE.x, -1.0, -8.6 + Poses.REACH_HOLE.z), PI)
 	Input.action_press("crouch")
 	p.global_position = Vector3(-4.3, 0.05, -10.0)
 	await get_tree().create_timer(0.6).timeout
