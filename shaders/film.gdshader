@@ -10,6 +10,7 @@ uniform float grain = 0.1;      // grain amount
 uniform float vignette = 0.42;
 uniform float edge_blur = 1.0;    // soft lens towards the corners
 uniform float halation = 0.35;    // warm glow round bright things (the torch)
+uniform float bloom = 4.0;        // a few pixels of glow round tiny bright points (eyeshine)
 uniform float flicker = 0.025;    // exposure flicker
 uniform float dirt = 1.0;         // dust flecks and scratches (0 = none)
 uniform float fade = 0.45;        // 0 = punchy colour, 1 = old faded print
@@ -108,6 +109,18 @@ void fragment() {
 	vec3 hot = max(blur - 0.45, 0.0);
 	col += hot * vec3(1.0, 0.45, 0.25) * halation;
 
+	// bloom: tiny lights (the creature's eyes) spill a few pixels of glow,
+	// the way bright points do on film. Only near-white points count.
+	vec3 glow = vec3(0.0);
+	for (int y = -2; y <= 2; y++) {
+		for (int x = -2; x <= 2; x++) {
+			if (x == 0 && y == 0) continue;
+			vec3 t = texture(TEXTURE, uv + vec2(float(x), float(y)) * px).rgb;
+			float k = 1.0 / (1.0 + float(x * x + y * y) * 1.6);
+			glow += max(t - 0.86, 0.0) * k;
+		}
+	}
+	col += glow * bloom;
 	col = grade(col);
 	// exposure breathes a little from frame to frame
 	col *= 1.0 + (rnd(vec2(frame, 7.0)) - 0.5) * 2.0 * flicker;

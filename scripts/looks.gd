@@ -16,6 +16,7 @@ var _glints := {}   # CreatureBody -> [MeshInstance3D x3]
 var _glint_mat: ShaderMaterial
 var _shadow_t := 0.0
 const SHADOWED_LIGHTS := 2
+const SHADOW_TRIM := 0.85
 
 
 func _ready() -> void:
@@ -287,15 +288,14 @@ void vertex() {
 	MODELVIEW_MATRIX = VIEW_MATRIX * mat4(INV_VIEW_MATRIX[0], INV_VIEW_MATRIX[1], INV_VIEW_MATRIX[2], MODEL_MATRIX[3]);
 	MODELVIEW_MATRIX = MODELVIEW_MATRIX * mat4(vec4(length(MODEL_MATRIX[0].xyz), 0.0, 0.0, 0.0), vec4(0.0, length(MODEL_MATRIX[1].xyz), 0.0, 0.0), vec4(0.0, 0.0, 1.0, 0.0), vec4(0.0, 0.0, 0.0, 1.0));
 }
+uniform float threshold = 0.3;
 void fragment() {
-	// a 2x2 block of game pixels pinned to the eye, lit through the same
-	// ordered dither as every surface: as the light's angle changes, its
-	// pixels switch on and off, so the eyes seem to shift, not flicker
-	ivec2 c = ivec2(min(floor(UV * 2.0), vec2(1.0)));
-	float th = float[4](0.125, 0.625, 0.875, 0.375)[c.x + c.y * 2];
-	float on = step(th, glow);
-	if (on < 0.5) discard;
-	ALBEDO = vec3(0.86, 0.92, 0.6) * clamp(0.55 + glow * 0.6, 0.0, 1.0);
+	// one game pixel, faint. Each eye has its own threshold in the dither,
+	// so as the light's angle changes the eyes come and go one by one and
+	// seem to shift, rather than flicker
+	if (glow < threshold) discard;
+	// a bright pinpoint: the film's bloom gives it a soft halo
+	ALBEDO = vec3(1.0, 1.0, 0.85);
 }
 """
 
@@ -347,7 +347,7 @@ func _eyeshine(torch_on: bool) -> void:
 			# a little toward you so the brow doesn't hide it; about one game
 			# pixel big whatever the distance
 			g.global_position = e + to_cam / dist * 0.06
-			var sz := maxf(dist * px_m * 2.0, 0.02)
+			var sz := maxf(dist * px_m * 1.0, 0.01)
 			g.scale = Vector3(sz, sz, 1.0)
 
 
@@ -363,7 +363,9 @@ func _make_glints() -> Array:
 	for i in 3:
 		var g := MeshInstance3D.new()
 		g.mesh = q
-		g.material_override = _glint_mat.duplicate()
+		var gm: ShaderMaterial = _glint_mat.duplicate()
+		gm.set_shader_parameter("threshold", [0.22, 0.42, 0.32][i])
+		g.material_override = gm
 		g.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		g.visible = false
 		get_parent().add_child(g)
@@ -388,7 +390,20 @@ func _pick_shadows() -> void:
 	ls.sort_custom(func(a, b): return _light_cost(a, eye) < _light_cost(b, eye))
 	for i in ls.size():
 		var n: Light3D = ls[i]
-		n.shadow_enabled = i < SHADOWED_LIGHTS and n.is_visible_in_tree()
+		var want := i < SHADOWED_LIGHTS and n.is_visible_in_tree()
+		if want == n.shadow_enabled:
+			continue
+		# shadowed lamps come out ~15% brighter in Compatibility: trim them so
+		# a lamp doesn't pop as its shadow switches on. Only touch energy we
+		# set ourselves, in case something else is dimming the lamp.
+		var mine: float = n.get_meta("looks_energy", -1.0)
+		if want:
+			n.set_meta("looks_base", n.light_energy)
+			n.light_energy *= SHADOW_TRIM
+			n.set_meta("looks_energy", n.light_energy)
+		elif is_equal_approx(n.light_energy, mine):
+			n.light_energy = n.get_meta("looks_base", n.light_energy)
+		n.shadow_enabled = want
 
 
 func _light_cost(l: Light3D, eye: Vector3) -> float:
