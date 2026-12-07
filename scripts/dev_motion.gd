@@ -584,5 +584,5 @@ func _house() -> void:
 		await get_tree().process_frame
 		await RenderingServer.frame_post_draw
 		get_viewport().get_texture().get_image().save_png("%s/%s_%04d.png" % [out, clip, frame])
-		print("frame %d  z %.2f  state %d  squeeze %.2f  grips %s  steps %d" % [frame, at.z, m.state, m.motion.squeeze, m.motion._grip.map(func(x): return x != null), m.motion.landed])
+		print("frame %d  z %.2f  state %d  squeeze %.2f  grips %s  steps %d  events %s" % [frame, at.z, m.state, m.motion.squeeze, m.motion._grip.map(func(x): return x != null), m.motion.landed, m.motion.events])
 		frame += 1

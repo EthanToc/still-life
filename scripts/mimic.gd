@@ -268,6 +268,24 @@ func _process(delta: float) -> void:
 			_chase(delta, dist)
 		State.HUNTING:
 			_hunt(delta)
+	_hear_body()
+
+
+## What its body bumped and leaned on this frame (CreatureMotion.events):
+## a lamp rocking on its base, a table knocked, its ribs scraping a door frame.
+func _hear_body() -> void:
+	if motion == null or motion.events.is_empty():
+		return
+	for e in motion.events:
+		var hush := -8.0 if quiet else 0.0
+		match e[0]:
+			"knock":
+				game.play_at(game.snd["creak"], e[1], -3.0 + hush)
+			"touch":
+				game.play_at(game.snd["cloth"], e[1], -6.0 + hush)
+			"squeeze":
+				game.play_at(game.snd["creak"], e[1], -5.0 + hush)
+	motion.events.clear()
 
 
 # ------------------------------------------------------------ ordinary creeping

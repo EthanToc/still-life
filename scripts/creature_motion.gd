@@ -13,6 +13,9 @@ extends RefCounted
 ##            behind it, hand over hand.
 ##   doorways it folds its back ribs down flat and ducks to fit through a
 ##            narrow gap, then unfurls them on the far side with a shudder.
+##   things   a hand trails over table tops and chair backs it passes; a
+##            lamp, a coat rack or a table it brushes or leans on rocks on
+##            its base and settles. `events` says what it touched, for sounds.
 ## The result keeps the rig rule: chains are sprung as directions and
 ## rebuilt at exact lengths, and no joint moves faster than its muscles.
 ## Follows tools/blender/anim.py (the baked clips use the same springs).
@@ -46,6 +49,11 @@ const CHAINS := {"spine": [Poses.SPINE, Poses.SPINE, Poses.SPINE], "neck": [Pose
 const WORLD := 1              # walls and furniture (Props.LAYER_WORLD)
 const SHOULDER_H := 1.35      # where it feels for walls
 const DOOR_W := 1.5           # narrower than this, it folds up to get through
+## Props it can rock by brushing past or leaning on (Props.build names the
+## node after its type), and how far a knock rocks them (rad/s).
+const ROCKS := {"lamp": 1.4, "coat_rack": 1.5, "plant": 0.9, "phone_table": 0.7, "table": 0.35,
+	"coffee_table": 0.4, "armchair": 0.15, "laundry": 0.5, "sink": 0.1, "tv": 0.3}
+const SOFT := ["plant", "armchair", "laundry"]
 
 var body: CreatureBody
 var pose := {}
@@ -53,6 +61,7 @@ var phase := 0.0              # the gait clock, advanced by the steps
 var landed := 0               # footfalls so far (for footstep sounds)
 var squeeze := 0.0            # 0 open .. 1 folded tight in a doorway
 var unfurled := 0             # times it has unfurled out of a doorway (for sounds)
+var events: Array = []        # [what, where, prop]: "knock", "touch", "squeeze" (the owner plays them and clears it)
 
 var _s := {}                  # path -> [y, yd, xp]
 var _hist := {}               # path -> [[t, target], ...] for the root-to-tip lag
@@ -75,6 +84,7 @@ var _grip_at: Array = [Vector3.ZERO, Vector3.ZERO]   # kept while the hand lets 
 var _grip_w: Array = [0.0, 0.0]
 var _grip_cd: Array = [0.0, 0.0]
 var _squeeze_to := 0.0
+var _rock := {}               # prop node -> {base, a, v, cd}
 var _clear_t := 1.0
 var _shudder := 0.0
 
@@ -126,6 +136,7 @@ func drive(delta: float, target: Dictionary, feet := 0.0, springs := {}) -> Dict
 	_feet_w = move_toward(_feet_w, feet, dt * 2.5)
 	_hands_w = move_toward(_hands_w, feet, dt * 2.5)
 	_doorway(dt, g)
+	_brush(dt, g)
 	var want := _squeezed(target) if squeeze > 0.001 else target
 	if _shudder > 0.0:
 		want = _shake(want)
@@ -534,10 +545,15 @@ func _hands(dt: float, g: Transform3D, p: Dictionary) -> void:
 			for dir in [(side * 0.55 + fwd * 0.85).normalized(), side]:
 				var hit := _ray(space, feel, feel + dir * (0.95 if dir != side else 0.65))
 				if not hit.is_empty() and absf((hit.normal as Vector3).y) < 0.5:
-					_grip[s] = hit.position + hit.normal * 0.04
-					_grip_at[s] = _grip[s]
-					_grip_n[s] = hit.normal
+					_take(s, hit)
 					break
+			# or the top of something waist high beside it: a table, a
+			# chair back, a counter. Fingers trail over it.
+			if _grip[s] == null:
+				var over := feel + side * 0.5 + fwd * 0.3
+				var hit := _ray(space, over, Vector3(over.x, g.origin.y + 0.45, over.z))
+				if not hit.is_empty() and (hit.normal as Vector3).y > 0.7 and (hit.position as Vector3).y < g.origin.y + 1.2:
+					_take(s, hit)
 		_grip_w[s] = move_toward(_grip_w[s], 1.0 if _grip[s] != null else 0.0, dt * 6.0)
 		var w: float = _grip_w[s] * _hands_w
 		if w <= 0.0:
@@ -565,6 +581,81 @@ func _hands(dt: float, g: Transform3D, p: Dictionary) -> void:
 		sp[s] = lerpf(sp[s], 1.2, e)
 		p.curl = cu
 		p.spread = sp
+
+
+## Lay hand `s` on what the ray hit; if it's a prop, it rocks under the hand.
+func _take(s: int, hit: Dictionary) -> void:
+	_grip[s] = hit.position + hit.normal * 0.04
+	_grip_at[s] = _grip[s]
+	_grip_n[s] = hit.normal
+	var prop := _prop_of(hit.collider)
+	if prop != null:
+		_knock(prop, (hit.position as Vector3) - prop.global_position, 0.5, "touch")
+
+
+# ------------------------------------------------------------ things in the room
+
+static func _prop_of(collider) -> Node3D:
+	if collider is Node and collider.get_parent() is Node3D and ROCKS.has(collider.get_parent().get_meta("prop", "")):
+		return collider.get_parent()
+	return null
+
+
+## Whatever its hips and shoulders brush past gets knocked.
+func _brush(dt: float, g: Transform3D) -> void:
+	_settle_rocks(dt)
+	var space := _space()
+	if space == null or _feet_w < 0.5 or _vel.length() < 0.2:
+		return
+	var q := PhysicsShapeQueryParameters3D.new()
+	var ball := SphereShape3D.new()
+	ball.radius = 0.5
+	q.shape = ball
+	q.collision_mask = WORLD
+	for h in [0.85, 1.45]:
+		q.transform = Transform3D(Basis(), g.origin + Vector3.UP * h)
+		for r in space.intersect_shape(q, 6):
+			var prop := _prop_of(r.collider)
+			if prop != null:
+				_knock(prop, prop.global_position - g.origin, 1.0, "knock")
+
+
+## Rock `prop` away from `push` (a horizontal direction), `force` 0..1.
+func _knock(prop: Node3D, push: Vector3, force: float, what: String) -> void:
+	var r: Dictionary = _rock.get(prop, {})
+	if r.get("cd", 0.0) > 0.0:
+		return
+	if r.is_empty():
+		r = {"base": prop.basis, "a": Vector3.ZERO, "v": Vector3.ZERO}
+		_rock[prop] = r
+	push.y = 0.0
+	if push.length() < 0.01:
+		push = Vector3.FORWARD
+	# tip over the base, away from it
+	var axis := Vector3.UP.cross(push.normalized())
+	var kind: String = prop.get_meta("prop")
+	r.v += axis * ROCKS[kind] * force
+	r.cd = 0.9
+	events.append([what if not (kind in SOFT) else "touch", prop.global_position + Vector3.UP * 0.8, kind])
+
+
+## Rocked props swing back to rest on their base.
+func _settle_rocks(dt: float) -> void:
+	for prop in _rock.keys():
+		if not is_instance_valid(prop):
+			_rock.erase(prop)
+			continue
+		var r: Dictionary = _rock[prop]
+		r.cd = maxf(r.cd - dt, 0.0)
+		# about 3 wobbles a second, dying away
+		r.v += (-355.0 * (r.a as Vector3) - 7.0 * (r.v as Vector3)) * dt
+		r.a += (r.v as Vector3) * dt
+		var a: Vector3 = r.a
+		if a.length() < 0.0005 and (r.v as Vector3).length() < 0.005 and r.cd <= 0.0:
+			prop.basis = r.base
+			_rock.erase(prop)
+			continue
+		prop.basis = (Basis(a.normalized(), a.length()) if a.length() > 1e-6 else Basis()) * (r.base as Basis)
 
 
 # ------------------------------------------------------------ doorways
@@ -601,6 +692,8 @@ func _doorway(dt: float, g: Transform3D) -> void:
 	_clear_t = 0.0 if narrow else _clear_t + dt
 	var was := _squeeze_to
 	_squeeze_to = 1.0 if _clear_t < 0.3 else 0.0
+	if was < 0.5 and _squeeze_to > 0.5:
+		events.append(["squeeze", g.origin + Vector3.UP * 1.8, ""])
 	if was > 0.5 and _squeeze_to < 0.5:
 		unfurled += 1
 		_shudder = 1.0
