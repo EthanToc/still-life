@@ -1,0 +1,442 @@
+extends Node
+## Dev only: renders the creature's motion clips frame by frame, on a small
+## stage away from the house. `godot -- --motion=unfold|run|wall|chair --out=DIR`
+## Frames are written as DIR/<clip>_0000.png ... at 15 fps of game time.
+
+const FPS := 15.0
+const STAGE := Vector3(40, 0, 0)
+const CAM_EYE := 1.5
+
+var g: Node
+var out := "user://motion"
+var clip := "unfold"
+var cam: Camera3D
+var rig: Node3D
+var body: CreatureBody
+var frame := 0
+var phase := 0.0
+var props: Array = []
+var shake := 0.0
+
+const UNFOLD := {  # hands and arms first, the spine next, the hood last
+	"hand_r": Vector2(0.0, 0.45), "limbs": Vector2(0.0, 0.7), "limb_r": Vector2(0.0, 0.6),
+	"torso_c": Vector2(0.1, 0.7), "torso_r": Vector2(0.1, 0.7),
+	"spine": Vector2(0.25, 0.9), "spine_r": Vector2(0.25, 0.9), "head_r": Vector2(0.3, 0.9),
+	"ribs": Vector2(0.4, 1.0), "rib_len": Vector2(0.4, 1.0), "rib_r": Vector2(0.4, 1.0), "web_sag": Vector2(0.4, 1.0),
+}
+const FOLD := {  # hood and spine settle first, the arms tuck in last
+	"ribs": Vector2(0.0, 0.6), "rib_len": Vector2(0.0, 0.6), "rib_r": Vector2(0.0, 0.6), "web_sag": Vector2(0.0, 0.6),
+	"spine": Vector2(0.1, 0.7), "spine_r": Vector2(0.1, 0.7), "head_r": Vector2(0.1, 0.7),
+	"torso_c": Vector2(0.2, 0.8), "torso_r": Vector2(0.2, 0.8),
+	"limbs": Vector2(0.3, 1.0), "limb_r": Vector2(0.4, 1.0), "hand_r": Vector2(0.5, 1.0),
+}
+
+
+func _ready() -> void:
+	g = get_parent()
+	for a in OS.get_cmdline_user_args():
+		if a.begins_with("--out="):
+			out = a.substr(6)
+		if a.begins_with("--motion="):
+			clip = a.substr(9)
+	DirAccess.make_dir_recursive_absolute(out)
+	_run()
+
+
+func _run() -> void:
+	for i in 3:
+		await get_tree().process_frame
+	g.start_night(0)
+	for m in g.mimics:
+		m.queue_free()
+	g.mimics.clear()
+	g.move_interval = 99999.0
+	g.close_grace = 99999.0
+	g.touch_range = -1.0
+	g.pounce_range = -1.0
+	g.hud.visible = false
+	_build_stage()
+	rig = Node3D.new()
+	g.add_child(rig)
+	body = CreatureBody.new()
+	rig.add_child(body)
+	match clip:
+		"unfold": await _unfold()
+		"run": await _run_charge()
+		"wall": await _wall()
+		"chair": await _chair()
+	get_tree().quit()
+
+
+# ------------------------------------------------------------------ stage
+
+func _w(v: Vector3) -> Vector3:
+	return STAGE + v
+
+
+func _build_stage() -> void:
+	Props.solid(g, Vector3(7, 0.1, 7), _w(Vector3(0, -0.05, 0)), Props.mat("floor_wood"))
+	Props.box(g, Vector3(7, 3, 0.1), _w(Vector3(0, 1.5, -3.05)), Props.mat("wall_living"))
+	Props.box(g, Vector3(0.1, 3, 7), _w(Vector3(-3.55, 1.5, 0)), Props.mat("wall_living"))
+	Props.box(g, Vector3(0.1, 3, 7), _w(Vector3(3.55, 1.5, 0)), Props.mat("wall_living"))
+	Props.box(g, Vector3(7, 0.1, 7), _w(Vector3(0, 3.05, 0)), Props.mat("ceiling") if Props.MATS.has("ceiling") else Props.mat("wall_living"))
+	var l := OmniLight3D.new()
+	l.light_color = Color(1.0, 0.86, 0.66)
+	l.light_energy = 1.5
+	l.omni_range = 7.5
+	l.shadow_enabled = true
+	l.position = _w(Vector3(0.3, 2.6, 0.2))
+	g.add_child(l)
+	cam = Camera3D.new()
+	cam.fov = 70
+	g.add_child(cam)
+	cam.make_current()
+	# a torch in your hand, like in the game
+	var torch := SpotLight3D.new()
+	torch.light_color = Color(1.0, 0.95, 0.85)
+	torch.light_energy = 1.6
+	torch.spot_range = 9.0
+	torch.spot_angle = 27.0
+	torch.shadow_enabled = true
+	torch.position = Vector3(0.15, -0.25, 0)
+	cam.add_child(torch)
+
+
+func _prop(kind: String, at: Vector3) -> void:
+	var p := Props.build(kind)
+	p.position = _w(at)
+	g.add_child(p)
+	props.append(p)
+
+
+func _cam(eye: Vector3, look: Vector3) -> void:
+	cam.position = _w(eye)
+	cam.look_at(_w(look))
+	if shake > 0.0:
+		cam.position += Vector3(randf() - 0.5, randf() - 0.5, 0) * shake * 0.12
+		cam.rotation.z += (randf() - 0.5) * shake * 0.05
+
+
+# ------------------------------------------------------------------ creature
+
+func _skin(kind: String, wall := false) -> void:
+	if kind == "flesh":
+		body.set_skin({})
+	elif wall:
+		var m := {}
+		for r in ["torso", "spine", "head", "ribs", "web", "limbs", "hands"]:
+			m[r] = "wall_living"
+		body.set_skin(m)
+	else:
+		body.set_skin(Poses.skin(kind))
+	for m in body.all_mats():
+		m.set_shader_parameter("flesh_cut", -10.0)
+		if wall:
+			m.set_shader_parameter("texel_size", 0.0625)
+			m.set_shader_parameter("world_tex", 1.0)
+			m.set_shader_parameter("tex_offset", _w(Vector3(0, 1.5, -3.05)))
+
+
+func _drain(v: float) -> void:
+	for m in body.all_mats():
+		m.set_shader_parameter("flesh_mix", v)
+		m.set_shader_parameter("mimic_origin", rig.global_position)
+		m.set_shader_parameter("mimic_face", rig.global_transform.basis.z)
+
+
+func _breathe(t: float) -> void:
+	rig.scale = Vector3(1.0, 1.0 + 0.006 * sin(t * 1.8), 1.0)
+	for m in body.all_mats():
+		m.set_shader_parameter("pulse", 0.5 + 0.5 * sin(t * 1.8))
+
+
+func _place(at: Vector3, yaw: float) -> void:
+	rig.position = _w(at)
+	rig.rotation.y = yaw
+
+
+func _face(dir: Vector3) -> float:
+	return atan2(dir.x, dir.z)
+
+
+## Crawl along `pts` (a polyline) at `speed`; returns [position, yaw, done].
+func _along(pts: Array, dist: float) -> Array:
+	var d := dist
+	for i in pts.size() - 1:
+		var a: Vector3 = pts[i]
+		var b: Vector3 = pts[i + 1]
+		var seg := a.distance_to(b)
+		if d <= seg:
+			return [a.lerp(b, d / seg), _face(b - a), false]
+		d -= seg
+	var n := pts.size()
+	return [pts[n - 1], _face(pts[n - 1] - pts[n - 2]), true]
+
+
+func _gait(dt: float, speed: float, stride := 0.22) -> void:
+	phase += speed * dt / (stride * 4.0) * TAU
+
+
+func _snap() -> void:
+	await RenderingServer.frame_post_draw
+	var img := get_viewport().get_texture().get_image()
+	img.save_png("%s/%s_%04d.png" % [out, clip, frame])
+	frame += 1
+
+
+func _black(n: int) -> void:
+	var cl := CanvasLayer.new()
+	var r := ColorRect.new()
+	r.color = Color.BLACK
+	r.set_anchors_preset(Control.PRESET_FULL_RECT)
+	cl.add_child(r)
+	g.add_child(cl)
+	for i in n:
+		await _snap()
+
+
+# ------------------------------------------------------------------ clips
+
+## A plant beside a real plant unfolds into its true shape, crawls across
+## and folds itself into a floor lamp.
+func _unfold() -> void:
+	_prop("plant", Vector3(-1.6, 0, -2.4))
+	var a := Vector3(-0.4, 0, -2.3)
+	var b := Vector3(1.7, 0, -2.4)
+	var path := [a + Vector3(0, 0, 0.5), Vector3(0.6, 0, -1.2), b + Vector3(0, 0, 0.4), b]
+	_skin("plant")
+	var plant := Poses.plant()
+	var lamp := Poses.lamp()
+	var yaw := 0.0
+	var pos := a
+	var walked := 0.0
+	var dt := 1.0 / FPS
+	var t := 0.0
+	var crawl_at_fold := {}
+	while t < 10.0:
+		var eye := Vector3(0.1, CAM_EYE, 0.7)
+		_cam(eye, Vector3(0.1, 0.6, -2.3))
+		if t < 1.2:
+			body.apply(plant)
+			_drain(0.0)
+		elif t < 2.1:  # the colour drains out of it in blotches
+			body.apply(plant)
+			_drain(smoothstep(1.2, 2.1, t))
+		elif t < 3.5:  # it unfolds, facing you
+			var u := (t - 2.1) / 1.4
+			body.eyes_front = u > 0.55
+			body.apply(CreatureBody.blend_bones(plant, Poses.crawl(0.0), u, UNFOLD))
+			pos = a.lerp(a + Vector3(0, 0, 0.5), smoothstep(0.5, 1.0, u))
+			_drain(1.0)
+		elif t < 4.0:  # a beat: it looks at you
+			body.apply(Poses.crawl(0.0))
+		elif t < 7.0:
+			walked += 1.25 * dt
+			var r := _along(path, walked)
+			pos = r[0]
+			yaw = lerp_angle(yaw, r[1], 0.35)
+			_gait(dt, 1.25)
+			body.apply(Poses.crawl(phase))
+			if r[2]:
+				t = maxf(t, 6.99)
+		elif t < 7.5:  # turns its back to the wall
+			yaw = lerp_angle(yaw, 0.0, 0.3)
+			_gait(dt, 0.6)
+			crawl_at_fold = Poses.crawl(phase)
+			body.apply(crawl_at_fold)
+			if t + dt >= 7.5:
+				_skin("lamp")
+				_drain(1.0)
+		elif t < 8.8:  # folds into a lamp
+			yaw = 0.0
+			var u := (t - 7.5) / 1.3
+			body.eyes_front = u < 0.45
+			body.apply(CreatureBody.blend_bones(crawl_at_fold, lamp, u, FOLD))
+		elif t < 9.4:  # and the lamp's colours seep back in
+			body.apply(lamp)
+			_drain(1.0 - smoothstep(8.8, 9.4, t))
+		else:
+			_drain(0.0)
+		_place(pos, yaw)
+		_breathe(t)
+		if t >= 2.1 and t < 9.4:
+			for m in body.all_mats():
+				m.set_shader_parameter("mimic_origin", rig.global_position)
+		await _snap()
+		t += dt
+
+
+## Its true form scuttling round the room, then it turns and comes for you.
+func _run_charge() -> void:
+	_skin("flesh")
+	_drain(1.0)
+	body.eyes_front = true
+	var dt := 1.0 / FPS
+	var t := 0.0
+	var centre := Vector3(0, 0, -1.0)
+	var rad := 1.6
+	var ang := PI
+	var pos := centre + Vector3(cos(ang), 0, sin(ang)) * rad
+	var yaw := 0.0
+	var eye := Vector3(0, CAM_EYE, 3.0)
+	var rear_from := {}
+	var reared := 0.0
+	var look := Vector3(0, 0.75, -1.0)
+	while t < 6.4:
+		if t < 3.4:  # laps the room, fast and low
+			ang -= 3.1 / rad * dt
+			var np := centre + Vector3(cos(ang), 0, sin(ang)) * rad
+			yaw = lerp_angle(yaw, _face(np - pos), 0.5)
+			pos = np
+			_gait(dt, 3.1, 0.3)
+			body.apply(Poses.crawl(phase, 0.3, 0.22))
+		elif t < 3.9:  # skids round to face you
+			var to := eye - pos
+			to.y = 0
+			yaw = lerp_angle(yaw, _face(to), 0.35)
+			_gait(dt, 0.8, 0.3)
+			body.apply(Poses.crawl(phase, 0.3, 0.22))
+		elif reared == 0.0:  # charges
+			var to := eye - pos
+			to.y = 0
+			yaw = _face(to)
+			pos += to.normalized() * 4.6 * dt
+			_gait(dt, 4.6, 0.32)
+			body.apply(Poses.crawl(phase, 0.32, 0.26))
+			if to.length() < 2.9:
+				reared = t
+				rear_from = Poses.crawl(phase, 0.32, 0.26)
+		else:  # rears up into your face
+			var u := (t - reared) / 0.3
+			var to := eye - pos
+			to.y = 0
+			if to.length() > 2.0:
+				pos += to.normalized() * 2.5 * dt
+			body.apply(CreatureBody.blend_bones(rear_from, Poses.rear(), minf(u, 1.0)))
+			shake = clampf(u, 0.0, 1.0)
+			if t - reared > 0.75:
+				_place(pos, yaw)
+				await _black(8)
+				return
+		var bob := absf(sin(phase)) * 0.05 if reared == 0.0 else 0.0
+		_place(pos + Vector3(0, bob, 0), yaw)
+		_breathe(t)
+		if t > 3.4:  # your eyes snap to it
+			var want := pos + Vector3(0, 0.6 if reared == 0.0 else 1.3, 0)
+			look = look.lerp(want, 0.25)
+		_cam(eye, look)
+		await _snap()
+		t += dt
+
+
+## It crawls into the corner, climbs the wall backwards and flattens into
+## the wallpaper. Then you walk up to it.
+func _wall() -> void:
+	_skin("flesh")
+	_drain(1.0)
+	body.eyes_front = true
+	var dt := 1.0 / FPS
+	var t := 0.0
+	var spot := Vector3(-2.35, 0, -3.0)
+	var path := [Vector3(1.4, 0, -0.4), Vector3(-1.0, 0, -1.4), spot + Vector3(0, 0, 0.75)]
+	var pos: Vector3 = path[0]
+	var yaw := 0.0
+	var walked := 0.0
+	var from := {}
+	var flat := Poses.wall_flat()
+	var arrive := 99.0
+	while t < 10.5:
+		var eye := Vector3(-0.6, CAM_EYE, 1.4)
+		var look := Vector3(-2.2, 1.0, -2.9)
+		if t < arrive:
+			walked += 1.4 * dt
+			var r := _along(path, walked)
+			pos = r[0]
+			yaw = lerp_angle(yaw, r[1], 0.35)
+			_gait(dt, 1.4)
+			body.apply(Poses.crawl(phase))
+			if r[2]:
+				arrive = t
+		elif t < arrive + 0.6:  # turns round, back to the wall
+			yaw = lerp_angle(yaw, 0.0, 0.3)
+			_gait(dt, 0.7)
+			from = Poses.crawl(phase)
+			body.apply(from)
+		elif t < arrive + 2.0:  # backs up and climbs, spreading flat
+			yaw = 0.0
+			var u := (t - arrive - 0.6) / 1.4
+			pos = (spot + Vector3(0, 0, 0.75)).lerp(spot, smoothstep(0.0, 0.7, u))
+			body.eyes_front = u < 0.5
+			body.apply(CreatureBody.blend_bones(from, flat, u, FOLD))
+			if t + dt >= arrive + 2.0:
+				_skin("wall", true)
+				_drain(1.0)
+		elif t < arrive + 3.0:  # the wallpaper's stripes seep into its hide
+			body.apply(flat)
+			_drain(1.0 - smoothstep(arrive + 2.0, arrive + 3.0, t))
+		else:
+			_drain(0.0)
+			# hold, then walk up to the corner
+			var u := smoothstep(arrive + 4.2, arrive + 6.6, t)
+			eye = eye.lerp(Vector3(-1.9, CAM_EYE, -0.9), u)
+			look = look.lerp(Vector3(-2.6, 1.25, -3.0), u)
+		_place(pos, yaw)
+		_breathe(t)
+		for m in body.all_mats():
+			m.set_shader_parameter("mimic_origin", rig.global_position)
+		_cam(eye, look)
+		await _snap()
+		t += dt
+
+
+## It crawls in beside the dust-sheeted armchair and folds into a second one.
+func _chair() -> void:
+	_prop("armchair", Vector3(-1.2, 0, -2.3))
+	_skin("flesh")
+	_drain(1.0)
+	body.eyes_front = true
+	var dt := 1.0 / FPS
+	var t := 0.0
+	var spot := Vector3(0.4, 0, -2.3)
+	var path := [Vector3(2.4, 0, 0.2), Vector3(1.4, 0, -1.0), spot + Vector3(0, 0, 0.4), spot]
+	var pos: Vector3 = path[0]
+	var yaw := 0.0
+	var walked := 0.0
+	var from := {}
+	var chair := Poses.armchair()
+	var arrive := 99.0
+	while t < 9.0:
+		if t < arrive:
+			walked += 1.3 * dt
+			var r := _along(path, walked)
+			pos = r[0]
+			yaw = lerp_angle(yaw, r[1], 0.35)
+			_gait(dt, 1.3)
+			body.apply(Poses.crawl(phase))
+			if r[2]:
+				arrive = t
+		elif t < arrive + 0.6:
+			yaw = lerp_angle(yaw, 0.0, 0.3)
+			_gait(dt, 0.7)
+			from = Poses.crawl(phase)
+			body.apply(from)
+		elif t < arrive + 2.0:
+			yaw = 0.0
+			var u := (t - arrive - 0.6) / 1.4
+			body.eyes_front = u < 0.5
+			body.apply(CreatureBody.blend_bones(from, chair, u, FOLD))
+			if t + dt >= arrive + 2.0:
+				_skin("armchair")
+				_drain(1.0)
+		elif t < arrive + 3.0:
+			body.apply(chair)
+			_drain(1.0 - smoothstep(arrive + 2.0, arrive + 3.0, t))
+		else:
+			_drain(0.0)
+		_place(pos, yaw)
+		_breathe(t)
+		for m in body.all_mats():
+			m.set_shader_parameter("mimic_origin", rig.global_position)
+		_cam(Vector3(-0.3, CAM_EYE, 1.6), Vector3(-0.35, 0.55, -2.3))
+		await _snap()
+		t += dt

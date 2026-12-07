@@ -180,6 +180,9 @@ func _ready() -> void:
 
 	if "--shots" in OS.get_cmdline_user_args():
 		add_child(preload("res://scripts/dev_shots.gd").new())
+	for a in OS.get_cmdline_user_args():
+		if a.begins_with("--motion="):
+			add_child(load("res://scripts/dev_motion.gd").new())
 
 
 func flat_dist(a: Vector3, b: Vector3) -> float:

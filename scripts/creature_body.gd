@@ -41,6 +41,9 @@ func _init() -> void:
 		_add("limbs", _cyl())
 		_add("hands", _sphere())
 	web_mesh = MeshInstance3D.new()
+	# both sides are real faces; letting them cast shadows makes the back
+	# face shadow the front one and the hood goes black
+	web_mesh.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(web_mesh)
 	parts.web.append(web_mesh)
 	for i in 3:
@@ -188,3 +191,55 @@ static func _lerp_any(a, b, t: float):
 			r.append(_lerp_any(a[i], b[i], t))
 		return r
 	return b if t > 0.5 else a
+
+
+## Blend like a skeleton, not a morph: chains keep their bone lengths and
+## swing joint by joint. `stagger` maps a pose key to Vector2(start, end)
+## inside 0..1, so parts can move in sequence (hands first, hood last...).
+static func blend_bones(a: Dictionary, b: Dictionary, t: float, stagger := {}) -> Dictionary:
+	var out := {}
+	for k in a.keys():
+		var tt := t
+		if stagger.has(k):
+			var w: Vector2 = stagger[k]
+			tt = clampf((t - w.x) / maxf(w.y - w.x, 0.001), 0.0, 1.0)
+		tt = smoothstep(0.0, 1.0, tt)
+		if k == "spine":
+			out[k] = _chain_blend(a[k], b[k], tt)
+		elif k == "limbs":
+			var ls := []
+			for i in (a[k] as Array).size():
+				ls.append(_chain_blend(a[k][i], b[k][i], tt))
+			out[k] = ls
+		elif k == "ribs":
+			var rs := []
+			for i in (a[k] as Array).size():
+				rs.append(swing((a[k][i] as Vector3).normalized(), (b[k][i] as Vector3).normalized(), tt))
+			out[k] = rs
+		else:
+			out[k] = _lerp_any(a[k], b[k], tt)
+	return out
+
+
+static func _chain_blend(pa: Array, pb: Array, t: float) -> Array:
+	var p: Vector3 = (pa[0] as Vector3).lerp(pb[0], t)
+	var pts := [p]
+	for i in pa.size() - 1:
+		var da: Vector3 = pa[i + 1] - pa[i]
+		var db: Vector3 = pb[i + 1] - pb[i]
+		var len := lerpf(da.length(), db.length(), t)
+		p = p + swing(da.normalized(), db.normalized(), t) * len
+		pts.append(p)
+	return pts
+
+
+## Rotate unit vector a toward b by fraction t (safe for opposite vectors).
+static func swing(a: Vector3, b: Vector3, t: float) -> Vector3:
+	var axis := a.cross(b)
+	if axis.length() < 0.001:
+		if a.dot(b) > 0.0:
+			return a
+		axis = a.cross(Vector3.UP)
+		if axis.length() < 0.001:
+			axis = a.cross(Vector3.RIGHT)
+	return a.rotated(axis.normalized(), a.angle_to(b) * t)

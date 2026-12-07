@@ -20,6 +20,11 @@ uniform vec3 mimic_origin = vec3(0.0);
 uniform vec3 mimic_face = vec3(0.0, 0.0, 1.0);
 uniform float flesh_cut = -0.02;
 uniform float flesh_all = 0.0;   // 1 = fully exposed
+// 0..1: the hide's colour drains away in blotches (0 = all disguise)
+uniform float flesh_mix = 0.0;
+// pattern pinned to the world, so a hide pressed on a wall lines up with it
+uniform float world_tex = 0.0;
+uniform vec3 tex_offset = vec3(0.0);
 uniform float pulse = 0.0;       // breathing, 0..1
 uniform vec3 flesh_color : source_color = vec3(0.6, 0.45, 0.42);
 uniform vec3 flesh_dark : source_color = vec3(0.33, 0.17, 0.17);
@@ -83,6 +88,10 @@ void vertex() {
 
 void fragment() {
 	vec2 uv = face_uv(opos, onrm) / texel_size;
+	if (world_tex > 0.5) {
+		vec3 wp = wpos - tex_offset;
+		uv = (abs(mimic_face.x) > 0.5 ? wp.zy : wp.xy) / texel_size;
+	}
 	vec2 cell = floor(uv);
 	float h = hash(cell);
 	vec3 col = base_color;
@@ -118,6 +127,7 @@ void fragment() {
 		col = mix(col, flesh_dark, step(seam, 0.02) * 0.8 * near);
 		col = mix(col, flesh_dark, step(abs(d - flesh_cut), 0.03) * near);
 		float f = max(step(d, flesh_cut), flesh_all);
+		f = max(f, step(vnoise(cell * 0.11 + 5.0) * 0.9 + 0.05, flesh_mix));
 		col = mix(col, flesh(cell), f);
 	}
 	ALBEDO = col;

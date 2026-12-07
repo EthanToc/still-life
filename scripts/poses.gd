@@ -184,7 +184,7 @@ static func laundry() -> Dictionary:
 
 ## Its own shape, moving: low on four arms, spine stretched forward with
 ## the head leading, hood folded shut along its back. `phase` drives the gait.
-static func crawl(phase: float) -> Dictionary:
+static func crawl(phase: float, stride := 0.22, lift := 0.16) -> Dictionary:
 	var spine := _chain(Vector3(0, 0.42, 0.22), [Vector3(0, 0.25, 1), Vector3(0, 0.05, 1), Vector3(0, -0.25, 1)], SPINE_SEG)
 	var ribs := []
 	for i in 6:
@@ -196,7 +196,7 @@ static func crawl(phase: float) -> Dictionary:
 		var f: Vector3 = feet[j]
 		var sh := Vector3(f.x * 0.24, 0.42, f.z * 0.22)
 		var ph := phase + (PI if j == 1 or j == 2 else 0.0)
-		var step := Vector3(0, maxf(sin(ph), 0.0) * 0.16, cos(ph) * 0.22)
+		var step := Vector3(0, maxf(sin(ph), 0.0) * lift, cos(ph) * stride)
 		var foot := Vector3(f.x * 0.75, 0.02, f.z * 0.45) + step
 		# knee/elbow sits up and out, like a spider's
 		var elbow := sh + ((sh + foot) * 0.5 + Vector3(f.x * 0.25, 0.45, 0) - sh).normalized() * LIMB_SEG
@@ -227,6 +227,30 @@ static func rear() -> Dictionary:
 		"spine": spine, "spine_r": 0.06,
 		"head_r": Vector3(0.16, 0.13, 0.15), "ribs": ribs, "rib_len": 0.5, "rib_r": 0.03, "web_sag": 0.25,
 		"limbs": limbs, "limb_r": 0.06, "hand_r": Vector3(0.1, 0.06, 0.12),
+	}
+
+
+## Flattened against a wall (wall behind it, room in front = +Z). The torso
+## presses into a thin slab, the spine runs up and sideways into the corner
+## (head tucked in, eyes to the wall), hood and limbs splay flat on the paper.
+static func wall_flat() -> Dictionary:
+	var z := 0.06
+	var spine := _chain(Vector3(0, 1.38, z), [Vector3(-0.5, 1, 0), Vector3(-1, 0.3, 0), Vector3(-1, -0.4, 0)], SPINE_SEG)
+	var ribs := []
+	for i in 6:
+		var a := deg_to_rad(80.0 + i * 36.0)
+		ribs.append(Vector3(cos(a), sin(a), 0.0))
+	var limbs := [
+		_limb(Vector3(-0.22, 1.25, z), Vector3(-1, 0.7, 0), Vector3(-0.2, 1, 0)),
+		_limb(Vector3(0.22, 1.25, z), Vector3(1, 0.5, 0), Vector3(0.4, 1, 0)),
+		_limb(Vector3(-0.2, 0.85, z), Vector3(-0.8, -0.6, 0), Vector3(0.1, -1, 0)),
+		_limb(Vector3(0.2, 0.85, z), Vector3(0.9, -0.5, 0), Vector3(0.1, -1, 0)),
+	]
+	return {
+		"torso_c": Vector3(0, 1.05, z), "torso_r": Vector3(0.42, 0.44, 0.06),
+		"spine": spine, "spine_r": 0.045,
+		"head_r": Vector3(0.15, 0.12, 0.05), "ribs": ribs, "rib_len": RIB, "rib_r": 0.025, "web_sag": 0.1,
+		"limbs": limbs, "limb_r": 0.045, "hand_r": Vector3(0.11, 0.12, 0.03),
 	}
 
 
