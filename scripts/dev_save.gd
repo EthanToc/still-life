@@ -14,6 +14,10 @@ func _ready() -> void:
 
 func _run() -> void:
 	await get_tree().create_timer(8.0).timeout
+	if "--journal" in OS.get_cmdline_user_args():
+		await _journal()
+		get_tree().quit()
+		return
 	if get_tree().has_meta("savetest_expect"):
 		_check(get_tree().get_meta("savetest_expect"))
 		get_tree().quit()
@@ -90,3 +94,68 @@ func _check(e: Dictionary) -> void:
 	if absf(_door_angle("back") - float(e.back_door)) > 0.1:
 		fails.append("back door angle %.2f vs %.2f" % [_door_angle("back"), e.back_door])
 	print("SAVETEST " + ("OK" if fails.is_empty() else "FAIL: " + ", ".join(fails)))
+
+
+## `--savetest --journal [--out=DIR]`: each place to write, looked at from
+## where you'd stand (screenshots), a write that finishes, one broken off by a
+## chase, and a checkpoint from a solved puzzle.
+func _journal() -> void:
+	var out := "/tmp/journal"
+	for a in OS.get_cmdline_user_args():
+		if a.begins_with("--out="):
+			out = a.substr(6)
+	DirAccess.make_dir_recursive_absolute(out)
+	var sp: SavePoints = c.save_points
+	SaveGame.erase()
+	c.flags.gate_closed = true
+	c.t = 30.0
+	c.player.light_on = true
+	for s in SavePoints.SPOTS:
+		var at: Vector3 = s[1]
+		var stand := at + Vector3(0, 0, 0)
+		# stand 1.1 m off, on the open side, eyes on it
+		var best := Vector3.ZERO
+		for d in [Vector3(1.1, 0, 0), Vector3(-1.1, 0, 0), Vector3(0, 0, 1.1), Vector3(0, 0, -1.1)]:
+			var q := PhysicsRayQueryParameters3D.create(at + Vector3(0, 0.6, 0), at + Vector3(0, 0.6, 0) + d)
+			if c.player.get_world_3d().direct_space_state.intersect_ray(q).is_empty():
+				best = d
+				break
+		stand = at + best
+		stand.y = (3.0 if at.y > 2.0 else 0.2)
+		c.player.global_position = stand
+		c.player.velocity = Vector3.ZERO
+		var to := at - (stand + Vector3(0, 1.5, 0))
+		c.player.yaw = atan2(-to.x, -to.z)
+		c.player.pitch = atan2(to.y, Vector2(to.x, to.z).length())
+		await get_tree().create_timer(1.0).timeout
+		print("SAVETEST spot ", s[0], " prompt='", c.ui.prompt.text, "' focus=", c.focus.id if c.focus != null else "none")
+		await RenderingServer.frame_post_draw
+		get_tree().root.get_texture().get_image().save_png("%s/%s.png" % [out, s[0]])
+	# without the journal
+	sp.use("journal_desk")
+	print("SAVETEST no journal: writing=", sp.writing, " saved=", SaveGame.exists())
+	c._give("journal", "Casey's journal", "item")
+	sp.use("journal_desk")
+	await get_tree().create_timer(SavePoints.WRITE_SECS + 0.5).timeout
+	print("SAVETEST wrote: saved=", SaveGame.exists(), " say='", c.ui.message.text, "'")
+	SaveGame.erase()
+	# broken off by a chase
+	var fx: Node = null
+	for n in c.get_children():
+		if n.get_script() == load("res://scripts/chase_fx.gd"):
+			fx = n
+	sp.use("journal_desk")
+	await get_tree().create_timer(1.0).timeout
+	fx._arm()
+	fx._start("chase")
+	await get_tree().create_timer(3.0).timeout
+	print("SAVETEST interrupted: writing='", sp.writing, "' saved=", SaveGame.exists(), " player enabled=", c.player.enabled)
+	fx.state = "idle"
+	await get_tree().create_timer(0.5).timeout
+	# checkpoint
+	c._give("cellar_key", "Cellar key", "item")
+	await get_tree().create_timer(0.5).timeout
+	print("SAVETEST checkpoint: saved=", SaveGame.exists())
+	var ok: bool = SaveGame.exists()
+	SaveGame.erase()
+	print("SAVETEST JOURNAL " + ("OK" if ok else "FAIL"))

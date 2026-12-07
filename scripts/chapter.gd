@@ -47,6 +47,7 @@ const DIRT_ROOMS := ["cellar", "root_cellar", "stair_foot", "coal_room", "crawls
 	"barn", "coop", "woodshed", "garage", "greenhouse"]
 var hands: Hands
 var _loading := false
+var save_points: SavePoints
 var _over_t := 8.0            # crawlspace: seconds until the next steps cross overhead
 var _over := {}               # the steps crossing now: {pos, dir, n, t}
 var _dimmed := {}             # crack mesh -> seconds left in shadow
@@ -137,6 +138,8 @@ func _ready() -> void:
 		SaveGame.taken.clear()
 		_give("postcard", "Postcard from Casey", "note")
 		ui.title_card("Penner farm", "Harlow County, December. Dusk.\nCasey's last postcard came from here.", 3.5)
+	save_points = SavePoints.new()
+	add_child(save_points)
 	add_child(load("res://scripts/creature_viewer.gd").new())
 	add_child(load("res://scripts/chase_fx.gd").new())
 	add_child(load("res://scripts/grab_scare.gd").new())
@@ -497,6 +500,9 @@ func _interact() -> void:
 
 
 func _use(id: String) -> void:
+	if id.begins_with("journal_"):
+		save_points.use(id)
+		return
 	var cut: bool = flags.get("power_cut", false)
 	match id:
 		"car":
@@ -576,6 +582,9 @@ func _use(id: String) -> void:
 				ui.say("Locked. The deadbolt is newer than the door.")
 		"casey_bag":
 			_give("casey_bag", "Work order (Casey's bag)", "note")
+			if not has("journal"):
+				_give("journal", "Casey's journal", "item", "Casey's journal, half full. Sit somewhere quiet to write in it (that saves).")
+				flags.after_read = func(): ui.say("Under the work order: Casey's journal. You keep it. Sit somewhere quiet and you can write in it.", 5.0)
 			_read("casey_bag")
 		"inventory":
 			_give("inventory", "Orla's ledger page", "note")
