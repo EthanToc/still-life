@@ -554,7 +554,7 @@ func _upstairs() -> void:
 	prop("plant", Vector3(-1.8, y, -11.4))
 	# a chair on the landing that shouldn't be there
 	# (in the corner by the window, clear of the walkway beside the stairwell)
-	_chair(Vector3(-0.8, y, -11.3), 0.0)
+	info["landing_chair"] = _chair(Vector3(-0.8, y, -11.3), 0.0)
 	inter("landing_window", Vector3(0.0, y + 1.5, -11.7), "Look out of the window")
 	# the attic hatch in the landing ceiling
 	door("attic", Vector3(0, y + H - 0.03, -1.0), Vector3(0.9, 0.06, 0.9))

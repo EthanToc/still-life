@@ -583,6 +583,19 @@ func _power_cut() -> void:
 	tw.tween_callback(func(): _set_power(false); _play(snd.pop, -2.0))
 	tw.tween_interval(1.2)
 	tw.tween_callback(func(): ui.say("The power's gone. All of it. The gate won't open without it.", 5.0))
+	# in the dark, upstairs, the landing chair moves: to the top of the
+	# stairs, facing whoever comes up. One soft scrape overhead.
+	tw.tween_interval(4.0)
+	tw.tween_callback(_move_landing_chair)
+
+
+func _move_landing_chair() -> void:
+	var c: Node3D = info.landing_chair
+	if player.global_position.y > 2.0:
+		return  # never while you're up there
+	_play(snd.creak, -16.0, c.global_position)
+	c.position = Vector3(0.9, c.position.y, -10.7)
+	c.rotation.y = 0.0
 
 
 func _set_power(on: bool) -> void:
