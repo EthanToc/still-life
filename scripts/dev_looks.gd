@@ -46,7 +46,7 @@ func _eyes() -> void:
 	body.eyes_open = true
 	body.apply(Poses.stand())
 	var to := atan2(-(body.global_position.x - me.x), -(body.global_position.z - me.z))
-	for k in [["a_on_it", -0.4], ["b_beside", -0.05], ["c_further", 0.15], ["d_far_off", 0.35], ["d_torch_off", 0.0]]:
+	for k in [["a_on_it", -0.4], ["b_beside", -0.05], ["c_further", 0.35], ["d_far_off", 0.7], ["d_torch_off", 0.0]]:
 		p.light_on = k[0] != "d_torch_off"
 		await _at(me, to + k[1], -0.1)
 		await _shot("eyes_" + k[0], 2.0)

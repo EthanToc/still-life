@@ -1,7 +1,6 @@
 extends Node
 ## Visual extras that sit on top of the game: the torch's beam pattern (fed to
-## pixel_lit.gdshader through global uniforms), dust drifting in the beam, a
-## faint haze along it, and moonlight through the windows (a pale pane and a
+## pixel_lit.gdshader through global uniforms), a faint haze along it, and moonlight through the windows (a pale pane and a
 ## patch on the floor, mullion cross and all) once night falls.
 ## Added by chapter.gd (and main.gd); reads the parent's `player` and `info`.
 
@@ -12,7 +11,6 @@ const MOON_TINT := Color(0.55, 0.64, 0.85)
 var player: Player
 var info: Dictionary
 var _haze: MeshInstance3D
-var _dust: CPUParticles3D
 var _moon_level := 0.0
 var _glints := {}   # CreatureBody -> [MeshInstance3D x3]
 var _glint_mat: ShaderMaterial
@@ -24,7 +22,6 @@ func _ready() -> void:
 	info = p.info if "info" in p and p.info is Dictionary else {}
 	player.flashlight.light_specular = TORCH_SPEC
 	_make_haze()
-	_make_dust()
 	if info.has("windows"):
 		_make_windows()
 
@@ -37,7 +34,6 @@ func _process(_delta: float) -> void:
 	RenderingServer.global_shader_parameter_set("flash_dir", -b.z.normalized())
 	RenderingServer.global_shader_parameter_set("flash_up", b.y.normalized())
 	_haze.visible = on
-	_dust.global_position = player.camera.global_position
 	var p := get_parent()
 	var night: float = p.night if "night" in p else 1.0
 	_moon_level = smoothstep(0.35, 0.95, night)
@@ -96,55 +92,6 @@ func _make_haze() -> void:
 	_haze.rotation.x = -PI * 0.5
 	_haze.position = Vector3(0, 0, -HAZE_LEN * 0.5)
 	player.flashlight.add_child(_haze)
-
-
-const DUST_SHADER := """
-shader_type spatial;
-render_mode unshaded, blend_add, depth_draw_never, shadows_disabled, cull_disabled;
-global uniform vec3 flash_pos;
-global uniform vec3 flash_dir;
-varying float lit;
-void vertex() {
-	vec3 p = MODEL_MATRIX[3].xyz;
-	vec3 d = p - flash_pos;
-	float dist = length(d);
-	float ca = dot(d / max(dist, 1e-3), flash_dir);
-	float r = acos(clamp(ca, -1.0, 1.0)) / radians(26.0);
-	lit = (1.0 - smoothstep(0.75, 1.0, r)) * smoothstep(0.25, 0.6, dist) * (1.0 - smoothstep(1.5, 4.5, dist));
-	lit *= 0.6 + 0.6 * exp(-r * r / 0.05);
-}
-void fragment() {
-	if (lit < 0.03) discard;
-	ALBEDO = vec3(1.0, 0.92, 0.78) * lit * 1.3;
-}
-"""
-
-
-func _make_dust() -> void:
-	_dust = CPUParticles3D.new()
-	_dust.amount = 260
-	_dust.lifetime = 9.0
-	_dust.preprocess = 9.0
-	_dust.local_coords = false
-	_dust.emission_shape = CPUParticles3D.EMISSION_SHAPE_BOX
-	_dust.emission_box_extents = Vector3(3.0, 1.6, 3.0)
-	_dust.direction = Vector3(0, 1, 0)
-	_dust.spread = 180.0
-	_dust.initial_velocity_min = 0.01
-	_dust.initial_velocity_max = 0.05
-	_dust.gravity = Vector3(0, -0.004, 0)
-	_dust.damping_min = 0.0
-	_dust.damping_max = 0.01
-	var q := BoxMesh.new()
-	q.size = Vector3.ONE * 0.009
-	var sh := Shader.new()
-	sh.code = DUST_SHADER
-	var m := ShaderMaterial.new()
-	m.shader = sh
-	q.material = m
-	_dust.mesh = q
-	_dust.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	add_child(_dust)
 
 
 # ------------------------------------------------------------ moonlight
@@ -363,8 +310,10 @@ func _eyeshine(torch_on: bool) -> void:
 			var dist := to_cam.length()
 			var d := e - fpos
 			var r := acos(clampf(d.normalized().dot(fdir), -1.0, 1.0)) / deg_to_rad(27.0)
-			var reach := smoothstep(2.1, 1.05, r)
-			var direct := 1.0 - 0.55 * smoothstep(0.95, 0.6, r)
+			# the faint spill reaches well past the beam's rim, out to the
+			# dark edges of the screen; straight in the beam it's weaker
+			var reach := smoothstep(3.4, 2.6, r)
+			var direct := 1.0 - 0.6 * smoothstep(1.0, 0.6, r)
 			var facing := smoothstep(0.35, 0.85, body.eye_fwd.dot(to_cam / maxf(dist, 0.001)))
 			var rng := 1.0 - smoothstep(7.0, 14.0, dist)
 			var near := smoothstep(1.2, 2.5, dist)   # up close you just see the eye
@@ -374,7 +323,7 @@ func _eyeshine(torch_on: bool) -> void:
 			g.visible = glow > 0.04
 			if not g.visible:
 				continue
-			(g.material_override as ShaderMaterial).set_shader_parameter("glow", glow * 1.3)
+			(g.material_override as ShaderMaterial).set_shader_parameter("glow", glow * 1.7)
 			# a little toward you so the brow doesn't hide it; about one game
 			# pixel big whatever the distance
 			g.global_position = e + to_cam / dist * 0.06
