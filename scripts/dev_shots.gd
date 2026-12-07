@@ -48,6 +48,9 @@ func _sitter(spot: int, kind: String) -> Mimic:
 
 
 func _run() -> void:
+	if "--watch" in OS.get_cmdline_user_args():
+		await _watching()
+		return
 	if "--probe" in OS.get_cmdline_user_args():
 		await _probe()
 		return
@@ -372,6 +375,71 @@ func _acts() -> void:
 
 
 ## A hunt seen from inside the wardrobe, then from under the bed, plus a lure.
+## Watching: it goes to stand in a dark doorway and watch you; you look
+## round with the torch beam off to one side, then put it right on it.
+## Frames w_000.. for a GIF; prints what it did.
+func _watching() -> void:
+	await _frames(3)
+	g.brain.forget()
+	g.start_night(0)
+	for m in g.mimics:
+		m.queue_free()
+	g.mimics.clear()
+	g.spot_owner.clear()
+	g.spawn_times.clear()
+	g.move_interval = 99999.0
+	g.close_grace = 99999.0
+	g.hunt_cd = 99999.0
+	g.elapsed = 30.0
+	for r in g.rooms:
+		g.room_on[r.id] = false
+	g._refresh_lights()
+	var m := _sitter(17, "armchair")
+	var me := Vector3(5.6, 0.05, -2.2)
+	await _look(me, Vector3(8.0, 1.4, -2.2))   # in the bedroom, facing the far wall
+	g.player.enabled = false
+	var eye0: Vector3 = g.player.camera.global_position
+	for id in g.nav_pos:
+		var q: Vector3 = g.nav_pos[id]
+		var r = g.room_at(q)
+		print("node %s %s room=%s d=%.1f los=%s seen=%s" % [id, q, r.id if r != null else "-", g.flat_dist(q, eye0), g.has_line_of_sight(q + Vector3(0, 1.6, 0)), g.is_point_seen(q + Vector3(0, 1.0, 0))])
+	var tries := 0
+	g.watch_cd = 0.0
+	while not m._maybe_watch() and tries < 200:
+		g.watch_cd = 0.0
+		tries += 1
+	print("watch errand: %s, heading for %s" % [m.errand, m.path[m.path.size() - 1] if m.path.size() > 0 else "-"])
+	var t := 0.0
+	while m.state != m.State.WATCHING and t < 20.0:
+		await get_tree().create_timer(0.2).timeout
+		t += 0.2
+	print("watching at %s after %.1f s" % [m.global_position, t])
+	var at := m.global_position + Vector3(0, 1.5, 0)
+	var eye: Vector3 = g.player.camera.global_position
+	var d: Vector3 = at - eye
+	var yaw_on := atan2(-d.x, -d.z)
+	var pitch_on := atan2(d.y, Vector2(d.x, d.z).length())
+	var n := 0
+	for f in 90:
+		var k := 0.0
+		if f < 25:
+			k = lerpf(1.6, 0.6, f / 25.0)       # turning round, beam off to the side
+		elif f < 50:
+			k = 0.6                               # eyes in the dark, beam beside it
+		else:
+			k = lerpf(0.6, 0.0, minf((f - 50) / 6.0, 1.0))  # light right on it
+		g.player.yaw = yaw_on + k
+		g.player.pitch = pitch_on
+		await get_tree().create_timer(0.066).timeout
+		await _shot("w_%03d" % n)
+		n += 1
+		if f % 10 == 0:
+			print("f%d state=%s watch_t=%.1f" % [f, m.state, m.watch_t])
+		if f == 60:
+			print("after the light: state=%s errand=%s" % [m.state, m.errand])
+	get_tree().quit()
+
+
 ## The touch probe from inside the wardrobe: first visit you hold your
 ## breath and it misses; it comes back, and this time the hand reaches the
 ## back. Frames p_000.. for a GIF; prints each outcome.

@@ -28,6 +28,10 @@ var parts := {}        # region -> Array[MeshInstance3D]
 var mats := {}         # region -> ShaderMaterial (per creature)
 var web_mesh: MeshInstance3D
 var eyes: Array = []
+## For eyeshine (the visuals side reads these): true while its eyes are
+## open and on you (true form: watching, prowling, chasing); false folded
+## into a disguise. eye_points() gives where the three eyes are, in world space.
+var eyes_open := false
 var pose: Dictionary = {}
 
 var _chest: MeshInstance3D
@@ -260,6 +264,13 @@ func set_skin(region_mats: Dictionary) -> void:
 				mi.set_surface_override_material(k, Props.mat("mouth"))
 			else:  # eyes and teeth
 				mi.set_surface_override_material(k, Props.mat("eye"))
+
+
+func eye_points() -> Array:
+	var out := []
+	for e in eyes:
+		out.append((e as Node3D).global_position)
+	return out
 
 
 func all_mats() -> Array:

@@ -14,7 +14,7 @@ extends Node3D
 ## if it sees you. When the hunt is over it goes silent and folds itself into
 ## a new spot, and you have to work out where.
 
-enum State { HIDING, CHARGING, POUNCING, GONE, CRAWLING, CAUGHT_OUT, REFOLDING, CHASING, HUNTING }
+enum State { HIDING, CHARGING, POUNCING, GONE, CRAWLING, CAUGHT_OUT, REFOLDING, CHASING, HUNTING, WATCHING }
 
 const MAX_HOP := 5.5      # it creeps prop by prop, never across the whole house
 const CRAWL_SPEED := 2.0
@@ -96,6 +96,10 @@ var _probe_scrape := 0.0
 var _strike_t := -1.0
 var _probed := {}         # spots probed this hunt
 var probes_on := {}       # spots probed this night (count)
+## Watching (Ethan, 2026-12-07): it slips to a dark doorway near you and
+## just watches, eyes catching your light. Put the beam on it and it bolts,
+## or tries to fold into something right there, in front of you.
+var watch_t := 0.0
 const PROBE_SECS := 3.8
 var _face := INF          # a way it turns to while it stands still
 
@@ -120,7 +124,7 @@ func _voice(stream: AudioStream, unit: float) -> AudioStreamPlayer3D:
 
 
 func moving() -> bool:
-	return state in [State.CRAWLING, State.CAUGHT_OUT, State.REFOLDING, State.CHASING, State.HUNTING]
+	return state in [State.CRAWLING, State.CAUGHT_OUT, State.REFOLDING, State.CHASING, State.HUNTING, State.WATCHING]
 
 
 func height() -> float:
@@ -232,7 +236,7 @@ func _process(delta: float) -> void:
 				close_unseen = 0.0
 			if tick <= 0.0:
 				tick = game.move_interval * randf_range(0.75, 1.25)
-				if not _maybe_errand():
+				if not _maybe_errand() and not _maybe_watch():
 					creep()
 		State.CHARGING:
 			if seen:
@@ -283,6 +287,10 @@ func _process(delta: float) -> void:
 			_chase(delta, dist)
 		State.HUNTING:
 			_hunt(delta)
+		State.WATCHING:
+			# only the middle of the beam counts: the spill just catches its eyes
+			_watch(delta, game.is_mimic_seen(self, 15.0), dist)
+	creature.eyes_open = state in [State.WATCHING, State.CRAWLING, State.HUNTING, State.CHASING, State.CAUGHT_OUT, State.CHARGING]
 	_hear_body()
 
 
@@ -418,6 +426,84 @@ func _maybe_errand() -> bool:
 	return true
 
 
+## Sometimes, instead of moving to a new disguise, it goes to stand in a
+## dark doorway near you and watches. It only picks a doorway it can reach
+## without being seen, in a room with the light off, that can see you.
+## Each time you catch it at it, it watches from further back.
+func _maybe_watch() -> bool:
+	if game.watch_cd > 0.0 or game.player.hidden != "" or randf() > 0.3:
+		return false
+	var eye: Vector3 = game.player.camera.global_position
+	var you = game.room_at(eye)
+	var far: float = 4.0 + minf(0.8 * game.brain.uses.get("caught_watching", 0), 3.0)
+	var picks := []
+	for id in game.nav_pos:
+		var q0: Vector3 = game.nav_pos[id]
+		var r = game.room_at(q0)
+		if r == you or game.room_lit(r):
+			continue
+		# from the doorway node, edge toward you until it can just see you
+		# round the frame, staying out of your room
+		var step: Vector3 = Vector3(eye.x - q0.x, 0, eye.z - q0.z).normalized() * 0.25
+		for k in 7:
+			var q: Vector3 = q0 + step * k
+			if game.room_at(q) == you and you != null:
+				break
+			var d: float = game.flat_dist(q, eye)
+			if d < far or d > far + 5.0:
+				break
+			if game.has_line_of_sight(q + Vector3(0, 1.6, 0)):
+				if not game.is_point_seen(q + Vector3(0, 1.0, 0)):
+					picks.append(q)
+				break
+	if picks.is_empty():
+		return false
+	game.watch_cd = randf_range(50.0, 80.0)
+	errand = "watch"
+	_start_path(picks.pick_random(), SNEAK_SPEED)
+	return true
+
+
+func _watch(delta: float, seen: bool, dist: float) -> void:
+	watch_t -= delta
+	_blend = minf(_blend + delta / 0.8, 1.0)
+	set_exposed(1.0)
+	var to: Vector3 = game.player.global_position - global_position
+	rotation.y = lerp_angle(rotation.y, atan2(to.x, to.z), minf(delta * 3.0, 1.0))
+	# stock still but for the head, now and then cocking to one side
+	var p := Poses.listen(sin(t * 0.37) * 0.15, 0.2 + 0.15 * sin(t * 0.23))
+	motion.drive(delta, CreatureBody.blend(_from_pose, p, _blend) if _blend < 1.0 else p, 1.0)
+	if seen:
+		game.brain.on_trick("caught_watching")
+		game.on_caught_in_act()
+		# near something it could pass for, it tries to become it right
+		# there, in your light. Otherwise (and more, the more you catch it)
+		# it bolts.
+		var near_spot := -1
+		for i in game.spots.size():
+			if game.spot_usable(i) and global_position.distance_to(game.spots[i].pos) < 2.2:
+				near_spot = i
+				break
+		var blend_chance: float = 0.6 - 0.12 * game.brain.uses.get("caught_watching", 0)
+		if near_spot >= 0 and randf() < blend_chance:
+			_begin_refold(near_spot)
+		else:
+			game.play_at(game.snd["hiss"], global_position + Vector3(0, 1.4, 0))
+			var s := _hide_spot(global_position, 0.0, true)
+			errand = "hide"
+			target_spot = s
+			state = State.CRAWLING
+			_start_path(game.spots[s].pos if s >= 0 else global_position, BOLT_SPEED)
+		return
+	if dist < 3.0 or watch_t <= 0.0:
+		# you came too close, or it's seen enough: it slips away
+		var s := _hide_spot(global_position, 0.0, true)
+		errand = "hide"
+		target_spot = s
+		state = State.CRAWLING
+		_start_path(game.spots[s].pos if s >= 0 else global_position, SNEAK_SPEED)
+
+
 func _start_path(target: Vector3, spd: float) -> void:
 	path = game.path_between(global_position, target)
 	path_i = 0
@@ -506,6 +592,13 @@ func _arrive() -> void:
 			target_spot = s
 			_start_path(game.spots[s].pos, CRAWL_SPEED)
 			return
+	if errand == "watch":
+		errand = ""
+		state = State.WATCHING
+		watch_t = randf_range(8.0, 14.0)
+		_from_pose = creature.pose
+		_blend = 0.0
+		return
 	if (errand == "sneak" or errand == "hide") and target_spot >= 0 \
 			and (game.spot_usable(target_spot) or game.spot_owner.get(target_spot) == self):
 		_begin_refold(target_spot)

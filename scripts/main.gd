@@ -98,6 +98,7 @@ var _yaw_hist := []       # recent yaw samples, to notice quick look-behinds
 var _turn_cd := 0.0
 var anger := 0.0          # provocation: flares, catching it, missed tasks
 var hunt_cd := 0.0        # time until the next hunt
+var watch_cd := 30.0      # time until it may stand and watch you again
 var since_hunt := 0.0
 var things := {}          # real props you can change (dust sheets, laundry)
 var usables: Array = []
@@ -806,6 +807,7 @@ func _tick_hunts(delta: float) -> void:
 		if m.state == Mimic.State.HUNTING or m.hunt_wind > 0.0:
 			return
 	hunt_cd -= delta * (1.0 + anger * 0.6)
+	watch_cd -= delta
 	if elapsed < 25.0 or since_hunt < 22.0:
 		return
 	if hunt_cd > 0.0 and anger < 1.6:
