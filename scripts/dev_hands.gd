@@ -204,8 +204,11 @@ func _jar() -> void:
 	await _frames(10)
 	await _turn(Vector3(-4.0, 1.5, -7.0), 25)
 	await _frames(10)
+	var jar = h.held
 	h.throw()
 	await _frames(60)
+	if jar is Carry:
+		print("jar landed at ", jar.body.global_position)
 
 
 func _slam() -> void:
