@@ -31,6 +31,7 @@ const RANGES := {
 	"web_reach": [0.0, 1.0], "web_sag": [0.0, 0.6], "sheet": [0.0, 1.0],
 	"mane": [0.0, 1.15], "mane_len": [0.1, 0.4], "quills": [0.0, 1.1], "quill_len": [0.1, 0.4],
 	"sac_box": [0.0, 1.0], "sheet_drop": [0.8, 3.0], "sheet_ragged": [0.0, 1.0],
+	"glow": [0.0, 1.0], "glow_pulse": [0.0, 1.0],
 }
 ## Biggest each bladder can blow up: longest radius (m) and volume (the
 ## product of its three radii): belly, back, throat, forearms. (Scalar
@@ -121,6 +122,10 @@ static func check(p: Dictionary) -> Array:
 		var big := maxf(r.x, maxf(r.y, r.z))
 		if off > big + SAC_SLACK:
 			bad.append("bladder %d floats %.2f m off its root (radius %.2f)" % [i, off, big])
+	# --- the light is made in the throat bladder: no glow without it blown up
+	var gr: Vector3 = p.sac_r[CreatureBody.GLOW_SAC]
+	if p.get("glow", 0.0) > 0.05 and minf(gr.x, minf(gr.y, gr.z)) < 0.045 * p.glow:
+		bad.append("glowing with the throat bladder empty (%s)" % gr)
 	# --- skin only between anchors
 	if p.sheet > 0.01:
 		var box: Array = p.sheet_box

@@ -521,16 +521,17 @@ func _audio(delta: float) -> void:
 		AudioServer.set_bus_effect_enabled(bus_world, 0, false)
 
 	# its footsteps: heavy, uneven (long-short), faster the closer it is.
-	# Hunting: a slow, deliberate walk you can hear. Stalking: none.
+	# Hunting: a slow, careful walk, soft and only near (Ethan: it's looking
+	# for you, only loud when it runs). Stalking: none.
 	if (chasing or hunting) and on.steps:
 		_step_t -= delta
 		if _step_t <= 0.0:
 			_step_i += 1
-			var base := lerpf(0.78, 0.3, level) if chasing else 0.95
+			var base := lerpf(0.78, 0.3, level) if chasing else 1.2
 			_step_t = base * (1.25 if _step_i % 2 == 0 else 0.75) * randf_range(0.9, 1.12)
 			step3d.stream = s_step[randi() % s_step.size()]
-			step3d.pitch_scale = randf_range(0.82, 1.0)
-			step3d.volume_db = lerpf(-4.0, 6.0, level) if chasing else -6.0
+			step3d.pitch_scale = randf_range(0.82, 1.0) if chasing else randf_range(1.05, 1.2)
+			step3d.volume_db = lerpf(-4.0, 6.0, level) if chasing else -22.0
 			step3d.play()
 			if chasing and _step_i % 2 == 1 and randf() < 0.7:
 				drag3d.stream = s_drag

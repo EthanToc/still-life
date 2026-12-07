@@ -89,6 +89,7 @@ static func _base(spine: Array, neck_dirs: Array) -> Dictionary:
 		"web_mask": [1.0, 1.0, 1.0, 1.0, 1.0],
 		"sheet_box": [Vector3(-0.45, 0, -0.4), Vector3(0.45, 0, 0.4)],
 		"sheet_drop": 2.2, "sheet_ragged": 0.0,
+		"glow": 0.0, "glow_pulse": 1.0,
 	}
 
 
@@ -309,7 +310,7 @@ static func gather() -> Dictionary:
 ## The crouch it goes through on the way into `kind`, or {} if it folds
 ## straight into it standing up.
 static func gather_for(kind: String) -> Dictionary:
-	if kind in ["hay_bale", "feed_sack", "covered_table", "laundry", "armchair"]:
+	if kind in ["hay_bale", "feed_sack", "covered_table", "laundry", "armchair", "lure"]:
 		return gather()
 	return {}
 
@@ -339,12 +340,15 @@ static func get_pose(kind: String) -> Dictionary:
 		"hide_corner": return hide_corner()
 		"hide_door": return hide_door()
 		"hide_under": return hide_under()
+		"lamp_lit": return lamp_lit()
+		"wall_light": return wall_light()
+		"lure": return lure()
 	return lamp()
 
 
 static func skin(kind: String) -> Dictionary:
 	match kind:
-		"lamp":
+		"lamp", "lamp_lit":
 			return {"torso": "brass", "spine": "brass", "limbs": "brass", "hands": "brass",
 				"head": "shade", "ribs": "brass", "web": "brass", "mane": "shade", "quills": "brass", "sacs": "brass"}
 		"plant":
@@ -365,6 +369,13 @@ static func skin(kind: String) -> Dictionary:
 			var d := {}
 			for r in ["torso", "spine", "limbs", "hands", "head", "ribs", "web", "mane", "quills", "sacs", "sheet"]:
 				d[r] = mat
+			return d
+		"wall_light":
+			# its hide takes the wallpaper; the swollen throat is the glass
+			var d := {}
+			for r in ["torso", "spine", "limbs", "hands", "head", "ribs", "web", "mane", "quills", "sheet"]:
+				d[r] = "wall_hall"
+			d["sacs"] = "shade"
 			return d
 	return {}
 
@@ -407,6 +418,54 @@ static func lamp() -> Dictionary:
 	p.mane_len = 0.38
 	# a bladder half way down blown into the turned knob of the column
 	_sac(p, 0, Vector3(0, 1.12, 0), Vector3(0.085, 0.085, 0.085))
+	return p
+
+
+## Its own light (anglerfish): the throat bladder blown up into a ball and
+## lit from inside, warm and a little too orange, breathing. These are the
+## disguises that are light sources. Rare: it only does it in the dark.
+
+## A floor lamp that's ON: the throat swells under the bowed head inside
+## the shade where the bulb would be. Tells: no cord, the power is off, and
+## the light swells and dims with its breathing.
+static func lamp_lit() -> Dictionary:
+	var p := lamp()
+	var a := CreatureBody.sac_anchor(p, CreatureBody.GLOW_SAC)
+	_sac(p, CreatureBody.GLOW_SAC, a + Vector3(0, -0.1, 0.05), Vector3(0.075, 0.085, 0.075))
+	p.glow = 1.0
+	p.glow_pulse = 1.0
+	return p
+
+
+## A wall light (porch light, landing sconce): flattened on the wall with
+## its throat blown out into a glass globe at head height. Held dead still,
+## steady light, no breathing (on a wall it's a still image). Tells: no
+## fitting, no switch, the wrong colour of light.
+static func wall_light() -> Dictionary:
+	var p := wall_flat()
+	p.head_dir = Vector3(-0.65, 0.0, -0.76)  # a touch less turned, so it can get there
+	var a := CreatureBody.sac_anchor(p, CreatureBody.GLOW_SAC)
+	_sac(p, CreatureBody.GLOW_SAC, a + Vector3(0.02, -0.06, 0.1), Vector3(0.095, 0.11, 0.095))
+	p.glow = 0.85
+	p.glow_pulse = 0.0
+	return p
+
+
+## The lure: crouched low in the dark with its ribs folded flat, head down
+## by the floor and the lit throat hanging under its jaw. From across a
+## dark room it's a lamp or a candle someone left on the floor. Its face
+## is right above it, lit from below, if you walk close enough to see.
+static func lure() -> Dictionary:
+	var p := gather()
+	p.cloak = _cloak_folded(0.0)
+	p.cloak_len = 0.75
+	p.web_reach = 1.0
+	p.rib_curl = 0.0
+	p.jaw = 0.05
+	var a := CreatureBody.sac_anchor(p, CreatureBody.GLOW_SAC)
+	_sac(p, CreatureBody.GLOW_SAC, a + Vector3(0, -0.12, 0.06), Vector3(0.07, 0.08, 0.07))
+	p.glow = 0.45
+	p.glow_pulse = 1.0
 	return p
 
 
@@ -890,4 +949,9 @@ const FOOTPRINT := {
 	"hide_corner": [Vector3(0.7, 1.0, 0.7), Vector3(0, 0.5, 0.05)],
 	"hide_door": [Vector3(0.6, 2.0, 0.4), Vector3(0, 1.0, -0.1)],
 	"hide_under": [Vector3(0.9, 0.2, 1.4), Vector3(0, 0.1, -0.3)],
+	"lamp_lit": [Vector3(0.45, 2.0, 0.45), Vector3(0, 1.0, 0)],
+	"wall_light": [Vector3(1.6, 2.0, 0.25), Vector3(0, 1.0, 0.1)],
+	"lure": [Vector3(0.9, 0.8, 1.0), Vector3(0, 0.4, 0.1)],
 }
+## Disguises that give off their own light.
+const LIGHTS := ["lamp_lit", "wall_light", "lure"]

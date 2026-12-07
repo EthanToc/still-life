@@ -10,6 +10,7 @@ var fold_kind := "hay_bale"
 var fold_only := false
 var kit_only: Array = []
 var ribs_only := false
+var glow_only := false
 
 
 func _ready() -> void:
@@ -17,6 +18,8 @@ func _ready() -> void:
 	for a in OS.get_cmdline_user_args():
 		if a.begins_with("--out="):
 			out = a.substr(6)
+		elif a == "--glow":
+			glow_only = true
 		elif a == "--ribs":
 			ribs_only = true
 		elif a.begins_with("--kit="):
@@ -35,6 +38,10 @@ func _ready() -> void:
 	body = CreatureBody.new()
 	c.world.add_child(body)
 	_flesh()
+	if glow_only:
+		await _glow()
+		get_tree().quit()
+		return
 	if ribs_only:
 		c._set_power(true)
 		await _ribs()
@@ -153,6 +160,42 @@ func _ribs() -> void:
 			body.apply(CreatureBody.blend(a, b, u))
 			await _view(cam, "ribchange_%03d" % n, true, 0.0, null, 1.4)
 			n += 1
+
+
+## Its own light, in the dark house with the power off and the torch off
+## (frames for a GIF): a lamp ON in the living-room corner, walked up to;
+## a wall light in the hall; the lure low at the end of the hall.
+func _glow() -> void:
+	var n := 0
+	var shots := [
+		["lamp_lit", Vector3(5.5, 0, -4.5), -PI * 0.25, Vector3(1.7, 0.05, -0.6), Vector3(4.2, 0.05, -3.0), 1.3, 70],
+		["wall_light", Vector3(-1.2, 0, -6.5), PI * 0.5, Vector3(0.6, 0.05, -1.0), Vector3(0.5, 0.05, -4.6), 1.6, 50],
+		["lure", Vector3(0.0, 0, -10.6), 0.0, Vector3(0.0, 0.05, -2.0), Vector3(0.0, 0.05, -8.6), 0.3, 70],
+	]
+	# the wall light goes on the first flat stretch of hall wall to the west
+	var space := body.get_world_3d().direct_space_state
+	for z in [-3.0, -4.0, -5.0, -7.0, -8.0]:
+		var q := PhysicsRayQueryParameters3D.create(Vector3(0, 1.6, z), Vector3(-4, 1.6, z))
+		var h := space.intersect_ray(q)
+		if not h.is_empty() and absf((h.normal as Vector3).x) > 0.9 and absf((h.position as Vector3).x) < 2.0:
+			var hp: Vector3 = h.position
+			var nrm: Vector3 = h.normal
+			shots[1] = ["wall_light", Vector3(hp.x, 0, hp.z), atan2(nrm.x, nrm.z), Vector3(hp.x + nrm.x * 1.0, 0.05, hp.z + 4.0), Vector3(hp.x + nrm.x * 1.0, 0.05, hp.z + 1.3), 1.75, 50]
+			print("wall light at ", hp)
+			break
+	for s in shots:
+		_skin(s[0])
+		body.apply(Poses.get_pose(s[0]))
+		await _place(s[1], s[2])
+		var frames: int = s[6]
+		for f in frames:
+			var u := smoothstep(0.0, 1.0, minf(f / float(frames - 12), 1.0))
+			body.glow_clock = n / 15.0
+			body._process(0.0)
+			var cam: Vector3 = (s[3] as Vector3).lerp(s[4], u)
+			await _view(cam, "glow_%03d" % n, false, 0.0, null, s[5])
+			n += 1
+	body.glow_clock = -1.0
 
 
 func _flesh() -> void:

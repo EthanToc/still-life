@@ -52,6 +52,18 @@ var _quills: Array = []
 var _sacs: Array = []
 var mane_mesh: MeshInstance3D
 var sheet_mesh: MeshInstance3D
+## The lantern organ: the throat bladder can light up from inside, a warm
+## glow through stretched skin, a little too orange, swelling and fading
+## with its breathing. A real light in the scene (pose key `glow` 0..1,
+## `glow_pulse` 0 = held steady, 1 = breathing).
+var glow_light: OmniLight3D
+var _glow_mat: StandardMaterial3D
+var _shade_mat: StandardMaterial3D
+var _glow_t := 0.0
+var glow_clock := -1.0  # dev: >= 0 drives the breathing instead of real time
+const GLOW_SAC := 2
+const GLOW_COLOR := Color(1.0, 0.56, 0.24)
+const GLOW_BREATH := 4.6  # seconds per breath
 
 const MANE := 9
 const QUILLS := 8
@@ -117,6 +129,19 @@ func _init() -> void:
 	for i in SACS:
 		_sacs.append(_add("sacs", _sphere()))
 	_sac_mesh(0.0)
+	_glow_mat = StandardMaterial3D.new()
+	_glow_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	_glow_mat.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
+	_glow_mat.albedo_color = Color.BLACK
+	_shade_mat = _glow_mat.duplicate()
+	glow_light = OmniLight3D.new()
+	glow_light.light_color = GLOW_COLOR
+	glow_light.omni_range = 5.0
+	glow_light.omni_attenuation = 1.6
+	glow_light.shadow_enabled = true
+	glow_light.light_energy = 0.0
+	glow_light.visible = false
+	add_child(glow_light)
 	sheet_mesh = MeshInstance3D.new()
 	add_child(sheet_mesh)
 	parts.sheet.append(sheet_mesh)
@@ -489,6 +514,42 @@ func _place_sacs(cb: Basis, p: Dictionary) -> void:
 		var r: Vector3 = p.sac_r[i]
 		r = Vector3(maxf(r.x, 0.012), maxf(r.y, 0.012), maxf(r.z, 0.012))
 		_sacs[i].transform = _ball(c[i], r)
+	_place_glow(c[GLOW_SAC], p)
+
+
+func _place_glow(at: Vector3, p: Dictionary) -> void:
+	var g: float = p.get("glow", 0.0)
+	var lit := g > 0.005
+	glow_light.visible = lit
+	var sac: MeshInstance3D = _sacs[GLOW_SAC]
+	sac.material_overlay = _glow_mat if lit else null
+	# a frill spread round it is a lampshade with the light coming through
+	var shade: bool = lit and p.get("mane", 0.0) > 0.3
+	mane_mesh.material_overlay = _shade_mat if shade else null
+	# the light sits in the bladder; the bladder itself must not shade it
+	sac.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF if lit else GeometryInstance3D.SHADOW_CASTING_SETTING_ON
+	if not lit:
+		return
+	glow_light.position = at
+	var k := g * glow_level(p.get("glow_pulse", 1.0))
+	glow_light.light_energy = 1.7 * k
+	_glow_mat.albedo_color = GLOW_COLOR * (0.85 * k)
+	_shade_mat.albedo_color = GLOW_COLOR * (0.3 * k)
+
+
+## 1 at the top of a breath; the low point is the tell.
+func glow_level(pulse: float) -> float:
+	var b := 0.5 + 0.5 * sin(_glow_t * TAU / GLOW_BREATH)
+	return lerpf(1.0, 0.62 + 0.38 * b * b, clampf(pulse, 0.0, 1.0))
+
+
+func _process(dt: float) -> void:
+	if glow_light.visible and not pose.is_empty():
+		_glow_t = glow_clock if glow_clock >= 0.0 else _glow_t + dt
+		var k: float = pose.get("glow", 0.0) * glow_level(pose.get("glow_pulse", 1.0))
+		glow_light.light_energy = 1.7 * k
+		_glow_mat.albedo_color = GLOW_COLOR * (0.85 * k)
+		_shade_mat.albedo_color = GLOW_COLOR * (0.3 * k)
 
 
 ## Pulls the cloak's skin over everything as a sheet: a grid over
@@ -861,10 +922,12 @@ const FOLD := {
 	"sheet": Vector2(0.42, 0.93), "sheet_box": Vector2(0.3, 0.35),
 	"quills": Vector3(0.55, 0.85, 1.0), "quill_up": Vector2(0.55, 0.7), "quill_fan": Vector2(0.55, 0.7), "quill_len": Vector2(0.55, 0.7),
 	"mane": Vector3(0.75, 0.95, 2.0), "mane_ang": Vector2(0.7, 0.8), "mane_len": Vector2(0.7, 0.8),
+	"glow": Vector2(0.9, 1.0), "glow_pulse": Vector2(0.9, 1.0),
 }
 ## Coming out of one: the organs go first (frill, spines, bladders, the
 ## sheet back into the cloak), then the body stands up, the head last.
 const UNFOLD := {
+	"glow": Vector2(0.0, 0.06), "glow_pulse": Vector2(0.0, 0.06),
 	"mane": Vector2(0.0, 0.18), "mane_ang": Vector2(0.0, 0.18), "mane_len": Vector2(0.0, 0.18),
 	"hand_web": Vector2(0.0, 0.2), "web_reach": Vector2(0.1, 0.4), "rib_curl": Vector2(0.2, 0.5),
 	"quills": Vector2(0.0, 0.25), "quill_up": Vector2(0.0, 0.25), "quill_fan": Vector2(0.0, 0.25), "quill_len": Vector2(0.0, 0.25),

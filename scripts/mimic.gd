@@ -447,6 +447,9 @@ func _animate_gait(delta: float, spd: float) -> void:
 	if half != _last_half:
 		_last_half = half
 		if not quiet:
+			# searching for you it treads softly; only a chase is loud
+			# (Ethan, 2026-12-07)
+			steps.volume_db = 0.0 if state == State.CHASING else (-24.0 if errand == "sneak" else -15.0)
 			steps.pitch_scale = randf_range(0.5, 0.62)
 			steps.play()
 
@@ -691,7 +694,6 @@ func _start_hunt() -> void:
 	errand = ""
 	hunt_t = game.hunt_length()
 	listen_t = 0.8
-	steps.unit_size = 7.0  # heavy, so you can follow it through the walls
 	_last_room = game.room_at(global_position)
 	game.on_hunt_started()
 	_pick_goal()
