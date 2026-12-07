@@ -4,7 +4,8 @@
 ##   F4        next form, folding/unfolding into it the way it really does
 ##   Shift+F4  previous form
 ## Forms: standing, walking on the spot, listening, rearing, then each
-## disguise in its skin (lamp, plant, coat rack, armchair, laundry).
+## disguise in its skin (lamp, plant, coat rack, armchair, laundry, hay
+## bale, feed sack, covered table). Folding in, watch the bladders swell.
 extends Node
 
 var c
@@ -16,8 +17,8 @@ var blend := 1.0
 var stagger := {}
 var clock := 0.0
 var phase := 0.0
-const FORMS := ["standing", "walking", "listening", "rearing", "lamp", "plant", "coat_rack", "armchair", "laundry"]
-const DISGUISES := ["lamp", "plant", "coat_rack", "armchair", "laundry"]
+const FORMS := ["standing", "walking", "listening", "rearing", "lamp", "plant", "coat_rack", "armchair", "laundry", "hay_bale", "feed_sack", "covered_table"]
+const DISGUISES := ["lamp", "plant", "coat_rack", "armchair", "laundry", "hay_bale", "feed_sack", "covered_table"]
 
 
 func _ready() -> void:
@@ -106,10 +107,19 @@ func _process(delta: float) -> void:
 		to = Poses.walk(phase, 0.3, 0.0, l.x * 0.6, l.y * 0.5)
 	if blend < 1.0:
 		var was_disguise := false
-		blend = minf(blend + delta / (2.2 if form in DISGUISES else 1.4), 1.0)
+		blend = minf(blend + delta / (4.0 if form in DISGUISES else 2.2), 1.0)
 		body.apply(CreatureBody.blend_bones(from, to, blend, stagger))
 		if blend >= 1.0 and form in DISGUISES:
 			_skin(form)
 			body.apply(to)
 	elif form == "walking":
 		body.apply(to)
+	elif form in DISGUISES:
+		# the tell: the blown-up bladder under the skin still breathes
+		var q := to.duplicate()
+		var rs: Array = (q.sac_r as Array).duplicate()
+		var k := 1.0 + 0.025 * sin(clock * 1.3)
+		for j in rs.size():
+			rs[j] = (rs[j] as Vector3) * Vector3(k, 1.0 + (k - 1.0) * 1.5, k)
+		q.sac_r = rs
+		body.apply(q)
