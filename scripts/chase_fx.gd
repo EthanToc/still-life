@@ -80,7 +80,7 @@ var s_drag: AudioStream
 var s_bang: Array = []
 var s_in: Array = []
 var s_out: Array = []
-var s_heart: AudioStreamWAV
+var s_heart: AudioStream
 var _step_t := 0.0
 var _step_i := 0
 var _bang_t := 3.0
@@ -902,6 +902,11 @@ func _synth() -> void:
 	s_step = _recorded_or("run", s_step)
 	s_bang = _recorded_or("bang", s_bang, "house")
 	s_drag = Sfx.recorded("drag", s_drag)
+	# your breathing, calm to ragged, and your heart (res://audio/player/)
+	for i in 3:
+		s_in[i] = Sfx.recorded_one("breath_in_%d" % (i + 1), s_in[i])
+		s_out[i] = Sfx.recorded_one("breath_out_%d" % (i + 1), s_out[i])
+	s_heart = Sfx.recorded_one("heart_1", s_heart)
 
 
 func _recorded_or(name: String, synth: Array, folder := "creature") -> Array:

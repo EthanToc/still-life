@@ -27,6 +27,11 @@ var camera: Camera3D
 var flashlight: SpotLight3D
 var step_player: AudioStreamPlayer
 var click_player: AudioStreamPlayer
+## What's underfoot: "wood", "grass", "dirt" or "mud" (the level sets it).
+## Each takes recorded steps from res://audio/player/step_<surface>_N.wav.
+var surface := "wood"
+var _steps := {}
+var _fizz: AudioStreamPlayer
 
 var enabled := false
 var recover := RECOVER  # chapter: 0, you need fresh batteries
@@ -97,14 +102,21 @@ func _ready() -> void:
 	step_player.stream = Sfx.step()
 	step_player.volume_db = -14.0
 	add_child(step_player)
+	for s in ["wood", "grass", "dirt", "mud"]:
+		_steps[s] = Sfx.recorded("step_" + s, step_player.stream, "player")
 	_scrape = AudioStreamPlayer.new()
-	_scrape.stream = Sfx.scrape()
+	_scrape.stream = Sfx.recorded("crawl", Sfx.scrape(), "player")
 	_scrape.volume_db = -10.0
 	add_child(_scrape)
 	click_player = AudioStreamPlayer.new()
-	click_player.stream = Sfx.click()
+	click_player.stream = Sfx.recorded("click", Sfx.click(), "player")
 	click_player.volume_db = -8.0
 	add_child(click_player)
+	# the bulb fizzing as it browns out (recorded only: no synth for it)
+	_fizz = AudioStreamPlayer.new()
+	_fizz.stream = Sfx.recorded("fizz", null, "player")
+	_fizz.volume_db = -10.0
+	add_child(_fizz)
 
 
 func reset(pos: Vector3, facing_yaw: float) -> void:
@@ -227,6 +239,7 @@ func _physics_process(delta: float) -> void:
 				_scrape.volume_db = -4.0 if hspeed > CRAWL + 0.2 else -10.0
 				_scrape.play()
 			else:
+				step_player.stream = _steps.get(surface, step_player.stream)
 				step_player.pitch_scale = randf_range(0.8, 1.1)
 				step_player.volume_db = -14.0 if crouched else 0.0
 				step_player.play()
@@ -303,6 +316,7 @@ func _process(delta: float) -> void:
 			battery = minf(battery + recover * delta, 1.0)
 	# the beam weakens and stutters when the battery is low
 	var e := 3.2
+	var _was_dip := _dip
 	_dip = false
 	if not light_on or battery <= 0.0:
 		e = 0.0
@@ -314,6 +328,8 @@ func _process(delta: float) -> void:
 		e = lerpf(0.9, 3.2, battery / 0.2)
 		if flashlight.get_meta("dip", false):
 			e *= 0.1
+			if not _was_dip and _fizz.stream != null and not _fizz.playing:
+				_fizz.play()
 			_dip = true
 	_flare = maxf(_flare - delta * 2.5, 0.0)
 	flashlight.light_energy = e + _flare * 14.0

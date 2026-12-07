@@ -120,13 +120,14 @@ func _ready() -> void:
 		# there are any (see docs/audio_sources.md), else the synth
 		"growl": Sfx.recorded("growl", Sfx.growl()), "creak": Sfx.recorded("creak", Sfx.creak()),
 		"shift": Sfx.recorded("shift", Sfx.shift()), "shriek": Sfx.recorded("shriek", Sfx.shriek()),
-		"scream": Sfx.scream(), "drone": Sfx.drone(), "burst": Sfx.burst(), "pop": Sfx.pop(),
-		"click": Sfx.click(), "ring": Sfx.ring(), "tick": Sfx.recorded_loop("tick", Sfx.tick()),
+		"scream": Sfx.scream(), "drone": Sfx.drone(), "burst": Sfx.recorded("flare", Sfx.burst(), "player"), "pop": Sfx.pop(),
+		"click": Sfx.click(), "ring": Sfx.recorded_loop("ring", Sfx.ring()), "tick": Sfx.recorded_loop("tick", Sfx.tick()),
 		"knock": Sfx.recorded_loop("knock", Sfx.knock()), "step": Sfx.recorded("step", Sfx.step()),
 		"hiss": Sfx.recorded("hiss", Sfx.hiss()), "call": Sfx.recorded("call", Sfx.hunt_call()),
 		"cloth": Sfx.recorded("cloth", Sfx.cloth(), "house"),
-		"lure_radio": Sfx.radio(), "lure_kettle": Sfx.kettle(), "lure_alarm": Sfx.alarm(),
-		"lure_phone": Sfx.dial_tone(), "gasp": Sfx.gasp(),
+		"lure_radio": Sfx.recorded_loop("radio", Sfx.radio()), "lure_kettle": Sfx.recorded_loop("kettle", Sfx.kettle()),
+		"lure_alarm": Sfx.recorded_loop("alarm", Sfx.alarm()), "lure_phone": Sfx.recorded_loop("dial", Sfx.dial_tone()),
+		"gasp": Sfx.recorded("gasp", Sfx.gasp(), "player"),
 	}
 	var env := Environment.new()
 	env.background_mode = Environment.BG_COLOR
@@ -197,6 +198,10 @@ func _ready() -> void:
 	player.made_sound.connect(make_sound)
 	_hands_setup(world)
 
+	# the house at night under the drone: fridge, room tone, wind on the walls, settling
+	var amb := Ambience.new()
+	add_child(amb)
+	amb.setup(player)
 	var drone := AudioStreamPlayer.new()
 	drone.stream = snd["drone"]
 	drone.volume_db = -12.0

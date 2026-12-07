@@ -319,14 +319,23 @@ static func recorded(name: String, fallback: AudioStream, folder := "creature") 
 	return r
 
 
-## A recorded loop, res://audio/<folder>/<name>.wav, cut to the length the
-## synth loop had (tick: 2 s, knock: 3 s) so the game's timing holds; else
+## One recorded file, res://audio/<folder>/<name>.wav, played as it is (for
+## sounds the game picks by index, like breaths from calm to ragged); else
 ## the synthesized `fallback`.
-static func recorded_loop(name: String, fallback: AudioStream, folder := "house") -> AudioStream:
+static func recorded_one(name: String, fallback: AudioStream, folder := "player") -> AudioStream:
 	var path := "res://audio/%s/%s.wav" % [folder, name]
-	if not ResourceLoader.exists(path):
+	return load(path) if ResourceLoader.exists(path) else fallback
+
+
+## A recorded loop, res://audio/<folder>/<name>.wav, cut to the length the
+## synth loop had (tick: 2 s, knock: 3 s, ring: 3 s, radio: 4 s, kettle: 2 s,
+## alarm and dial tone: 1 s) so the game's timing holds; else the synthesized
+## `fallback`.
+static func recorded_loop(name: String, fallback: AudioStream, folder := "house") -> AudioStream:
+	var one = recorded_one(name, null, folder)
+	if one == null:
 		return fallback
-	var w: AudioStreamWAV = load(path).duplicate()
+	var w: AudioStreamWAV = one.duplicate()
 	w.loop_mode = AudioStreamWAV.LOOP_FORWARD
 	w.loop_begin = 0
 	w.loop_end = int(w.get_length() * w.mix_rate)

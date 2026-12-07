@@ -128,4 +128,71 @@ begin("ambience");
   for (let i = 0; i < xs; i++) { const k = i / xs; o[i] = o[i] * k + m[N * D.SR + i] * (1 - k); }
   D.save(`${H}/ambience.wav`, o, -6); console.log("ambience loop 16s"); }
 
+// ================= player =================================================
+const P = root + "/audio/player", A = root + "/audio/ambience";
+fs.mkdirSync(P, {recursive: true}); fs.mkdirSync(A, {recursive: true});
+// a seamless loop of exactly n seconds from a continuous source (end crossfaded into the start)
+async function loopOf(id, at, n, x = 1.0, f = s => s) {
+  (used[cur] ??= new Set()).add(id); const m = f(D.cut(await src(id), at, at + n + x)); const o = m.slice(0, Math.floor(n * D.SR)), xs = Math.floor(x * D.SR);
+  for (let i = 0; i < xs; i++) { const k = i / xs; o[i] = o[i] * k + m[Math.floor(n * D.SR) + i] * (1 - k); }
+  return D.norm(o, 0);
+}
+const surfaces = {
+  wood: [582202, [[1.58, 1.69], [2.69, 2.77], [3.74, 3.84], [4.83, 4.92], [5.95, 6.04]]],
+  grass: [521587, [[0.1, 0.33], [0.8, 0.98], [2.28, 2.34], [3.06, 3.22]]],
+  dirt: [813621, [[0.03, 0.21], [0.72, 0.95], [1.46, 1.77], [2.24, 2.45]]],
+  mud: [548384, [[1.01, 1.16], [2.11, 2.25], [3.08, 3.35], [4.24, 4.44]]]};
+for (const [surf, [id, ev]] of Object.entries(surfaces)) { begin("player/step_" + surf);
+  for (const [i, [a, b]] of ev.entries()) { const st = await L(id, a - 0.02, b + 0.2, 0, 0, 0.002, 0.08); const lay = [[st, 0]];
+    if (surf === "wood" && i % 2 === 0) { const c = [[0.21, 0.66], [4.15, 4.51], [4.73, 5.2]][i / 2]; lay.push([await L(477959, c[0], c[1], -1, -12, 0.01, 0.1), 0.02]); }
+    if (surf === "mud") { const q = [[0.09, 0.6], [0.76, 1.39], [2.76, 3.21], [3.44, 4.17]][i]; lay.push([await L(840086, q[0], q[1], 0, -6, 0.005, 0.1), 0.01]); }
+    out(P, "step_" + surf + "_" + (i + 1), D.mix(len(st) + 0.4, lay)); } }
+begin("player/crawl");
+for (const [i, [a, b]] of [[0.85, 1.4], [3.73, 4.3], [4.43, 5.0]].entries()) out(P, "crawl_" + (i + 1), await L(389794, a, b, -1, 0, 0.01, 0.08));
+begin("player/breath");
+{ const ins = [[554906, 0.09, 0.69], [554307, 1.13, 1.45], [456037, 1.97, 2.6]], outs = [[554906, 1.08, 1.58], [554307, 1.64, 2.39], [456037, 4.91, 5.72]];
+  for (let i = 0; i < 3; i++) { out(P, "breath_in_" + (i + 1), await L(ins[i][0], ins[i][1], ins[i][2], 0, 0, 0.03, 0.08)); out(P, "breath_out_" + (i + 1), await L(outs[i][0], outs[i][1], outs[i][2], 0, 0, 0.03, 0.1)); } }
+begin("player/gasp");
+{ out(P, "gasp_1", await L(389996, 1.08, 1.95, 0, 0, 0.005, 0.1)); out(P, "gasp_2", await L(389996, 1.08, 1.95, -1.5, 0, 0.005, 0.1)); }
+begin("player/heart");
+out(P, "heart_1", D.lp(await L(22440, 0, 0.6, -1, 0, 0.002, 0.08), 500));
+begin("player/click");
+{ out(P, "click_1", await L(502506, 0, 0.13, 0, 0, 0.001, 0.02)); out(P, "click_2", await L(187335, 0.04, 0.16, 0, 0, 0.001, 0.03)); }
+begin("player/flare");
+{ const c = await L(456988, 0, 1.15, 0), z = await L(136542, 0, 0.75, -2, -3); out(P, "flare_1", D.mix(1.2, [[c, 0], [z, 0.02]])); }
+begin("player/fizz");
+{ out(P, "fizz_1", await L(871465, 3.0, 3.6, 0, 0, 0.01, 0.1)); out(P, "fizz_2", await L(871465, 11.0, 11.5, 0, 0, 0.01, 0.1)); }
+
+// ================= lures: loops at the synth loop lengths ====================
+begin("house/radio"); D.save(H + "/radio.wav", await loopOf(684896, 0.5, 4.0, 1.0), -1);
+begin("house/kettle"); D.save(H + "/kettle.wav", await loopOf(515154, 15.0, 2.0, 0.5), -1);
+begin("house/alarm"); D.save(H + "/alarm.wav", await loopOf(743963, 5.0, 1.0, 0.25), -1);
+begin("house/dial"); D.save(H + "/dial.wav", await loopOf(80355, 1.0, 1.0, 0.25), -1);
+begin("house/ring"); D.save(H + "/ring.wav", D.mix(3.0, [[await L(275163, 0.08, 1.2, 0, 0, 0.005, 0.1), 0]]), -1);
+
+// ================= background =================================================
+begin("ambience/house");
+{ const f = await loopOf(753296, 2, 20, 2, s => D.lp(s, 900)), r = await loopOf(656629, 20, 20, 2), w = await loopOf(408266, 2, 20, 2, s => D.lp(s, 500));
+  D.save(A + "/house.wav", D.mix(20, [[f, 0, -8], [r, 0, 0], [w, 0, -6]]), -1); }
+begin("ambience/farm");
+{ const c = await loopOf(574431, 10, 20, 2), w = await loopOf(408266, 2, 20, 2, s => D.lp(s, 3000));
+  D.save(A + "/farm.wav", D.mix(20, [[c, 0, -4], [w, 0, 0]]), -1); }
+begin("ambience/rain"); D.save(A + "/rain.wav", await loopOf(200272, 10, 20, 2), -1);
+begin("ambience/rain_in"); D.save(A + "/rain_in.wav", await loopOf(243781, 10, 20, 2, s => D.lp(s, 2500)), -1);
+begin("ambience/settle");
+{ out(A, "settle_1", await L(590169, 0.08, 1.04, -2, 0, 0.01, 0.1)); for (const [i, [a, b]] of [[0.21, 0.66], [4.15, 4.51], [4.73, 5.2]].entries()) out(A, "settle_" + (i + 2), await L(477959, a, b, -3, 0, 0.01, 0.1)); }
+begin("ambience/pipes");
+{ for (const [i, a] of [4.8, 6.68].entries()) { const h = D.lp(await L(530216, a, a + 0.6, -12, 0, 0.002, 0.3), 1200); out(A, "pipes_" + (i + 1), D.mix(1.2, [[h, 0], [h, 0.27, -5], [h, 0.6, -10]])); } }
+begin("ambience/tap");
+{ const t = [[3.36, 3.5], [4.18, 4.3], [5.05, 5.2]]; for (let v = 0; v < 2; v++) { const L3 = []; for (let k = 0; k < 3; k++) { const [a, b] = t[(k + v) % 3]; L3.push([D.lp(await L(339002, a, b, -5, -k * 2, 0.001, 0.05), 3000), k * (0.32 + v * 0.15)]); }
+  out(A, "tap_" + (v + 1), D.mix(1.4, L3)); } }
+begin("ambience/dog");
+for (const [i, [a, b]] of [[2.66, 3.08], [5.43, 6.02], [13.31, 14.16]].entries()) out(A, "dog_" + (i + 1), D.lp(await L(820267, a, b + 0.3, 0, 0, 0.01, 0.2), 3000));
+begin("ambience/owl");
+{ out(A, "owl_1", await L(157870, 0, 3.0, 0, 0, 0.05, 0.3)); out(A, "owl_2", await L(157870, 3.0, 6.0, -1, 0, 0.05, 0.3)); }
+begin("ambience/tin");
+{ out(A, "tin_1", await L(61313, 0.03, 1.2, -2, 0, 0.005, 0.2)); out(A, "tin_2", await L(61313, 2.3, 3.8, -2, 0, 0.005, 0.2)); }
+begin("ambience/thunder");
+{ out(A, "thunder_1", await L(238743, 10.0, 14.5, 0, 0, 0.3, 1.0)); out(A, "thunder_2", await L(478073, 7.7, 12.2, -2, 0, 0.3, 1.0)); }
+
 fs.writeFileSync("raw/used.json", JSON.stringify(Object.fromEntries(Object.entries(used).map(([k, v]) => [k, [...v]])), null, 1));

@@ -41,6 +41,10 @@ var _gate_t := -1.0
 var batteries := 0
 var _low_warned := false
 var _gate_audio: AudioStreamPlayer3D
+var ambience: Ambience          # night beds and far-off sounds; set ambience.raining for rain
+## Rooms with bare earth, stone or concrete underfoot; every other room is boards
+const DIRT_ROOMS := ["cellar", "root_cellar", "stair_foot", "coal_room", "crawlspace", "tunnel",
+	"barn", "coop", "woodshed", "garage", "greenhouse"]
 var hands: Hands
 var _over_t := 8.0            # crawlspace: seconds until the next steps cross overhead
 var _over := {}               # the steps crossing now: {pos, dir, n, t}
@@ -57,9 +61,9 @@ func _ready() -> void:
 		return
 	randomize()
 	# recorded where there are files in res://audio/ (docs/audio_sources.md), else the synth
-	snd = {"click": Sfx.click(), "ring": Sfx.ring(), "drone": Sfx.drone(),
+	snd = {"click": Sfx.click(), "ring": Sfx.recorded_loop("ring", Sfx.ring()), "drone": Sfx.drone(),
 		"knock": Sfx.recorded_loop("knock", Sfx.knock()), "creak": Sfx.recorded("door", Sfx.creak(), "house"),
-		"pop": Sfx.pop(), "dial": Sfx.dial_tone(), "cloth": Sfx.recorded("cloth", Sfx.cloth(), "house"),
+		"pop": Sfx.pop(), "dial": Sfx.recorded_loop("dial", Sfx.dial_tone()), "cloth": Sfx.recorded("cloth", Sfx.cloth(), "house"),
 		"tick": Sfx.recorded_loop("tick", Sfx.tick()), "step": Sfx.recorded("step", Sfx.step())}
 	env = Environment.new()
 	env.background_mode = Environment.BG_COLOR
@@ -105,6 +109,9 @@ func _ready() -> void:
 	add_child(load("res://scripts/looks.gd").new())
 	ui = ChapterUI.new()
 	add_child(ui)
+	ambience = Ambience.new()
+	add_child(ambience)
+	ambience.setup(player, func() -> bool: return not _indoors())
 	_gate_audio = AudioStreamPlayer3D.new()
 	_gate_audio.unit_size = 8.0
 	add_child(_gate_audio)
@@ -203,6 +210,7 @@ func _process(delta: float) -> void:
 	env.ambient_light_energy = lerpf(0.1, 0.0, night)
 	_adapt_eyes(delta)
 	Grass.push(0, player.global_position)
+	_set_surface()
 	_tick_crawl(delta)
 	if player.battery < 0.15 and player.light_on and not _low_warned:
 		_low_warned = true
@@ -259,11 +267,26 @@ func _in_light() -> bool:
 
 
 func _indoors() -> bool:
+	return _room_id() != ""
+
+
+## The room you're standing in, or "" outside.
+func _room_id() -> String:
 	var p := player.global_position
 	for r in info.rooms:
 		if r.rect.has_point(Vector2(p.x, p.z)) and p.y > r.y0 - 0.5 and p.y < r.y1:
-			return true
-	return false
+			return r.id
+	return ""
+
+
+## Your footsteps follow the ground: boards indoors, earth in cellars and
+## outbuildings, grass in the yard, mud once it rains.
+func _set_surface() -> void:
+	var id := _room_id()
+	if id == "":
+		player.surface = "mud" if ambience.raining else "grass"
+	else:
+		player.surface = "dirt" if id in DIRT_ROOMS else "wood"
 
 
 func _find_focus() -> void:
