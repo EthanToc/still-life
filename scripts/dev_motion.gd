@@ -64,6 +64,7 @@ func _run() -> void:
 		"chair": await _chair()
 		"poses": await _poses()
 		"match": await _match()
+		"stalk": await _stalk()
 	get_tree().quit()
 
 
@@ -322,6 +323,62 @@ func _run_charge() -> void:
 			var want := pos + Vector3(0, 0.9 if reared == 0.0 else 1.7, 0)
 			look = look.lerp(want, 0.25)
 		_cam(eye, look)
+		await _snap()
+		t += dt
+
+
+## It comes at you slowly down the room in its own shape, ribs up: stops
+## dead mid-stride, holds, snaps its head round, comes on. Then it stands
+## still in front of you, and folds down over you.
+func _stalk() -> void:
+	_skin("flesh")
+	_drain(1.0)
+	var dt := 1.0 / FPS
+	var t := 0.0
+	var pos := Vector3(-0.4, 0, -2.4)
+	var eye := Vector3(0, CAM_EYE, 3.0)
+	var hold := 0.0
+	var holds := [0.9, 2.3]
+	var look := 0.0
+	var look_to := 0.0
+	var reared := -1.0
+	var from := {}
+	var p := {}
+	while t < 7.5:
+		var to := eye - pos
+		to.y = 0
+		var yaw := _face(to)
+		if reared < 0.0 and to.length() > 2.2:
+			if hold <= 0.0 and not holds.is_empty() and t > holds[0]:
+				holds.pop_front()
+				hold = randf_range(0.8, 1.3)
+				look_to = [0.9, -0.7][holds.size() % 2]
+			if hold > 0.0:
+				hold -= dt
+				if hold < 0.35:
+					look_to = 0.0
+			else:
+				pos += to.normalized() * 1.1 * dt
+				_gait(dt, 1.1, 0.3)
+			look = move_toward(look, look_to, dt * 9.0)
+			var l := Poses.life(clock)
+			p = Poses.walk(phase, 0.3, 0.0, look, l.y * 0.5)
+		elif reared < 0.0:
+			reared = t
+			from = p
+		else:
+			var u := (t - reared - 1.2) / 0.35
+			if u < 0.0:  # stands, watching
+				p = CreatureBody.blend_bones(from, Poses.stand(0.25), minf((t - reared) / 0.5, 1.0))
+			else:
+				p = CreatureBody.blend_bones(Poses.stand(0.25), Poses.rear(), minf(u, 1.0))
+				shake = clampf(u, 0.0, 1.0) * 0.5
+				if u > 2.0:
+					await _black(8)
+					return
+		body.apply(p)
+		_place(pos, yaw)
+		_cam(eye, pos.lerp(eye, 0.1) + Vector3(0, 1.3, 0))
 		await _snap()
 		t += dt
 

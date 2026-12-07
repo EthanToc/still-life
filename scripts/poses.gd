@@ -94,20 +94,22 @@ static func _base(spine: Array, neck_dirs: Array) -> Dictionary:
 ## of a burst umbrella, uneven, hooked over at the ends, skin torn back to
 ## the roots. `open` 0 = half raised, 1 = fanned right out.
 static func _ribs_flayed(open := 0.0) -> Array:
-	const JIT := [0.12, -0.08, 0.05, -0.15, 0.1, -0.04]
+	# wide to both sides and up past the head, so they break its outline
+	# from the front: a crown of bone round a thin body
+	const JIT := [0.1, -0.07, 0.05, -0.12, 0.09, -0.05]
 	var r := []
 	for i in 6:
-		var a: float = (i - 2.5) * (0.32 + 0.18 * open) + JIT[i]
-		r.append(Vector3(sin(a) * (0.9 + open * 0.5), 0.75 + cos(a) * 0.45 - (0.15 if i == 4 else 0.0), -0.55 + open * 0.2))
+		var a: float = (i - 2.5) * (0.42 + 0.14 * open) + JIT[i]
+		r.append(Vector3(sin(a) * (1.25 + open * 0.4), 0.55 + cos(a) * 0.55 - (0.18 if i == 4 else 0.0), -0.35 + open * 0.15))
 	return r
 
 
 static func _flayed(p: Dictionary, open := 0.0) -> void:
 	p.cloak = _ribs_flayed(open)
-	p.cloak_len = 1.0
-	p.web_reach = 0.3
-	p.rib_curl = 0.55
-	p.web_sag = 0.35
+	p.cloak_len = 1.35
+	p.web_reach = 0.22
+	p.rib_curl = 0.6
+	p.web_sag = 0.4
 
 
 ## Six cloak ribs folded down its back.
@@ -222,16 +224,16 @@ static func rear() -> Dictionary:
 	var cl := []
 	for i in 6:
 		var a := PI * (0.05 + 0.9 * i / 5.0)
-		cl.append(Vector3(cos(a) * 1.1, sin(a) * 0.75 + 0.05, 0.55))
+		cl.append(Vector3(cos(a) * 1.4, sin(a) * 0.9 + 0.15, 0.2))
 	p.cloak = cl
 	p.cloak_len = 0.85
 	p.cloak_o = chest + Vector3(0, 0.08, -0.14)
 	p.web_sag = 0.3
-	p.cloak_len = 1.05
-	p.web_reach = 0.4
-	p.rib_curl = 0.8
+	p.cloak_len = 1.4
+	p.web_reach = 0.25
+	p.rib_curl = 0.9
 	# frill half-raised and ragged behind the head, hackles up, throat sac
-	p.mane = 0.75
+	p.mane = 0.35
 	p.mane_ang = 1.15
 	p.mane_len = 0.36
 	p.quills = 1.0

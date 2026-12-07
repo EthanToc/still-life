@@ -295,8 +295,8 @@ func apply(p: Dictionary) -> void:
 		var hook := (d + (cf - d * d.dot(cf)) * curl * 1.4 + Vector3.DOWN * curl * 0.5).normalized()
 		var tip: Vector3 = mid + hook * p.cloak_len * 0.45
 		tips.append(tip)
-		_cloak[i * 2].transform = _seg(mo, mid, 0.02)
-		_cloak[i * 2 + 1].transform = _seg(mid, tip, 0.011)
+		_cloak[i * 2].transform = _seg(mo, mid, 0.026)
+		_cloak[i * 2 + 1].transform = _seg(mid, tip, 0.014)
 	var reach: float = p.get("web_reach", 1.0)
 	var wt := []
 	for i in 6:

@@ -28,6 +28,7 @@ func _ready() -> void:
 	body.apply(Poses.stand())
 	await _place(Vector3(0, 0, 12.0), 0.0)
 	await _view(Vector3(0, 0.05, 15.0), "01_yard_3m_torch", true)
+	await _view(Vector3(2.6, 0.05, 13.6), "01b_yard_3m_side_torch", true)
 	await _view(Vector3(0, 0.05, 15.0), "02_yard_3m_torch_off", false, 5.0)
 	await _view(Vector3(0, 0.05, 22.0), "03_yard_10m_torch", true)
 	body.apply(Poses.rear())
