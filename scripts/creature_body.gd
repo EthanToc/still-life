@@ -824,8 +824,10 @@ static func _blend_raw(a: Dictionary, b: Dictionary, t: float, stagger := {}) ->
 			out[k] = _chain_blend(a[k], b[k], tt)
 		elif k in CHAIN_LISTS:
 			var ls := []
+			var l1: float = Poses.UPPER if k == "arms" else Poses.THIGH
+			var l2: float = Poses.FORE if k == "arms" else Poses.SHIN
 			for i in (a[k] as Array).size():
-				ls.append(_chain_blend(a[k][i], b[k][i], tt))
+				ls.append(_limb_blend(a[k][i], b[k][i], tt, l1, l2))
 			out[k] = ls
 		elif k in DIR_LISTS:
 			var rs := []
@@ -913,6 +915,45 @@ static func _lerp_any(a, b, t: float):
 			r.append(_lerp_any(a[i], b[i], t))
 		return r
 	return b if t > 0.5 else a
+
+
+## A limb moves like a limb: the hand or foot travels (in an arc round the
+## root) and the elbow or knee follows by IK, bending toward a pole that
+## turns from the old bend to the new one. Bones swung one by one can pass
+## the elbow straight through itself; this can't.
+static func _limb_blend(pa: Array, pb: Array, t: float, l1: float, l2: float) -> Array:
+	var root: Vector3 = (pa[0] as Vector3).lerp(pb[0], t)
+	var ea: Vector3 = (pa[2] as Vector3) - pa[0]
+	var eb: Vector3 = (pb[2] as Vector3) - pb[0]
+	var dir := swing(ea.normalized(), eb.normalized(), t)
+	var reach := dir * lerpf(ea.length(), eb.length(), t)
+	# carry the old bend round with the reach (so it never ends up pointing
+	# along the limb and flips), then ease it toward the new bend
+	var carried := _carry(_pole(pa).normalized(), ea.normalized(), dir)
+	var pole := swing(carried, _pole(pb).normalized(), t)
+	var c := Poses.ik(root, root + reach, l1, l2, pole)
+	var da: Vector3 = (pa[3] as Vector3) - pa[2]
+	var db: Vector3 = (pb[3] as Vector3) - pb[2]
+	c.append((c[2] as Vector3) + swing(da.normalized(), db.normalized(), t) * lerpf(da.length(), db.length(), t))
+	return c
+
+
+## Rotate v by the rotation that takes unit a to unit b.
+static func _carry(v: Vector3, a: Vector3, b: Vector3) -> Vector3:
+	var axis := a.cross(b)
+	if axis.length() < 0.0001:
+		return v
+	return v.rotated(axis.normalized(), a.angle_to(b))
+
+
+## Which way a two-bone limb bends: from the root-end line out to the joint.
+static func _pole(ch: Array) -> Vector3:
+	var a: Vector3 = ch[0]
+	var e: Vector3 = (ch[2] as Vector3) - a
+	var m: Vector3 = (ch[1] as Vector3) - a
+	var d := e.normalized() if e.length() > 0.001 else Vector3.DOWN
+	var p := m - d * m.dot(d)
+	return p if p.length() > 0.001 else Vector3.FORWARD
 
 
 static func _chain_blend(pa: Array, pb: Array, t: float) -> Array:

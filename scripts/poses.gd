@@ -402,7 +402,7 @@ static func lamp() -> Dictionary:
 	p.mane_ang = 0.62
 	p.mane_len = 0.38
 	# a bladder half way down blown into the turned knob of the column
-	_sac(p, 0, Vector3(0, 0.95, 0), Vector3(0.085, 0.085, 0.085))
+	_sac(p, 0, Vector3(0, 1.12, 0), Vector3(0.085, 0.085, 0.085))
 	return p
 
 
@@ -431,7 +431,7 @@ static func plant() -> Dictionary:
 	p.legs = legs
 	p.arms = arms
 	p.spread = [1.3, 1.2]
-	p.curl = [-0.25, -0.2]
+	p.curl = [0.0, 0.05]
 	var cl := []
 	for i in 6:
 		var a := TAU * i / 6.0 + 0.3
@@ -449,7 +449,7 @@ static func plant() -> Dictionary:
 	p.quills = 1.0
 	p.quill_up = 0.85
 	p.quill_fan = 0.85
-	p.quill_len = 0.62
+	p.quill_len = 0.4
 	return p
 
 
@@ -460,8 +460,6 @@ static func coat_rack() -> Dictionary:
 	var p := lamp()
 	var spine: Array = p.spine
 	var chest: Vector3 = spine[3]
-	p.head_dir = Vector3(0, -0.6, -1)
-	p.head_up = Vector3(0, 1, 0)
 	p.curl = [0.0, 0.0]
 	p.spread = [0.0, 0.0]
 	# the six ribs come up round the top of the column, bare and short,
@@ -479,11 +477,13 @@ static func coat_rack() -> Dictionary:
 	p.mane = 0.0
 	# a coat hung off one peg: the throat and forearm bladders swelled long
 	# and flat down one side of the pole, skin the colour of old wool
+	# (each grows out of its own root: throat at the top of the pole, the
+	# two forearms bound along it lower down)
 	var hang := Vector3(0.16, 0, 0.06)
-	_sac(p, 2, chest + hang + Vector3(0, -0.2, 0), Vector3(0.21, 0.2, 0.1))
-	_sac(p, 3, chest + hang + Vector3(0.01, -0.55, 0), Vector3(0.2, 0.3, 0.12))
-	_sac(p, 4, chest + hang + Vector3(0.02, -0.92, 0.01), Vector3(0.19, 0.2, 0.11))
-	_sac(p, 0, chest + Vector3(0, -0.6, 0), Vector3(0.04, 0.05, 0.04))
+	_sac(p, 2, CreatureBody.sac_anchor(p, 2) + hang + Vector3(0, -0.12, 0), Vector3(0.21, 0.2, 0.1))
+	_sac(p, 1, chest + hang * 0.8 + Vector3(0, -0.3, 0), Vector3(0.2, 0.28, 0.12))
+	_sac(p, 3, CreatureBody.sac_anchor(p, 3) + Vector3(0.24, 0.12, 0.2), Vector3(0.2, 0.3, 0.12))
+	_sac(p, 4, CreatureBody.sac_anchor(p, 4) + Vector3(0.1, 0.12, 0.2), Vector3(0.19, 0.26, 0.11))
 	p.sac_box = 0.3
 	return p
 
@@ -555,7 +555,7 @@ static func _curled() -> Dictionary:
 		cl.append(Vector3(cos(a), -0.35, sin(a)))
 	p.cloak = cl
 	p.cloak_len = 0.62
-	p.cloak_o = Vector3(0.05, 0.42, 0.02)
+	p.cloak_o = chest + Vector3(0.12, 0.17, 0.06)
 	p.web_sag = 0.18
 	return p
 
@@ -567,14 +567,13 @@ static func laundry() -> Dictionary:
 	var p := _curled()
 	_sac(p, 0, Vector3(0.16, 0.17, 0.08), Vector3(0.3, 0.18, 0.27))
 	_sac(p, 1, Vector3(-0.34, 0.13, -0.1), Vector3(0.28, 0.14, 0.25))
-	_sac(p, 2, Vector3(-0.08, 0.28, 0.14), Vector3(0.2, 0.14, 0.17))
+	_tuck_arms(p, Vector3(0.1, 0.18, 0.0))
+	_sac(p, 3, CreatureBody.sac_anchor(p, 3) + Vector3(0.0, 0.07, 0.08), Vector3(0.2, 0.13, 0.14))
 	p.sac_box = 0.0
 	p.sheet = 1.0
 	p.sheet_box = [Vector3(-0.66, 0, -0.42), Vector3(0.5, 0, 0.42)]
 	p.sheet_drop = 1.2
 	p.sheet_ragged = 1.0
-	p.cloak_o = Vector3(0.0, 0.35, 0.0)
-	_tuck_arms(p, Vector3(0.1, 0.18, 0.0))
 	return p
 
 
@@ -602,7 +601,6 @@ static func hay_bale() -> Dictionary:
 	p.sac_box = 1.0
 	p.sheet = 1.0
 	p.sheet_box = [Vector3(-0.56, 0, -0.27), Vector3(0.56, 0, 0.27)]
-	p.cloak_o = Vector3(0.05, 0.4, 0.0)
 	_tuck_arms(p, Vector3(0.15, 0.2, 0.0))
 	return p
 
@@ -613,27 +611,50 @@ static func hay_bale() -> Dictionary:
 static func feed_sack() -> Dictionary:
 	var p := _curled()
 	_sac(p, 0, Vector3(0.0, 0.36, 0.0), Vector3(0.27, 0.36, 0.22))
-	_sac(p, 2, Vector3(0.0, 0.74, 0.0), Vector3(0.09, 0.07, 0.08))
 	p.sac_box = 0.25
 	p.sheet = 1.0
 	p.sheet_box = [Vector3(-0.3, 0, -0.25), Vector3(0.3, 0, 0.25)]
-	p.cloak_o = Vector3(0.0, 0.6, 0.0)
 	_tuck_arms(p, Vector3(0.0, 0.25, 0.0))
+	# one hand pushed up through the middle and clenched: the tied-off neck
+	var sh: Vector3 = p.arms[1][0]
+	var arms: Array = (p.arms as Array).duplicate()
+	arms[1] = arm(sh, Vector3(0.0, 0.66, 0.0), Vector3(0.3, 0.2, 1), Vector3(0, 1, 0))
+	p.arms = arms
+	_sac(p, 4, CreatureBody.sac_anchor(p, 4) + Vector3(0, 0.1, 0), Vector3(0.09, 0.08, 0.08))
 	return p
 
 
-## A little side table under a cloth: curls up on the floor, blows the
-## belly sac out flat and round as the table top at hip height, and lets
-## the skin hang from it to the floor.
+## A little side table under a cloth: sits down hunched with its knees up,
+## back bowed forward so its shoulders are at table height, head tucked
+## down underneath, and blows the back bladder out flat and round across
+## its shoulders as the top. The skin hangs from the top to the floor.
 static func covered_table() -> Dictionary:
-	var p := _curled()
-	_sac(p, 0, Vector3(0.0, 0.68, 0.0), Vector3(0.3, 0.035, 0.3))
-	# the back sac props the top up from underneath, like a pedestal
-	_sac(p, 1, Vector3(0.0, 0.42, 0.0), Vector3(0.1, 0.26, 0.1))
+	var pelvis := Vector3(0, 0.16, -0.18)
+	var spine := _chain(pelvis, [Vector3(0, 1, 0.25), Vector3(0, 0.8, 0.6), Vector3(0, 0.1, 1)], SPINE)
+	var p := _base(spine, [Vector3(0, -1, 0.3), Vector3(0, -1, -0.2)])
+	p.head_dir = Vector3(0, -0.6, -1).normalized()
+	p.head_up = Vector3(0, 0.2, -1).normalized()
+	p.chest_fwd = Vector3(0, -0.2, 1)
+	var chest: Vector3 = spine[3]
+	var legs := []
+	var arms := []
+	for s in [-1.0, 1.0]:
+		legs.append(leg(pelvis + Vector3(s * 0.13, -0.03, 0), Vector3(s * 0.2, 0.06, 0.24), Vector3(s * 0.3, 1, 0.6), Vector3(s * 0.2, -0.4, 1)))
+		var sh := chest + Vector3(s * 0.2, 0.0, -0.06)
+		# hands down to the floor at the front corners: two of the legs
+		arms.append(arm(sh, Vector3(s * 0.26, 0.08, 0.36), Vector3(s * 1.0, 0.3, -0.3), Vector3(0, -1, 0.1)))
+	p.legs = legs
+	p.arms = arms
+	p.spread = [0.2, 0.2]
+	p.curl = [0.3, 0.3]
+	p.cloak = _cloak_folded(0.3)
+	p.cloak_len = 0.6
+	p.cloak_o = chest + Vector3(0, 0.05, -0.1)
+	_sac(p, 1, chest + Vector3(0, 0.07, -0.15), Vector3(0.3, 0.035, 0.3))
 	p.sac_box = 0.0
 	p.sheet = 1.0
-	p.sheet_box = [Vector3(-0.34, 0, -0.34), Vector3(0.34, 0, 0.34)]
-	_tuck_arms(p, Vector3(0.0, 0.35, 0.05))
+	var c: Vector3 = chest + Vector3(0, 0, -0.15)
+	p.sheet_box = [Vector3(c.x - 0.34, 0, c.z - 0.34), Vector3(c.x + 0.34, 0, c.z + 0.34)]
 	return p
 
 
