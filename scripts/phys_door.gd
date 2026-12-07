@@ -35,6 +35,7 @@ var _pitch := 1.0
 var strain := 0.0            # 0..1: how hard something is pushing on it now
 var opened_by_it := false    # last opened by the creature (a trace)
 var _auto := -1.0            # E: swinging itself to this angle (-1 = no)
+var _slice: BoxShape3D
 var bar = null               # a Barricade that can be dragged across it
 
 
@@ -115,6 +116,8 @@ func _build(mat: Material) -> void:
 	_creak = HandSfx.loop(self, "creak_loop", 2.5 if small else 4.0)
 	_creak.position = Vector3(0, height * 0.5, 0)
 	_apply()
+	if not small:
+		_settle_start.call_deferred()
 
 
 func _apply() -> void:
@@ -245,6 +248,15 @@ func _physics_process(delta: float) -> void:
 		w = 0.0
 		HandSfx.set_level(_creak, 0.0)
 		return
+	# nor through furniture or a wall beside it: it bumps and stops
+	if not small and next > angle and _hits_world(next):
+		if absf(w) > 1.2:
+			HandSfx.play(self, "bump", tip() + Vector3(0, height * 0.5, 0), -6.0, 0.7, 4.0)
+			make_noise(tip(), 3.0, "door")
+		w = 0.0
+		_auto = -1.0
+		HandSfx.set_level(_creak, 0.0)
+		return
 	var speed := absf(w)
 	if hit_shut:
 		if speed > SLAM_W:
@@ -276,6 +288,39 @@ func _physics_process(delta: float) -> void:
 	if level > 0.15 and _noise_t <= 0.0:
 		_noise_t = 0.35
 		make_noise(tip(), 1.5 + level * 5.0, "door")
+
+
+## Would the leaf at `next` overlap anything solid other than itself and the
+## frame it hangs in (a thin slice of it, clear of the hinge and the floor)?
+## Kept clear of the hinge post and the latch jamb, which the leaf sits in.
+const SLICE_IN := 0.16
+const SLICE_OUT := 0.1
+
+
+func _hits_world(next: float) -> bool:
+	if _slice == null:
+		_slice = BoxShape3D.new()
+		_slice.size = Vector3(width - SLICE_IN - SLICE_OUT, height - 0.25, 0.02)
+	var q := PhysicsShapeQueryParameters3D.new()
+	q.shape = _slice
+	q.collision_mask = 1
+	q.exclude = [leaf.get_rid()]
+	var b := Basis(Vector3.UP, yaw0 + swing * next)
+	q.transform = Transform3D(b, global_position + b * Vector3(SLICE_IN + (width - SLICE_IN - SLICE_OUT) * 0.5, height * 0.5, 0))
+	return not get_world_3d().direct_space_state.intersect_shape(q, 1).is_empty()
+
+
+## Hung ajar or open into something: ease it back until it's clear.
+func _settle_start() -> void:
+	await get_tree().physics_frame
+	await get_tree().physics_frame
+	var moved := false
+	while angle > 0.0 and _hits_world(angle):
+		angle = maxf(angle - 0.05, 0.0)
+		moved = true
+	if moved:
+		angle = maxf(angle - 0.03, 0.0)
+		_apply()
 
 
 func _hits_player(next: float) -> bool:

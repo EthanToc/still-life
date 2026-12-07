@@ -10,7 +10,7 @@ extends RefCounted
 const CORRIDORS := ["hall", "landing", "back_stair", "back_stair_up", "stair_foot"]
 ## How far open each door starts, in order: some wide, some ajar, some shut.
 ## Fixed, so the farm is the same every time.
-const START := [1.45, 0.0, 0.35, 1.5, 0.12, 1.3, 0.0, 0.6, 1.45, 0.05]
+const START := [1.45, 0.0, 0.35, 1.5, 0.0, 1.3, 0.0, 0.6, 1.45, 0.4]
 
 
 static func build(c: Node, world: Node3D, info: Dictionary, all_open := false) -> void:

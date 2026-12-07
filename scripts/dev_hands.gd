@@ -92,6 +92,8 @@ func _run() -> void:
 		await _bar()
 	if part == "e":
 		await _e()
+	if part == "doors":
+		await _doors_report()
 	if part == "" or part == "drawer":
 		await _drawer()
 	if part == "" or part == "coat":
@@ -196,6 +198,72 @@ func _e() -> void:
 	await _frames(60)
 	h._physics_process(0.0)
 	print("after E: %s; heard %s" % [h.prompt_text(), heard])
+
+
+## Every door: where it hangs, which way it swings, how far it can open
+## before it hits something, and any two doors in the same gap.
+func _doors_report() -> void:
+	var ds: Array = PhysDoor.doors.filter(func(d): return not d.small)
+	for i in ds.size():
+		var d: PhysDoor = ds[i]
+		var mid: Vector3 = d.global_position.lerp(d.global_transform * Vector3(d.width, 0, 0), 0.5)
+		var twin := ""
+		for j in ds.size():
+			if j != i and (ds[j] as PhysDoor).global_position.distance_to(d.global_position) < 0.6:
+				twin = " TWIN %s" % ds[j].name
+		print("%s hinge %s mid %s w %.2f h %.2f swing %+d open %.2f max %.2f%s" % [d.name, d.global_position, mid, d.width, d.height, int(d.swing), d.angle, d.max_open, twin])
+	# swing every door wide with E and see where each one stops
+	for d in ds:
+		d.angle = 0.0
+		d.quick(null)
+	await _frames(90)
+	for d in ds:
+		if d.angle < 0.7:
+			for a in [0.05, 0.3, 0.8]:
+				var q := PhysicsShapeQueryParameters3D.new()
+				q.shape = d._slice
+				q.collision_mask = 1
+				q.exclude = [d.leaf.get_rid()]
+				var b := Basis(Vector3.UP, d.yaw0 + d.swing * a)
+				q.transform = Transform3D(b, d.global_position + b * Vector3(PhysDoor.SLICE_IN + (d.width - PhysDoor.SLICE_IN - PhysDoor.SLICE_OUT) * 0.5, d.height * 0.5, 0))
+				for r in d.get_world_3d().direct_space_state.intersect_shape(q, 4):
+					var o: Object = r.collider
+					var cs: CollisionShape3D = (o as Node).get_child(r.shape) if (o as Node).get_child_count() > r.shape else null
+					var info := ""
+					if cs and cs.shape is BoxShape3D:
+						info = "box %s at %s" % [cs.shape.size, cs.global_position]
+					elif cs:
+						info = "%s at %s" % [cs.shape, cs.global_position]
+					print("  %s at %.2f hits %s" % [d.name, a, info])
+		print("%s E-open stops at %.2f (wanted %.2f)" % [d.name, d.angle, d.max_open * 0.92])
+	# anything drawn (even without a collider) that an open or start-angle leaf passes through?
+	var meshes: Array = []
+	for m in get_tree().root.find_children("*", "MeshInstance3D", true, false):
+		var bad := false
+		var n: Node = m
+		while n:
+			if n is Grabbable:
+				bad = true
+				break
+			n = n.get_parent()
+		if bad or not (m as MeshInstance3D).is_visible_in_tree():
+			continue
+		var bb: AABB = (m as MeshInstance3D).global_transform * (m as MeshInstance3D).get_aabb()
+		if bb.size.x < 2.5 and bb.size.z < 2.5 and bb.size.y < 2.5 and bb.size.length() > 0.15:
+			meshes.append([m, bb])
+	for d in ds:
+		for ang in [d.angle]:
+			var b := Basis(Vector3.UP, d.yaw0 + d.swing * ang)
+			for m in meshes:
+				var bb: AABB = m[1]
+				var hit := false
+				for i in range(2, 10):
+					for y in [0.3, 0.9, 1.5]:
+						var pt: Vector3 = d.global_position + b * Vector3(d.width * i / 10.0, y, 0)
+						if bb.grow(-0.02).has_point(pt):
+							hit = true
+				if hit:
+					print("  OVERLAP %s at %.2f with %s %s" % [d.name, ang, m[0].get_path(), bb])
 
 
 func _drawer() -> void:
