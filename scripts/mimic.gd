@@ -22,6 +22,9 @@ const SNEAK_SPEED := 1.6   # moving between disguises: careful, nearly silent
 const BOLT_SPEED := 3.8
 const CHASE_SPEED := 3.1  # faster than walking, slower than running
 const HUNT_SPEED := 1.45  # a prowl: slower than you walk
+const CHASE_MIN := 12.0    # a chase lasts at least this long
+const CHASE_GIVE_UP := 7.0 # seconds without seeing or hearing you before it quits
+const CHASE_MAX := 35.0
 
 var game: Node
 var kind := ""
@@ -73,6 +76,7 @@ var goal_id := ""
 var quiet := false        # sneaking back into hiding: no footsteps
 var _last_room = null
 var _refold_yaw := INF
+var _last_seen := Vector3.ZERO
 
 
 func setup(g: Node) -> void:
@@ -517,6 +521,7 @@ func _after_caught(dist: float) -> void:
 			break
 	if dist < 4.5:
 		state = State.CHASING
+		_last_seen = game.player.global_position
 		chase_t = 0.0
 		lost_t = 0.0
 		repath_t = 0.0
@@ -542,13 +547,31 @@ func _after_caught(dist: float) -> void:
 func _chase(delta: float, dist: float) -> void:
 	chase_t += delta
 	repath_t -= delta
+	# it keeps tracking you while it can see you, or hear you, and runs to
+	# where it last had you when it can't
+	var me := global_position
+	var has_you: bool = game.mimic_sees_player(self) or (dist < 7.0 and \
+		(game.has_line_of_sight(me + Vector3(0, 1.4, 0)) or game.has_line_of_sight(me + Vector3(0, 0.6, 0))))
+	if not has_you and game.mimic_hears_player(self):
+		has_you = true
+	if has_you and game.player.hidden == "":
+		lost_t = 0.0
+		_last_seen = game.player.global_position
+	else:
+		lost_t += delta
 	if repath_t <= 0.0:
 		repath_t = 0.4
-		path = game.path_between(global_position, game.player.global_position)
-		path_i = 0
+		var goal_moved := path.is_empty() or path[path.size() - 1].distance_to(Vector3(_last_seen.x, 0, _last_seen.z)) > 0.8
+		if goal_moved:
+			path = game.path_between(me, _last_seen)
+			path_i = 0
+			# don't turn back for a doorway it's already standing in
+			while path_i < path.size() - 1 and game.flat_dist(path[path_i], me) < 0.45:
+				path_i += 1
+	var searching := false
 	if path_i < path.size():
 		var target := path[path_i]
-		var to := target - global_position
+		var to := target - me
 		to.y = 0.0
 		var step := CHASE_SPEED * delta
 		if to.length() <= step:
@@ -556,21 +579,27 @@ func _chase(delta: float, dist: float) -> void:
 		else:
 			global_position += to.normalized() * step
 			rotation.y = lerp_angle(rotation.y, atan2(to.x, to.z), minf(delta * 10.0, 1.0))
-	_blend = minf(_blend + delta / 0.35, 1.0)
-	_animate_gait(delta, CHASE_SPEED)
-	# break its line of sight long enough and it gives up and hides again
-	if game.has_line_of_sight(global_position + Vector3(0, 0.6, 0)):
-		lost_t = 0.0
+	elif lost_t > 0.0:
+		searching = true
+	if searching:
+		# at the spot it last had you: stops, head swinging, listening
+		var p := Poses.listen(sin(t * 1.6) * 1.0, sin(t * 2.1) * 0.4)
+		creature.apply(p)
+		_from_pose = p
+		_blend = 0.0
 	else:
-		lost_t += delta
-	if lost_t > 2.0 or chase_t > 10.0:
+		_blend = minf(_blend + delta / 0.35, 1.0)
+		_animate_gait(delta, CHASE_SPEED)
+	# only once you've really lost it, for a good while, does it give up,
+	# and then it goes quiet and walks off to fold up somewhere new
+	if (lost_t > CHASE_GIVE_UP and chase_t > CHASE_MIN) or chase_t > CHASE_MAX:
 		growl.stop()
-		var s := _hide_spot(global_position, 0.0, true)
-		if s >= 0 and not game.is_spot_seen(game.spots[s].pos):
-			state = State.HIDING
-			tick = game.move_interval * 1.5
-			place_at(s)
-			game.on_chase_ended()
+		game.on_chase_ended()
+		errand = ""
+		_from_pose = creature.pose
+		_blend = 0.0
+		_end_hunt()
+		state = State.CRAWLING
 
 
 # ------------------------------------------------------------ the flare, the strike
@@ -741,6 +770,7 @@ func _pick_goal() -> void:
 
 func _start_chase() -> void:
 	state = State.CHASING
+	_last_seen = game.player.global_position
 	chase_t = 0.0
 	lost_t = 0.0
 	repath_t = 0.0
