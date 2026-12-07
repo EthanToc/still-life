@@ -17,6 +17,7 @@ var tray: AnimatableBody3D
 var _push := 0.0
 var _slide: AudioStreamPlayer3D
 var _noise_t := 0.0
+var _auto := -1.0     # E: sliding itself to this x (-1 = no)
 
 
 static func make(parent: Node, front: Vector3, out: Vector3, w: float, h: float, d: float, mat: Material, label_ := "the drawer") -> PhysDrawer:
@@ -86,6 +87,7 @@ func hand_point() -> Vector3:
 
 func grab(_at: Vector3, _cam: Camera3D) -> void:
 	held = true
+	_auto = -1.0
 
 
 func release() -> void:
@@ -98,8 +100,10 @@ func drag(move: Vector3, _cam: Camera3D) -> void:
 	_push += move.dot(out)
 
 
+## E: yanked all the way out (or shoved shut): the runners rasp and it
+## knocks at the end. Dragging by hand is the quiet way.
 func quick(_cam: Camera3D) -> void:
-	v = 1.3 if x < travel * 0.5 else -1.3
+	_auto = travel if x < travel * 0.5 else 0.0
 
 
 func _physics_process(delta: float) -> void:
@@ -107,6 +111,10 @@ func _physics_process(delta: float) -> void:
 		var want := clampf(_push / maxf(delta, 0.001), -2.5, 2.5)
 		_push = 0.0
 		v = lerpf(v, want, minf(delta * 25.0, 1.0))
+	elif _auto >= 0.0:
+		v = signf(_auto - x) * 0.9
+		if absf(_auto - x) < 0.01:
+			_auto = -1.0
 	else:
 		v *= exp(-5.0 * delta)
 	if absf(v) < 0.005:

@@ -34,6 +34,7 @@ var _was_shut := true
 var _pitch := 1.0
 var strain := 0.0            # 0..1: how hard something is pushing on it now
 var opened_by_it := false    # last opened by the creature (a trace)
+var _auto := -1.0            # E: swinging itself to this angle (-1 = no)
 var bar = null               # a Barricade that can be dragged across it
 
 
@@ -130,6 +131,7 @@ func hand_point() -> Vector3:
 
 func grab(at: Vector3, cam: Camera3D) -> void:
 	held = true
+	_auto = -1.0
 	_grab_local = leaf.global_transform.affine_inverse() * at
 	# never right at the hinge: there's no leverage there
 	_grab_local.x = maxf(_grab_local.x, width * 0.45)
@@ -150,9 +152,11 @@ func drag(move: Vector3, _cam: Camera3D) -> void:
 	_push += move.dot(tangent) / r2
 
 
+## E: the quick, careless way. It swings all the way open (or shut) at an
+## ordinary pace, and the hinges creak for the creature to hear. Dragging
+## it by hand is the quiet way.
 func quick(_cam: Camera3D) -> void:
-	# a rough shove: open if mostly shut, otherwise swing it closed
-	w = 2.1 if angle < 0.35 else -2.3
+	_auto = minf(max_open, _limit()) * 0.92 if angle < 0.35 else 0.0
 
 
 ## Something pushing from the other side, adding `dw` rad/s toward open.
@@ -169,6 +173,7 @@ func shove(dw: float, by_it := true) -> void:
 func body_push(v: Vector3, at: Vector3) -> void:
 	if held or small:
 		return
+	_auto = -1.0
 	var r := at - global_position
 	r.y = 0.0
 	var r2 := maxf(r.length_squared(), 0.09)
@@ -198,6 +203,13 @@ func _physics_process(delta: float) -> void:
 		w = lerpf(w, want, minf(delta * 22.0, 1.0))
 		# your arm takes most of a shove from the far side
 		w += _shove * 0.3
+	elif _auto >= 0.0:
+		var to := _auto - angle
+		w = signf(to) * (1.4 if small else 1.8)
+		if absf(to) < 0.04 or (_auto > 0.0 and angle >= _limit() - 0.01):
+			_auto = -1.0
+			w = signf(to) * 0.3
+		w += _shove
 	else:
 		w *= exp(-(FRICTION * (2.0 if small else 1.0)) * delta)
 		w += _shove

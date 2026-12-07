@@ -90,6 +90,8 @@ func _run() -> void:
 		await _push()
 	if part == "bar":
 		await _bar()
+	if part == "e":
+		await _e()
 	if part == "" or part == "drawer":
 		await _drawer()
 	if part == "" or part == "coat":
@@ -168,6 +170,32 @@ func _bar() -> void:
 	await _walk(Vector3(1.6, 0, -2.5), 40)
 	print("door angle after leaning on it: %.2f, you at %s" % [bc.door.angle, p.global_position])
 	await _frames(20)
+
+
+## E on things: the quick, noisy way.
+func _e() -> void:
+	var heard := []
+	p.made_sound.connect(func(pos, reach, kind): heard.append("%s %.1f" % [kind, reach]))
+	await _at(Vector3(0.2, 0.05, 1.0), Vector3(0.35, 1.1, 0.0))
+	await _frames(10)
+	h._physics_process(0.0)
+	print("E on: ", h.prompt_text())
+	h.quick()
+	await _frames(90)
+	var front: PhysDoor = h.focus if h.focus is PhysDoor else null
+	for d in PhysDoor.doors:
+		if d.global_position.distance_to(Vector3(-0.55, 0, 0)) < 0.3:
+			front = d
+	print("front door after E: %.2f rad; heard %s" % [front.angle, heard])
+	heard.clear()
+	await _at(Vector3(-3.4, 0.05, -10.62), Vector3(-3.4, 0.8, -11.28))
+	await _frames(10)
+	h._physics_process(0.0)
+	print("E on: ", h.prompt_text())
+	h.quick()
+	await _frames(60)
+	h._physics_process(0.0)
+	print("after E: %s; heard %s" % [h.prompt_text(), heard])
 
 
 func _drawer() -> void:
