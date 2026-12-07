@@ -5,7 +5,8 @@
 ##   Shift+F4  previous form
 ## Forms: standing, walking on the spot, listening, rearing, then each
 ## disguise in its skin (lamp, plant, coat rack, armchair, laundry, hay
-## bale, feed sack, covered table). Folding in, watch the bladders swell.
+## bale, feed sack, covered table), then plain hiding (in a corner, flat
+## beside a door, under a bed). Folding in, watch the bladders swell.
 extends Node
 
 var c
@@ -19,7 +20,7 @@ var gath := {}
 var was_form := ""
 var clock := 0.0
 var phase := 0.0
-const FORMS := ["standing", "walking", "listening", "rearing", "lamp", "plant", "coat_rack", "armchair", "laundry", "hay_bale", "feed_sack", "covered_table"]
+const FORMS := ["standing", "walking", "listening", "rearing", "lamp", "plant", "coat_rack", "armchair", "laundry", "hay_bale", "feed_sack", "covered_table", "hide_corner", "hide_door", "hide_under"]
 const DISGUISES := ["lamp", "plant", "coat_rack", "armchair", "laundry", "hay_bale", "feed_sack", "covered_table"]
 
 

@@ -16,7 +16,7 @@ func _init() -> void:
 	for i in 8:
 		poses["walk %d" % i] = Poses.walk(TAU * i / 8.0, 0.32, 0.0, 0.3, 0.2)
 		poses["run %d" % i] = Poses.walk(TAU * i / 8.0, 0.5, 0.6, 0.0, 0.0)
-	for k in DISGUISES:
+	for k in DISGUISES + Poses.HIDES:
 		poses[k] = Poses.get_pose(k)
 	for name in poses:
 		var bad := RigRules.check(poses[name])
@@ -29,6 +29,11 @@ func _init() -> void:
 		var secs := 4.5 if not g.is_empty() else 4.0
 		fails += _clip("fold into " + k, func(u: float) -> Dictionary: return CreatureBody.fold(stand, to, u, g), secs)
 		fails += _clip("unfold out of " + k, func(u: float) -> Dictionary: return CreatureBody.unfold(to, stand, u, g), 2.2)
+	# going into a hiding place: a plain blend from standing
+	for k in Poses.HIDES:
+		var hp: Dictionary = Poses.get_pose(k)
+		fails += _clip("into " + k, func(u: float) -> Dictionary: return CreatureBody.blend(stand, hp, u), 2.2)
+		fails += _clip("out of " + k, func(u: float) -> Dictionary: return CreatureBody.blend(hp, stand, u), 1.2)
 	print("rig check: %d problem(s)" % fails if fails > 0 else "rig check: all poses and folds inside the rig rules")
 	quit(1 if fails > 0 else 0)
 

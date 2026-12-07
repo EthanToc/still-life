@@ -63,6 +63,9 @@ func _run() -> void:
 	if "--lineup" in OS.get_cmdline_user_args():
 		await _lineup()
 		return
+	if "--hides" in OS.get_cmdline_user_args():
+		await _hides()
+		return
 	if "--disguise" in OS.get_cmdline_user_args():
 		await _disguise()
 		return
@@ -207,6 +210,51 @@ func _disguise() -> void:
 	await _shot("d5_plant_inspect_close")
 	await _look(Vector3(-6.0, 0.05, -6.3), Vector3(-6.0, 1.4, -7.5))
 	await _shot("d6_lamp_inspect_close")
+	get_tree().quit()
+
+
+## Plain hiding: each hiding spot from where you'd first come in (you
+## shouldn't see it), then turned to check the corner (you should see the
+## tell), torch on.
+func _hides() -> void:
+	await _frames(3)
+	g.start_night(0)
+	for m in g.mimics:
+		m.queue_free()
+	g.mimics.clear()
+	g.spot_owner.clear()
+	g.spawn_times.clear()
+	g.move_interval = 99999.0
+	g.close_grace = 99999.0
+	g.touch_range = -1.0
+	g.pounce_range = -1.0
+	var at := {}
+	for i in g.spots.size():
+		var ks: Array = g.spots[i].kinds
+		if ks.size() == 1 and String(ks[0]).begins_with("hide_") and not at.has(ks[0]):
+			at[ks[0]] = i
+			_sitter(i, ks[0])
+	g.player.light_on = true
+	await _look(Vector3(0.0, 0.05, -3.6), Vector3(-3.5, 1.0, -4.2))
+	await _shot("h1_corner_from_hall")
+	await _look(Vector3(-2.4, 0.05, -3.9), Vector3(-1.45, 0.45, -5.25))
+	await _shot("h2_corner_checked")
+	await _look(Vector3(0.0, 0.05, -3.0), Vector3(3.5, 1.0, -3.0))
+	await _shot("h3_door_from_hall")
+	await _look(Vector3(2.6, 0.05, -3.2), Vector3(1.45, 1.4, -2.05))
+	await _shot("h4_door_checked")
+	await _look(Vector3(6.6, 0.05, -3.4), Vector3(6.6, 0.3, -6.0))
+	await _shot("h5_bed_from_door")
+	await _look(Vector3(6.4, 0.05, -4.6), Vector3(6.6, 0.05, -5.9))
+	await _shot("h6_bed_checked")
+	# a turn: step through the living room door, then check the corner
+	for f in 36:
+		var u := clampf(f / 30.0, 0.0, 1.0)
+		var w := smoothstep(0.0, 1.0, clampf((u - 0.45) / 0.35, 0.0, 1.0))
+		var pos := Vector3(-0.2, 0.05, -4.0).lerp(Vector3(-2.3, 0.05, -4.0), minf(u / 0.5, 1.0))
+		var look := Vector3(-5.0, 1.0, -4.0).lerp(Vector3(-1.45, 0.5, -5.25), w)
+		await _look(pos, look)
+		await _shot("t%02d" % f)
 	get_tree().quit()
 
 

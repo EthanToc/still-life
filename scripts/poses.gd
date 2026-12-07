@@ -335,6 +335,9 @@ static func get_pose(kind: String) -> Dictionary:
 		"hay_bale": return hay_bale()
 		"feed_sack": return feed_sack()
 		"covered_table": return covered_table()
+		"hide_corner": return hide_corner()
+		"hide_door": return hide_door()
+		"hide_under": return hide_under()
 	return lamp()
 
 
@@ -658,6 +661,130 @@ static func covered_table() -> Dictionary:
 	return p
 
 
+# ------------------------------------------------------------ hiding
+
+## Not every time a disguise: sometimes it just hides, in its own skin,
+## somewhere you didn't look. Wall behind it = -Z, open room = +Z. Each one
+## leaves a tell for anyone who checks corners: the hand you can see, a rib
+## tip over its shoulder, and the breathing.
+const HIDES := ["hide_corner", "hide_door", "hide_under"]
+
+
+## Crammed into the corner beside a doorway: sat with its back to the wall,
+## knees up to its chest, head pushed down between them, one arm round its
+## shins. Tells: the other hand flat on the floor beside it with every long
+## finger spread, and two rib tips sticking up past its shoulders.
+static func hide_corner() -> Dictionary:
+	var pelvis := Vector3(0, 0.2, -0.12)
+	var spine := _chain(pelvis, [Vector3(0, 1, 0.05), Vector3(0, 1, 0.2), Vector3(0, 0.55, 0.85)], SPINE)
+	var p := _base(spine, [Vector3(0, -0.4, 1), Vector3(0, -1, 0.25)])
+	p.head_dir = Vector3(0, -0.85, 0.5).normalized()
+	p.head_up = Vector3(0, 0.5, 1).normalized()
+	p.chest_fwd = Vector3(0, -0.5, 1)
+	var chest: Vector3 = spine[3]
+	var legs := []
+	var arms := []
+	for s in [-1.0, 1.0]:
+		legs.append(leg(pelvis + Vector3(s * 0.12, -0.03, 0), Vector3(s * 0.15, 0.06, 0.3), Vector3(s * 0.2, 1, 0.6), Vector3(s * 0.15, -0.3, 1)))
+		var sh := chest + Vector3(s * 0.2, 0.0, -0.06)
+		if s < 0:
+			# round the shins
+			arms.append(arm(sh, Vector3(0.1, 0.38, 0.42), Vector3(-1, 0, 0.3), Vector3(1, -0.2, 0.1)))
+		else:
+			# the tell: flat on the floor beside it, fingers splayed
+			arms.append(arm(sh, Vector3(0.45, 0.05, 0.12), Vector3(1, 0.3, -0.3), Vector3(0.5, -0.25, 0.6)))
+	p.legs = legs
+	p.arms = arms
+	p.spread = [0.2, 1.4]
+	p.curl = [0.9, 0.1]
+	var cl := []
+	for i in 6:
+		var a := (i - 2.5) * 0.22
+		if i == 1 or i == 4:
+			cl.append(Vector3(sin(a) * 0.6, 1.0, -0.25))   # the two that show
+		else:
+			cl.append(Vector3(sin(a) * 0.5, -1.0, -0.35))
+	p.cloak = cl
+	p.cloak_len = 0.7
+	p.cloak_o = chest + Vector3(0, -0.04, -0.12)
+	p.web_reach = 0.25
+	p.rib_curl = 0.5
+	p.web_sag = 0.3
+	return p
+
+
+## Stood flat to the wall beside a doorway, where the door would swing back
+## over it: tall, thin, legs together, ribs folded flat down its back, head
+## turned along the wall toward the gap. Tell: one hand up by its face with
+## its long fingers curled round the edge of the door frame (at local +X).
+static func hide_door() -> Dictionary:
+	var pelvis := Vector3(0, 1.12, -0.16)
+	var spine := _chain(pelvis, [Vector3(0, 1, 0), Vector3(0, 1, 0.02), Vector3(0, 1, 0.06)], SPINE)
+	var p := _base(spine, [Vector3(0.1, 1, 0.1), Vector3(0.6, 0.15, 0.5)])
+	p.head_dir = Vector3(0.75, -0.1, 0.4).normalized()
+	p.head_up = Vector3(0, 1, 0)
+	p.chest_fwd = Vector3(0, 0, 1)
+	var chest: Vector3 = spine[3]
+	var legs := []
+	var arms := []
+	for s in [-1.0, 1.0]:
+		legs.append(leg(pelvis + Vector3(s * 0.12, -0.03, 0), Vector3(s * 0.08, 0.06, -0.13), Vector3(0, 0, 1), Vector3(s * 0.1, -0.3, 1)))
+		var sh := chest + Vector3(s * 0.2, 0.0, -0.02)
+		if s > 0:
+			# up past its face to the frame, fingers hooked round the edge
+			arms.append(arm(sh, Vector3(0.5, 1.82, -0.1), Vector3(0.3, -1, -0.5), Vector3(0.5, 0.1, 0.8)))
+		else:
+			arms.append(arm(sh, Vector3(-0.24, 0.98, -0.14), Vector3(-0.3, 0, -1), Vector3(-0.05, -1, 0.05)))
+	p.legs = legs
+	p.arms = arms
+	p.spread = [0.1, 0.3]
+	p.curl = [0.2, 1.1]
+	p.cloak = _cloak_folded(0.0)
+	p.cloak_len = 0.75
+	p.cloak_o = chest + Vector3(0, -0.04, -0.1)
+	p.web_reach = 1.0
+	p.web_sag = 0.1
+	return p
+
+
+## Under the bed, flat on its belly with its ribcage squeezed down to fit,
+## knees out to the sides like a frog. Tell: one arm stretched out the end
+## so its long fingers lie on the floor just past the edge of the bed.
+static func hide_under() -> Dictionary:
+	var pelvis := Vector3(0, 0.09, -0.5)
+	var spine := _chain(pelvis, [Vector3(0, 0, 1), Vector3(0, 0, 1), Vector3(0, 0.02, 1)], SPINE)
+	var p := _base(spine, [Vector3(0, 0.02, 1), Vector3(0, -0.05, 1)])
+	p.head_dir = Vector3(0, -0.1, 1).normalized()
+	p.head_up = Vector3(0, 1, 0.1).normalized()
+	p.chest_fwd = Vector3(0, -1, 0.1)
+	p.chest_r = Vector3(0.2, 0.08, 0.15)
+	p.belly_r = Vector3(0.12, 0.06, 0.09)
+	var chest: Vector3 = spine[3]
+	var legs := []
+	var arms := []
+	for s in [-1.0, 1.0]:
+		legs.append(leg(pelvis + Vector3(s * 0.12, 0.0, 0), Vector3(s * 0.5, 0.05, -0.95), Vector3(s * 1.0, 0.15, 0.2), Vector3(s * 0.2, 0.0, -1)))
+		var sh := chest + Vector3(s * 0.2, 0.0, -0.02)
+		if s > 0:
+			arms.append(arm(sh, Vector3(0.24, 0.04, 1.02), Vector3(0.6, 0.3, 0), Vector3(0.05, -0.15, 1)))
+		else:
+			arms.append(arm(sh, Vector3(-0.32, 0.05, 0.32), Vector3(-1, 0.2, -0.2), Vector3(0.2, -0.2, 1)))
+	p.legs = legs
+	p.arms = arms
+	p.spread = [0.3, 1.2]
+	p.curl = [0.6, 0.15]
+	var cl := []
+	for i in 6:
+		var a := (i - 2.5) * 0.2
+		cl.append(Vector3(sin(a), 0.02, -1))
+	p.cloak = cl
+	p.cloak_len = 0.6
+	p.cloak_o = chest + Vector3(0, 0.05, -0.1)
+	p.web_reach = 1.0
+	p.web_sag = 0.05
+	return p
+
+
 ## Flattened against a wall (wall behind it, room in front = +Z): stands
 ## spread like something pinned there, arms up and out, legs apart, the head
 ## turned into the corner and the cloak spread flat around its shoulders.
@@ -717,4 +844,7 @@ const FOOTPRINT := {
 	"coat_rack": [Vector3(0.6, 2.0, 0.5), Vector3(0, 1.0, 0)],
 	"armchair": [Vector3(0.95, 1.0, 0.85), Vector3(0, 0.5, -0.05)],
 	"laundry": [Vector3(0.9, 0.5, 0.8), Vector3(0, 0.25, 0)],
+	"hide_corner": [Vector3(0.7, 1.0, 0.7), Vector3(0, 0.5, 0.05)],
+	"hide_door": [Vector3(0.6, 2.0, 0.4), Vector3(0, 1.0, -0.1)],
+	"hide_under": [Vector3(0.9, 0.2, 1.4), Vector3(0, 0.1, -0.3)],
 }

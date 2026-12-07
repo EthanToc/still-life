@@ -248,6 +248,16 @@ static func _spots() -> Array:
 		[5.6, 2.6, ["laundry", "plant", "lamp"], 1.5, 5.0],
 		[7.4, 7.5, ["plant", "laundry"], 1.5, 5.0],
 		[6.0, 7.6, ["laundry", "lamp"], 2.0, 4.0],
+		# not disguises: just hiding, in its own skin, where you didn't look.
+		# Just inside a doorway, in the corner you only see once you turn.
+		[-1.45, -5.25, ["hide_corner"], -5.0, -5.25],
+		[-1.45, 5.2, ["hide_corner"], -5.0, 5.2],
+		# flat to the wall beside the bedroom and bathroom doors, a hand
+		# round the frame
+		[1.45, -2.05, ["hide_door"], 5.0, -2.05],
+		[1.45, 5.95, ["hide_door"], 5.0, 5.95],
+		# under the bed, fingers out the end
+		[6.6, -6.85, ["hide_under"], 6.6, -3.0],
 	]
 	var out := []
 	for r in raw:
