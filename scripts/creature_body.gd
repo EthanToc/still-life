@@ -31,7 +31,7 @@ var eyes: Array = []
 ## For eyeshine (the visuals side reads these): true while its eyes are
 ## open and on you (true form: watching, prowling, chasing); false folded
 ## into a disguise. eye_points() gives where the three eyes are, in world space.
-var eyes_open := false
+var eyes_open := true   # mimic.gd / the viewer shut them for disguises
 ## Eyeshine needs the eyes uncovered (head not under cloth) and facing you.
 var eyes_covered := false
 var eye_fwd := Vector3.FORWARD   # where its head faces, world space

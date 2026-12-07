@@ -340,10 +340,10 @@ func _eyeshine(torch_on: bool) -> void:
 			# the faint spill reaches well past the beam's rim, out to the
 			# dark edges of the screen; straight in the beam it's weaker
 			var reach := smoothstep(3.4, 2.6, r)
-			var direct := 1.0 - 0.6 * smoothstep(1.0, 0.6, r)
-			var facing := smoothstep(0.35, 0.85, body.eye_fwd.dot(to_cam / maxf(dist, 0.001)))
-			var rng := 1.0 - smoothstep(7.0, 14.0, dist)
-			var near := smoothstep(1.2, 2.5, dist)   # up close you just see the eye
+			var direct := 1.0 - 0.25 * smoothstep(1.0, 0.6, r)
+			var facing := smoothstep(0.0, 0.6, body.eye_fwd.dot(to_cam / maxf(dist, 0.001)))
+			var rng := 1.0 - smoothstep(10.0, 18.0, dist)
+			var near := smoothstep(0.5, 1.2, dist)   # right in your face you just see the eye
 			var glow := reach * direct * facing * rng * near
 			g.visible = glow > 0.1
 			if not g.visible:

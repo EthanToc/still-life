@@ -60,6 +60,30 @@ func _eyes() -> void:
 func _run() -> void:
 	await get_tree().create_timer(5.0).timeout
 	var p: Player = c.player
+	if "--chaseeyes" in OS.get_cmdline_user_args():
+		c.ui.visible = false
+		c.night = 1.0
+		c.t = 999.0
+		c.flags.power_cut = true
+		c._set_power(false)
+		var fx: Node = null
+		for n in c.get_children():
+			if n.get_script() == load("res://scripts/chase_fx.gd"):
+				fx = n
+		await _at(Vector3(0.0, 0.05, -2.0), PI)
+		p.light_on = true
+		fx._arm()
+		fx._start("chase")
+		for k in 6:
+			await get_tree().create_timer(0.8).timeout
+			var b: Vector3 = fx.body.global_position
+			var me := p.global_position
+			var yaw := atan2(-(b.x - me.x), -(b.z - me.z))
+			await _at(me, yaw + [0.0, 0.6, 0.0, 0.9, 0.0, 0.5][k], 0.05)
+			print("chase eyes ", k, " dist ", me.distance_to(b), " open ", fx.body.eyes_open, " fwd·cam ", fx.body.eye_fwd.dot((me - b).normalized()))
+			await _shot("chase_%d" % k, 0.05)
+		get_tree().quit()
+		return
 	if "--eyes" in OS.get_cmdline_user_args():
 		c.ui.visible = false
 		c.night = 1.0
