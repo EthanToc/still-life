@@ -70,8 +70,9 @@ func _ready() -> void:
 	sun = DirectionalLight3D.new()
 	sun.light_color = Color(1.0, 0.7, 0.5)
 	sun.light_energy = 0.55
-	sun.shadow_enabled = true
-	sun.directional_shadow_max_distance = 40.0
+	# no sun shadows: at this grazing dusk angle the cascades follow the
+	# camera, so their texels swam across walls as a moving grid
+	sun.shadow_enabled = false
 	sun.rotation = Vector3(-0.22, -2.3, 0)
 	add_child(sun)
 	player = Player.new()
@@ -88,10 +89,12 @@ func _ready() -> void:
 	_gate_audio.global_position = Vector3(0, 1.5, 28.5)
 	if "--open" in args:
 		flags.open = true
+	# controls first: if the photo bake stalls on some machine, you can
+	# still walk and look around
+	player.enabled = true
+	_grab_mouse()
 	await _bake_photos()
 	_give("postcard", "Postcard from Casey", "note")
-	player.enabled = true
-	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 	ui.title_card("Penner farm", "Harlow County, December. Dusk.\nCasey's last postcard came from here.", 3.5)
 	if "--ch1tour" in args:
 		var tour = load("res://scripts/dev_tour.gd").new()
@@ -161,6 +164,14 @@ func _process(delta: float) -> void:
 	env.fog_light_color = env.background_color
 	env.ambient_light_energy = lerpf(0.25, 0.04, night)
 	_adapt_eyes(delta)
+	if Input.mouse_mode == Input.MOUSE_MODE_CONFINED_HIDDEN:
+		# recentre only near an edge, and drop the jump that warping causes
+		var vp := get_viewport()
+		var size := vp.get_visible_rect().size
+		var m := vp.get_mouse_position()
+		if m.x < size.x * 0.2 or m.x > size.x * 0.8 or m.y < size.y * 0.2 or m.y > size.y * 0.8:
+			player.skip_motion = true
+			vp.warp_mouse(size * 0.5)
 	_tick_gate(delta)
 	# Walt's marks only show with your torch off
 	for g in info.glow:
@@ -210,6 +221,8 @@ func _find_focus() -> void:
 			best = dot
 			focus = it
 	ui.set_prompt(focus.prompt if focus != null else "")
+	if player.enabled and Input.mouse_mode == Input.MOUSE_MODE_VISIBLE:
+		ui.set_prompt("Click to look around")
 
 
 func _unhandled_input(event: InputEvent) -> void:
@@ -237,10 +250,23 @@ func _unhandled_input(event: InputEvent) -> void:
 		elif event.keycode == KEY_ESCAPE:
 			Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 	elif event is InputEventMouseButton and event.pressed:
-		if Input.mouse_mode != Input.MOUSE_MODE_CAPTURED:
-			Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+		if Input.mouse_mode == Input.MOUSE_MODE_VISIBLE:
+			_grab_mouse()
 		elif event.button_index == MOUSE_BUTTON_RIGHT and ui.holding != "":
 			ui.lower_photo()
+
+
+# Capture the mouse for looking. Some hosts (the editor's embedded Game view)
+# refuse capture; then hide and confine it instead, which still sends motion.
+func _grab_mouse() -> void:
+	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+	await get_tree().process_frame
+	if Input.mouse_mode != Input.MOUSE_MODE_CAPTURED:
+		Input.mouse_mode = Input.MOUSE_MODE_CONFINED_HIDDEN
+	if Input.mouse_mode == Input.MOUSE_MODE_CONFINED_HIDDEN:
+		player.skip_motion = true
+		var vp := get_viewport()
+		vp.warp_mouse(vp.get_visible_rect().size * 0.5)
 
 
 func _use_item() -> void:

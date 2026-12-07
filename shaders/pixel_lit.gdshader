@@ -37,6 +37,13 @@ global uniform float dark_adapt;
 varying vec3 opos;
 varying vec3 onrm;
 varying vec3 wpos;
+// texels per screen pixel, rounded up to a power of two. Far away a texel is
+// smaller than a pixel, so the dither and speckle use coarser cells (still
+// pinned to the object, like mipmaps) instead of aliasing into a swimming grid.
+varying float lod;
+// the same for the light dither, but it may also go FINER than a texel up
+// close, so shading never turns into big chunky checker blocks
+varying float dlod;
 
 const float BAYER[16] = float[16](0.0, 8.0, 2.0, 10.0, 12.0, 4.0, 14.0, 6.0,
 	3.0, 11.0, 1.0, 9.0, 15.0, 7.0, 13.0, 5.0);
@@ -93,7 +100,11 @@ void fragment() {
 		uv = (abs(mimic_face.x) > 0.5 ? wp.zy : wp.xy) / texel_size;
 	}
 	vec2 cell = floor(uv);
-	float h = hash(cell);
+	vec2 d = fwidth(uv);
+	float px = max(max(d.x, d.y), 1e-4);
+	lod = exp2(ceil(log2(max(px, 1.0))));
+	dlod = exp2(ceil(log2(clamp(px, 0.25, 64.0))));
+	float h = hash(floor(cell / lod));
 	vec3 col = base_color;
 	if (pattern == 0) {
 		col = mix(base_color, alt_color, step(0.72, h) * 0.8 + h * 0.15);
@@ -101,18 +112,20 @@ void fragment() {
 		float plank = floor(cell.x / 5.0);
 		float seg = floor((cell.y + hash(vec2(plank, 1.0)) * 40.0) / 40.0);
 		col = mix(base_color, alt_color, hash(vec2(plank, seg)) * 0.8);
-		if (mod(cell.x, 5.0) < 1.0) col *= 0.6;
+		// seams average out once they're thinner than a pixel
+		col *= lod >= 4.0 ? 0.92 : (mod(cell.x, 5.0) < 1.0 ? 0.6 : 1.0);
 		col *= 0.92 + 0.08 * h;
 	} else if (pattern == 2) {
-		col = mod(cell.x, 8.0) < 3.0 ? alt_color : base_color;
+		col = lod >= 4.0 ? mix(base_color, alt_color, 0.375) : (mod(cell.x, 8.0) < 3.0 ? alt_color : base_color);
 		col *= 0.93 + 0.07 * h;
 	} else if (pattern == 3) {
 		bool grout = mod(cell.x, 6.0) < 1.0 || mod(cell.y, 6.0) < 1.0;
 		col = grout ? alt_color : base_color * (0.94 + 0.06 * hash(floor(cell / 6.0)));
+		if (lod >= 4.0) col = mix(base_color, alt_color, 0.3);
 	} else if (pattern == 4) {
 		col = flesh(cell);
 	} else if (pattern == 5) {
-		col = mod(cell.x + cell.y, 2.0) < 1.0 ? base_color : alt_color;
+		col = lod >= 2.0 ? mix(base_color, alt_color, 0.5) : (mod(cell.x + cell.y, 2.0) < 1.0 ? base_color : alt_color);
 		col *= 0.92 + 0.08 * h;
 	}
 
@@ -136,7 +149,7 @@ void fragment() {
 	// upward faces, dithered like everything else
 	float lum = dot(col, vec3(0.3, 0.59, 0.11));
 	float moon = lum * dark_adapt * (0.22 + 0.1 * clamp(onrm.y, 0.0, 1.0));
-	moon = floor(moon * 12.0 + bayer4(cell)) / 12.0;
+	moon = floor(moon * 12.0 + bayer4(floor(uv / dlod))) / 12.0;
 	EMISSION = vec3(0.72, 0.78, 0.92) * moon;
 }
 
@@ -145,7 +158,7 @@ void light() {
 	vec3 c = LIGHT_COLOR * ATTENUATION * ndl / PI;
 	float i = max(c.r, max(c.g, c.b));
 	vec2 uv = face_uv(opos, onrm) / texel_size;
-	float b = bayer4(floor(uv));
+	float b = bayer4(floor(uv / dlod));
 	float q = floor(clamp(i, 0.0, 1.5) * light_levels + b) / light_levels;
 	if (i > 0.0001) {
 		DIFFUSE_LIGHT += c / i * q;

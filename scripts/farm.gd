@@ -166,6 +166,9 @@ func light(pos: Vector3, energy := 1.4, rng := 7.0, col := Color(1.0, 0.86, 0.66
 	l.light_energy = energy
 	l.omni_range = rng
 	l.shadow_enabled = not house
+	# generous bias: no acne checker on walls the lamp grazes
+	l.shadow_bias = 0.12
+	l.shadow_normal_bias = 2.0
 	root.add_child(l)
 	l.global_position = pos
 	if house:
@@ -298,6 +301,9 @@ func _house() -> void:
 	wall("x", -12.0, -6.0, 6.0, 0.0, H, "siding", pin, [[-3.6, 1.0, win, 2.0]])
 	wall("z", -6.0, -12.0, 0.0, 0.0, H, "siding", pin, [[-3.0, 1.2, win, 2.0], [-9.0, 1.0, win, 2.0]])
 	wall("z", 6.0, -12.0, 0.0, 0.0, H, pin, "siding", [[-2.5, 1.2, win, 2.0], [-7.0, 1.2, win, 2.0]])
+	_paper_rooms(0.0, {"s": [[0.0, 1.1, 0.0, 2.1], [-3.6, 1.2, win, 2.0], [3.6, 1.2, win, 2.0]], "n": [[-3.6, 1.0, win, 2.0]],
+		"w": [[-3.0, 1.2, win, 2.0], [-9.0, 1.0, win, 2.0]], "e": [[-2.5, 1.2, win, 2.0], [-7.0, 1.2, win, 2.0]]},
+		{"dining": "wall_living", "kitchen": "wall_kitchen", "hall": "wall_hall", "living": "wall_living", "study": "wall_bed", "bath": "wall_bath"})
 	# hall walls: west side doors to dining and kitchen, east to living, study, bath
 	wall("z", -1.2, -12.0, 0.0, 0.0, H, "wall_kitchen", "wall_hall", [[-3.0, 1.0, 0.0, 2.1], [-10.5, 1.0, 0.0, 2.1]])
 	wall("z", 1.2, -12.0, 0.0, 0.0, H, "wall_hall", "wall_living", [[-2.5, 1.0, 0.0, 2.1], [-7.0, 1.0, 0.0, 2.1], [-10.5, 0.9, 0.0, 2.1]])
@@ -327,6 +333,48 @@ func _house() -> void:
 			["bath", Vector3(3.6, 2.4, -10.5)]]:
 		light(r[1], 1.3, 6.5)
 	_ground_furniture()
+
+
+## Each room's own wallpaper on the inside of the outside walls, around the
+## doors and windows.
+func _paper_rooms(y: float, ops: Dictionary, papers: Dictionary) -> void:
+	var off := T * 0.5 + 0.004
+	for r in info.rooms:
+		if not papers.has(r.id) or absf(r.y0 - y) > 0.01:
+			continue
+		var rect: Rect2 = r.rect
+		var mat: String = papers[r.id]
+		if rect.end.y >= -0.01:
+			_strip("x", -off, rect.position.x, rect.end.x, y, ops.s, mat)
+		if rect.position.y <= -11.99:
+			_strip("x", -12.0 + off, rect.position.x, rect.end.x, y, ops.n, mat)
+		if rect.position.x <= -5.99:
+			_strip("z", -6.0 + off, rect.position.y, rect.end.y, y, ops.w, mat)
+		if rect.end.x >= 5.99:
+			_strip("z", 6.0 - off, rect.position.y, rect.end.y, y, ops.e, mat)
+
+
+func _strip(axis: String, c: float, a0: float, a1: float, y0: float, ops: Array, mat: String) -> void:
+	var cur := a0
+	var sorted := ops.filter(func(o): return o[0] > a0 and o[0] < a1)
+	sorted.sort_custom(func(p, q): return p[0] < q[0])
+	for o in sorted:
+		var oa: float = o[0] - o[1] * 0.5
+		var ob: float = o[0] + o[1] * 0.5
+		_sheet(axis, c, cur, oa, y0, y0 + H, mat)
+		_sheet(axis, c, oa, ob, y0, y0 + o[2], mat)
+		_sheet(axis, c, oa, ob, y0 + o[3], y0 + H, mat)
+		cur = ob
+	_sheet(axis, c, cur, a1, y0, y0 + H, mat)
+
+
+func _sheet(axis: String, c: float, a: float, b: float, ylo: float, yhi: float, mat: String) -> void:
+	if b - a < 0.01 or yhi - ylo < 0.01:
+		return
+	if axis == "x":
+		Props.box(root, Vector3(b - a, yhi - ylo, 0.008), Vector3((a + b) * 0.5, (ylo + yhi) * 0.5, c), m(mat))
+	else:
+		Props.box(root, Vector3(0.008, yhi - ylo, b - a), Vector3(c, (ylo + yhi) * 0.5, (a + b) * 0.5), m(mat))
 
 
 func _ground_furniture() -> void:
@@ -461,6 +509,9 @@ func _upstairs() -> void:
 	wall("x", -12.0, -6.0, 6.0, y, H, "siding", pin, [[0.0, 1.0, 0.9, 2.1], [-3.6, 1.0, win, 2.0]])
 	wall("z", -6.0, -12.0, 0.0, y, H, "siding", pin, [[-3.0, 1.2, win, 2.0], [-9.0, 1.0, win, 2.0]])
 	wall("z", 6.0, -12.0, 0.0, y, H, pin, "siding", [[-4.0, 1.2, win, 2.0]])
+	_paper_rooms(y, {"s": [[-3.6, 1.2, win, 2.0], [3.6, 1.2, win, 2.0]], "n": [[0.0, 1.0, 0.9, 2.1], [-3.6, 1.0, win, 2.0]],
+		"w": [[-3.0, 1.2, win, 2.0], [-9.0, 1.0, win, 2.0]], "e": [[-4.0, 1.2, win, 2.0]]},
+		{"casey": "wall_casey", "orla": "wall_bed", "landing": "wall_hall", "sewing": "wall_living", "bath_up": "wall_bath"})
 	wall("z", -1.2, -12.0, 0.0, y, H, "wall_casey", "wall_hall", [[-2.0, 1.0, 0.0, 2.1], [-10.2, 1.0, 0.0, 2.1]])
 	wall("z", 1.2, -12.0, 0.0, y, H, "wall_hall", "wall_living", [[-3.0, 1.0, 0.0, 2.1], [-10.0, 0.9, 0.0, 2.1]])
 	wall("x", -6.0, -6.0, -1.2, y, H, "wall_bed", "wall_casey", [])
@@ -484,7 +535,20 @@ func _upstairs() -> void:
 	boxc(Vector3(0.3, 0.3, 0.4), Vector3(3.6, y + 1.4, -3.0), "wood_dark", false)
 	inter("camera", Vector3(3.6, y + 1.3, -3.0), "An old camera on a tripod")
 	prop("armchair", Vector3(5.2, y, -6.8), -PI * 0.5)
+	boxc(Vector3(1.4, 0.75, 0.7), Vector3(4.6, y + 0.375, -0.6), "wood")  # sewing table
+	prop("boxes", Vector3(1.8, y, -7.3))
 	prop("toilet", Vector3(5.5, y, -11.5), -PI * 0.5)
+	prop("sink", Vector3(3.0, y, -11.7))
+	# Casey's room: a desk under the window, a lamp, a chair
+	boxc(Vector3(1.2, 0.75, 0.6), Vector3(-3.0, y + 0.375, -0.45), "wood")
+	prop("lamp", Vector3(-5.5, y, -5.4))
+	_chair(Vector3(-3.0, y, -1.1), PI)
+	# Orla's room: a wardrobe and her chair by the window
+	boxc(Vector3(1.2, 2.0, 0.6), Vector3(-5.6, y + 1.0, -7.0), "wood_dark")
+	prop("armchair", Vector3(-5.2, y, -9.0), PI * 0.5)
+	prop("plant", Vector3(-1.8, y, -11.4))
+	# a chair on the landing that shouldn't be there
+	_chair(Vector3(0.6, y, -5.0), -PI * 0.5)
 	inter("landing_window", Vector3(0.0, y + 1.5, -11.7), "Look out of the window")
 	# the attic hatch in the landing ceiling
 	door("attic", Vector3(0, y + H - 0.03, -1.0), Vector3(0.9, 0.06, 0.9))

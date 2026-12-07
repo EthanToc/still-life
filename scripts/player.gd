@@ -9,6 +9,8 @@ signal burst_requested
 signal interact_requested
 
 const SENS := 0.0022
+# set after the game warps the cursor, so the jump isn't read as a look
+var skip_motion := false
 const WALK := 2.3
 const RUN := 3.6
 const FOV := 72.0
@@ -112,11 +114,19 @@ func _flashlight_target() -> Transform3D:
 
 
 func _unhandled_input(event: InputEvent) -> void:
-	if not enabled or Input.mouse_mode != Input.MOUSE_MODE_CAPTURED:
+	# CAPTURED normally; CONFINED_HIDDEN is the fallback when a host (the
+	# editor's embedded Game view) won't capture the mouse
+	if not enabled or Input.mouse_mode == Input.MOUSE_MODE_VISIBLE:
 		return
 	if event is InputEventMouseMotion:
-		yaw -= event.screen_relative.x * SENS
-		pitch = clampf(pitch - event.screen_relative.y * SENS, -1.35, 1.35)
+		if skip_motion:
+			skip_motion = false
+			return
+		var rel: Vector2 = event.screen_relative
+		if rel == Vector2.ZERO:
+			rel = event.relative * 4.0
+		yaw -= rel.x * SENS
+		pitch = clampf(pitch - rel.y * SENS, -1.35, 1.35)
 		if hidden != "":
 			# you can only look out the way the gap faces
 			yaw = _hide_yaw + clampf(angle_difference(_hide_yaw, yaw), -0.9, 0.9)

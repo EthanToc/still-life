@@ -110,7 +110,7 @@ func _run() -> void:
 	await _shot("15_orlas_room")
 	await _at(Vector3(0.0, 5.65, -3.0), 0.0)
 	await _shot("16_attic")
-	await _at(Vector3(-4.5, 0.05, -6.9), PI)
+	await _at(Vector3(-2.6, 0.05, -7.3), PI * 0.5 - 0.15)
 	c._open_door("cellar")
 	await _shot("17_cellar_door_open", 1.0)
 	await _at(Vector3(-2.0, -2.55, -9.0), -PI * 0.6)

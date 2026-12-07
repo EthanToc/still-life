@@ -55,6 +55,9 @@ func _ready() -> void:
 	dot.color = Color(1, 1, 1, 0.45)
 	dot.size = Vector2(1, 1)
 	dot.position = Vector2(160, 90)
+	# the captured mouse sits right on this pixel; a STOP filter here ate
+	# every mouse-look motion
+	dot.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	root.add_child(dot)
 
 	prompt = _label(root, 8, Vector2(0, 164))
@@ -95,6 +98,8 @@ func _ready() -> void:
 	inv_foot.text = "W/S choose   E read / hold up   Tab close"
 
 	fade = _rect(root, Color(0, 0, 0, 0))
+	for r in [photo_frame, photo, paper, inv]:
+		r.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	card = _rect(root, Color(0, 0, 0, 0))
 	card_title = _label(card, 16, Vector2(0, 58))
 	card_title.size = Vector2(320, 24)
