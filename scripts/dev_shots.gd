@@ -147,7 +147,8 @@ func _hearing() -> void:
 		for kind in [["creep", 0.5], ["walk", 1.0], ["run", 2.0]]:
 			var reach: float = 8.0 if kind[1] > 1.5 else (3.2 if kind[1] > 0.75 else 1.1)
 			res.append("%s=%s" % [kind[0], g.audible(at, m.global_position, reach) > 0.0])
-		print("from %s (%.1f m, %d walls): %s" % [at, g.flat_dist(at, m.global_position), walls, " ".join(res)])
+		var rt: Array = g.router.route(m.global_position + Vector3(0, 0.6, 0))
+		print("from %s (%.1f m, %d walls): %s | its sound plays from %s, %d Hz, x%.2f" % [at, g.flat_dist(at, m.global_position), walls, " ".join(res), rt[0], rt[1], rt[2]])
 	get_tree().quit()
 
 

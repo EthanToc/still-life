@@ -273,3 +273,21 @@ static func cloth() -> AudioStreamWAV:
 		y += 0.3 * ((randf() * 2.0 - 1.0) - y)
 		s[i] = y * 0.5 * sin(PI * t / 0.7)
 	return _wav(s)
+
+
+## Recorded layers for a sound, if any are in the project:
+## res://audio/creature/<name>_1.ogg (or .wav) up to _8, played as a
+## randomizer (pitch 0.92-1.08, +-2 dB) so no two are the same. Without any,
+## the synthesized `fallback`.
+static func recorded(name: String, fallback: AudioStream) -> AudioStream:
+	var r := AudioStreamRandomizer.new()
+	for i in range(1, 9):
+		for ext in ["ogg", "wav"]:
+			var path := "res://audio/creature/%s_%d.%s" % [name, i, ext]
+			if ResourceLoader.exists(path):
+				r.add_stream(-1, load(path))
+	if r.streams_count == 0:
+		return fallback
+	r.random_pitch = 1.08
+	r.random_volume_offset_db = 2.0
+	return r

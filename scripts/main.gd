@@ -87,6 +87,7 @@ var loops := {}           # looping sound players by id
 var _ray := PhysicsRayQueryParameters3D.new()
 var brain := Brain.new()
 var rooms: Array = []
+var router: SoundRouter
 var room_lights := {}     # room id -> OmniLight3D
 var room_on := {}         # room id -> switch position
 var power_on := true      # the breaker
@@ -113,10 +114,13 @@ func _ready() -> void:
 		return
 	randomize()
 	snd = {
-		"growl": Sfx.growl(), "creak": Sfx.creak(), "shift": Sfx.shift(), "shriek": Sfx.shriek(),
+		# creature sounds take recorded layers from res://audio/creature/ when
+		# there are any (see docs/audio_sources.md), else the synth
+		"growl": Sfx.recorded("growl", Sfx.growl()), "creak": Sfx.recorded("creak", Sfx.creak()),
+		"shift": Sfx.recorded("shift", Sfx.shift()), "shriek": Sfx.recorded("shriek", Sfx.shriek()),
 		"scream": Sfx.scream(), "drone": Sfx.drone(), "burst": Sfx.burst(), "pop": Sfx.pop(),
 		"click": Sfx.click(), "ring": Sfx.ring(), "tick": Sfx.tick(), "knock": Sfx.knock(),
-		"step": Sfx.step(), "hiss": Sfx.hiss(), "call": Sfx.hunt_call(), "cloth": Sfx.cloth(),
+		"step": Sfx.recorded("step", Sfx.step()), "hiss": Sfx.hiss(), "call": Sfx.hunt_call(), "cloth": Sfx.cloth(),
 		"lure_radio": Sfx.radio(), "lure_kettle": Sfx.kettle(), "lure_alarm": Sfx.alarm(),
 		"lure_phone": Sfx.dial_tone(),
 	}
@@ -192,6 +196,9 @@ func _ready() -> void:
 	drone.volume_db = -12.0
 	drone.autoplay = true
 	add_child(drone)
+	router = SoundRouter.new()
+	add_child(router)
+	router.setup(self, drone)
 
 	hud = Hud.new()
 	add_child(hud)
@@ -635,7 +642,11 @@ func play_at(stream: AudioStream, pos: Vector3, db := 0.0) -> void:
 	p.volume_db = db
 	p.unit_size = 5.0
 	add_child(p)
-	p.global_position = pos
+	# heard from the doorway it leaks through, muffled, if not in view
+	var r: Array = router.route(pos) if router != null else [pos, 5000.0, 1.0]
+	p.global_position = r[0]
+	p.attenuation_filter_cutoff_hz = r[1]
+	p.unit_size *= r[2]
 	p.finished.connect(p.queue_free)
 	p.play()
 
