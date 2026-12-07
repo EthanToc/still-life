@@ -32,6 +32,10 @@ var eyes: Array = []
 ## open and on you (true form: watching, prowling, chasing); false folded
 ## into a disguise. eye_points() gives where the three eyes are, in world space.
 var eyes_open := false
+## Eyeshine needs the eyes uncovered (head not under cloth) and facing you.
+var eyes_covered := false
+var eye_fwd := Vector3.FORWARD   # where its head faces, world space
+const COVERED := ["dust_sheet", "sheet", "hay", "burlap", "tablecloth"]
 var pose: Dictionary = {}
 
 var _chest: MeshInstance3D
@@ -90,6 +94,7 @@ const SHEET_N := Vector2i(22, 20)
 
 
 func _init() -> void:
+	add_to_group("creature_bodies")
 	for region in ["torso", "spine", "head", "ribs", "web", "limbs", "hands", "mane", "quills", "sacs", "sheet"]:
 		parts[region] = []
 	_chest = _add("torso", _sphere())
@@ -238,6 +243,8 @@ const SKIN_FALLBACK := {"mane": "head", "quills": "ribs", "sacs": "torso", "shee
 
 ## Material set for a disguise: each region copies one household material.
 func set_skin(region_mats: Dictionary) -> void:
+	# a head wrapped in cloth can't see out, so its eyes can't shine
+	eyes_covered = region_mats.get("head", "") in COVERED
 	mats.clear()
 	for region in parts.keys():
 		var name: String = region_mats.get(region, region_mats.get(SKIN_FALLBACK.get(region, ""), "flesh"))
@@ -532,6 +539,8 @@ func apply(p: Dictionary) -> void:
 	var eo := [Vector3(-0.042, 0.035, 0.13), Vector3(0.042, 0.035, 0.13), Vector3(0.0, 0.072, 0.12)]
 	for i in 3:
 		eyes[i].position = hc + hb * eo[i]
+	if is_inside_tree():
+		eye_fwd = (global_transform.basis * hb.z).normalized()
 	for s in 2:
 		_arm_ch[s] = p.arms[s]
 		_limb(_arm[s], p.arms[s], 0.042, 0.03)

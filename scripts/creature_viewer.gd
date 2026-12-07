@@ -114,6 +114,8 @@ func _go(n: int) -> void:
 
 
 func _skin(form: String) -> void:
+	# eyes open (and able to shine in the torch) unless folded into a disguise
+	body.eyes_open = not (form in DISGUISES)
 	if form in DISGUISES:
 		body.set_skin(Poses.skin(form))
 	else:

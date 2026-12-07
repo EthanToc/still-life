@@ -14,6 +14,8 @@ var info: Dictionary
 var _haze: MeshInstance3D
 var _dust: CPUParticles3D
 var _moon_level := 0.0
+var _glints := {}   # CreatureBody -> [MeshInstance3D x3]
+var _glint_mat: ShaderMaterial
 
 
 func _ready() -> void:
@@ -40,6 +42,7 @@ func _process(_delta: float) -> void:
 	var night: float = p.night if "night" in p else 1.0
 	_moon_level = smoothstep(0.35, 0.95, night)
 	RenderingServer.global_shader_parameter_set("moon", _moon_level)
+	_eyeshine(on)
 
 
 # ------------------------------------------------------------ the beam
@@ -303,3 +306,97 @@ func _quad(c: Array) -> ArrayMesh:
 		st.set_uv(uvs[i])
 		st.add_vertex(c[i])
 	return st.commit()
+
+
+# ------------------------------------------------------------ eyeshine
+
+## Ethan's tell (2026-12-07): like a cat's, its eyes throw the torch back.
+## Strongest in the beam's spill just outside the bright cone, so while the
+## rest of it is still dark you catch two or three pale points in a corner.
+## Needs its eyes open (true form) and uncovered, and its head facing you.
+## Each glint is drawn at the eye's real position, about a game pixel big.
+const GLINT_SHADER := """
+shader_type spatial;
+render_mode unshaded, blend_add, depth_draw_never, shadows_disabled, cull_disabled;
+uniform float glow = 0.0;
+void vertex() {
+	// face the camera
+	MODELVIEW_MATRIX = VIEW_MATRIX * mat4(INV_VIEW_MATRIX[0], INV_VIEW_MATRIX[1], INV_VIEW_MATRIX[2], MODEL_MATRIX[3]);
+	MODELVIEW_MATRIX = MODELVIEW_MATRIX * mat4(vec4(length(MODEL_MATRIX[0].xyz), 0.0, 0.0, 0.0), vec4(0.0, length(MODEL_MATRIX[1].xyz), 0.0, 0.0), vec4(0.0, 0.0, 1.0, 0.0), vec4(0.0, 0.0, 0.0, 1.0));
+}
+void fragment() {
+	// a hard little square, like everything else at this resolution
+	ALBEDO = vec3(0.86, 0.92, 0.6) * glow;
+}
+"""
+
+
+func _eyeshine(torch_on: bool) -> void:
+	var cam := player.camera
+	var bodies := get_tree().get_nodes_in_group("creature_bodies")
+	for b in _glints.keys():
+		if not is_instance_valid(b) or not (b in bodies):
+			for g in _glints[b]:
+				if is_instance_valid(g):
+					g.queue_free()
+			_glints.erase(b)
+	var fl := player.flashlight
+	var fpos := fl.global_position
+	var fdir := -fl.global_transform.basis.z.normalized()
+	var px_m := 2.0 * tan(deg_to_rad(cam.fov * 0.5)) / 180.0   # metres per game pixel at 1 m
+	for b in bodies:
+		var body := b as CreatureBody
+		if body == null:
+			continue
+		if not _glints.has(body):
+			_glints[body] = _make_glints()
+		var gl: Array = _glints[body]
+		var pts: Array = body.eye_points()
+		var show: bool = torch_on and body.is_visible_in_tree() and body.eyes_open and not body.eyes_covered
+		for i in gl.size():
+			var g: MeshInstance3D = gl[i]
+			if not show or i >= pts.size():
+				g.visible = false
+				continue
+			var e: Vector3 = pts[i]
+			var to_cam := cam.global_position - e
+			var dist := to_cam.length()
+			var d := e - fpos
+			var r := acos(clampf(d.normalized().dot(fdir), -1.0, 1.0)) / deg_to_rad(27.0)
+			var reach := smoothstep(2.1, 1.05, r)
+			var direct := 1.0 - 0.55 * smoothstep(0.95, 0.6, r)
+			var facing := smoothstep(0.35, 0.85, body.eye_fwd.dot(to_cam / maxf(dist, 0.001)))
+			var rng := 1.0 - smoothstep(7.0, 14.0, dist)
+			var near := smoothstep(1.2, 2.5, dist)   # up close you just see the eye
+			var glow := reach * direct * facing * rng * near
+			# it catches and fades as the angle shifts, never a steady lamp
+			glow *= 0.7 + 0.3 * sin(Time.get_ticks_msec() * 0.006 + i * 2.1)
+			g.visible = glow > 0.04
+			if not g.visible:
+				continue
+			(g.material_override as ShaderMaterial).set_shader_parameter("glow", glow * 1.3)
+			# a little toward you so the brow doesn't hide it; about one game
+			# pixel big whatever the distance
+			g.global_position = e + to_cam / dist * 0.06
+			var sz := maxf(dist * px_m * 1.1, 0.012)
+			g.scale = Vector3(sz, sz, 1.0)
+
+
+func _make_glints() -> Array:
+	if _glint_mat == null:
+		var sh := Shader.new()
+		sh.code = GLINT_SHADER
+		_glint_mat = ShaderMaterial.new()
+		_glint_mat.shader = sh
+	var out := []
+	var q := QuadMesh.new()
+	q.size = Vector2.ONE
+	for i in 3:
+		var g := MeshInstance3D.new()
+		g.mesh = q
+		g.material_override = _glint_mat.duplicate()
+		g.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		g.visible = false
+		get_parent().add_child(g)
+		out.append(g)
+	return out
