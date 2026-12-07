@@ -137,9 +137,25 @@ func _take_near(label: String) -> void:
 	if best == null:
 		print("no pickup ", label)
 		return
-	await _turn(best.global_position + Vector3(0, 0.02, 0), 15)
-	await _frames(12)
-	h._physics_process(0.0)
+	var at := best.global_position + Vector3(0, 0.02, 0)
+	await _turn(at, 15)
+	# looking down you bend at the waist, so your eyes move: aim again
+	for k in 24:
+		await _frames(3)
+		var cam0 := p.camera
+		var d := (at - cam0.global_position).normalized()
+		var f := -cam0.global_transform.basis.z
+		# face it from where you stand (bending moves your eyes forward)
+		p.yaw = atan2(-(at.x - p.global_position.x), -(at.z - p.global_position.z))
+		p.pitch = clampf(p.pitch + asin(clampf(d.y, -1, 1)) - asin(clampf(f.y, -1, 1)), -1.35, 1.35)
+	# fine-tune like a hand would: nudge the look until it's on the thing
+	var p0 := p.pitch
+	for dp in [0.0, -0.04, -0.08, -0.12, -0.16, -0.2, 0.04, 0.08, 0.12]:
+		p.pitch = p0 + dp
+		await _frames(2)
+		h._physics_process(0.0)
+		if h.focus is Pickup:
+			break
 	print("take focus ", h.prompt_text())
 	h.press()
 	h.release()
