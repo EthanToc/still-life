@@ -533,8 +533,8 @@ func _upstairs() -> void:
 	prop("bed", Vector3(-4.6, y, -10.6))
 	prop("dresser", Vector3(-1.8, y, -7.0), PI * 0.5)
 	inter("inventory", Vector3(-1.9, y + 1.0, -7.0), "A ledger on the dresser")
-	boxc(Vector3(0.45, 0.55, 0.4), Vector3(-5.6, y + 0.275, -9.0), "wood_dark")
-	inter("nightstand", Vector3(-5.5, y + 0.6, -9.0), "Orla's nightstand")
+	boxc(Vector3(0.45, 0.55, 0.4), Vector3(-3.3, y + 0.275, -11.7), "wood_dark")
+	inter("nightstand", Vector3(-3.3, y + 0.6, -11.4), "Orla's nightstand")
 	# sewing room: the likeness camera on its marked feet
 	Props.cyl(root, 0.02, 0.02, 1.3, Vector3(3.6, y + 0.65, -3.0), m("wood_dark"))
 	boxc(Vector3(0.3, 0.3, 0.4), Vector3(3.6, y + 1.4, -3.0), "wood_dark", false)
@@ -553,7 +553,8 @@ func _upstairs() -> void:
 	prop("armchair", Vector3(-5.2, y, -9.0), PI * 0.5)
 	prop("plant", Vector3(-1.8, y, -11.4))
 	# a chair on the landing that shouldn't be there
-	_chair(Vector3(0.6, y, -5.0), -PI * 0.5)
+	# (in the corner by the window, clear of the walkway beside the stairwell)
+	_chair(Vector3(-0.8, y, -11.3), 0.0)
 	inter("landing_window", Vector3(0.0, y + 1.5, -11.7), "Look out of the window")
 	# the attic hatch in the landing ceiling
 	door("attic", Vector3(0, y + H - 0.03, -1.0), Vector3(0.9, 0.06, 0.9))

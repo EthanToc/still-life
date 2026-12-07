@@ -43,6 +43,7 @@ func _walk(from: Vector3, yaw: float, secs: float) -> Vector3:
 func _walks() -> void:
 	print("upstairs: ", await _walk(Vector3(-0.6, 0.05, -3.4), 0.0, 3.5))
 	print("downstairs: ", await _walk(Vector3(-0.6, 2.85, -9.6), PI, 3.5))
+	print("landing walkway past the stairwell (should reach z > -1.5): ", await _walk(Vector3(0.6, 2.85, -10.0), PI, 4.0))
 	c.flags.erase("open")
 	print("cellar door shut (should stop ~z -6.6..-7): ", await _walk(Vector3(-3.0, 0.05, -7.05), PI * 0.5, 2.0))
 	c._open_door("cellar")

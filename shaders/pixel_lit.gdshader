@@ -153,7 +153,11 @@ void fragment() {
 	// it's black, so going without the torch feels blind
 	float eye_d = distance(wpos, CAMERA_POSITION_WORLD);
 	moon *= 1.0 - smoothstep(1.5, 5.0, eye_d);
-	moon = floor(moon * 12.0 + bayer4(floor(uv / dlod))) / 12.0;
+	// dither only where it reads as shading: near black, or far away, it
+	// broke into sparse specks, so there it just fades smoothly
+	if (moon * 12.0 > 1.0 && lod < 2.0) {
+		moon = floor(moon * 12.0 + bayer4(floor(uv / dlod))) / 12.0;
+	}
 	EMISSION = vec3(0.72, 0.78, 0.92) * moon;
 }
 
@@ -164,6 +168,10 @@ void light() {
 	vec2 uv = face_uv(opos, onrm) / texel_size;
 	float b = bayer4(floor(uv / dlod));
 	float q = floor(clamp(i, 0.0, 1.5) * light_levels + b) / light_levels;
+	// no dither in the last step to black or in the distance (sparse specks)
+	if (i * light_levels < 1.0 || lod >= 2.0) {
+		q = min(i, 1.5);
+	}
 	if (i > 0.0001) {
 		DIFFUSE_LIGHT += c / i * q;
 	}
