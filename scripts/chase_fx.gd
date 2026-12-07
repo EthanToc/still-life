@@ -298,6 +298,21 @@ func _start(m := "chase") -> void:
 		AudioServer.set_bus_effect_enabled(bus_world, 0, true)
 
 
+## How far it really is from you (straight line, not along your trail).
+func _reach() -> float:
+	var at: Vector3 = _behind(dist)[0]
+	return Vector2(at.x - p.global_position.x, at.z - p.global_position.z).length()
+
+
+## Is it in front of you (within ~70 degrees of where you're looking)?
+func _in_front() -> bool:
+	var to: Vector3 = _behind(dist)[0] - p.global_position
+	to.y = 0.0
+	var f := p.forward()
+	f.y = 0.0
+	return to.length() > 0.01 and to.normalized().dot(f.normalized()) > 0.35
+
+
 func _lunge() -> void:
 	var grab = null
 	for n in c.get_children():
@@ -313,7 +328,7 @@ func _lunge() -> void:
 		drone.volume_db = -80.0
 		scrape.volume_db = -80.0
 		body.visible = false
-		grab.play("chase", _grab_done)
+		grab.play("chase_front" if _in_front() else "chase", _grab_done)
 		return
 	state = "lunge"
 	st = 0.0
@@ -404,7 +419,9 @@ func _process(delta: float) -> void:
 			dist = move_toward(dist, target, delta * 4.0)
 			level = clampf((FAR - dist) / (FAR - NEAR), 0.0, 1.0)
 			arousal = move_toward(arousal, maxf(level, 0.35), delta * 0.6)
-			if dist < 1.6:
+			# grabbing range is real distance, whichever side it's on: if you
+			# turn and run back at it, it doesn't wait to get round behind you
+			if dist < 1.6 or _reach() < 1.6:
 				_lunge()
 		"lunge":
 			# half a second: it lunges the last metre and a half
@@ -1242,14 +1259,43 @@ static func _grab_shriek() -> AudioStreamWAV:
 	var lo_f0 := func(t: float) -> float: return lerpf(95.0, 140.0, minf(t / 0.1, 1.0))
 	var top := _throat(dur, hi_f0, env, 0.8, 0.9, 0.9, 5.0, 3.6)
 	var body := _throat(dur, lo_f0, env, 1.0, 0.6, 0.0, 3.5)
+	var pierce := _pierce(dur, env)
 	var peak := 0.001
 	for i in top.size():
-		top[i] = top[i] * 1.4 + body[i] * 0.45
+		top[i] = top[i] * 1.0 + body[i] * 0.3 + pierce[i] * 1.1
 		peak = maxf(peak, absf(top[i]))
 	# loud but not clipped: soft-limit, then set the peak just under full
 	for i in top.size():
 		top[i] = tanh(top[i] / peak * 1.3) / tanh(1.3) * 0.92
 	return _wav(top)
+
+
+## What makes it hurt rather than just be loud: energy piled where the ear
+## is most sensitive (2.5 to 4.5 kHz), as partials that don't agree with
+## each other (they beat and grind), chopped at ~70 Hz so it sounds rough
+## and torn, with a hiss band on top, all sliding up as it lunges. Like a
+## nail on slate, a feedback squeal and a scream at once.
+static func _pierce(dur: float, env: Callable) -> PackedFloat32Array:
+	var s := _buf(dur)
+	var parts := [[2650.0, 1.0], [2730.0, 0.8], [3480.0, 0.7], [3610.0, 0.55], [4420.0, 0.4]]
+	var ph := [0.0, 0.0, 0.0, 0.0, 0.0]
+	var c := _bp_coeffs(3300.0, 900.0) + [0.0, 0.0, 0.0, 0.0]
+	var wob := 0.0
+	for i in s.size():
+		var t := float(i) / RATE
+		wob += 0.002 * ((randf() * 2.0 - 1.0) - wob)
+		var slide := 1.0 + 0.12 * minf(t / 0.35, 1.0) + wob * 0.6
+		var x := 0.0
+		for j in parts.size():
+			ph[j] += parts[j][0] * slide / RATE
+			x += sin(TAU * ph[j]) * parts[j][1]
+		# rough: chopped at a rate the ear hears as grating, not as a pitch
+		var rough := 0.55 + 0.45 * absf(sin(TAU * 71.0 * t + sin(TAU * 13.0 * t) * 2.0))
+		var hiss := _bp_run(c, randf() * 2.0 - 1.0) * 2.2
+		# it comes in a hair after the hit, so the attack stays a bite
+		var e: float = env.call(t) * minf(maxf(t - 0.02, 0.0) / 0.05, 1.0)
+		s[i] = tanh((x * 0.35 * rough + hiss) * 1.8) * e
+	return s
 
 
 ## A voice through a vocal tract. f0(t) the pitch, env(t) the loudness;

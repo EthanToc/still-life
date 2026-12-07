@@ -3,6 +3,7 @@
 ## ribs flaring round you, then a hard cut to black and silence.
 ##   F10        play the next variant (Shift+F10: previous)
 ##   chase      grabbed mid-run from behind, yanked round to its face
+##   chase_front  it reaches you head on: the last stride, then on you
 ##   ambush     you walked up to a disguise: it unfolds in your face
 ##   stalk      silence, then a long webbed hand over your eyes from
 ##              behind; it turns you round to look at it
@@ -13,13 +14,16 @@
 ## Run `-- --grabreel` to play all five in a row (for recording).
 extends Node
 
-const KINDS := ["chase", "ambush", "stalk", "hiding", "wall"]
+const KINDS := ["chase", "chase_front", "ambush", "stalk", "hiding", "wall"]
 ## Each variant's sound, [time, layer, dB, at its face?]. "hush" = every
 ## other sound in the game drops out (the half-second of nothing before).
 const SCORE := {
 	"chase": [[0.22, "hush", 0, false], [0.22, "rev_short", 0, false], [0.5, "sub", 4, false],
 		[0.5, "grab", 4, true], [0.5, "cluster", -2, false], [0.52, "cracks", 0, true],
 		[0.68, "scream", -3, true], [1.0, "rasp_out", 0, true]],
+	"chase_front": [[0.12, "hush", 0, false], [0.12, "rev_short", 0, false], [0.38, "sub", 4, false],
+		[0.38, "grab", 4, true], [0.38, "cluster", -2, false], [0.4, "cracks", 0, true],
+		[0.55, "scream", -3, true], [0.9, "rasp_out", 0, true]],
 	"ambush": [[0.6, "hush", 0, false], [0.9, "held", -6, true], [0.7, "rev_long", 0, false],
 		[1.3, "sub", 4, false], [1.3, "tear", 0, true], [1.3, "cracks", 2, true],
 		[1.33, "grab", 0, true], [1.35, "cluster", -2, false], [1.5, "scream", -2, true]],
@@ -146,6 +150,7 @@ func play(k: String, cb := Callable()) -> void:
 			pool2d.append(a)
 	match kind:
 		"chase": _setup_chase()
+		"chase_front": _setup_chase_front()
 		"ambush": _setup_ambush()
 		"stalk": _setup_stalk()
 		"hiding": _setup_hiding()
@@ -271,6 +276,7 @@ func _process(delta: float) -> void:
 		_run_score()
 		match kind:
 			"chase": _chase(delta)
+			"chase_front": _chase_front(delta)
 			"ambush": _ambush(delta)
 			"stalk": _stalk(delta)
 			"hiding": _hiding(delta)
@@ -426,6 +432,40 @@ func _chase(delta: float) -> void:
 	if k < 0.4:
 		p.global_position -= fwd0 * 1.4 * delta
 	_final(k, _from, _face_from, 0.3, 0.8)
+
+
+# ------------------------------------------------------------ 1b. chase, head on
+
+## It reached you from the front: no spin, the last stride and it's on you.
+func _setup_chase_front() -> void:
+	var pose := Poses.walk(0.0, 0.42, 0.35)
+	body.apply(pose)
+	_place_face(pose, cam0.origin + fwd0 * 2.0 + Vector3(0, -0.15, 0), -fwd0)
+	_from = pose
+
+
+func _chase_front(delta: float) -> void:
+	if t < 0.38:
+		# its last running stride at you
+		var ph := t * 11.0
+		var pose := Poses.walk(ph, 0.42, 0.45)
+		body.apply(pose)
+		_place_face(pose, _cam().origin + fwd0 * lerpf(2.0, 1.0, t / 0.38) + Vector3(0, -0.15, 0), -fwd0)
+		if _at(0.05):
+			_say(snd2, "jaw", 2.0)
+		_from = pose
+		_face_from = body.global_transform * face_local(pose)
+		return
+	var k := t - 0.38
+	if _at(0.38):
+		p.shake = 0.5
+	# knocked back on your heels, head snapped up
+	p.pitch = 0.18 * sin(clampf(k / 0.35, 0.0, 1.0) * PI)
+	p.camera.rotation.z = -0.2 * sin(clampf(k / 0.4, 0.0, 1.0) * PI)
+	p.camera.fov = lerpf(Player.FOV, 60.0, _ez(k / 0.4))
+	if k < 0.3:
+		p.global_position -= fwd0 * 1.2 * delta
+	_final(k, _from, _face_from, 0.25, 0.8)
 
 
 # ------------------------------------------------------------ 2. ambush
