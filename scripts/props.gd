@@ -136,13 +136,20 @@ static func solid(parent: Node3D, size: Vector3, pos: Vector3, m: Material) -> v
 
 # Approximate height of each prop (used for visibility checks).
 const HEIGHT := {
-	"lamp": 1.75, "plant": 1.1, "armchair": 1.0, "coat_rack": 1.8, "boxes": 0.75,
+	"lamp": 1.75, "plant": 1.6, "armchair": 1.0, "coat_rack": 1.8, "boxes": 0.75,
+}
+
+# How far back (metres behind its centre, toward the wall) the hide gives way
+# to flesh. Only the rear of each disguise is wrong, so from the front and
+# most side angles it passes.
+const FLESH_CUT := {
+	"lamp": -0.12, "plant": -0.2, "armchair": -0.26, "coat_rack": -0.08, "boxes": -0.14,
 }
 
 # Where a mimic hides its three eyes on each body: the back, away from the front.
 const EYES := {
 	"lamp": [Vector3(-0.08, 1.6, -0.2), Vector3(0.0, 1.53, -0.24), Vector3(0.08, 1.6, -0.2)],
-	"plant": [Vector3(-0.1, 0.86, -0.27), Vector3(0.0, 0.76, -0.31), Vector3(0.1, 0.86, -0.27)],
+	"plant": [Vector3(-0.12, 1.06, -0.39), Vector3(0.0, 0.96, -0.42), Vector3(0.12, 1.06, -0.39)],
 	"armchair": [Vector3(-0.15, 0.82, -0.42), Vector3(0.0, 0.72, -0.42), Vector3(0.15, 0.82, -0.42)],
 	"coat_rack": [Vector3(-0.08, 1.42, -0.17), Vector3(0.0, 1.32, -0.19), Vector3(0.08, 1.42, -0.17)],
 	"boxes": [Vector3(-0.12, 0.3, -0.22), Vector3(0.0, 0.22, -0.22), Vector3(0.12, 0.3, -0.22)],
@@ -159,11 +166,13 @@ static func build(type: String, ctx = null, layer := LAYER_WORLD) -> Node3D:
 			cyl(n, 0.14, 0.28, 0.32, Vector3(0, 1.6, 0), _m("shade", ctx), 12)
 			collider(n, Vector3(0.4, 1.8, 0.4), Vector3(0, 0.9, 0), layer)
 		"plant":
-			cyl(n, 0.2, 0.15, 0.36, Vector3(0, 0.18, 0), _m("pot", ctx))
-			sphere(n, 0.31, Vector3(0, 0.72, 0), _m("leaf", ctx), 0.5)
-			sphere(n, 0.22, Vector3(-0.14, 0.92, 0.05), _m("leaf", ctx))
-			sphere(n, 0.2, Vector3(0.13, 0.95, -0.04), _m("leaf", ctx))
-			collider(n, Vector3(0.55, 1.1, 0.55), Vector3(0, 0.55, 0), layer)
+			# a big floor plant: a whole body could curl up in the pot and leaves
+			cyl(n, 0.27, 0.21, 0.5, Vector3(0, 0.25, 0), _m("pot", ctx), 12)
+			sphere(n, 0.42, Vector3(0, 1.0, 0), _m("leaf", ctx), 0.72)
+			sphere(n, 0.3, Vector3(-0.2, 1.28, 0.06), _m("leaf", ctx))
+			sphere(n, 0.28, Vector3(0.19, 1.33, -0.05), _m("leaf", ctx))
+			sphere(n, 0.21, Vector3(0.02, 1.52, 0.0), _m("leaf", ctx))
+			collider(n, Vector3(0.8, 1.6, 0.8), Vector3(0, 0.8, 0), layer)
 		"armchair":
 			var f := _m("fabric_green", ctx)
 			box(n, Vector3(0.8, 0.42, 0.75), Vector3(0, 0.21, 0.02), f)
@@ -247,6 +256,6 @@ static func build(type: String, ctx = null, layer := LAYER_WORLD) -> Node3D:
 ## Three milky eyes on the back of a mimic. Never part of the hide shader.
 static func eyes(parent: Node3D, type: String) -> void:
 	for p in EYES.get(type, []):
-		sphere(parent, 0.045, p, mat("eye"))
+		sphere(parent, 0.032, p, mat("eye"))
 		var back: Vector3 = p + Vector3(0, 0, -0.03)
-		sphere(parent, 0.018, back, mat("pupil"))
+		sphere(parent, 0.014, back, mat("pupil"))

@@ -56,6 +56,7 @@ func _set_kind(k: String) -> void:
 	for m in mats.values():
 		m.set_shader_parameter("is_mimic", 1.0)
 		m.set_shader_parameter("texel_size", 0.04)
+		m.set_shader_parameter("flesh_cut", Props.FLESH_CUT.get(kind, -0.1))
 
 
 func place_at(i: int, k := "") -> void:
@@ -85,7 +86,7 @@ func _process(delta: float) -> void:
 	t += delta
 	if body != null and state != State.POUNCING:
 		# barely-there breathing: a tell if you stare long enough
-		body.scale = Vector3(1.0, 1.0 + 0.012 * sin(t * 1.8), 1.0)
+		body.scale = Vector3(1.0, 1.0 + 0.006 * sin(t * 1.8), 1.0)
 		for m in mats.values():
 			m.set_shader_parameter("pulse", 0.5 + 0.5 * sin(t * 1.8))
 	if game.state != game.PLAYING:

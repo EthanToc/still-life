@@ -188,4 +188,8 @@ func _disguise() -> void:
 	await _shot("d3_plants_front")
 	await _look(Vector3(-3.9, 0.05, -6.9), Vector3(-2.15, 0.7, -7.45))
 	await _shot("d4_plants_side")
+	await _look(Vector3(-2.7, 0.05, -6.2), Vector3(-2.7, 1.0, -7.5))
+	await _shot("d5_plant_inspect_close")
+	await _look(Vector3(-6.0, 0.05, -6.3), Vector3(-6.0, 1.4, -7.5))
+	await _shot("d6_lamp_inspect_close")
 	get_tree().quit()

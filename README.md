@@ -41,8 +41,10 @@ Open the folder in Godot 4.3 or newer and press F5.
   your back (`Mimic.creep`). When it leaves, the prop it was posing as is just
   gone, and the only clue is a soft shift sound where it used to be.
 - **Spotting it.** Its disguise only works from the front: from the side you see
-  flesh and three milky eyes. Up close you can see seams in its hide, it is a
-  touch greyer than the real furniture, and it breathes very slowly. If it is
+  flesh and three milky eyes. Up close (within ~2 m) you can see seams in its hide, it is a
+  touch greyer than the real furniture, and it breathes very slowly. These tells
+  are deliberately faint: seams only show within about 2 m, and the flesh only
+  shows from well behind it. If it is
   posing as a chair while you count the chairs, you count five.
 - **Turn your back near it** and it charges: you hear a growl. Look at it in
   time and it freezes. **Walk right up to it or bump into it** and it takes
