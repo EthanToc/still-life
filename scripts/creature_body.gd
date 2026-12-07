@@ -64,6 +64,20 @@ var glow_clock := -1.0  # dev: >= 0 drives the breathing instead of real time
 const GLOW_SAC := 2
 const GLOW_COLOR := Color(1.0, 0.56, 0.24)
 const GLOW_BREATH := 4.6  # seconds per breath
+# the sculpted body (art/creature, built by tools/blender/build_creature.py):
+# one skinned mesh whose skeleton follows the pose. The primitives it
+# replaces stay as the pose's bones but are hidden; the organs (cloak web,
+# hand webs, frill, quills, bladders, sheet) are still built here.
+const BODY_GLB := "res://art/creature/creature_body.glb"
+const RIG_JSON := "res://art/creature/rig.json"
+var _skel: Skeleton3D
+var _sculpt: Node3D
+var _sculpt_meshes: Array = []
+var _bones: Array = []       # parent first: {i, name, parent, h0, len0, dir0, f0, rest}
+var _rel := Transform3D.IDENTITY   # skeleton space -> body space
+var _old: Array = []         # the primitives the sculpt replaces
+var _arm_ch: Array = [[], []]
+var _rib_pts: Array = []
 
 const MANE := 9
 const QUILLS := 8
@@ -156,6 +170,7 @@ func _init() -> void:
 		e.material_override = Props.mat("eye")
 		add_child(e)
 		eyes.append(e)
+	_setup_sculpt()
 
 
 func _sphere() -> MeshInstance3D:
@@ -219,6 +234,7 @@ const SKIN_FALLBACK := {"mane": "head", "quills": "ribs", "sacs": "torso", "shee
 
 ## Material set for a disguise: each region copies one household material.
 func set_skin(region_mats: Dictionary) -> void:
+	mats.clear()
 	for region in parts.keys():
 		var name: String = region_mats.get(region, region_mats.get(SKIN_FALLBACK.get(region, ""), "flesh"))
 		var m := Props.new_mat(name)
@@ -227,10 +243,211 @@ func set_skin(region_mats: Dictionary) -> void:
 		mats[region] = m
 		for mi in parts[region]:
 			mi.material_override = m
+	# the sculpt's surfaces are named for their region (creature_torso ...)
+	for mi in _sculpt_meshes:
+		for k in mi.mesh.get_surface_count():
+			var sm: Material = mi.mesh.surface_get_material(k)
+			var r := (sm.resource_name if sm else "").trim_prefix("creature_")
+			if parts.has(r):
+				# its own copy: the organs of that region have no modelled
+				# positions to pin their texture to
+				if not mats.has("sculpt_" + r):
+					var m: ShaderMaterial = mats[r].duplicate()
+					m.set_shader_parameter("sculpt", 1.0)
+					mats["sculpt_" + r] = m
+				mi.set_surface_override_material(k, mats["sculpt_" + r])
+			elif r == "mouth":
+				mi.set_surface_override_material(k, Props.mat("mouth"))
+			else:  # eyes and teeth
+				mi.set_surface_override_material(k, Props.mat("eye"))
 
 
 func all_mats() -> Array:
 	return mats.values()
+
+
+# ------------------------------------------------------------ the sculpt
+
+func _setup_sculpt() -> void:
+	if not ResourceLoader.exists(BODY_GLB) or not FileAccess.file_exists(RIG_JSON):
+		return
+	var info = JSON.parse_string(FileAccess.get_file_as_string(RIG_JSON))
+	_sculpt = (load(BODY_GLB) as PackedScene).instantiate()
+	add_child(_sculpt)
+	var stack: Array = [_sculpt]
+	while not stack.is_empty():
+		var n: Node = stack.pop_back()
+		if n is Skeleton3D:
+			_skel = n
+		elif n is MeshInstance3D:
+			_sculpt_meshes.append(n)
+			n.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
+		stack.append_array(n.get_children())
+	if _skel == null:
+		_sculpt.queue_free()
+		return
+	var n: Node = _skel
+	while n != self:
+		_rel = (n as Node3D).transform * _rel
+		n = n.get_parent()
+	# where each bone sits in the pose the mesh was modelled in
+	var rest: Dictionary = _vec(info.rest)
+	var arms := [rest.arms[0], rest.arms[1]]
+	var fp := [finger_points(0, arms[0], rest.spread[0], rest.curl[0]),
+		finger_points(1, arms[1], rest.spread[1], rest.curl[1])]
+	var pts := bone_points(rest, arms, fp, rib_points(rest))
+	var depth := {}
+	var order := []
+	for i in _skel.get_bone_count():
+		var d := 0
+		var q := _skel.get_bone_parent(i)
+		while q >= 0:
+			d += 1
+			q = _skel.get_bone_parent(q)
+		order.append([d, i])
+	order.sort()
+	for e in order:
+		var i: int = e[1]
+		var nm := _skel.get_bone_name(i).replace("_R", ".R").replace("_L", ".L")
+		if not pts.has(nm):
+			continue
+		var h: Vector3 = pts[nm][0]
+		var t: Vector3 = pts[nm][1]
+		_bones.append({"i": i, "name": nm, "parent": _skel.get_bone_parent(i), "h0": h,
+			"len0": maxf(h.distance_to(t), 0.001), "dir0": (t - h).normalized(),
+			"f0": _bone_frame(nm, rest, h, t), "rest": _rel * _skel.get_bone_global_rest(i)})
+	for mi in [_chest, _belly, _skull, _jaw, _mouth] + _ribs_l + _ribs_r + _spine + _neck + _cloak + eyes:
+		_old.append(mi)
+	for s in 2:
+		_old.append_array(_arm[s] + _fing[s] + _leg[s])
+
+
+## Bones whose whole frame the pose gives (the rest only swing from their
+## parent toward where they point now).
+func _bone_frame(nm: String, p: Dictionary, h: Vector3, t: Vector3) -> Basis:
+	if nm == "spine_0":
+		var up := (t - h).normalized()
+		var fwd: Vector3 = p.chest_fwd
+		return _frame(fwd - up * fwd.dot(up), up)
+	if nm == "head":
+		return head_frames(p)[1]
+	if nm == "jaw":
+		return head_frames(p)[2]
+	return Basis()
+
+
+## Moves the skeleton so every bone lies along the pose's joints: each bone
+## turns as its parent did, then swings onto its new direction; the bones
+## that change length (collarbones, hips, back ribs) stretch along themselves.
+func _drive_sculpt(pts: Dictionary, p: Dictionary) -> void:
+	var rel_inv := _rel.affine_inverse()
+	var rot := {}
+	var glob := {}   # skeleton space (the skeleton's own global poses update late)
+	for b in _bones:
+		var h: Vector3 = pts[b.name][0]
+		var t: Vector3 = pts[b.name][1]
+		var r: Basis
+		var f0: Basis = b.f0
+		if f0 != Basis():
+			r = _bone_frame(b.name, p, h, t) * f0.transposed()
+		else:
+			var pr: Basis = rot.get(b.parent, Basis())
+			var d0: Vector3 = (pr * b.dir0).normalized()
+			var d := (t - h).normalized()
+			r = _arc(d0, d) * pr
+		rot[b.i] = r
+		var k: float = h.distance_to(t) / b.len0 - 1.0
+		var u: Vector3 = b.dir0
+		var m := r * Basis(Vector3.RIGHT + u * u.x * k, Vector3.UP + u * u.y * k, Vector3.BACK + u * u.z * k)
+		var g: Transform3D = rel_inv * Transform3D(m, h - m * (b.h0 as Vector3)) * (b.rest as Transform3D)
+		glob[b.i] = g
+		var pg: Transform3D = glob.get(b.parent, Transform3D()) if b.parent >= 0 else Transform3D()
+		_skel.set_bone_pose(b.i, pg.affine_inverse() * g)
+
+
+## The shortest turn taking unit vector a onto b.
+static func _arc(a: Vector3, b: Vector3) -> Basis:
+	var axis := a.cross(b)
+	var s := axis.length()
+	if s < 1e-5:
+		if a.dot(b) > 0.0:
+			return Basis()
+		axis = a.cross(Vector3.UP) if absf(a.y) < 0.9 else a.cross(Vector3.RIGHT)
+		return Basis(axis.normalized(), PI)
+	return Basis(axis / s, atan2(s, a.dot(b)))
+
+
+## Skull centre, its frame and the jaw's frame, as the pose places them.
+static func head_frames(p: Dictionary) -> Array:
+	var hb := _frame(p.head_dir, p.head_up)
+	var hc: Vector3 = (p.neck[2] as Vector3) + hb.z * 0.05 + hb.y * 0.04
+	var jb := hb * Basis(Vector3.RIGHT, deg_to_rad(8.0 + 50.0 * float(p.get("jaw", 0.0))))
+	return [hc, hb, jb]
+
+
+## Root, middle and tip of each back rib before anything holds them.
+static func rib_points(p: Dictionary) -> Array:
+	var mo: Vector3 = p.cloak_o
+	var curl: float = p.get("rib_curl", 0.0)
+	var cf: Vector3 = _frame(p.chest_fwd, Vector3.UP).z
+	var out := []
+	for i in 6:
+		var d := (p.cloak[i] as Vector3).normalized()
+		var mid: Vector3 = mo + d * p.cloak_len * 0.6
+		var hook := (d + (cf - d * d.dot(cf)) * curl * 1.4 + Vector3.DOWN * curl * 0.5).normalized()
+		out.append([mo, mid, mid + hook * p.cloak_len * 0.45])
+	return out
+
+
+## Head and tail of every bone of the sculpt's skeleton (names as
+## tools/blender/build_creature.py bone_list gives them).
+static func bone_points(p: Dictionary, arms: Array, fpts: Array, ribs: Array) -> Dictionary:
+	var sp: Array = p.spine
+	var nk: Array = p.neck
+	var hf := head_frames(p)
+	var hb: Basis = hf[1]
+	var jb: Basis = hf[2]
+	var hinge: Vector3 = (hf[0] as Vector3) - hb.y * 0.07
+	var out := {}
+	for i in 3:
+		out["spine_%d" % i] = [sp[i], sp[i + 1]]
+	for i in 2:
+		out["neck_%d" % i] = [nk[i], nk[i + 1]]
+	out["head"] = [nk[2], (nk[2] as Vector3) + hb.z * 0.22]
+	out["jaw"] = [hinge, hinge + jb.z * 0.16]
+	for s in 2:
+		var sfx := ".R" if s == 0 else ".L"
+		var a: Array = arms[s]
+		var g: Array = p.legs[s]
+		out["clavicle" + sfx] = [sp[3], a[0]]
+		out["upperarm" + sfx] = [a[0], a[1]]
+		out["forearm" + sfx] = [a[1], a[2]]
+		out["hand" + sfx] = [a[2], a[3]]
+		for f in FINGERS:
+			for k in 3:
+				out["finger_%d_%d%s" % [f, k, sfx]] = [fpts[s][f][k], fpts[s][f][k + 1]]
+		out["hip" + sfx] = [sp[0], g[0]]
+		out["thigh" + sfx] = [g[0], g[1]]
+		out["shin" + sfx] = [g[1], g[2]]
+		out["foot" + sfx] = [g[2], g[3]]
+	for i in ribs.size():
+		out["rib_%d_0" % i] = [ribs[i][0], ribs[i][1]]
+		out["rib_%d_1" % i] = [ribs[i][1], ribs[i][2]]
+	return out
+
+
+## JSON arrays of three numbers back to Vector3.
+static func _vec(v):
+	if v is Array and v.size() == 3 and v.all(func(x): return x is float or x is int):
+		return Vector3(v[0], v[1], v[2])
+	if v is Array:
+		return v.map(func(x): return _vec(x))
+	if v is Dictionary:
+		var d := {}
+		for k in v:
+			d[k] = _vec(v[k])
+		return d
+	return v
 
 
 # ------------------------------------------------------------ placing parts
@@ -292,11 +509,12 @@ func apply(p: Dictionary) -> void:
 	for i in 2:
 		_neck[i].transform = _seg(nk[i], nk[i + 1], 0.03)
 	# the head: a long narrow skull, face along head_dir
-	var hb := _frame(p.head_dir, p.head_up)
-	var hc: Vector3 = (nk[2] as Vector3) + hb.z * 0.05 + hb.y * 0.04
-	_skull.transform = _ball(hc, Vector3(0.085, 0.11, 0.15), hb)
+	var hf := head_frames(p)
+	var hc: Vector3 = hf[0]
+	var hb: Basis = hf[1]
+	var jb: Basis = hf[2]
 	var jaw: float = p.jaw
-	var jb := hb * Basis(Vector3.RIGHT, deg_to_rad(8.0 + 50.0 * jaw))
+	_skull.transform = _ball(hc, Vector3(0.085, 0.11, 0.15), hb)
 	_jaw.transform = _ball(hc - hb.y * 0.07 + jb.z * 0.05, Vector3(0.062, 0.028, 0.13), jb)
 	_mouth.transform = _ball(hc - hb.y * (0.04 + 0.05 * jaw) + hb.z * 0.06, Vector3(0.055, 0.02 + 0.05 * jaw, 0.08), hb)
 	# three eyes, close together, high on the long face
@@ -304,6 +522,7 @@ func apply(p: Dictionary) -> void:
 	for i in 3:
 		eyes[i].position = hc + hb * eo[i]
 	for s in 2:
+		_arm_ch[s] = p.arms[s]
 		_limb(_arm[s], p.arms[s], 0.042, 0.03)
 		_fingers(s, p.arms[s], p.spread[s], p.curl[s])
 		_limb(_leg[s], p.legs[s], 0.062, 0.036)
@@ -322,6 +541,7 @@ func apply(p: Dictionary) -> void:
 			var out := Vector3(g.x - sh.x, 0.0, g.z - sh.z).normalized()
 			var held := Poses.arm(sh, g, Vector3(side * 0.6, 1.0, 0.0), out + Vector3.DOWN * 0.8)
 			var ch := _chain_blend(p.arms[s], held, pull)
+			_arm_ch[s] = ch
 			_limb(_arm[s], ch, 0.042, 0.03)
 			_fingers(s, ch, lerpf(p.spread[s], 0.9, pull), lerpf(p.curl[s], 0.9, pull))
 			_build_hand_web(s, lerpf(p.get("hand_web", [0.0, 0.0])[s], 0.0, pull))
@@ -330,19 +550,17 @@ func apply(p: Dictionary) -> void:
 	# the way up them; past that they're bare, flayed spines.
 	var mo: Vector3 = p.cloak_o
 	var tips := []
-	var curl: float = p.get("rib_curl", 0.0)
-	var cf: Vector3 = _frame(p.chest_fwd, Vector3.UP).z
+	_rib_pts = rib_points(p)
 	for i in 6:
-		var d := (p.cloak[i] as Vector3).normalized()
-		var mid: Vector3 = mo + d * p.cloak_len * 0.6
-		var hook := (d + (cf - d * d.dot(cf)) * curl * 1.4 + Vector3.DOWN * curl * 0.5).normalized()
-		var tip: Vector3 = mid + hook * p.cloak_len * 0.45
+		var mid: Vector3 = _rib_pts[i][1]
+		var tip: Vector3 = _rib_pts[i][2]
 		if pull > 0.0:
 			# the rib reaches out over its body and holds the sheet's edge
 			var rim: Vector3 = _rim[i]
 			mid = mid.lerp(mo.lerp(rim, 0.5) + Vector3.UP * 0.14, pull)
 			tip = tip.lerp(rim, pull)
 		tips.append(tip)
+		_rib_pts[i] = [mo, mid, tip]
 		_cloak[i * 2].transform = _seg(mo, mid, 0.026)
 		_cloak[i * 2 + 1].transform = _seg(mid, tip, 0.014)
 	var reach: float = p.get("web_reach", 1.0)
@@ -371,6 +589,11 @@ func apply(p: Dictionary) -> void:
 	for e in eyes:
 		e.visible = not under
 	_mouth.visible = not under
+	if _skel != null:
+		for mi in _old:
+			mi.visible = false
+		_sculpt.visible = not under
+		_drive_sculpt(bone_points(p, _arm_ch, _fpts, _rib_pts), p)
 
 
 # ------------------------------------------------------------ organs
@@ -722,6 +945,16 @@ func _limb(m: Array, c: Array, r1: float, r2: float) -> void:
 ## Five fingers far too long (longer than the hand), three joints each,
 ## the middle ones longest, uneven like they were set by hand.
 func _fingers(s: int, arm: Array, spread: float, curl: float) -> void:
+	_fpts[s] = finger_points(s, arm, spread, curl)
+	for f in FINGERS:
+		var j: Array = _fpts[s][f]
+		_fing[s][f * 3].transform = _seg(j[0], j[1], 0.009)
+		_fing[s][f * 3 + 1].transform = _seg(j[1], j[2], 0.007)
+		_fing[s][f * 3 + 2].transform = _seg(j[2], j[3], 0.005)
+
+
+## Each finger's joints [base, knuckle, knuckle, end] for hand `s`.
+static func finger_points(s: int, arm: Array, spread: float, curl: float) -> Array:
 	var wrist: Vector3 = arm[2]
 	var tip: Vector3 = arm[3]
 	var d := (tip - wrist).normalized()
@@ -731,7 +964,7 @@ func _fingers(s: int, arm: Array, spread: float, curl: float) -> void:
 	side = side.normalized()
 	var bend := side.cross(d).normalized()
 	const LEN := [0.7, 0.95, 1.0, 0.9, 0.6]
-	_fpts[s] = []
+	var out := []
 	for f in FINGERS:
 		var a := (f - 2) * spread * 0.22
 		var dir := d.rotated(bend, a)
@@ -742,10 +975,8 @@ func _fingers(s: int, arm: Array, spread: float, curl: float) -> void:
 		var k2 := k + dir2 * 0.12 * l
 		var dir3 := dir2.rotated(side, curl * 0.9)
 		var e := k2 + dir3 * 0.09 * l
-		_fing[s][f * 3].transform = _seg(base, k, 0.009)
-		_fing[s][f * 3 + 1].transform = _seg(k, k2, 0.007)
-		_fing[s][f * 3 + 2].transform = _seg(k2, e, 0.005)
-		_fpts[s].append([base, k, k2, e])
+		out.append([base, k, k2, e])
+	return out
 
 
 ## Skin between the fingers. 0 = pulled right in (bare spindly bones),

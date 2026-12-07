@@ -33,6 +33,7 @@ var state := State.HIDING
 var mats := {}
 var body: Node3D
 var creature: CreatureBody
+var motion: CreatureMotion   # springs, planted feet, grabbing hands, doorways
 var collider: StaticBody3D
 var tick := 0.0
 var charge_t := 0.0
@@ -51,7 +52,6 @@ var errand_room: Dictionary = {}
 var path: PackedVector3Array = PackedVector3Array()
 var path_i := 0
 var speed := CRAWL_SPEED
-var gait := 0.0
 var act_t := 0.0
 var lost_t := 0.0
 var chase_t := 0.0
@@ -62,7 +62,8 @@ var _from_pose: Dictionary = {}
 var _gather: Dictionary = {}
 var _blend := 1.0
 var _step_acc := 0.0
-var _last_half := 0
+var _landed := 0
+var _unfurled := 0
 var heat := 0.0           # how hard you've been staring at it (never shown)
 var _twitch_cd := 0.0
 var _sag := 0.0
@@ -83,6 +84,8 @@ var quiet := false        # sneaking back into hiding: no footsteps
 var _last_room = null
 var _refold_yaw := INF
 var _last_seen := Vector3.ZERO
+var _felt := {}           # hiding places it's run a hand over this hunt
+var _face := INF          # a way it turns to while it stands still
 
 
 func setup(g: Node) -> void:
@@ -121,11 +124,12 @@ func _set_kind(k: String) -> void:
 		add_child(body)
 		creature = CreatureBody.new()
 		body.add_child(creature)
+		motion = CreatureMotion.new(creature)
 	if collider != null:
 		collider.queue_free()
 	# the same body, refolded and reskinned
 	creature.set_skin(Poses.skin(kind))
-	creature.apply(Poses.get_pose(kind))
+	motion.snap(Poses.get_pose(kind))
 	mats = creature.mats
 	var fp: Array = Poses.FOOTPRINT[kind]
 	collider = Props.collider(body, fp[0], fp[1], Props.LAYER_MIMIC)
@@ -150,12 +154,12 @@ func place_at(i: int, k := "") -> void:
 	_set_kind(k)
 	heat = 0.0
 	_sag = 0.0
-	creature.apply(Poses.get_pose(kind))
 	set_exposed(0.0)
 	global_position = s.pos
 	var d: Vector3 = s.view - s.pos
 	d.y = 0.0
 	rotation.y = atan2(d.x, d.z)
+	motion.snap(Poses.get_pose(kind))
 	for m in mats.values():
 		m.set_shader_parameter("mimic_origin", global_position)
 		m.set_shader_parameter("mimic_face", d.normalized())
@@ -246,7 +250,7 @@ func _process(delta: float) -> void:
 			global_position = global_position.lerp(s.pos, minf(delta * 1.5, 1.0))
 			if _refold_yaw != INF:
 				rotation.y = lerp_angle(rotation.y, _refold_yaw, minf(delta * 4.0, 1.0))
-			creature.apply(CreatureBody.fold(_from_pose, Poses.get_pose(refold_kind), _blend, _gather))
+			motion.drive(delta, CreatureBody.fold(_from_pose, Poses.get_pose(refold_kind), _blend, _gather))
 			set_exposed(0.0)
 			creature.set_flesh_mix(1.0 - smoothstep(0.72, 1.0, _blend))
 			if _blend >= 1.0:
@@ -266,6 +270,26 @@ func _process(delta: float) -> void:
 			_chase(delta, dist)
 		State.HUNTING:
 			_hunt(delta)
+	_hear_body()
+
+
+## What its body bumped and leaned on this frame (CreatureMotion.events):
+## a lamp rocking on its base, a table knocked, its ribs scraping a door frame.
+func _hear_body() -> void:
+	if motion == null or motion.events.is_empty():
+		return
+	for e in motion.events:
+		var hush := -8.0 if quiet else 0.0
+		match e[0]:
+			"knock":
+				game.play_at(game.snd["creak"], e[1], -3.0 + hush)
+			"touch":
+				game.play_at(game.snd["cloth"], e[1], -6.0 + hush)
+			"squeeze":
+				game.play_at(game.snd["creak"], e[1], -5.0 + hush)
+			"scrape":
+				game.play_at(game.snd["cloth"], e[1], -12.0 + hush)
+	motion.events.clear()
 
 
 # ------------------------------------------------------------ ordinary creeping
@@ -393,7 +417,6 @@ func _start_path(target: Vector3, spd: float) -> void:
 	set_exposed(1.0)
 	_from_pose = creature.pose
 	_blend = 0.0
-	steps.volume_db = -14.0 if errand == "sneak" else 0.0
 
 
 func _follow_path(delta: float) -> void:
@@ -421,13 +444,10 @@ func _follow_path(delta: float) -> void:
 	_animate_gait(delta, speed)
 
 
+## Walking on its own feet (CreatureMotion plants them and keeps the gait
+## clock): slow and stooped when it prowls, bent nearly double when it runs,
+## folding up to get through doorways.
 func _animate_gait(delta: float, spd: float) -> void:
-	# slow and stooped when it prowls, bent nearly double when it runs
-	var stride := 0.3 if spd < 1.8 else (0.4 if spd < 3.0 else 0.46)
-	var lean := clampf((spd - 1.5) * 0.3, 0.0, 0.6)
-	# uneven: it lurches through each step and hangs at the end of it
-	if spd > 0.0:
-		gait += delta * spd / (stride * 4.0) * TAU * Poses.hitch(gait)
 	var l := Poses.life(t, _seed)
 	var look := l.x
 	# when you're in front of it, its head turns to follow you
@@ -441,17 +461,22 @@ func _animate_gait(delta: float, spd: float) -> void:
 		_look_to = look
 	_look = move_toward(_look, _look_to, delta * 9.0)
 	look = _look
-	var p := Poses.walk(gait, stride, lean, look, l.y)
-	creature.apply(CreatureBody.blend(_from_pose, p, _blend, CreatureBody.UNFOLD) if _blend < 1.0 else p)
-	var half := int(gait / PI)
-	if half != _last_half:
-		_last_half = half
+	var p := motion.walk_pose(spd, look, l.y)
+	var want := CreatureBody.blend(_from_pose, p, _blend, CreatureBody.UNFOLD) if _blend < 1.0 else p
+	motion.drive(delta, want, smoothstep(0.6, 1.0, _blend), CreatureMotion.GAIT)
+	if motion.landed != _landed:
+		_landed = motion.landed
 		if not quiet:
-			# searching for you it treads softly; only a chase is loud
-			# (Ethan, 2026-12-07)
-			steps.volume_db = 0.0 if state == State.CHASING else (-24.0 if errand == "sneak" else -15.0)
-			steps.pitch_scale = randf_range(0.5, 0.62)
+			# walking, searching, it's careful: soft pads you only catch
+			# close by. Only running, the chase, does it come down heavy.
+			var running := state == State.CHASING or spd >= CHASE_SPEED - 0.1
+			steps.volume_db = 0.0 if running else (-24.0 if errand == "sneak" else -15.0)
+			steps.pitch_scale = randf_range(0.5, 0.62) * (1.0 if running else 1.15)
 			steps.play()
+	if motion.unfurled != _unfurled:
+		# through a doorway: the ribs snap back open behind it
+		_unfurled = motion.unfurled
+		game.play_at(game.snd["shift"], global_position + Vector3(0, 1.6, 0), -6.0 if quiet else 0.0)
 
 
 func _arrive() -> void:
@@ -611,7 +636,7 @@ func _chase(delta: float, dist: float) -> void:
 	if searching:
 		# at the spot it last had you: stops, head swinging, listening
 		var p := Poses.listen(sin(t * 1.6) * 1.0, sin(t * 2.1) * 0.4)
-		creature.apply(p)
+		motion.drive(delta, p, 1.0)
 		_from_pose = p
 		_blend = 0.0
 	else:
@@ -672,7 +697,7 @@ func pounce_at(cam: Camera3D) -> void:
 	look_at(Vector3(cam.global_position.x, 0, cam.global_position.z), Vector3.UP, true)
 	var from := creature.pose
 	var tw := create_tween()
-	tw.tween_method(func(k): creature.apply(CreatureBody.blend(from, Poses.rear(), k)), 0.0, 1.0, 0.22)
+	tw.tween_method(func(k): motion.drive(get_process_delta_time(), CreatureBody.blend(from, Poses.rear(), k), 0.0, CreatureMotion.STRIKE), 0.0, 1.0, 0.22)
 	var end := cam.global_position + fwd * 0.35
 	end.y = 0.0
 	tw.tween_property(self, "global_position", end, 0.14).set_ease(Tween.EASE_IN)
@@ -694,7 +719,9 @@ func _start_hunt() -> void:
 	errand = ""
 	hunt_t = game.hunt_length()
 	listen_t = 0.8
+	steps.unit_size = 3.0
 	_last_room = game.room_at(global_position)
+	_felt.clear()
 	game.on_hunt_started()
 	_pick_goal()
 
@@ -717,12 +744,16 @@ func _hunt(delta: float) -> void:
 	if listen_t > 0.0:
 		# stops and listens, head swaying
 		listen_t -= delta
-		gait += delta * 0.8
+		if _face != INF:
+			rotation.y = lerp_angle(rotation.y, _face, minf(delta * 4.0, 1.0))
 		var p := Poses.listen(sin(t * 0.9) * 0.8, sin(t * 1.3) * 0.35)
-		creature.apply(CreatureBody.blend(_from_pose, p, _blend) if _blend < 1.0 else p)
+		motion.drive(delta, CreatureBody.blend(_from_pose, p, _blend) if _blend < 1.0 else p, 1.0)
 		return
+	_face = INF
 	if path_i >= path.size():
 		_hunt_arrive()
+		return
+	if _feel_hide(false):
 		return
 	var target := path[path_i]
 	var to := target - global_position
@@ -754,8 +785,31 @@ func _hunt_arrive() -> void:
 			if game.player.hidden == goal_id:
 				game.on_found_hiding(self)
 				return
+	if _feel_hide(goal_kind == "look_in"):
+		_pick_goal()
+		return
 	listen_t = randf_range(1.0, 2.0)
 	_pick_goal()
+
+
+## Passing a wardrobe or a bed, it sometimes stops and runs a hand over it:
+## the slats of the door, the edge of the mattress, feeling for you. Once
+## a hunt each. `sure`: it came here to look.
+func _feel_hide(sure: bool) -> bool:
+	for h in game.hides:
+		if _felt.has(h.id) or not h.has("feel"):
+			continue
+		if game.flat_dist(global_position, h.check) > 0.7:
+			continue
+		_felt[h.id] = true
+		if not sure and randf() > 0.6:
+			continue
+		var to: Vector3 = h.feel - global_position
+		_face = atan2(to.x, to.z)
+		listen_t = randf_range(2.4, 3.4)
+		motion.feel(h.feel, h.feel_n, listen_t - 0.4)
+		return true
+	return false
 
 
 ## Where next: a hiding place it's learned you use, if you're in one nearby;
@@ -854,7 +908,7 @@ func _stare(delta: float, seen: bool, dist: float) -> void:
 	var want := clampf((heat - 0.78) / 0.22, 0.0, 1.0) * 0.3
 	if absf(want - _sag) > 0.002:
 		_sag = move_toward(_sag, want, delta * 0.2)
-		creature.apply(CreatureBody.blend(Poses.get_pose(kind), Poses.listen(0.0, 0.2), _sag, CreatureBody.UNFOLD))
+		motion.snap(CreatureBody.blend(Poses.get_pose(kind), Poses.listen(0.0, 0.2), _sag, CreatureBody.UNFOLD))
 	if heat >= 1.0:
 		_break_cover()
 

@@ -26,6 +26,10 @@ uniform float flesh_mix = 0.0;
 uniform float world_tex = 0.0;
 uniform vec3 tex_offset = vec3(0.0);
 uniform float pulse = 0.0;       // breathing, 0..1
+// 1 on the creature's sculpted, skinned body: its texture is pinned to where
+// each vertex was modelled (UV, UV2: see tools/blender/build_creature.py
+// cavity()), and its creases are darkened (COLOR.r)
+uniform float sculpt = 0.0;
 uniform vec3 flesh_color : source_color = vec3(0.5, 0.43, 0.4);
 uniform vec3 flesh_dark : source_color = vec3(0.17, 0.1, 0.1);
 uniform vec3 hide_grey : source_color = vec3(0.47, 0.45, 0.44);
@@ -36,6 +40,8 @@ global uniform float dark_adapt;
 
 varying vec3 opos;
 varying vec3 onrm;
+varying vec3 tnrm;   // picks the face the texture is projected from
+varying float crease;
 varying vec3 wpos;
 // texels per screen pixel, rounded up to a power of two. Far away a texel is
 // smaller than a pixel, so the dither and speckle use coarser cells (still
@@ -90,11 +96,18 @@ void vertex() {
 	vec3 sc = vec3(length(MODEL_MATRIX[0].xyz), length(MODEL_MATRIX[1].xyz), length(MODEL_MATRIX[2].xyz));
 	opos = VERTEX * sc;
 	onrm = NORMAL;
+	tnrm = NORMAL;
+	crease = 1.0;
+	if (sculpt > 0.5) {
+		opos = vec3(UV.x, 1.0 - UV.y, UV2.x);
+		tnrm = COLOR.g < 0.25 ? vec3(1.0, 0.0, 0.0) : (COLOR.g < 0.75 ? vec3(0.0, 1.0, 0.0) : vec3(0.0, 0.0, 1.0));
+		crease = COLOR.r;
+	}
 	wpos = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
 }
 
 void fragment() {
-	vec2 uv = face_uv(opos, onrm) / texel_size;
+	vec2 uv = face_uv(opos, tnrm) / texel_size;
 	if (world_tex > 0.5) {
 		vec3 wp = wpos - tex_offset;
 		uv = (abs(mimic_face.x) > 0.5 ? wp.zy : wp.xy) / texel_size;
@@ -143,6 +156,7 @@ void fragment() {
 		f = max(f, step(vnoise(cell * 0.11 + 5.0) * 0.9 + 0.05, flesh_mix));
 		col = mix(col, flesh(cell), f);
 	}
+	col *= crease;
 	ALBEDO = col;
 	ROUGHNESS = 1.0;
 	// moonlight your eyes have adjusted to: colourless, a little stronger on
@@ -163,7 +177,7 @@ void light() {
 	float ndl = clamp(dot(NORMAL, LIGHT), 0.0, 1.0);
 	vec3 c = LIGHT_COLOR * ATTENUATION * ndl / PI;
 	float i = max(c.r, max(c.g, c.b));
-	vec2 uv = face_uv(opos, onrm) / texel_size;
+	vec2 uv = face_uv(opos, tnrm) / texel_size;
 	float b = bayer4(floor(uv / dlod));
 	float q = floor(clamp(i, 0.0, 1.5) * light_levels + b) / light_levels;
 	// the last step to black dithers too (sparser and sparser dots), in

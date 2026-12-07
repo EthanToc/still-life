@@ -198,6 +198,7 @@ const EYES := {
 static func build(type: String, ctx = null, layer := LAYER_WORLD) -> Node3D:
 	var n := Node3D.new()
 	n.name = type
+	n.set_meta("prop", type)  # the name gets a number when there are two
 	match type:
 		"lamp":
 			# a tall floor lamp: splayed feet, a thick turned column, a deep shade

@@ -65,6 +65,9 @@ func _run() -> void:
 		"poses": await _poses()
 		"match": await _match()
 		"stalk": await _stalk()
+		"house": await _house()
+		"wardrobe": await _wardrobe()
+		"disguise": await _disguise()
 	get_tree().quit()
 
 
@@ -535,3 +538,153 @@ func _match() -> void:
 				frame = 0
 				await _snap()
 				await _snap()
+
+
+## Hiding in the wardrobe while it hunts the bedroom: it comes to the
+## wardrobe, runs a hand over the slats, and goes. --view=in films it
+## through the slats from where you hide; --view=out from across the room.
+func _wardrobe() -> void:
+	rig.queue_free()
+	seed(3)
+	var inside := "--view=out" not in OS.get_cmdline_user_args()
+	var h: Dictionary = g.hides[0]
+	g._hide(h)
+	var m := Mimic.new()
+	g.add_child(m)
+	m.setup(g)
+	g.mimics.append(m)
+	m._set_kind("lamp")
+	m.creature.set_skin({})
+	m.mats = m.creature.mats
+	m.set_exposed(1.0)
+	m.global_position = Vector3(5.4, 0, -3.2)
+	m.rotation.y = -PI * 0.75
+	m.motion.snap(Poses.stand())
+	m._from_pose = m.creature.pose
+	m._blend = 1.0
+	m._start_hunt()
+	m.listen_t = 0.6
+	m._go(h.check, "look_in", "bed")  # it means to look somewhere else: you aren't found
+	var t := 0.0
+	while t < 14.0:
+		t += 1.0 / 30.0
+		var at := m.global_position
+		if inside:
+			cam.global_position = h.eye
+			cam.look_at(Vector3(at.x, 1.2, lerpf(-6.3, at.z, 0.5)))
+		else:
+			cam.global_position = Vector3(4.2, 1.6, -4.4)
+			cam.look_at(Vector3(2.0, 1.0, -6.2))
+		await get_tree().process_frame
+		await RenderingServer.frame_post_draw
+		get_viewport().get_texture().get_image().save_png("%s/%s_%04d.png" % [out, clip, frame])
+		print("frame %d  pos %s  state %d  listen %.1f  feel %.1f  grips %s  events %s" % [frame, at, m.state, m.listen_t, m.motion._feel_t, m.motion._grip.map(func(x): return x != null), m.motion.events])
+		frame += 1
+
+
+## The game's own creature folding into a disguise and out again, in the
+## living room's corner: it walks to the spot, folds into the lamp, sits
+## as one, then unfolds and prowls off; then the same as the armchair.
+func _disguise() -> void:
+	rig.queue_free()
+	seed(5)
+	g.player.reset(Vector3(0.2, 0, 6.4), 0.0)
+	var spot := 0  # (-7.4, -2.8): a lamp or an armchair
+	var sp: Dictionary = g.spots[spot]
+	for k in ["lamp", "armchair"]:
+		var m := Mimic.new()
+		g.add_child(m)
+		m.setup(g)
+		g.mimics.append(m)
+		m._set_kind(k)
+		m.creature.set_skin({})
+		m.mats = m.creature.mats
+		m.set_exposed(1.0)
+		m.global_position = Vector3(-4.6, 0, -1.6)
+		m.rotation.y = -PI * 0.6
+		m.motion.snap(Poses.stand())
+		m._from_pose = m.creature.pose
+		m._blend = 1.0
+		m.errand = "hide"
+		m.target_spot = spot
+		m.state = Mimic.State.CRAWLING
+		m.speed = Mimic.CRAWL_SPEED * 0.7
+		m.path = PackedVector3Array([sp.pos])
+		m.path_i = 0
+		var hid_t := -1.0
+		var t := 0.0
+		while t < 15.0:
+			t += 1.0 / 30.0
+			if m.state == Mimic.State.REFOLDING and m.refold_kind != k:
+				m.refold_kind = k
+				m.creature.set_skin(Poses.skin(k))
+				m.mats = m.creature.mats
+				m._gather = Poses.gather_for(k)
+			if m.state == Mimic.State.HIDING and hid_t < 0.0:
+				hid_t = t
+			if hid_t > 0.0 and t > hid_t + 2.5 and m.state == Mimic.State.HIDING:
+				m._start_hunt()
+				m._go(Vector3(-3.0, 0, -5.5), "search")
+			cam.global_position = Vector3(-4.4, 1.55, -4.6)
+			cam.look_at(Vector3(-6.6, 0.85, -2.6))
+			await get_tree().process_frame
+			await RenderingServer.frame_post_draw
+			get_viewport().get_texture().get_image().save_png("%s/%s_%04d.png" % [out, clip, frame])
+			print("frame %d  %s  state %d  pos %s" % [frame, k, m.state, m.global_position])
+			frame += 1
+			if hid_t > 0.0 and t > hid_t + 7.0:
+				break
+		g.mimics.erase(m)
+		m.queue_free()
+		g.spot_owner.clear()
+		await get_tree().process_frame
+
+
+## The real thing: the game's own creature (Mimic, on CreatureMotion) in
+## the house. It prowls out of the living room, folds up through the
+## doorway, comes down the hall feeling along the walls, stops to listen,
+## sees you and comes for you. Run with --fixed-fps 30: one frame per step.
+func _house() -> void:
+	rig.queue_free()
+	g.player.reset(Vector3(0.2, 0, 6.4), 0.0)
+	var m := Mimic.new()
+	g.add_child(m)
+	m.setup(g)
+	g.mimics.append(m)
+	m._set_kind("lamp")
+	m.creature.set_skin({})
+	m.mats = m.creature.mats
+	m.set_exposed(1.0)
+	m.global_position = Vector3(-4.3, 0, -4.2)
+	m.rotation.y = PI * 0.5
+	m.motion.snap(Poses.stand())
+	m._from_pose = m.creature.pose
+	m._blend = 1.0
+	m.errand = "hide"
+	m.target_spot = -1
+	m.state = Mimic.State.CRAWLING
+	m.speed = Mimic.HUNT_SPEED
+	m.path = PackedVector3Array([Vector3(-1.7, 0, -4.0), Vector3(0, 0, -3.6), Vector3(0, 0, 0.2)])
+	m.path_i = 0
+	var a_eye := Vector3(0.75, 1.45, -1.9)
+	var a_look := Vector3(-1.2, 1.0, -4.1)
+	var b_eye: Vector3 = g.player.camera.global_position
+	var hunted := false
+	var t := 0.0
+	while t < 16.0:
+		t += 1.0 / 30.0
+		var at := m.global_position
+		var near_b: bool = hunted or at.z > -1.0
+		cam.global_position = b_eye if near_b else a_eye
+		cam.look_at(Vector3(at.x * 0.5, 1.15, at.z) if near_b else a_look)
+		if not hunted and m.state == Mimic.State.CRAWLING and at.z > -0.2:
+			hunted = true
+			m._start_hunt()
+			m.listen_t = 1.8
+		if at.distance_to(Vector3(b_eye.x, 0, b_eye.z)) < 1.7:
+			break
+		await get_tree().process_frame
+		await RenderingServer.frame_post_draw
+		get_viewport().get_texture().get_image().save_png("%s/%s_%04d.png" % [out, clip, frame])
+		print("frame %d  z %.2f  state %d  squeeze %.2f  grips %s  steps %d  events %s" % [frame, at.z, m.state, m.motion.squeeze, m.motion._grip.map(func(x): return x != null), m.motion.landed, m.motion.events])
+		frame += 1

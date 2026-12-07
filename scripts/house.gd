@@ -209,9 +209,12 @@ static func _usables(root: Node3D) -> Array:
 static func _hides(root: Node3D) -> Array:
 	return [
 		{"id": "wardrobe", "room": "bedroom", "enter": Vector3(2.15, 0, -6.3), "eye": Vector3(1.42, 1.5, -6.3),
-			"yaw": -PI / 2, "check": Vector3(2.2, 0, -6.3), "prompt": "[E] hide in the wardrobe", "look": "slats"},
+			"yaw": -PI / 2, "check": Vector3(2.2, 0, -6.3), "prompt": "[E] hide in the wardrobe", "look": "slats",
+			# where it runs a hand over it when it searches (outward normal)
+			"feel": Vector3(1.82, 1.3, -6.3), "feel_n": Vector3(1, 0, 0)},
 		{"id": "bed", "room": "bedroom", "enter": Vector3(6.6, 0, -5.3), "eye": Vector3(6.6, 0.15, -6.0),
-			"yaw": PI, "check": Vector3(6.6, 0, -5.4), "prompt": "[E] crawl under the bed", "look": "bed"},
+			"yaw": PI, "check": Vector3(6.6, 0, -5.4), "prompt": "[E] crawl under the bed", "look": "bed",
+			"feel": Vector3(6.55, 0.6, -5.82), "feel_n": Vector3(0, 0, 1)},
 	]
 
 
