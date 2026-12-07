@@ -81,6 +81,15 @@ vec2 face_uv(vec3 p, vec3 n) {
 	return p.xy;
 }
 
+// Ordered dither step with the coverage rounded to quarters: between two
+// levels a surface is 0, 25, 50 or 75% the brighter one, never a sparse
+// grid of lone dots (those read as specks and glistened, Ethan 2026-12-07).
+float dstep(float v, float b) {
+	float f = fract(v);
+	f = floor(f * 4.0 + 0.5) / 4.0;
+	return floor(v) + step(b, f - 0.001) * step(0.001, f);
+}
+
 float bayer4(vec2 c) {
 	int x = int(mod(c.x, 4.0));
 	int y = int(mod(c.y, 4.0));
@@ -238,9 +247,11 @@ void fragment() {
 	// glistening.
 	// The faintest step never goes sparser than one cell in four: lone
 	// dots on black read as specks, a quarter-tone reads as grey.
-	float mv = moon * 12.0;
-	if (mv < 1.0) mv = mv < 0.12 ? 0.0 : max(mv, 0.25);
-	moon = floor(mv + bayer4(floor(uv / dlod))) / 12.0;
+	// steps are spaced on a square-root curve, so the ones near black are
+	// tiny: the dither texture shows in the greys, but the last dots before
+	// black are too faint to read as specks
+	float mq = dstep(sqrt(max(moon, 0.0)) * 14.0, bayer4(floor(uv / dlod))) / 14.0;
+	moon = mq * mq;
 	EMISSION = vec3(0.72, 0.78, 0.92) * moon;
 	if (eyeshine > 0.0 && flash_pos.y > -500.0) {
 		// retroreflection: needs the torch's light to reach the eye (inside
@@ -295,7 +306,7 @@ void light() {
 	float i = max(c.r, max(c.g, c.b));
 	vec2 uv = face_uv(opos, tnrm) / texel_size;
 	float b = bayer4(floor(uv / dlod));
-	float q = floor(clamp(i, 0.0, 1.5) * light_levels + b) / light_levels;
+	float q = dstep(clamp(i, 0.0, 1.5) * light_levels, b) / light_levels;
 	// the last step to black dithers too (sparser and sparser dots), in
 	// cells about one screen pixel big, pinned to the surface
 	if (i > 0.0001) {

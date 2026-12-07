@@ -288,8 +288,14 @@ void vertex() {
 	MODELVIEW_MATRIX = MODELVIEW_MATRIX * mat4(vec4(length(MODEL_MATRIX[0].xyz), 0.0, 0.0, 0.0), vec4(0.0, length(MODEL_MATRIX[1].xyz), 0.0, 0.0), vec4(0.0, 0.0, 1.0, 0.0), vec4(0.0, 0.0, 0.0, 1.0));
 }
 void fragment() {
-	// a hard little square, like everything else at this resolution
-	ALBEDO = vec3(0.86, 0.92, 0.6) * glow;
+	// a 2x2 block of game pixels pinned to the eye, lit through the same
+	// ordered dither as every surface: as the light's angle changes, its
+	// pixels switch on and off, so the eyes seem to shift, not flicker
+	ivec2 c = ivec2(min(floor(UV * 2.0), vec2(1.0)));
+	float th = float[4](0.125, 0.625, 0.875, 0.375)[c.x + c.y * 2];
+	float on = step(th, glow);
+	if (on < 0.5) discard;
+	ALBEDO = vec3(0.86, 0.92, 0.6) * clamp(0.55 + glow * 0.6, 0.0, 1.0);
 }
 """
 
@@ -334,16 +340,14 @@ func _eyeshine(torch_on: bool) -> void:
 			var rng := 1.0 - smoothstep(7.0, 14.0, dist)
 			var near := smoothstep(1.2, 2.5, dist)   # up close you just see the eye
 			var glow := reach * direct * facing * rng * near
-			# it catches and fades as the angle shifts, never a steady lamp
-			glow *= 0.7 + 0.3 * sin(Time.get_ticks_msec() * 0.006 + i * 2.1)
-			g.visible = glow > 0.04
+			g.visible = glow > 0.1
 			if not g.visible:
 				continue
-			(g.material_override as ShaderMaterial).set_shader_parameter("glow", glow * 1.7)
+			(g.material_override as ShaderMaterial).set_shader_parameter("glow", glow)
 			# a little toward you so the brow doesn't hide it; about one game
 			# pixel big whatever the distance
 			g.global_position = e + to_cam / dist * 0.06
-			var sz := maxf(dist * px_m * 1.1, 0.012)
+			var sz := maxf(dist * px_m * 2.0, 0.02)
 			g.scale = Vector3(sz, sz, 1.0)
 
 
