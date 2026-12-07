@@ -546,7 +546,7 @@ func _place_sheet(p: Dictionary) -> void:
 				top = 0.012
 			h[iz * nx + ix] = top + 0.02
 	# cloth tents between high points and falls steeply off the edges
-	var drop := cell * 2.2
+	var drop := cell * float(p.get("sheet_drop", 2.2))
 	for it in 5:
 		for iz in range(1, nz - 1):
 			for ix in range(1, nx - 1):
@@ -564,6 +564,9 @@ func _place_sheet(p: Dictionary) -> void:
 		for cz in [lo.z, hi.z]:
 			rmax = maxf(rmax, r2.distance_to(Vector2(cx, cz)))
 	var rr := e * rmax * 1.02
+	var rag: float = p.get("sheet_ragged", 0.0)
+	var centre_x := (lo.x + hi.x) * 0.5
+	var centre_z := (lo.z + hi.z) * 0.5
 	var lift := 0.16 * sin(PI * e)
 	var pts := PackedVector3Array()
 	pts.resize(nx * nz)
@@ -574,7 +577,12 @@ func _place_sheet(p: Dictionary) -> void:
 			var q := Vector2(x, z)
 			var dd := r2.distance_to(q)
 			if dd <= rr:
-				pts[iz * nx + ix] = Vector3(x, h[iz * nx + ix], z)
+				var at := Vector3(x, h[iz * nx + ix], z)
+				if rag > 0.0 and (ix == 0 or iz == 0 or ix == nx - 1 or iz == nz - 1):
+					# a dropped cloth's hem isn't a straight line
+					var k := fposmod(sin(ix * 12.9898 + iz * 78.233) * 43758.5453, 1.0)
+					at = at.lerp(Vector3(centre_x, at.y, centre_z), rag * (0.04 + 0.12 * k))
+				pts[iz * nx + ix] = at
 			else:
 				var qe := r2 + (q - r2) / dd * rr
 				pts[iz * nx + ix] = Vector3(qe.x, _h_at(h, lo, hi, qe) + lift, qe.y)

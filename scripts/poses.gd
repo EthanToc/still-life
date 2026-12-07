@@ -87,6 +87,7 @@ static func _base(spine: Array, neck_dirs: Array) -> Dictionary:
 		# the true-form poses override these
 		"web_reach": 1.0, "rib_curl": 0.0, "hand_web": [0.0, 0.0],
 		"sheet_box": [Vector3(-0.45, 0, -0.4), Vector3(0.45, 0, 0.4)],
+		"sheet_drop": 2.2, "sheet_ragged": 0.0,
 	}
 
 
@@ -346,15 +347,15 @@ static func skin(kind: String) -> Dictionary:
 			return {"torso": "pot", "spine": "pot", "limbs": "pot", "hands": "leaf",
 				"head": "leaf", "ribs": "leaf", "web": "leaf", "mane": "leaf", "quills": "leaf", "sacs": "pot"}
 		"coat_rack":
-			return {"torso": "coat", "spine": "wood_dark", "limbs": "wood_dark", "hands": "wood_dark",
-				"head": "wood_dark", "ribs": "coat", "web": "coat", "mane": "wood_dark", "quills": "wood_dark", "sacs": "coat"}
+			return {"torso": "wood", "spine": "wood", "limbs": "wood", "hands": "wood",
+				"head": "wood", "ribs": "wood", "web": "coat", "mane": "wood", "quills": "wood", "sacs": "coat"}
 		"armchair":
 			return {"torso": "dust_sheet", "spine": "dust_sheet", "limbs": "dust_sheet",
 				"hands": "dust_sheet", "head": "dust_sheet", "ribs": "dust_sheet", "web": "dust_sheet",
 				"mane": "dust_sheet", "quills": "dust_sheet", "sacs": "dust_sheet", "sheet": "dust_sheet"}
 		"laundry":
-			return {"torso": "sheet", "spine": "fabric_blue", "limbs": "fabric_red", "hands": "fabric_red",
-				"head": "sheet", "ribs": "sheet", "web": "sheet"}
+			return {"torso": "sheet", "spine": "sheet", "limbs": "fabric_red", "hands": "fabric_red",
+				"head": "sheet", "ribs": "sheet", "web": "sheet", "sacs": "sheet", "sheet": "sheet"}
 		"hay_bale", "feed_sack", "covered_table":
 			var mat: String = {"hay_bale": "hay", "feed_sack": "burlap", "covered_table": "tablecloth"}[kind]
 			var d := {}
@@ -461,24 +462,29 @@ static func coat_rack() -> Dictionary:
 	var chest: Vector3 = spine[3]
 	p.head_dir = Vector3(0, -0.6, -1)
 	p.head_up = Vector3(0, 1, 0)
-	# arms stay down inside the coat; the frill half opens into short
-	# pegs round the top: the hooks
 	p.curl = [0.0, 0.0]
 	p.spread = [0.0, 0.0]
+	# the six ribs come up round the top of the column, bare and short,
+	# hooked up at the ends: the pegs
 	var cl := []
 	for i in 6:
-		var a := (i - 2.5) * 0.16
-		cl.append(Vector3(sin(a) * 0.5 + 0.12, -1, 0.42))
+		var a := TAU * i / 6.0 + 0.3
+		cl.append(Vector3(cos(a), 0.55 + 0.1 * (i % 2), sin(a)))
 	p.cloak = cl
-	p.cloak_len = 0.85
-	p.cloak_o = chest + Vector3(0.05, 0.05, 0.08)
+	p.cloak_len = 0.42
+	p.cloak_o = chest + Vector3(0, 0.1, 0)
+	p.web_reach = 0.0
+	p.rib_curl = -0.6
 	p.web_sag = 0.1
-	p.mane = 1.0
-	p.mane_ang = 1.75
-	p.mane_len = 0.15
-	# the throat bladder swells under the cloak: the body of the coat
-	_sac(p, 2, Vector3(0.06, 1.35, 0.14), Vector3(0.15, 0.3, 0.11))
-	_sac(p, 0, Vector3(0, 0.95, 0), Vector3(0.05, 0.05, 0.05))
+	p.mane = 0.0
+	# a coat hung off one peg: the throat and forearm bladders swelled long
+	# and flat down one side of the pole, skin the colour of old wool
+	var hang := Vector3(0.16, 0, 0.06)
+	_sac(p, 2, chest + hang + Vector3(0, -0.2, 0), Vector3(0.21, 0.2, 0.1))
+	_sac(p, 3, chest + hang + Vector3(0.01, -0.55, 0), Vector3(0.2, 0.3, 0.12))
+	_sac(p, 4, chest + hang + Vector3(0.02, -0.92, 0.01), Vector3(0.19, 0.2, 0.11))
+	_sac(p, 0, chest + Vector3(0, -0.6, 0), Vector3(0.04, 0.05, 0.04))
+	p.sac_box = 0.3
 	return p
 
 
@@ -523,7 +529,7 @@ static func armchair() -> Dictionary:
 
 ## Laundry pile: lies curled on its side, knees to chest, and drapes the
 ## cloak over the heap. Arms flop out like sleeves.
-static func laundry() -> Dictionary:
+static func _curled() -> Dictionary:
 	var pelvis := Vector3(0.25, 0.18, 0)
 	var spine := _chain(pelvis, [Vector3(-1, 0.05, 0.25), Vector3(-1, 0.05, -0.1), Vector3(-0.8, 0.0, -0.6)], SPINE)
 	var p := _base(spine, [Vector3(0, 0.0, -1), Vector3(0.6, -0.1, -1)])
@@ -554,6 +560,24 @@ static func laundry() -> Dictionary:
 	return p
 
 
+## Laundry pile: curled on its side under its own skin pulled loose over
+## it like a dropped sheet, three soft bladders blown up unevenly beneath
+## for the lumps of clothes. No limbs out: nothing that reads as a body.
+static func laundry() -> Dictionary:
+	var p := _curled()
+	_sac(p, 0, Vector3(0.16, 0.17, 0.08), Vector3(0.3, 0.18, 0.27))
+	_sac(p, 1, Vector3(-0.34, 0.13, -0.1), Vector3(0.28, 0.14, 0.25))
+	_sac(p, 2, Vector3(-0.08, 0.28, 0.14), Vector3(0.2, 0.14, 0.17))
+	p.sac_box = 0.0
+	p.sheet = 1.0
+	p.sheet_box = [Vector3(-0.66, 0, -0.42), Vector3(0.5, 0, 0.42)]
+	p.sheet_drop = 1.2
+	p.sheet_ragged = 1.0
+	p.cloak_o = Vector3(0.0, 0.35, 0.0)
+	_tuck_arms(p, Vector3(0.1, 0.18, 0.0))
+	return p
+
+
 ## The disguise kit: a curled or crouched body, one or two bladders blown up
 ## for bulk, and the skin of the mantle pulled over the lot. Each one leaves
 ## one tell: the bladder under the skin still breathes, very slowly.
@@ -572,7 +596,7 @@ static func _tuck_arms(p: Dictionary, at: Vector3) -> void:
 ## Hay bale on the barn floor: curled on its side like the laundry pile,
 ## belly and back sacs blown up square into one block, skin pulled tight.
 static func hay_bale() -> Dictionary:
-	var p := laundry()
+	var p := _curled()
 	_sac(p, 0, Vector3(0.0, 0.25, 0.0), Vector3(0.52, 0.24, 0.24))
 	_sac(p, 1, Vector3(0.0, 0.25, 0.0), Vector3(0.5, 0.22, 0.22))
 	p.sac_box = 1.0
@@ -587,7 +611,7 @@ static func hay_bale() -> Dictionary:
 ## its knees, the belly sac blown round and heavy, skin tied off at the top
 ## where its neck should be.
 static func feed_sack() -> Dictionary:
-	var p := laundry()
+	var p := _curled()
 	_sac(p, 0, Vector3(0.0, 0.36, 0.0), Vector3(0.27, 0.36, 0.22))
 	_sac(p, 2, Vector3(0.0, 0.74, 0.0), Vector3(0.09, 0.07, 0.08))
 	p.sac_box = 0.25
@@ -602,7 +626,7 @@ static func feed_sack() -> Dictionary:
 ## belly sac out flat and round as the table top at hip height, and lets
 ## the skin hang from it to the floor.
 static func covered_table() -> Dictionary:
-	var p := laundry()
+	var p := _curled()
 	_sac(p, 0, Vector3(0.0, 0.68, 0.0), Vector3(0.3, 0.035, 0.3))
 	# the back sac props the top up from underneath, like a pedestal
 	_sac(p, 1, Vector3(0.0, 0.42, 0.0), Vector3(0.1, 0.26, 0.1))

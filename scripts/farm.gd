@@ -612,7 +612,7 @@ func _shed(x0: float, z0: float, x1: float, z1: float, h: float, mat_out: String
 
 func _barn() -> void:
 	_shed(-6.0, -38.0, 6.0, -28.0, 5.2, "barn", "wood", "s", 0.0, 3.2)
-	Props.box(root, Vector3(12.0, 0.02, 10.0), Vector3(0, 0.01, -33.0), m("hay"))
+	Props.box(root, Vector3(12.0, 0.02, 10.0), Vector3(0, 0.01, -33.0), m("straw_floor"))
 	room("barn", -6.0, -38.0, 6.0, -28.0, 0.0)
 	# the hayloft over the back half; the ladder's hauled up
 	slab(-6.0, -38.0, 6.0, -34.0, 3.0, "wood")

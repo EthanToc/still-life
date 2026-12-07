@@ -8,6 +8,7 @@ var out := "/tmp/creature"
 var body: CreatureBody
 var fold_kind := "hay_bale"
 var fold_only := false
+var kit_only: Array = []
 
 
 func _ready() -> void:
@@ -15,6 +16,8 @@ func _ready() -> void:
 	for a in OS.get_cmdline_user_args():
 		if a.begins_with("--out="):
 			out = a.substr(6)
+		elif a.begins_with("--kit="):
+			kit_only = Array(a.substr(6).split(","))
 		elif a.begins_with("--fold="):
 			fold_kind = a.substr(7)
 			fold_only = true
@@ -29,6 +32,11 @@ func _ready() -> void:
 	body = CreatureBody.new()
 	c.world.add_child(body)
 	_flesh()
+	if not kit_only.is_empty():
+		c._set_power(true)
+		await _kit(kit_only)
+		get_tree().quit()
+		return
 	if fold_only:
 		c._set_power(true)
 		await _fold_frames()
@@ -64,7 +72,12 @@ func _ready() -> void:
 	await _view(Vector3(0.7, 0.05, -7.0), "10_plant_disguise_end_of_hall", true)
 	# --- the kit: every disguise in the lit living room, torch on
 	c._set_power(true)
-	var kinds := ["lamp", "plant", "coat_rack", "armchair", "laundry", "hay_bale", "feed_sack", "covered_table"]
+	await _kit(["lamp", "plant", "coat_rack", "armchair", "laundry", "hay_bale", "feed_sack", "covered_table"])
+	await _fold_frames()
+	get_tree().quit()
+
+
+func _kit(kinds: Array) -> void:
 	for k in kinds:
 		_skin(k)
 		body.apply(Poses.get_pose(k))
@@ -74,12 +87,10 @@ func _ready() -> void:
 		var f := Vector3(sin(yaw), 0, cos(yaw))
 		var sd := Vector3(cos(yaw), 0, -sin(yaw))
 		var low: bool = k in ["hay_bale", "feed_sack", "laundry", "covered_table", "armchair"]
-		var h := 0.45 if low else 1.0
+		var h := 0.45 if low else 1.25
 		var dist := 1.9 if low else 2.8
 		await _view(body.global_position + f * dist + Vector3(0, 0.05, 0), "kit_front_" + k, true, 0.2, null, h)
 		await _view(body.global_position + (f + sd).normalized() * dist + Vector3(0, 0.05, 0), "kit_34_" + k, true, 0.2, null, h)
-	await _fold_frames()
-	get_tree().quit()
 
 
 ## The slow fold into a disguise, on the barn floor under the lamp, seen
