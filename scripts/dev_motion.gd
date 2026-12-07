@@ -67,6 +67,7 @@ func _run() -> void:
 		"stalk": await _stalk()
 		"house": await _house()
 		"wardrobe": await _wardrobe()
+		"disguise": await _disguise()
 	get_tree().quit()
 
 
@@ -539,10 +540,6 @@ func _match() -> void:
 				await _snap()
 
 
-## The real thing: the game's own creature (Mimic, on CreatureMotion) in
-## the house. It prowls out of the living room, folds up through the
-## doorway, comes down the hall feeling along the walls, stops to listen,
-## sees you and comes for you. Run with --fixed-fps 30: one frame per step.
 ## Hiding in the wardrobe while it hunts the bedroom: it comes to the
 ## wardrobe, runs a hand over the slats, and goes. --view=in films it
 ## through the slats from where you hide; --view=out from across the room.
@@ -585,6 +582,68 @@ func _wardrobe() -> void:
 		frame += 1
 
 
+## The game's own creature folding into a disguise and out again, in the
+## living room's corner: it walks to the spot, folds into the lamp, sits
+## as one, then unfolds and prowls off; then the same as the armchair.
+func _disguise() -> void:
+	rig.queue_free()
+	seed(5)
+	g.player.reset(Vector3(0.2, 0, 6.4), 0.0)
+	var spot := 0  # (-7.4, -2.8): a lamp or an armchair
+	var sp: Dictionary = g.spots[spot]
+	for k in ["lamp", "armchair"]:
+		var m := Mimic.new()
+		g.add_child(m)
+		m.setup(g)
+		g.mimics.append(m)
+		m._set_kind(k)
+		m.creature.set_skin({})
+		m.mats = m.creature.mats
+		m.set_exposed(1.0)
+		m.global_position = Vector3(-4.6, 0, -1.6)
+		m.rotation.y = -PI * 0.6
+		m.motion.snap(Poses.stand())
+		m._from_pose = m.creature.pose
+		m._blend = 1.0
+		m.errand = "hide"
+		m.target_spot = spot
+		m.state = Mimic.State.CRAWLING
+		m.speed = Mimic.CRAWL_SPEED * 0.7
+		m.path = PackedVector3Array([sp.pos])
+		m.path_i = 0
+		var hid_t := -1.0
+		var t := 0.0
+		while t < 15.0:
+			t += 1.0 / 30.0
+			if m.state == Mimic.State.REFOLDING and m.refold_kind != k:
+				m.refold_kind = k
+				m.creature.set_skin(Poses.skin(k))
+				m.mats = m.creature.mats
+				m._gather = Poses.gather_for(k)
+			if m.state == Mimic.State.HIDING and hid_t < 0.0:
+				hid_t = t
+			if hid_t > 0.0 and t > hid_t + 2.5 and m.state == Mimic.State.HIDING:
+				m._start_hunt()
+				m._go(Vector3(-3.0, 0, -5.5), "search")
+			cam.global_position = Vector3(-4.4, 1.55, -4.6)
+			cam.look_at(Vector3(-6.6, 0.85, -2.6))
+			await get_tree().process_frame
+			await RenderingServer.frame_post_draw
+			get_viewport().get_texture().get_image().save_png("%s/%s_%04d.png" % [out, clip, frame])
+			print("frame %d  %s  state %d  pos %s" % [frame, k, m.state, m.global_position])
+			frame += 1
+			if hid_t > 0.0 and t > hid_t + 7.0:
+				break
+		g.mimics.erase(m)
+		m.queue_free()
+		g.spot_owner.clear()
+		await get_tree().process_frame
+
+
+## The real thing: the game's own creature (Mimic, on CreatureMotion) in
+## the house. It prowls out of the living room, folds up through the
+## doorway, comes down the hall feeling along the walls, stops to listen,
+## sees you and comes for you. Run with --fixed-fps 30: one frame per step.
 func _house() -> void:
 	rig.queue_free()
 	g.player.reset(Vector3(0.2, 0, 6.4), 0.0)
