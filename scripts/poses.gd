@@ -83,8 +83,31 @@ static func _base(spine: Array, neck_dirs: Array) -> Dictionary:
 		"sac_r": [Vector3(0.05, 0.04, 0.035), Vector3(0.05, 0.06, 0.03), Vector3(0.04, 0.035, 0.035), Vector3(0.025, 0.04, 0.025), Vector3(0.025, 0.04, 0.025)],
 		"sac_box": 0.0,
 		"sheet": 0.0,
+		# disguises keep the full mantle web and can open the hand webs;
+		# the true-form poses override these
+		"web_reach": 1.0, "rib_curl": 0.0, "hand_web": [0.0, 0.0],
 		"sheet_box": [Vector3(-0.45, 0, -0.4), Vector3(0.45, 0, 0.4)],
 	}
+
+
+## Its own shape: the six ribs up off its back and splayed like the bones
+## of a burst umbrella, uneven, hooked over at the ends, skin torn back to
+## the roots. `open` 0 = half raised, 1 = fanned right out.
+static func _ribs_flayed(open := 0.0) -> Array:
+	const JIT := [0.12, -0.08, 0.05, -0.15, 0.1, -0.04]
+	var r := []
+	for i in 6:
+		var a: float = (i - 2.5) * (0.32 + 0.18 * open) + JIT[i]
+		r.append(Vector3(sin(a) * (0.9 + open * 0.5), 0.75 + cos(a) * 0.45 - (0.15 if i == 4 else 0.0), -0.55 + open * 0.2))
+	return r
+
+
+static func _flayed(p: Dictionary, open := 0.0) -> void:
+	p.cloak = _ribs_flayed(open)
+	p.cloak_len = 1.0
+	p.web_reach = 0.3
+	p.rib_curl = 0.55
+	p.web_sag = 0.35
 
 
 ## Six cloak ribs folded down its back.
@@ -136,7 +159,7 @@ static func walk(phase: float, stride := 0.32, lean := 0.0, look := 0.0, twitch 
 	p.legs = legs
 	p.arms = arms
 	p.curl = [0.5, 0.5]
-	p.cloak = _cloak_folded()
+	_flayed(p, 0.0)
 	return p
 
 
@@ -169,44 +192,81 @@ static func listen(look: float, tilt: float) -> Dictionary:
 	return p
 
 
-## Reared up to strike: as tall as it gets, arms out wide, fingers spread,
-## jaw hanging open, the cloak flared into a hood round its head.
+## Reared up to strike. Not a scarecrow with its arms out: it rises to its
+## full height, then folds forward over you from the hips, so the head comes
+## down at your face on its long neck. The arms reach for you low and wide
+## with every finger spread, the jaw hangs, and the cloak comes up and
+## forward round its shoulders like a hood, so it fills the doorway.
 static func rear() -> Dictionary:
-	var pelvis := Vector3(0, 1.12, 0)
-	var spine := _chain(pelvis, [Vector3(0, 1, 0.1), Vector3(0, 1, 0.15), Vector3(0, 1, 0.3)], SPINE)
-	var p := _base(spine, [Vector3(0, 0.5, 1), Vector3(0, -0.15, 1)])
+	var pelvis := Vector3(0, 1.2, -0.1)
+	var spine := _chain(pelvis, [Vector3(0, 1, 0.35), Vector3(0, 0.8, 0.9), Vector3(0, 0.2, 1)], SPINE)
+	var p := _base(spine, [Vector3(0.05, -0.2, 1), Vector3(-0.1, -0.7, 1)])
 	p.jaw = 1.0
-	p.head_dir = Vector3(0, -0.2, 1)
+	p.head_dir = Vector3(-0.05, -0.15, 1)
+	p.head_up = Vector3(0.45, 1, 0).normalized()  # the head cocked over
+	p.chest_fwd = Vector3(0, -0.6, 1)
 	var chest: Vector3 = spine[3]
 	var legs := []
 	var arms := []
 	for s in [-1.0, 1.0]:
-		legs.append(leg(pelvis + Vector3(s * 0.14, -0.03, 0), Vector3(s * 0.32, 0.1, s * 0.08), Vector3(s * 0.3, 0, 1), Vector3(s * 0.3, -0.2, 1)))
-		var sh := chest + Vector3(s * 0.21, -0.05, -0.04)
-		arms.append(arm(sh, sh + Vector3(s * 0.55, 0.25, 0.7), Vector3(s * 1.0, -0.6, -0.4), Vector3(s * 0.3, 0.1, 1)))
+		legs.append(leg(pelvis + Vector3(s * 0.14, -0.03, 0), Vector3(s * 0.26, 0.1, -0.25 + s * 0.12), Vector3(s * 0.2, 0, 1), Vector3(s * 0.2, -0.3, 1)))
+		var sh := chest + Vector3(s * 0.21, 0.04, -0.06)
+		# one arm higher than the other: never symmetrical
+		var reach := Vector3(s * 0.62, -0.35 + (0.22 if s > 0 else 0.0), 0.75)
+		arms.append(arm(sh, sh + reach, Vector3(s * 1.0, 0.4, -0.3), Vector3(s * 0.25, -0.2, 1)))
 	p.legs = legs
 	p.arms = arms
-	p.spread = [1.3, 1.3]
-	p.curl = [0.15, 0.15]
+	p.spread = [1.5, 1.2]
+	p.curl = [0.25, 0.45]
+	# the cloak: up off the back and wrapped forward round the shoulders
 	var cl := []
 	for i in 6:
-		var a := PI * (0.08 + 0.84 * i / 5.0)
-		cl.append(Vector3(cos(a), sin(a) * 0.9 + 0.1, -0.25))
+		var a := PI * (0.05 + 0.9 * i / 5.0)
+		cl.append(Vector3(cos(a) * 1.1, sin(a) * 0.75 + 0.05, 0.55))
 	p.cloak = cl
 	p.cloak_len = 0.85
-	p.cloak_o = chest + Vector3(0, 0.05, -0.1)
-	p.web_sag = 0.25
-	# the threat display: frill flared flat round the face, hackles up,
-	# throat sac blown out
-	p.mane = 1.0
-	p.mane_ang = 1.45
-	p.mane_len = 0.42
+	p.cloak_o = chest + Vector3(0, 0.08, -0.14)
+	p.web_sag = 0.3
+	p.cloak_len = 1.05
+	p.web_reach = 0.4
+	p.rib_curl = 0.8
+	# frill half-raised and ragged behind the head, hackles up, throat sac
+	p.mane = 0.75
+	p.mane_ang = 1.15
+	p.mane_len = 0.36
 	p.quills = 1.0
-	p.quill_up = 0.55
-	p.quill_fan = 0.5
+	p.quill_up = 0.7
+	p.quill_fan = 0.45
 	p.quill_len = 0.3
-	p.sac_r[2] = Vector3(0.09, 0.08, 0.08)
+	p.sac_r[2] = Vector3(0.08, 0.07, 0.07)
 	p.sac_off[2] = Vector3(0, -0.1, 0.06)
+	return p
+
+
+## Standing at full height in the dark, doing nothing: slack, shoulders up
+## round its ears, head hung forward and turned a little too far, hands
+## hanging below its knees. The pose it holds when it's watching you.
+static func stand(look := 0.35) -> Dictionary:
+	var pelvis := Vector3(0, 1.12, 0)
+	var spine := _chain(pelvis, [Vector3(0.02, 1, 0.12), Vector3(0, 1, 0.35), Vector3(0, 0.6, 0.85)], SPINE)
+	var p := _base(spine, [Vector3(0, 0.1, 1), Vector3(sin(look) * 0.7, -0.9, cos(look))])
+	p.head_dir = Vector3(sin(look), -0.05, cos(look)).normalized()
+	p.head_up = Vector3(-0.35, 1, 0).normalized()
+	p.jaw = 0.35
+	p.chest_fwd = Vector3(0, -0.25, 1)
+	var chest: Vector3 = spine[3]
+	var legs := []
+	var arms := []
+	for s in [-1.0, 1.0]:
+		legs.append(leg(pelvis + Vector3(s * 0.13, -0.03, 0), Vector3(s * 0.15, 0.1, s * 0.05), Vector3(s * 0.1, 0, 1), Vector3(s * 0.12, -0.3, 1)))
+		var sh := chest + Vector3(s * 0.2, 0.1, -0.08)
+		var wrist := sh + Vector3(s * 0.12, -1.06 + (0.06 if s > 0 else 0.0), 0.18)
+		arms.append(arm(sh, wrist, Vector3(s * 0.3, 0, -1), Vector3(s * 0.04, -1, 0.1)))
+	p.legs = legs
+	p.arms = arms
+	p.spread = [0.5, 0.3]
+	p.curl = [0.2, 0.55]
+	_flayed(p, 0.2)
 	return p
 
 
@@ -330,6 +390,9 @@ static func plant() -> Dictionary:
 	p.web_sag = 0.45
 	# blows its belly bladder up round its folded legs into the pot
 	_sac(p, 0, Vector3(0, 0.28, -0.02), Vector3(0.27, 0.29, 0.27))
+	# hand webs spread: two broad leaves low in the foliage
+	p.hand_web = [1.0, 1.0]
+	p.spread = [1.3, 1.3]
 	# and raises every spine on its back as a frond
 	p.quills = 1.0
 	p.quill_up = 0.85

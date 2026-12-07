@@ -22,7 +22,7 @@ extends Node3D
 ##
 ## A pose is a set of joint positions (local space, front = +Z), see Poses.
 
-const FINGERS := 3
+const FINGERS := 5
 
 var parts := {}        # region -> Array[MeshInstance3D]
 var mats := {}         # region -> ShaderMaterial (per creature)
@@ -43,6 +43,8 @@ var _arm: Array = [[], []]
 var _leg: Array = [[], []]
 var _fing: Array = [[], []]
 var _cloak: Array = []
+var _hand_web: Array = []
+var _fpts: Array = [[], []]  # per hand: each finger's joints
 var _mane: Array = []
 var _quills: Array = []
 var _sacs: Array = []
@@ -76,18 +78,26 @@ func _init() -> void:
 	add_child(_mouth)
 	for s in 2:
 		for i in 3:  # upper arm, forearm, hand
-			_arm[s].append(_add("limbs" if i < 2 else "hands", _cyl()))
+			_arm[s].append(_add("limbs" if i < 2 else "hands", _taper()))
 		_arm[s].append(_add("limbs", _sphere()))  # elbow
 		_arm[s].append(_add("limbs", _sphere()))  # wrist
 		for f in FINGERS:
-			_fing[s].append(_add("hands", _cyl()))
-			_fing[s].append(_add("hands", _cyl()))
+			_fing[s].append(_add("hands", _taper()))
+			_fing[s].append(_add("hands", _taper()))
+			_fing[s].append(_add("hands", _taper()))
 		for i in 3:  # thigh, shin, foot
-			_leg[s].append(_add("limbs" if i < 2 else "hands", _cyl()))
+			_leg[s].append(_add("limbs" if i < 2 else "hands", _taper()))
 		_leg[s].append(_add("limbs", _sphere()))  # knee
 		_leg[s].append(_add("limbs", _sphere()))  # heel
 	for i in 6:
-		_cloak.append(_add("ribs", _cyl()))
+		_cloak.append(_add("ribs", _taper()))
+		_cloak.append(_add("ribs", _taper()))
+	for s in 2:
+		var hw := MeshInstance3D.new()
+		hw.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		add_child(hw)
+		parts.hands.append(hw)
+		_hand_web.append(hw)
 	web_mesh = MeshInstance3D.new()
 	# both sides are real faces; letting them cast shadows makes the back
 	# face shadow the front one and the cloak goes black
@@ -140,6 +150,19 @@ func _cyl() -> MeshInstance3D:
 	c.height = 1.0
 	c.radial_segments = 7
 	c.rings = 1
+	mi.mesh = c
+	return mi
+
+
+## A limb bone: thick at the joint it grows from, wasted toward the next.
+func _taper() -> MeshInstance3D:
+	var mi := MeshInstance3D.new()
+	var c := CylinderMesh.new()
+	c.top_radius = 0.55
+	c.bottom_radius = 1.0
+	c.height = 1.0
+	c.radial_segments = 7
+	c.rings = 2
 	mi.mesh = c
 	return mi
 
@@ -254,16 +277,33 @@ func apply(p: Dictionary) -> void:
 	for i in 3:
 		eyes[i].position = hc + hb * eo[i]
 	for s in 2:
-		_limb(_arm[s], p.arms[s], 0.038, 0.026)
+		_limb(_arm[s], p.arms[s], 0.042, 0.03)
 		_fingers(s, p.arms[s], p.spread[s], p.curl[s])
-		_limb(_leg[s], p.legs[s], 0.058, 0.034)
+		_limb(_leg[s], p.legs[s], 0.062, 0.036)
+	for s in 2:
+		_build_hand_web(s, p.get("hand_web", [0.0, 0.0])[s])
+	# the mantle: six long grafted ribs off the shoulder blades, each in two
+	# lengths that hook over at the end. Skin only reaches `web_reach` of
+	# the way up them; past that they're bare, flayed spines.
 	var mo: Vector3 = p.cloak_o
 	var tips := []
+	var curl: float = p.get("rib_curl", 0.0)
+	var cf: Vector3 = _frame(p.chest_fwd, Vector3.UP).z
 	for i in 6:
-		var tip: Vector3 = mo + (p.cloak[i] as Vector3).normalized() * p.cloak_len
+		var d := (p.cloak[i] as Vector3).normalized()
+		var mid: Vector3 = mo + d * p.cloak_len * 0.6
+		var hook := (d + (cf - d * d.dot(cf)) * curl * 1.4 + Vector3.DOWN * curl * 0.5).normalized()
+		var tip: Vector3 = mid + hook * p.cloak_len * 0.45
 		tips.append(tip)
-		_cloak[i].transform = _seg(mo, tip, 0.016)
-	_build_web(mo, tips, p.web_sag)
+		_cloak[i * 2].transform = _seg(mo, mid, 0.02)
+		_cloak[i * 2 + 1].transform = _seg(mid, tip, 0.011)
+	var reach: float = p.get("web_reach", 1.0)
+	var wt := []
+	for i in 6:
+		var mid: Vector3 = (_cloak[i * 2] as MeshInstance3D).transform.origin * 2.0 - mo
+		var tip: Vector3 = tips[i]
+		wt.append(mo.lerp(mid, minf(reach / 0.6, 1.0)) if reach <= 0.6 else mid.lerp(tip, (reach - 0.6) / 0.4))
+	_build_web(mo, wt, p.web_sag)
 	_place_mane(hc, hb, p)
 	_place_quills(cb, p)
 	_place_sacs(cb, p)
@@ -503,14 +543,16 @@ func _place_sheet(p: Dictionary) -> void:
 ## A chain [root, mid, end, tip]: two long bones with knuckles, then the
 ## hand or foot.
 func _limb(m: Array, c: Array, r1: float, r2: float) -> void:
+	# wasted bones between swollen knuckle joints
 	m[0].transform = _seg(c[0], c[1], r1)
 	m[1].transform = _seg(c[1], c[2], r2)
-	m[2].transform = _seg(c[2], c[3], r2 * 0.8, r2 * 0.45)
-	m[3].transform = _ball(c[1], Vector3.ONE * r1 * 1.35)
-	m[4].transform = _ball(c[2], Vector3.ONE * r2 * 1.3)
+	m[2].transform = _seg(c[2], c[3], r2 * 0.9, r2 * 0.5)
+	m[3].transform = _ball(c[1], Vector3.ONE * r1 * 0.95)
+	m[4].transform = _ball(c[2], Vector3.ONE * r2 * 1.05)
 
 
-## Three long fingers fanning out of the hand, each in two joints.
+## Five fingers far too long (longer than the hand), three joints each,
+## the middle ones longest, uneven like they were set by hand.
 func _fingers(s: int, arm: Array, spread: float, curl: float) -> void:
 	var wrist: Vector3 = arm[2]
 	var tip: Vector3 = arm[3]
@@ -520,14 +562,73 @@ func _fingers(s: int, arm: Array, spread: float, curl: float) -> void:
 		side = d.cross(Vector3.FORWARD)
 	side = side.normalized()
 	var bend := side.cross(d).normalized()
+	const LEN := [0.7, 0.95, 1.0, 0.9, 0.6]
+	_fpts[s] = []
 	for f in FINGERS:
-		var a := (f - 1) * spread * 0.45
+		var a := (f - 2) * spread * 0.22
 		var dir := d.rotated(bend, a)
-		var k := tip + dir * 0.13
-		var dir2 := dir.rotated(side, curl * 1.2)
-		var e := k + dir2 * 0.12
-		_fing[s][f * 2].transform = _seg(tip, k, 0.011)
-		_fing[s][f * 2 + 1].transform = _seg(k, e, 0.008)
+		var base := tip + side * (f - 2) * 0.012 * (1.0 if s == 0 else -1.0)
+		var l: float = LEN[f]
+		var k := base + dir * 0.14 * l
+		var dir2 := dir.rotated(side, curl * (0.8 + 0.1 * f))
+		var k2 := k + dir2 * 0.12 * l
+		var dir3 := dir2.rotated(side, curl * 0.9)
+		var e := k2 + dir3 * 0.09 * l
+		_fing[s][f * 3].transform = _seg(base, k, 0.009)
+		_fing[s][f * 3 + 1].transform = _seg(k, k2, 0.007)
+		_fing[s][f * 3 + 2].transform = _seg(k2, e, 0.005)
+		_fpts[s].append([base, k, k2, e])
+
+
+## Skin between the fingers. 0 = pulled right in (bare spindly bones),
+## 1 = out to the last knuckle, so the hand turns into a round paddle.
+func _build_hand_web(s: int, w: float) -> void:
+	var hw: MeshInstance3D = _hand_web[s]
+	hw.visible = w > 0.02
+	if not hw.visible:
+		return
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var f: Array = _fpts[s]
+	for i in f.size() - 1:
+		var a: Array = f[i]
+		var b: Array = f[i + 1]
+		# up each finger as far as the web reaches, in 3 steps
+		var prev_a: Vector3 = a[0]
+		var prev_b: Vector3 = b[0]
+		for j in 3:
+			var u := w * float(j + 1) / 3.0 * 3.0
+			var pa := _along(a, u)
+			var pb := _along(b, u)
+			# the web's edge sags back between the knuckles
+			if j == 2:
+				var m := (pa + pb) * 0.5
+				var back: Vector3 = (prev_a + prev_b) * 0.5
+				pa = pa
+				pb = pb
+				for tri in [[prev_a, pa, m.lerp(back, 0.35)], [prev_a, m.lerp(back, 0.35), prev_b], [m.lerp(back, 0.35), pb, prev_b]]:
+					_tri2(st, tri)
+			else:
+				for tri in [[prev_a, pa, pb], [prev_a, pb, prev_b]]:
+					_tri2(st, tri)
+			prev_a = pa
+			prev_b = pb
+	hw.mesh = st.commit()
+
+
+static func _along(ch: Array, u: float) -> Vector3:
+	var i := mini(int(u), 2)
+	return (ch[i] as Vector3).lerp(ch[i + 1], clampf(u - i, 0.0, 1.0))
+
+
+static func _tri2(st: SurfaceTool, tri: Array) -> void:
+	var nrm: Vector3 = ((tri[1] - tri[0]) as Vector3).cross(tri[2] - tri[0]).normalized()
+	for v in tri:
+		st.set_normal(-nrm)
+		st.add_vertex(v)
+	for k in [0, 2, 1]:
+		st.set_normal(nrm)
+		st.add_vertex(tri[k])
 
 
 ## Skin stretched between neighbouring cloak ribs (an open fan), both sides.
@@ -601,6 +702,7 @@ const FOLD := {
 	"legs": Vector2(0.05, 0.45), "belly_r": Vector2(0.05, 0.45),
 	"spine": Vector2(0.05, 0.45), "chest_r": Vector2(0.05, 0.45), "chest_fwd": Vector2(0.05, 0.45),
 	"arms": Vector2(0.15, 0.5), "spread": Vector2(0.2, 0.55), "curl": Vector2(0.2, 0.55),
+	"hand_web": Vector3(0.5, 0.7, 0.6), "web_reach": Vector2(0.3, 0.6), "rib_curl": Vector2(0.3, 0.6),
 	"cloak": Vector2(0.3, 0.6), "cloak_len": Vector2(0.3, 0.6), "cloak_o": Vector2(0.3, 0.6), "web_sag": Vector2(0.3, 0.6),
 	"sac_off": Vector2(0.45, 0.6), "sac_box": Vector2(0.45, 0.5), "sac_r": Vector3(0.48, 0.75, 1.2),
 	"sheet": Vector2(0.62, 0.86), "sheet_box": Vector2(0.45, 0.5),
@@ -611,6 +713,7 @@ const FOLD := {
 ## sheet back into the cloak), then the body stands up, the head last.
 const UNFOLD := {
 	"mane": Vector2(0.0, 0.18), "mane_ang": Vector2(0.0, 0.18), "mane_len": Vector2(0.0, 0.18),
+	"hand_web": Vector2(0.0, 0.2), "web_reach": Vector2(0.1, 0.4), "rib_curl": Vector2(0.2, 0.5),
 	"quills": Vector2(0.0, 0.25), "quill_up": Vector2(0.0, 0.25), "quill_fan": Vector2(0.0, 0.25), "quill_len": Vector2(0.0, 0.25),
 	"sheet": Vector2(0.05, 0.3), "sheet_box": Vector2(0.28, 0.32),
 	"sac_r": Vector2(0.1, 0.35), "sac_box": Vector2(0.3, 0.35), "sac_off": Vector2(0.3, 0.4),

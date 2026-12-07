@@ -107,6 +107,10 @@ var noises := {}          # lure id -> {pos, t, trusted, player}
 
 
 func _ready() -> void:
+	if get_viewport() == get_tree().root and not ("--shots" in OS.get_cmdline_user_args()):
+		get_tree().set_meta("boot_scene", "res://main.tscn")
+		get_tree().change_scene_to_file.call_deferred("res://boot.tscn")
+		return
 	randomize()
 	snd = {
 		"growl": Sfx.growl(), "creak": Sfx.creak(), "shift": Sfx.shift(), "shriek": Sfx.shriek(),

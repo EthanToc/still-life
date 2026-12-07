@@ -45,10 +45,12 @@ var _gate_audio: AudioStreamPlayer3D
 
 func _ready() -> void:
 	var args := OS.get_cmdline_user_args()
-	for a in args:
-		if a == "--shots" or a.begins_with("--motion=") or a == "--night":
-			get_tree().change_scene_to_file.call_deferred("res://main.tscn")
-			return
+	if get_viewport() == get_tree().root:
+		# run on its own (F6): go through the boot scene so the CRT screen
+		# and F2 work the same as a normal run
+		get_tree().set_meta("boot_scene", "res://chapter1.tscn")
+		get_tree().change_scene_to_file.call_deferred("res://boot.tscn")
+		return
 	randomize()
 	snd = {"click": Sfx.click(), "ring": Sfx.ring(), "drone": Sfx.drone(), "knock": Sfx.knock(),
 		"creak": Sfx.creak(), "pop": Sfx.pop(), "dial": Sfx.dial_tone(), "cloth": Sfx.cloth(), "tick": Sfx.tick()}

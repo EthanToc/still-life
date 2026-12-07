@@ -47,7 +47,7 @@ func _ready() -> void:
 	get_tree().root.size_changed.connect(_layout)
 	_layout()
 	var args := OS.get_cmdline_user_args()
-	var path := "res://chapter1.tscn"
+	var path: String = get_tree().get_meta("boot_scene", "res://chapter1.tscn")
 	for a in args:
 		if a == "--shots" or a.begins_with("--motion=") or a == "--night":
 			path = "res://main.tscn"

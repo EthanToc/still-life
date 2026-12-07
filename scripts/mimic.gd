@@ -66,6 +66,11 @@ var heat := 0.0           # how hard you've been staring at it (never shown)
 var _twitch_cd := 0.0
 var _sag := 0.0
 var _seed := randf() * 100.0
+# it doesn't walk like a machine: now and then it stops dead mid-stride and
+# holds, then goes on. Its head moves in snaps, not sweeps.
+var _hold := 0.0
+var _look := 0.0
+var _look_to := 0.0
 
 # hunting
 var hunt_wind := 0.0      # the groan before a hunt
@@ -389,6 +394,12 @@ func _start_path(target: Vector3, spd: float) -> void:
 
 func _follow_path(delta: float) -> void:
 	_blend = minf(_blend + delta / 0.4, 1.0)
+	if _hold > 0.0:
+		_hold -= delta
+		_animate_gait(delta, 0.0)
+		return
+	if speed < 2.5 and _blend >= 1.0 and randf() < delta * 0.3:
+		_hold = randf_range(0.5, 1.8)
 	if path_i >= path.size():
 		_arrive()
 		return
@@ -411,7 +422,8 @@ func _animate_gait(delta: float, spd: float) -> void:
 	var stride := 0.3 if spd < 1.8 else (0.4 if spd < 3.0 else 0.46)
 	var lean := clampf((spd - 1.5) * 0.3, 0.0, 0.6)
 	# uneven: it lurches through each step and hangs at the end of it
-	gait += delta * spd / (stride * 4.0) * TAU * Poses.hitch(gait)
+	if spd > 0.0:
+		gait += delta * spd / (stride * 4.0) * TAU * Poses.hitch(gait)
 	var l := Poses.life(t, _seed)
 	var look := l.x
 	# when you're in front of it, its head turns to follow you
@@ -419,6 +431,12 @@ func _animate_gait(delta: float, spd: float) -> void:
 	var ang := angle_difference(rotation.y, atan2(to.x, to.z))
 	if to.length() < 9.0 and absf(ang) < 1.6:
 		look = lerpf(look, clampf(ang, -1.0, 1.0), 0.8)
+	# snap: pick a new heading for the head only when it's far off, then get
+	# there in a tenth of a second
+	if absf(look - _look_to) > 0.35 or randf() < delta * 0.5:
+		_look_to = look
+	_look = move_toward(_look, _look_to, delta * 9.0)
+	look = _look
 	var p := Poses.walk(gait, stride, lean, look, l.y)
 	creature.apply(CreatureBody.blend(_from_pose, p, _blend, CreatureBody.UNFOLD) if _blend < 1.0 else p)
 	var half := int(gait / PI)
