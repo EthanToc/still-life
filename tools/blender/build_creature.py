@@ -158,7 +158,7 @@ def bone_list(p):
         sfx = SIDE[i]
         a, g = p["arms"][i], p["legs"][i]
         B.append(("clavicle" + sfx, sp[3], a[0], "spine_2", UP, 0.07, "torso"))
-        B.append(("upperarm" + sfx, a[0], a[1], "clavicle" + sfx, p["chest_fwd"], 0.045, "limbs"))
+        B.append(("upperarm" + sfx, a[0], a[1], "spine_2", p["chest_fwd"], 0.045, "limbs"))
         B.append(("forearm" + sfx, a[1], a[2], "upperarm" + sfx, p["chest_fwd"], 0.033, "limbs"))
         B.append(("hand" + sfx, a[2], a[3], "forearm" + sfx, p["chest_fwd"], 0.03, "hands"))
         fp, side, bend = fingers(i, a, p["spread"][i], p["curl"][i])
@@ -169,12 +169,12 @@ def bone_list(p):
                 B.append((n, fp[f][k], fp[f][k + 1], par, bend, 0.011, "hands"))
                 par = n
         B.append(("hip" + sfx, sp[0], g[0], "spine_0", p["chest_fwd"], 0.08, "torso"))
-        B.append(("thigh" + sfx, g[0], g[1], "hip" + sfx, p["chest_fwd"], 0.066, "limbs"))
+        B.append(("thigh" + sfx, g[0], g[1], "spine_0", p["chest_fwd"], 0.066, "limbs"))
         B.append(("shin" + sfx, g[1], g[2], "thigh" + sfx, p["chest_fwd"], 0.042, "limbs"))
         B.append(("foot" + sfx, g[2], g[3], "shin" + sfx, UP, 0.038, "hands"))
     for i, (mo, mid, tip) in enumerate(rib_joints(p)):
         B.append(("rib_%d_0" % i, mo, mid, "spine_2", p["chest_fwd"], 0.03, "ribs"))
-        B.append(("rib_%d_1" % i, mid, tip, "rib_%d_0" % i, p["chest_fwd"], 0.02, "ribs"))
+        B.append(("rib_%d_1" % i, mid, tip, "spine_2", p["chest_fwd"], 0.02, "ribs"))
     return B
 
 
@@ -639,7 +639,8 @@ def regions(ob, bones, W, use, mats):
 
 def cavity(ob):
     """Dark in the creases (between ribs, under the brow), light on the
-    knuckles: a vertex colour the game's shader can multiply in."""
+    knuckles: a vertex colour the game's shader can multiply in (red).
+    Also what the shader needs to pin its texture to the skin."""
     import numpy as np
     me = ob.data
     nv = len(me.vertices)
@@ -666,12 +667,24 @@ def cavity(ob):
         c = np.array([(c[i] + c[nbr[i]].mean()) * 0.5 if nbr[i] else c[i] for i in range(nv)])
     shade = np.clip(1.0 - c * 4.5, 0.32, 1.1) / 1.1
     if hasattr(me, "color_attributes"):
-        ca = me.color_attributes.new("Col", "BYTE_COLOR", "POINT")
+        ca = me.color_attributes.new("Col", "FLOAT_COLOR", "POINT")  # linear: exported as is
     else:
         ca = me.vertex_colors.new(name="Col")
+    # green: which face the game's shader projects its pixel texture from
+    # (x, y or z of the modelled normal, Godot space), so the texture sits
+    # on the skin as the body moves instead of crawling over it
+    ax = np.abs(no[:, [0, 2, 1]]).argmax(axis=1) * 0.5
     for i in range(nv):
         s = float(shade[i])
-        ca.data[i].color = (s, s, s, 1.0)
+        ca.data[i].color = (s, float(ax[i]), 0.0, 1.0)
+    # where each vertex was when modelled (Godot space): UV = x, y (the
+    # glTF export flips v), UV2.x = z
+    uv0 = me.uv_layers.new(name="rest_xy")
+    uv1 = me.uv_layers.new(name="rest_z")
+    for lp in me.loops:
+        x, y, z = co[lp.vertex_index]
+        uv0.data[lp.index].uv = (x, z)
+        uv1.data[lp.index].uv = (-y, 0.0)
 
 
 def material(name, rgb, use_vcol=True):
@@ -710,6 +723,16 @@ T0 = time.time()
 
 def log(*a):
     print("[%6.1fs]" % (time.time() - T0), *a, flush=True)
+
+
+def plain(v):
+    if isinstance(v, Vector):
+        return [v.x, v.y, v.z]
+    if isinstance(v, (list, tuple)):
+        return [plain(x) for x in v]
+    if isinstance(v, dict):
+        return {k: plain(x) for k, x in v.items()}
+    return v
 
 
 def build_steps(st, live=False):
@@ -822,6 +845,8 @@ def build_steps(st, live=False):
     info = {"bones": [{"name": b[0], "parent": b[3], "head": list(gb(b[1])), "tail": list(gb(b[2])),
                         "region": b[6]} for b in bones],
             "side": {"0": SIDE[0], "1": SIDE[1]},
+            # the pose the mesh was modelled in (Godot space): the game measures every pose against it
+            "rest": plain(p),
             "tris": {o.name: sum(len(pl.vertices) - 2 for pl in o.data.polygons) for o in (body, jaw, tooth, eye, mouth, ribs)}}
     with open(os.path.join(OUT, "rig.json"), "w") as f:
         json.dump(info, f, indent=1)
