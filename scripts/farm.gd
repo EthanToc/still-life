@@ -45,6 +45,7 @@ static func build(r: Node3D) -> Dictionary:
 	f._barn()
 	f._garage()
 	f._greenhouse()
+	f._dressing()
 	return f.info
 
 
@@ -94,6 +95,9 @@ func slab(x0: float, z0: float, x1: float, z1: float, ytop: float, mat: String, 
 func wall(axis: String, c: float, a0: float, a1: float, y0: float, h: float, neg, pos, openings := []) -> void:
 	var ops := openings.duplicate()
 	ops.sort_custom(func(p, q): return p[0] < q[0])
+	for o in ops:
+		if o[2] <= 0.0:
+			_casing(axis, c, o[0], o[1], y0 + o[3], neg, pos)
 	var cur := a0
 	for o in ops:
 		var oa: float = o[0] - o[1] * 0.5
@@ -117,6 +121,7 @@ func wall(axis: String, c: float, a0: float, a1: float, y0: float, h: float, neg
 func _piece(axis: String, c: float, a: float, b: float, ylo: float, yhi: float, neg, pos, collide: bool) -> void:
 	if b - a < 0.01 or yhi - ylo < 0.01:
 		return
+	_trim(axis, c, a, b, ylo, neg, pos)
 	var mid := (a + b) * 0.5
 	var ym := (ylo + yhi) * 0.5
 	var hh := yhi - ylo
@@ -134,6 +139,56 @@ func _piece(axis: String, c: float, a: float, b: float, ylo: float, yhi: float, 
 			Props.box(root, Vector3(T * 0.5, hh, b - a), Vector3(c + T * 0.25, ym, mid), m(pos))
 		if collide:
 			Props.collider(root, Vector3(T, hh, b - a), Vector3(c, ym, mid))
+
+
+const FLOORS := [CELLAR, 0.0, UP, ATTIC]
+
+
+func _papered(side) -> bool:
+	return side != null and String(side).begins_with("wall_") and side != "wall_attic"
+
+
+## A skirting board along the foot of a papered wall piece standing on a floor.
+func _trim(axis: String, c: float, a: float, b: float, ylo: float, neg, pos) -> void:
+	var on_floor := false
+	for f in FLOORS:
+		if absf(ylo - f) < 0.02:
+			on_floor = true
+	if not on_floor:
+		return
+	var hb := 0.14
+	for side in [-1.0, 1.0]:
+		if not _papered(neg if side < 0.0 else pos):
+			continue
+		var off: float = side * (T * 0.5 + 0.012)
+		if axis == "x":
+			Props.box(root, Vector3(b - a, hb, 0.024), Vector3((a + b) * 0.5, ylo + hb * 0.5, c + off), m("wood_dark"))
+		else:
+			Props.box(root, Vector3(0.024, hb, b - a), Vector3(c + off, ylo + hb * 0.5, (a + b) * 0.5), m("wood_dark"))
+
+
+## A door casing (two jambs and a head) on each papered side of a doorway.
+func _casing(axis: String, c: float, centre: float, width: float, top_y: float, neg, pos) -> void:
+	var w := 0.07
+	var y0 := top_y - 2.1 if top_y > 1.9 else top_y - 1.0
+	for f in FLOORS:
+		if top_y > f and top_y - f < 2.4:
+			y0 = f
+	var h := top_y - y0
+	for side in [-1.0, 1.0]:
+		if not _papered(neg if side < 0.0 else pos):
+			continue
+		var off: float = side * (T * 0.5 + 0.014)
+		for e in [-1.0, 1.0]:
+			var at: float = centre + e * (width * 0.5 + w * 0.5)
+			if axis == "x":
+				Props.box(root, Vector3(w, h + w, 0.028), Vector3(at, y0 + (h + w) * 0.5, c + off), m("wood_dark"))
+			else:
+				Props.box(root, Vector3(0.028, h + w, w), Vector3(c + off, y0 + (h + w) * 0.5, at), m("wood_dark"))
+		if axis == "x":
+			Props.box(root, Vector3(width + w * 2.0, w, 0.028), Vector3(centre, top_y + w * 0.5, c + off), m("wood_dark"))
+		else:
+			Props.box(root, Vector3(0.028, w, width + w * 2.0), Vector3(c + off, top_y + w * 0.5, centre), m("wood_dark"))
 
 
 ## Steps from (z_start, y_start) to (z_end, y_end) between x0 and x1, with a
@@ -698,3 +753,57 @@ func _greenhouse() -> void:
 	for p in [Vector3(-24.5, 0, -8.0), Vector3(-22.0, 0, -8.0), Vector3(-19.5, 0, -8.0), Vector3(-24.5, 0, -10.5)]:
 		prop("plant", p)
 	info.likeness["greenhouse"] = {"eye": Vector3(-17.0, 1.55, -10.0), "look": Vector3(-22.0, 0.6, -9.0), "hide": []}
+
+
+# ------------------------------------------------------------ set dressing
+
+## 1950s clutter that makes the rooms look lived in. All of it flat on the
+## floor, on the walls or on top of existing furniture, so the fixed layout,
+## the paths and the creature's hiding spots don't change. No colliders.
+func _dressing() -> void:
+	var d := func(size: Vector3, pos: Vector3, mat: String, rot := Vector3.ZERO):
+		return Props.box(root, size, pos, m(mat), rot)
+	# rugs
+	d.call(Vector3(0.7, 0.012, 3.2), Vector3(0.15, 0.018, -2.0), "fabric_red")
+	d.call(Vector3(2.2, 0.012, 1.5), Vector3(3.6, 0.018, -2.3), "fabric_blue")
+	d.call(Vector3(2.6, 0.012, 2.0), Vector3(-3.6, 0.018, -3.0), "fabric_green")
+	d.call(Vector3(0.9, 0.012, 0.6), Vector3(3.0, 0.018, -11.0), "wicker")
+	# hall: boots by the front door, a radio on the bureau
+	for k in 2:
+		d.call(Vector3(0.11, 0.24, 0.26), Vector3(-0.85 + k * 0.14, 0.12, -0.35), "black")
+	d.call(Vector3(0.24, 0.22, 0.36), Vector3(0.9, 1.01, -4.0), "wood_dark")
+	d.call(Vector3(0.012, 0.12, 0.2), Vector3(0.775, 1.03, -4.0), "shade")
+	Props.cyl(root, 0.025, 0.025, 0.02, Vector3(0.77, 0.96, -3.9), m("brass")).rotation.z = PI * 0.5
+	# living room: pictures over the plant and the armchair, newspapers,
+	# a vase and an ashtray on the coffee table
+	_frame(Vector3(2.2, 1.55, -4.88), 0.0, 0.42, 0.52)
+	_frame(Vector3(5.2, 1.6, -4.88), 0.0, 0.6, 0.42)
+	_frame(Vector3(5.88, 1.6, -1.6), -PI * 0.5, 0.36, 0.44)
+	for k in 4:
+		d.call(Vector3(0.42, 0.012, 0.3), Vector3(5.55, 0.006 + k * 0.012, -2.55), "paper", Vector3(0, k * 0.21, 0))
+	Props.cyl(root, 0.05, 0.035, 0.2, Vector3(3.3, 0.55, -2.3), m("pot"), 8)
+	Props.cyl(root, 0.06, 0.06, 0.02, Vector3(3.95, 0.46, -2.2), m("glass"), 8)
+	# kitchen: a calendar, a shelf of jars and plates, a kettle and a bread bin
+	d.call(Vector3(0.012, 0.42, 0.3), Vector3(-5.89, 1.5, -7.2), "paper")
+	d.call(Vector3(0.014, 0.12, 0.3), Vector3(-5.885, 1.66, -7.2), "fabric_red")
+	d.call(Vector3(1.4, 0.03, 0.24), Vector3(-5.1, 1.65, -11.78), "wood")
+	for k in 4:
+		Props.cyl(root, 0.05, 0.05, 0.16, Vector3(-5.6 + k * 0.17, 1.745, -11.76), m("glass" if k % 2 == 0 else "pot"), 8)
+	for k in 3:
+		d.call(Vector3(0.22, 0.22, 0.015), Vector3(-4.75 + k * 0.08, 1.78, -11.84), "white", Vector3(-0.15, 0, 0))
+	Props.cyl(root, 0.08, 0.1, 0.18, Vector3(-2.6, 0.99, -11.6), m("metal"), 10)
+	d.call(Vector3(0.36, 0.2, 0.26), Vector3(-4.2, 1.0, -11.62), "wood_dark")
+	# study: a typewriter and loose papers on Walt's desk, a framed map
+	d.call(Vector3(0.34, 0.1, 0.3), Vector3(4.3, 0.83, -8.45), "black")
+	d.call(Vector3(0.3, 0.06, 0.012), Vector3(4.3, 0.91, -8.58), "paper", Vector3(-0.4, 0, 0))
+	for k in 3:
+		d.call(Vector3(0.21, 0.004, 0.29), Vector3(5.0 + k * 0.05, 0.782 + k * 0.004, -8.4), "paper", Vector3(0, 0.3 * k - 0.2, 0))
+	_frame(Vector3(5.88, 1.55, -8.35), -PI * 0.5, 0.7, 0.5)
+	# bathroom: a towel on the wall, a bar of soap
+	d.call(Vector3(0.4, 0.55, 0.03), Vector3(4.2, 1.2, -11.86), "sheet")
+	d.call(Vector3(0.08, 0.03, 0.05), Vector3(3.0, 0.92, -11.6), "white")
+	# dining room: a wall clock and two more pictures
+	Props.cyl(root, 0.16, 0.16, 0.04, Vector3(-1.32, 1.85, -1.6), m("wood_dark"), 14).rotation.z = PI * 0.5
+	Props.cyl(root, 0.13, 0.13, 0.045, Vector3(-1.32, 1.85, -1.6), m("white"), 14).rotation.z = PI * 0.5
+	_frame(Vector3(-5.88, 1.6, -5.0), PI * 0.5, 0.34, 0.42)
+	_frame(Vector3(-5.88, 1.6, -1.2), PI * 0.5, 0.34, 0.42)
