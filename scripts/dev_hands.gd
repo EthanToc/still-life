@@ -51,12 +51,15 @@ func _turn(look: Vector3, n: int) -> void:
 
 
 ## Walk toward `to` (flat) over `n` frames.
+## Walk toward `to` (flat) for `n` frames, colliding like the real walker:
+## a door that isn't open far enough stops you.
 func _walk(to: Vector3, n: int) -> void:
-	var a := p.global_position
 	for i in n:
-		var k := float(i + 1) / n
-		var q := a.lerp(to, k)
-		p.global_position = Vector3(q.x, p.global_position.y, q.z)
+		var d := to - p.global_position
+		d.y = 0.0
+		var v := d.normalized() * minf(Player.WALK, d.length() * 30.0) if d.length() > 0.02 else Vector3.ZERO
+		p.velocity = Vector3(v.x, p.velocity.y, v.z)
+		p.move_and_slide()
 		p.bob_t += 0.12
 		await get_tree().physics_frame
 
@@ -109,10 +112,17 @@ func _door() -> void:
 	await _turn(Vector3(0.35, 1.0, -0.2), 15)
 	h._physics_process(0.0)
 	h.press()
-	await _drag(Vector2(0, -7.0), 18)
+	# push it the rest of the way, wide enough to walk through
+	await _drag(Vector2(0, -7.0), 55)
 	h.release()
-	await _frames(30)
-	await _walk(Vector3(0.3, 0, -1.8), 45)
+	await _frames(20)
+	var front: PhysDoor = null
+	for d in PhysDoor.doors:
+		if d.global_position.distance_to(Vector3(-0.55, 0, 0)) < 0.3:
+			front = d
+	print("front door open %.2f rad" % (front.angle if front != null else -1.0))
+	await _walk(Vector3(0.3, 0, -1.8), 70)
+	print("walked to ", p.global_position)
 	await _frames(10)
 
 
