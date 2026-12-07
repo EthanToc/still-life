@@ -275,6 +275,19 @@ static func cloth() -> AudioStreamWAV:
 	return _wav(s)
 
 
+## You ran out of air: a ragged, loud intake.
+static func gasp() -> AudioStreamWAV:
+	var s := _buf(0.6)
+	var y := 0.0
+	for i in s.size():
+		var t := float(i) / RATE
+		y += 0.22 * ((randf() * 2.0 - 1.0) - y)
+		var env := minf(t / 0.03, 1.0) * exp(-t * 4.5)
+		var rasp := 0.6 + 0.4 * sin(TAU * 31.0 * t)
+		s[i] = y * 2.2 * env * rasp
+	return _wav(s)
+
+
 ## Recorded layers for a sound, if any are in the project:
 ## res://audio/creature/<name>_1.ogg (or .wav) up to _8, played as a
 ## randomizer (pitch 0.92-1.08, +-2 dB) so no two are the same. Without any,

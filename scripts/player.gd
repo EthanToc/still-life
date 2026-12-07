@@ -44,6 +44,12 @@ var hidden := ""          # id of the hiding place you're in, or ""
 var _hide_yaw := 0.0
 var _eye_h := 1.55
 var crouched := false
+## Hiding: hold C / Ctrl to hold your breath and shrink to the back of the
+## spot. About 6 s of air; run out and you gasp, which is loud.
+var holding := false
+var breath := 1.0
+const BREATH_HOLD := 6.0
+const BREATH_BACK := 4.0
 var _crouch := 0.0
 
 
@@ -153,7 +159,18 @@ func _physics_process(delta: float) -> void:
 	head.rotation.x = pitch
 	if hidden != "":
 		velocity = Vector3.ZERO
-		head.position.y = _eye_h
+		var want := enabled and Input.is_action_pressed("crouch") and breath > 0.0
+		if want:
+			breath = maxf(breath - delta / BREATH_HOLD, 0.0)
+			if breath <= 0.0:
+				holding = false
+				made_sound.emit(global_position, 6.0, "gasp")
+				breath = -0.35  # a beat before you can hold it again
+		else:
+			breath = minf(breath + delta / BREATH_BACK, 1.0)
+		holding = want and breath > 0.0
+		# shrunk back into the far corner while you hold it
+		head.position = head.position.lerp(Vector3(0, _eye_h - (0.12 if holding else 0.0), 0.18 if holding else 0.0), minf(delta * 6.0, 1.0))
 		return
 	var input := Vector2.ZERO
 	if enabled:
@@ -203,6 +220,8 @@ func hide_in(id: String, eye: Vector3, facing_yaw: float) -> void:
 
 func unhide(at: Vector3) -> void:
 	hidden = ""
+	holding = false
+	head.position = Vector3(0, 1.55, 0)
 	collision_layer = LAYER_PLAYER
 	collision_mask = 1 | 2
 	global_position = Vector3(at.x, 0.05, at.z)

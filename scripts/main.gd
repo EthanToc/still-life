@@ -122,7 +122,7 @@ func _ready() -> void:
 		"click": Sfx.click(), "ring": Sfx.ring(), "tick": Sfx.tick(), "knock": Sfx.knock(),
 		"step": Sfx.recorded("step", Sfx.step()), "hiss": Sfx.hiss(), "call": Sfx.hunt_call(), "cloth": Sfx.cloth(),
 		"lure_radio": Sfx.radio(), "lure_kettle": Sfx.kettle(), "lure_alarm": Sfx.alarm(),
-		"lure_phone": Sfx.dial_tone(),
+		"lure_phone": Sfx.dial_tone(), "gasp": Sfx.gasp(),
 	}
 	var env := Environment.new()
 	env.background_mode = Environment.BG_COLOR
@@ -275,6 +275,7 @@ func _process(delta: float) -> void:
 	_watch_player(delta)
 	_tick_noises(delta)
 	_tick_sounds(delta)
+	_tick_suspicion(delta)
 	_tick_hunts(delta)
 	while not spawn_times.is_empty() and elapsed >= spawn_times[0]:
 		spawn_times.pop_front()
@@ -925,6 +926,41 @@ func _walls_between(a: Vector3, b: Vector3) -> int:
 ## Something you did made a sound: it can hear it for half a second.
 func make_sound(pos: Vector3, reach: float, kind: String) -> void:
 	sounds.append({"pos": pos, "reach": reach, "kind": kind, "t": 0.5})
+	if kind == "gasp":
+		play_at(snd["gasp"], player.camera.global_position, 2.0)
+
+
+# ---------------------------------------------------------------- suspicion
+## How much each hiding place is under suspicion, 0..1, from evidence: it
+## saw you go in (1), heard something by it (+0.5), it's been used on
+## earlier nights (+0.1 a time, up to 0.4), it's in the room it was sent
+## toward (+0.1). Evidence fades over about a minute and a half. It never
+## knows where you are unless one of its senses told it.
+var suspicion := {}
+const SUSPICION_FADE := 1.0 / 90.0
+
+
+func suspect(id: String, amount: float) -> void:
+	suspicion[id] = clampf(suspicion.get(id, 0.0) + amount, 0.0, 1.0)
+
+
+func suspect_near(pos: Vector3, amount: float, within := 3.0) -> void:
+	for h in hides:
+		if flat_dist(pos, h.check) < within:
+			suspect(h.id, amount)
+
+
+func spot_score(h: Dictionary, sent_room) -> float:
+	var s: float = suspicion.get(h.id, 0.0)
+	s += minf(0.1 * brain.uses.get("hide_" + h.id, 0), 0.4)
+	if sent_room != null and sent_room.id == h.room:
+		s += 0.1
+	return s
+
+
+func _tick_suspicion(delta: float) -> void:
+	for id in suspicion.keys():
+		suspicion[id] = maxf(suspicion[id] - SUSPICION_FADE * delta, 0.0)
 
 
 func _tick_sounds(delta: float) -> void:
@@ -1080,6 +1116,10 @@ func _near_hide():
 
 
 func _hide(h: Dictionary) -> void:
+	# it watched you go in
+	for m in mimics:
+		if m.state in [Mimic.State.HUNTING, Mimic.State.CHASING] and mimic_sees_player(m):
+			suspect(h.id, 1.0)
 	brain.on_trick("hide_" + h.id)
 	player.hide_in(h.id, h.eye, h.yaw)
 	hud.set_hiding(h.look)
@@ -1113,4 +1153,4 @@ func on_found_hiding(m: Mimic) -> void:
 	hud.set_hiding("")
 	caught_by = m.kind
 	m.pounce_at(player.camera)
-	_lose("FOUND", "It looked in. It knew where you'd be.")
+	_lose("FOUND", "Its fingers found you.")

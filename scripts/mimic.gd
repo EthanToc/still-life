@@ -85,6 +85,18 @@ var _last_room = null
 var _refold_yaw := INF
 var _last_seen := Vector3.ZERO
 var _felt := {}           # hiding places it's run a hand over this hunt
+## The touch probe (senses doc): at a hiding place it reaches in and feels
+## for you, slowly enough to watch. Miss, brush (freeze, then it strikes)
+## or found. Holding your breath at the back of the spot gets you through
+## one probe; the next probe of the same spot reaches the back.
+var _probe := {}
+var _probe_t := 0.0
+var _probe_held := 0.0
+var _probe_scrape := 0.0
+var _strike_t := -1.0
+var _probed := {}         # spots probed this hunt
+var probes_on := {}       # spots probed this night (count)
+const PROBE_SECS := 3.8
 var _face := INF          # a way it turns to while it stands still
 
 
@@ -190,7 +202,8 @@ func _process(delta: float) -> void:
 	var seen: bool = game.is_mimic_seen(self)
 	var dist: float = game.flat_dist(global_position, game.player.global_position)
 	# walk right up to it, or bump into it, and it takes you, watched or not
-	if state != State.POUNCING and state != State.GONE and dist < game.touch_range:
+	# (hidden, you're behind a door or under a bed: only its probe finds you)
+	if state != State.POUNCING and state != State.GONE and dist < game.touch_range and game.player.hidden == "":
 		game.on_pounce(self)
 		return
 	match state:
@@ -722,6 +735,9 @@ func _start_hunt() -> void:
 	steps.unit_size = 3.0
 	_last_room = game.room_at(global_position)
 	_felt.clear()
+	_probed.clear()
+	_probe = {}
+	_strike_t = -1.0
 	game.on_hunt_started()
 	_pick_goal()
 
@@ -735,9 +751,29 @@ func _hunt(delta: float) -> void:
 	if hunt_t <= 0.0:
 		_end_hunt()
 		return
+	if _strike_t >= 0.0:
+		# it touched something that wasn't the house. A beat, then it strikes.
+		_strike_t -= delta
+		if _strike_t < 0.0:
+			game.on_found_hiding(self)
+		return
+	if not _probe.is_empty():
+		_probe_tick(delta)
+		return
+	# breathing: if you're hidden right by it and not holding your breath
+	var hid: String = game.player.hidden
+	if hid != "" and not game.player.holding:
+		var hh = game.hide_by_id(hid)
+		if hh != null and game.flat_dist(global_position, hh.check) < 1.6:
+			game.suspect(hid, delta * 0.4)
 	# something new to go after?
 	if goal_kind != "sound" and game.mimic_hears_player(self):
+		# one wet click, a beat with its head turned, then it goes
+		game.play_at(game.snd["click"], global_position + Vector3(0, 1.7, 0), -8.0)
+		game.suspect_near(game.last_heard, 0.5)
 		_go(game.last_heard, "sound")
+		listen_t = 0.6
+		_face = atan2(game.last_heard.x - global_position.x, game.last_heard.z - global_position.z)
 	var n: Dictionary = game.trusted_noise()
 	if not n.is_empty() and not (goal_kind == "noise" and goal_id == n.id):
 		_go(game.stand_point(n.pos), "noise", n.id)
@@ -782,8 +818,9 @@ func _hunt_arrive() -> void:
 		"noise":
 			game.stop_noise(goal_id, true)  # it switches the thing off
 		"look_in":
-			if game.player.hidden == goal_id:
-				game.on_found_hiding(self)
+			var lh = game.hide_by_id(goal_id)
+			if lh != null and lh.has("feel"):
+				_start_probe(lh)
 				return
 	if _feel_hide(goal_kind == "look_in"):
 		_pick_goal()
@@ -812,18 +849,86 @@ func _feel_hide(sure: bool) -> bool:
 	return false
 
 
-## Where next: a hiding place it's learned you use, if you're in one nearby;
-## otherwise a room, leaning toward the one you're in.
-func _pick_goal() -> void:
-	var hid: String = game.player.hidden
-	if hid != "":
-		var h = game.hide_by_id(hid)
-		var here = game.room_at(global_position)
-		if h != null and (here == null or here.id == h.room or randf() < 0.35) \
-				and randf() < game.brain.hide_check(hid):
-			_go(h.check, "look_in", hid)
+func _start_probe(h: Dictionary) -> void:
+	_probe = h
+	_probed[h.id] = true
+	_probe_t = 0.0
+	_probe_held = 0.0
+	_probe_scrape = 0.0
+	var to: Vector3 = h.feel - global_position
+	_face = atan2(to.x, to.z)
+	motion.feel(h.feel, h.feel_n, PROBE_SECS)
+	if game.player.hidden == h.id and probes_on.get(h.id, 0) == 0:
+		game.hud.say("Hold C to hold your breath.", 2.5)
+
+
+func _probe_tick(delta: float) -> void:
+	var h := _probe
+	_probe_t += delta
+	rotation.y = lerp_angle(rotation.y, _face, minf(delta * 4.0, 1.0))
+	var p := Poses.listen(0.0, 0.25)
+	motion.drive(delta, CreatureBody.blend(_from_pose, p, _blend) if _blend < 1.0 else p, 1.0)
+	# nails on wood, every so often, from right where its hand is
+	_probe_scrape -= delta
+	if _probe_scrape <= 0.0:
+		_probe_scrape = randf_range(0.5, 0.9)
+		game.play_at(game.snd["cloth"], h.feel, -2.0)
+	var inside: bool = game.player.hidden == h.id
+	if inside:
+		if game.player.holding:
+			_probe_held += delta
+		# a gasp or the torch, and it has you
+		var gasped: bool = game.sounds.any(func(e): return e.kind == "gasp")
+		if gasped or game.player.light_on:
+			_end_probe(true)
 			return
+	if _probe_t < PROBE_SECS:
+		return
+	var brushed := false
+	if inside:
+		var saw_you: bool = game.suspicion.get(h.id, 0.0) >= 0.99
+		var again: bool = probes_on.get(h.id, 0) >= 1
+		brushed = saw_you or again or _probe_held < PROBE_SECS * 0.7
+	_end_probe(brushed)
+
+
+func _end_probe(got_you: bool) -> void:
+	var h := _probe
+	_probe = {}
+	probes_on[h.id] = probes_on.get(h.id, 0) + 1
+	if got_you:
+		_strike_t = 1.0
+		return
+	# nothing. It pulls its hand back, slowly, and moves on.
+	game.suspicion[h.id] = minf(game.suspicion.get(h.id, 0.0), 0.15)
+	listen_t = randf_range(0.8, 1.4)
+	_pick_goal()
+
+
+## Where next: the most suspicious hiding place it hasn't felt this hunt
+## (in a slightly messy order, and sometimes one nobody's in), otherwise a
+## room, leaning toward the one you're in (the director's nudge).
+func _pick_goal() -> void:
 	var you = game.room_at(game.player.global_position)
+	var best := 0.0
+	var scored := []
+	for h in game.hides:
+		if _probed.has(h.id) or not h.has("feel"):
+			continue
+		var sc: float = game.spot_score(h, you)
+		scored.append([sc, h])
+		best = maxf(best, sc)
+	if not scored.is_empty():
+		var pick = null
+		if best >= 0.3 and randf() < best + 0.3:
+			var near := scored.filter(func(e): return e[0] >= best - 0.15)
+			pick = near[randi() % near.size()][1]
+		elif randf() < 0.15:
+			# it feels into places nobody's in too: no spot is ever safe
+			pick = scored[randi() % scored.size()][1]
+		if pick != null:
+			_go(pick.check, "look_in", pick.id)
+			return
 	var total := 0.0
 	var weights := []
 	for r in game.rooms:

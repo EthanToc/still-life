@@ -48,6 +48,9 @@ func _sitter(spot: int, kind: String) -> Mimic:
 
 
 func _run() -> void:
+	if "--probe" in OS.get_cmdline_user_args():
+		await _probe()
+		return
 	if "--hunt" in OS.get_cmdline_user_args():
 		await _hunt()
 		return
@@ -369,6 +372,59 @@ func _acts() -> void:
 
 
 ## A hunt seen from inside the wardrobe, then from under the bed, plus a lure.
+## The touch probe from inside the wardrobe: first visit you hold your
+## breath and it misses; it comes back, and this time the hand reaches the
+## back. Frames p_000.. for a GIF; prints each outcome.
+func _probe() -> void:
+	await _frames(3)
+	g.brain.forget()
+	g.start_night(0)
+	for m in g.mimics:
+		m.queue_free()
+	g.mimics.clear()
+	g.spot_owner.clear()
+	g.spawn_times.clear()
+	g.move_interval = 99999.0
+	g.close_grace = 99999.0
+	g.hunt_cd = 99999.0
+	g.elapsed = 30.0
+	g.room_on["bedroom"] = true
+	g._refresh_lights()
+	var m := _sitter(17, "armchair")
+	await _look(Vector3(2.15, 0.05, -6.3), Vector3(4.0, 1.0, -6.3))
+	g._hide(g.hides[0])
+	g.player.enabled = true
+	await _frames(4)
+	m.begin_hunt()
+	m.hunt_t = 99.0
+	g.suspect("wardrobe", 0.6)
+	var n := 0
+	for visit in 2:
+		await get_tree().create_timer(1.5).timeout
+		print("visit start: state=%s hunt_t=%.1f" % [m.state, m.hunt_t])
+		m._go(g.hides[0].check, "look_in", "wardrobe")
+		var t := 0.0
+		var started := false
+		while t < 9.0 and g.state == g.PLAYING:
+			# first visit: hold your breath as soon as it starts feeling
+			if visit == 0 and not m._probe.is_empty():
+				Input.action_press("crouch")
+			else:
+				Input.action_release("crouch")
+			if not m._probe.is_empty():
+				started = true
+			if started and m._probe.is_empty() and m._strike_t < 0.0 and visit == 0:
+				break
+			await get_tree().create_timer(0.1).timeout
+			t += 0.1
+			await _shot("p_%03d" % n)
+			n += 1
+		Input.action_release("crouch")
+		print("visit %d: probed=%s held=%.1f s, state=%s, lost=%s" % [visit + 1, started, m._probe_held, m.state, g.state != g.PLAYING])
+		await _frames(10)
+	get_tree().quit()
+
+
 func _hunt() -> void:
 	await _frames(3)
 	g.brain.forget()
