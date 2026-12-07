@@ -34,6 +34,11 @@ func _init(p: Player) -> void:
 	p.hands = self
 
 
+func _ready() -> void:
+	# the arms you see doing it (and the flashlight in your other hand)
+	FPArms.new().setup(player, self)
+
+
 func holding() -> bool:
 	return held != null
 
