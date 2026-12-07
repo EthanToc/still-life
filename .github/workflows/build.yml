@@ -6,13 +6,14 @@ name: Build playable
 on:
   push:
     branches: [first-demo, main]
+  pull_request:
   workflow_dispatch:
 
 permissions:
   contents: write
 
 concurrency:
-  group: build-playable
+  group: build-playable-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
@@ -35,7 +36,16 @@ jobs:
       - name: Zip web build
         run: cd build/web && zip -q -r ../StillLife-web.zip .
 
+      - name: Keep the builds on this run
+        uses: actions/upload-artifact@v4
+        with:
+          name: StillLife-builds
+          path: |
+            build/StillLife-windows.zip
+            build/StillLife-web.zip
+
       - name: Publish to the "latest" release
+        if: github.event_name != 'pull_request'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
