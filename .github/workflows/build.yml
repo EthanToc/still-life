@@ -28,7 +28,7 @@ jobs:
           path: |
             ~/.cache/godot
             ~/.local/share/godot/export_templates
-          key: godot-4.3-stable-v1
+          key: godot-4.7.2-stable-v1
 
       - name: Export Web + Windows
         run: tools/export.sh

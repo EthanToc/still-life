@@ -1,10 +1,10 @@
 #!/usr/bin/env bash
 # Export Still Life for the web and Windows.
 #   tools/export.sh            -> build/web/ (play in a browser) + build/StillLife-windows.zip
-# Needs Godot 4.3. Set GODOT=/path/to/godot, or the script downloads it (Linux) into ~/.cache/godot.
+# Needs Godot 4.7.2. Set GODOT=/path/to/godot, or the script downloads it (Linux) into ~/.cache/godot.
 set -euo pipefail
 cd "$(dirname "$0")/.."
-VER=4.3-stable
+VER=4.7.2-stable
 CACHE="${HOME}/.cache/godot"
 TPL="${HOME}/.local/share/godot/export_templates/${VER/-/.}"
 if [ -z "${GODOT:-}" ]; then
