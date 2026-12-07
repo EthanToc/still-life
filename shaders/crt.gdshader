@@ -4,12 +4,12 @@
 shader_type canvas_item;
 
 uniform float enabled = 1.0;
-uniform float curve = 0.035;
+uniform float curve = 0.0;
 uniform float scan = 0.55;      // how dark the gap between lines is
-uniform float grille = 0.12;    // aperture grille depth
-uniform float fringe = 0.0022;  // chromatic offset at the edges
+uniform float grille = 0.0;     // aperture grille (off: it read as diagonal moire)
+uniform float fringe = 0.0;     // chromatic offset (off)
 uniform float vignette = 0.32;
-uniform float grain = 0.035;
+uniform float grain = 0.0;
 uniform vec2 out_px = vec2(1280.0, 720.0); // size drawn on screen, in pixels
 uniform float out_top = 0.0;               // its top edge, in window pixels
 
@@ -48,10 +48,10 @@ void fragment() {
 			float lum = dot(col, vec3(0.3, 0.59, 0.11));
 			float rowpx = out_px.y / res.y;
 			float fy = mod(FRAGCOORD.y - out_top, rowpx) / rowpx;
-			float gap = step(0.66, fy);
+			float gap = step(0.6, fy);
 			col *= mix(1.0, 1.0 - scan, gap) * (1.0 + scan * 0.25);
 			// aperture grille in real screen pixels
-			float gx = mod(floor(FRAGCOORD.x), 3.0);
+			float gx = mod(floor(FRAGCOORD.x), 3.0);  // unused while grille = 0
 			vec3 mask = vec3(gx == 0.0 ? 1.0 : 1.0 - grille, gx == 1.0 ? 1.0 : 1.0 - grille, gx == 2.0 ? 1.0 : 1.0 - grille);
 			col *= mask * (1.0 + grille * 0.6);
  			// a little grain (no rolling band or flicker)
