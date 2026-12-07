@@ -11,7 +11,7 @@ extends Node
 ## move makes noise through `noise` (pos, reach, kind), the same events the
 ## creature hears your footsteps by.
 
-const REACH := 1.75
+const REACH := 1.15        # an arm's length and a lean: your hand really gets there (FPArms)
 const MOUSE := 0.0024        # metres of hand travel per pixel of mouse
 const MASK := 1 | 2 | Grabbable.LAYER_GRAB
 

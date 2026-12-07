@@ -45,6 +45,8 @@ var _fresh := true
 ## "throw", "grabbed", "rest") with what it holds at `demo_at` (camera space).
 var demo := ""
 var demo_at := Vector3(-0.05, -0.1, -0.5)
+var _lean := Vector3.ZERO   # the left shoulder brought forward to reach
+var _lean_to := Vector3.ZERO
 var last_want := {}     # bone -> [head, dir, up] it was last put at (camera space)
 
 
@@ -136,7 +138,21 @@ func _want(s: int) -> Array:
 		elif hands != null and (hands.focus != null or hands.focus_mimic != null):
 			kind = "ready"
 	var to: Vector3 = demo_at if demo != "" else (to_local(held.hand_point()) if held != null else Vector3.ZERO)
+	var n := Vector3.BACK   # the face it's on, toward you (camera space)
+	if kind in ["door", "pocket", "carry"]:
+		# the hand goes onto the surface you took hold of, where you took it
+		var hit := _surface(to)
+		if not hit.is_empty():
+			to = hit[0]
+			n = hit[1]
 	var sh: Vector3 = _bones["L_upper"].h0
+	# out of arm's reach: you lean in after it (the shoulder comes forward)
+	_lean_to = Vector3.ZERO
+	if kind in ["door", "pocket", "carry"]:
+		var need := (to - sh).length() - (UPPER + FORE) * 0.95
+		if need > 0.0:
+			_lean_to = (to - sh).normalized() * minf(need, 0.55)
+	sh += _lean_to
 	if (to - sh).length() > (UPPER + FORE) * 0.97:
 		to = sh + (to - sh).normalized() * (UPPER + FORE) * 0.97
 	var fwd := (to - sh).normalized()
@@ -150,13 +166,17 @@ func _want(s: int) -> Array:
 			# rummaging: the hand works about inside, fingers groping
 			var r := Vector3(sin(_t * 7.0) * 0.025, sin(_t * 5.3) * 0.02, cos(_t * 6.1) * 0.02)
 			var g := 0.45 + 0.35 * sin(_t * 9.0)
-			return [to + r - fwd * 0.04, fwd + Vector3(0, -0.4, 0), Vector3(0.3, 1, 0), [g, g, 1.0 - g, g, 1.0 - g], 16.0]
+			return [to + r - fwd * 0.04 - n * 0.03, fwd + Vector3(0, -0.4, 0), Vector3(0.3, 1, 0), [g, g, 1.0 - g, g, 1.0 - g], 30.0, true]
 		"carry":
 			# carried: held up from beneath, fingers round it
-			return [to + Vector3(0.0, -0.06, 0.05), fwd + Vector3(0.2, 0.3, 0), Vector3(0.1, -1, 0), [0.4, 0.55, 0.6, 0.6, 0.65], 14.0]
+			return [to + Vector3(0.0, -0.06, 0.05), fwd + Vector3(0.2, 0.3, 0), Vector3(0.1, -1, 0), [0.4, 0.55, 0.6, 0.6, 0.65], 30.0, true]
 		"door":
-			# a door, a drawer: fist round the handle, back of the hand up
-			return [to - fwd * 0.06, fwd, Vector3(0.25, 1, 0.1), [0.6, 0.85, 0.9, 0.9, 0.9], 14.0]
+			# a door, a drawer: the palm flat on it where you took hold,
+			# fingers up its face and hooked, pressing in; it stays there
+			# as the thing moves
+			var along := (Vector3.UP * 0.7 + fwd * 0.3)
+			along = (along - n * along.dot(n)).normalized()
+			return [to + n * 0.028 - along * 0.07, along, n, [0.35, 0.4, 0.45, 0.5, 0.55], 40.0, true]
 		"ready":
 			# something you could take hold of: the hand comes up, ready
 			return [Vector3(-0.13, -0.24, -0.33), Vector3(0.12, 0.15, -1), Vector3(0.15, 1, 0.2), [0.15, 0.1, 0.15, 0.2, 0.25], 7.0]
@@ -187,16 +207,33 @@ func _process(delta: float) -> void:
 	for s in 2:
 		var w := _want(s)
 		var k := 1.0 if _fresh else minf(delta * (w[4] as float), 1.0)
-		var off := Vector3(_sway.x * 0.35, _sway.y * 0.35, 0) + bob
+		# a hand on something stays on it: no sway, no bob
+		var off := Vector3.ZERO if w.size() > 5 else Vector3(_sway.x * 0.35, _sway.y * 0.35, 0) + bob
 		_w[s] = (_w[s] as Vector3).lerp((w[0] as Vector3) + off, k)
 		_f[s] = (_f[s] as Vector3).slerp((w[1] as Vector3).normalized(), k)
 		_u[s] = (_u[s] as Vector3).slerp((w[2] as Vector3).normalized(), k)
 		var c: Array = _c[s]
 		for j in 5:
 			c[j] = lerpf(c[j], w[3][j], minf(delta * 12.0, 1.0) if not _fresh else 1.0)
+	_lean = _lean.lerp(_lean_to, minf(delta * 8.0, 1.0))
 	_fresh = false
 	_pose()
 	_place_torch()
+
+
+## The surface at camera-space point `p`: [point, normal toward you], both
+## in camera space, or [] if the ray from your eye finds nothing near it.
+func _surface(p: Vector3) -> Array:
+	if demo != "":
+		return [p, Vector3(0, 0, 1)]
+	var from := player.camera.global_position
+	var at := to_global(p)
+	var q := PhysicsRayQueryParameters3D.create(from, from + (at - from) * 1.15, Hands.MASK)
+	q.exclude = [player.get_rid()]
+	var h := player.get_world_3d().direct_space_state.intersect_ray(q)
+	if h.is_empty() or (h.position as Vector3).distance_to(at) > 0.4:
+		return []
+	return [to_local(h.position), (global_transform.basis.inverse() * (h.normal as Vector3)).normalized()]
 
 
 # ------------------------------------------------------------ the rig
@@ -206,7 +243,7 @@ func _pose() -> void:
 	for s in 2:
 		var side := "L" if s == 0 else "R"
 		var sx := -1.0 if s == 0 else 1.0
-		var S: Vector3 = _bones[side + "_upper"].h0
+		var S: Vector3 = (_bones[side + "_upper"].h0 as Vector3) + (_lean if s == 0 else Vector3.ZERO)
 		var W: Vector3 = _w[s]
 		var hf: Vector3 = _f[s]
 		var hu: Vector3 = _u[s]
