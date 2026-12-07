@@ -21,6 +21,7 @@ var flesh_mat: ShaderMaterial
 var web_mesh: MeshInstance3D
 var eyes: Array = []
 var pose: Dictionary = {}
+var eyes_front := false  # when it drops the act, its eyes face where it is going
 
 
 func _init() -> void:
@@ -145,7 +146,8 @@ func apply(p: Dictionary) -> void:
 	var hr: Vector3 = p.head_r
 	var offs := [Vector3(-0.05, 0.02, 0), Vector3(0.0, -0.03, 0), Vector3(0.05, 0.02, 0)]
 	for i in 3:
-		eyes[i].position = head + offs[i] * Vector3(hr.x / 0.12, hr.y / 0.1, 1.0) + Vector3(0, 0, -hr.z - 0.006)
+		var z := hr.z + 0.006
+		eyes[i].position = head + offs[i] * Vector3(hr.x / 0.12, hr.y / 0.1, 1.0) + Vector3(0, 0, z if eyes_front else -z)
 
 
 ## Skin stretched between neighbouring ribs (a closed fan), both sides.

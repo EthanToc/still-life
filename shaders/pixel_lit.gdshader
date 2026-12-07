@@ -10,7 +10,7 @@ uniform vec3 alt_color : source_color = vec3(0.4);
 // 0 speckle, 1 planks, 2 wallpaper stripes, 3 tiles, 4 flesh, 5 fabric weave
 uniform int pattern = 0;
 uniform float texel_size = 0.0625; // metres per texel (16 texels per metre)
-uniform float light_levels = 4.0;
+uniform float light_levels = 6.0;
 
 // Mimic controls. A mimic's disguise faces `mimic_face` (world space).
 // Everything behind the cut plane is hide/flesh, so the prop only reads
@@ -24,6 +24,10 @@ uniform float pulse = 0.0;       // breathing, 0..1
 uniform vec3 flesh_color : source_color = vec3(0.6, 0.45, 0.42);
 uniform vec3 flesh_dark : source_color = vec3(0.33, 0.17, 0.17);
 uniform vec3 hide_grey : source_color = vec3(0.47, 0.45, 0.44);
+
+// 0 = your eyes are set for the flashlight (everything else is black),
+// 1 = adjusted to the dark (faint grey moonlight, no colour).
+global uniform float dark_adapt;
 
 varying vec3 opos;
 varying vec3 onrm;
@@ -118,6 +122,12 @@ void fragment() {
 	}
 	ALBEDO = col;
 	ROUGHNESS = 1.0;
+	// moonlight your eyes have adjusted to: colourless, a little stronger on
+	// upward faces, dithered like everything else
+	float lum = dot(col, vec3(0.3, 0.59, 0.11));
+	float moon = lum * dark_adapt * (0.22 + 0.1 * clamp(onrm.y, 0.0, 1.0));
+	moon = floor(moon * 12.0 + bayer4(cell)) / 12.0;
+	EMISSION = vec3(0.72, 0.78, 0.92) * moon;
 }
 
 void light() {

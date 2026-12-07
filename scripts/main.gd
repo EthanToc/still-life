@@ -12,6 +12,7 @@ const PORCH_RANGE := 2.0         # the porch light lets you see near the door
 const BURST_HALF_ANGLE := 42.0
 const BURST_RANGE := 9.0
 const USE_RANGE := 1.9
+const ROOM_VIEW_HALF_ANGLE := 45.0  # in a lit room you can see most of your view
 
 # One creature. Each night it gets faster and bolder, never more numerous.
 # interval = seconds between moves while unseen, charge = warning before it
@@ -79,6 +80,13 @@ var porch_light: OmniLight3D
 var loops := {}           # looping sound players by id
 var _ray := PhysicsRayQueryParameters3D.new()
 var brain := Brain.new()
+var rooms: Array = []
+var room_lights := {}     # room id -> OmniLight3D
+var room_on := {}         # room id -> switch position
+var power_on := true      # the breaker
+var astar := AStar3D.new()
+var nav_pos := {}         # astar id -> position
+var dark_adapt := 0.0     # how used to the dark your eyes are
 var _yaw_hist := []       # recent yaw samples, to notice quick look-behinds
 var _turn_cd := 0.0
 
@@ -89,6 +97,7 @@ func _ready() -> void:
 		"growl": Sfx.growl(), "creak": Sfx.creak(), "shift": Sfx.shift(), "shriek": Sfx.shriek(),
 		"scream": Sfx.scream(), "drone": Sfx.drone(), "burst": Sfx.burst(), "pop": Sfx.pop(),
 		"click": Sfx.click(), "ring": Sfx.ring(), "tick": Sfx.tick(), "knock": Sfx.knock(),
+		"step": Sfx.step(), "hiss": Sfx.hiss(),
 	}
 	var env := Environment.new()
 	env.background_mode = Environment.BG_COLOR
@@ -109,6 +118,26 @@ func _ready() -> void:
 	fx = info.stations
 	start_pos = info.start_pos
 	start_yaw = info.start_yaw
+	rooms = info.rooms
+	for r in rooms:
+		var l := OmniLight3D.new()
+		l.light_color = Color(1.0, 0.86, 0.66)
+		l.light_energy = 1.5
+		l.omni_range = 7.5 if r.id != "hall" else 9.0
+		l.shadow_enabled = true
+		l.visible = false
+		world.add_child(l)
+		l.global_position = r.light
+		room_lights[r.id] = l
+		room_on[r.id] = false
+	var ids := {}
+	for name in info.nav.points.keys():
+		var id := ids.size()
+		ids[name] = id
+		astar.add_point(id, info.nav.points[name])
+		nav_pos[id] = info.nav.points[name]
+	for link in info.nav.links:
+		astar.connect_points(ids[link[0]], ids[link[1]])
 
 	porch_light = OmniLight3D.new()
 	porch_light.light_color = Color(1.0, 0.8, 0.5)
@@ -181,6 +210,9 @@ func start_night(n: int) -> void:
 		tasks[t.id] = "waiting"
 	chairs_seen = []
 	extra_chair = false
+	power_on = true
+	for r in rooms:
+		room_on[r.id] = false
 	_set_porch(true)
 	_stop_loops()
 	loops.tick.play()
@@ -197,6 +229,7 @@ func start_night(n: int) -> void:
 
 func _process(delta: float) -> void:
 	hud.white.color.a = player.blind * 0.95
+	_adapt_eyes(delta)
 	if state != PLAYING:
 		return
 	elapsed += delta
@@ -305,8 +338,12 @@ func is_point_seen(p: Vector3, half_angle := SEE_HALF_ANGLE, max_range := SEE_RA
 	var lit := false
 	if not need_beam or player.beam_on():
 		lit = c >= cos(deg_to_rad(half_angle))
-	if not lit and porch_on and p.distance_to(fx.porch) < PORCH_RANGE + 1.0:
+	if not lit and porch_on and power_on and p.distance_to(fx.porch) < PORCH_RANGE + 1.0:
 		lit = c >= cos(deg_to_rad(34.0))
+	if not lit and dark_adapt > 0.6 and d < 3.5:
+		lit = c >= cos(deg_to_rad(40.0))  # eyes used to the dark: close shapes only
+	if not lit and room_lit(room_at(p)):
+		lit = c >= cos(deg_to_rad(ROOM_VIEW_HALF_ANGLE))
 	if not lit:
 		return false
 	_ray.from = o
@@ -356,7 +393,7 @@ func burst() -> void:
 
 func _set_porch(on: bool) -> void:
 	porch_on = on
-	porch_light.visible = on
+	_refresh_lights()
 
 
 func _update_list() -> void:
@@ -460,6 +497,24 @@ func _near_task() -> String:
 func interact() -> void:
 	if state != PLAYING:
 		return
+	var eye := player.camera.global_position
+	if not power_on and eye.distance_to(fx.breaker) < USE_RANGE:
+		power_on = true
+		_refresh_lights()
+		play_at(snd["click"], fx.breaker)
+		if tasks.get("porch") == "active":
+			_complete("porch")
+		else:
+			hud.say("The power comes back on.", 2.0)
+		return
+	var sw = _near_switch()
+	if sw != null and _near_task() == "":
+		room_on[sw.id] = not room_on[sw.id]
+		_refresh_lights()
+		play_at(snd["click"], sw.switch)
+		if not power_on:
+			hud.say("Nothing. The power's off.", 2.0)
+		return
 	var id := _near_task()
 	if id == "knock":
 		_lose("YOU ANSWERED", "She told you not to.", 0.15)
@@ -502,7 +557,13 @@ func _update_hud() -> void:
 		var extra := "  (%d)" % _chair_total() if t.id == "chairs" and st == "active" else ""
 		lines.append(mark + t.text + extra)
 	hud.list_lines.text = "\n".join(lines)
-	hud.prompt.text = PROMPTS.get(_near_task(), "")
+	var prompt: String = PROMPTS.get(_near_task(), "")
+	if prompt == "":
+		if not power_on and player.camera.global_position.distance_to(fx.breaker) < USE_RANGE:
+			prompt = "[E] reset the breaker"
+		elif _near_switch() != null:
+			prompt = "[E] light switch"
+	hud.prompt.text = prompt
 
 
 func play_at(stream: AudioStream, pos: Vector3, db := 0.0) -> void:
@@ -521,7 +582,7 @@ func play_at(stream: AudioStream, pos: Vector3, db := 0.0) -> void:
 ## Feed the brain: how much you use the light, how often you whip round, and
 ## which disguises you walk up to and study versus glance at and pass.
 func _watch_player(delta: float) -> void:
-	brain.observe(delta, player.light_on)
+	brain.observe(delta, player.light_on, room_lit(room_at(player.global_position)))
 	_yaw_hist.append(player.yaw)
 	if _yaw_hist.size() > 24:
 		_yaw_hist.pop_front()
@@ -540,3 +601,120 @@ func _watch_player(delta: float) -> void:
 				brain.on_inspected(m.kind)
 		elif d < 8.0:
 			m.glance_t += delta
+
+
+# ---------------------------------------------------------------- rooms and lights
+
+func room_at(p: Vector3):
+	for r in rooms:
+		if (r.rect as Rect2).has_point(Vector2(p.x, p.z)):
+			return r
+	return null
+
+
+func room_lit(r) -> bool:
+	return r != null and power_on and room_on.get(r.id, false)
+
+
+func lit_rooms() -> Array:
+	return rooms.filter(func(r): return room_lit(r))
+
+
+func _refresh_lights() -> void:
+	for r in rooms:
+		room_lights[r.id].visible = room_lit(r)
+	porch_light.visible = porch_on and power_on
+
+
+func _near_switch():
+	for r in rooms:
+		if player.camera.global_position.distance_to(r.switch) < 1.5:
+			return r
+	return null
+
+
+## The creature reached a switch. You hear the click, wherever you are.
+func cut_room_light(r: Dictionary) -> void:
+	if room_on.get(r.id, false):
+		room_on[r.id] = false
+		_refresh_lights()
+		play_at(snd["click"], r.switch, 4.0)
+
+
+func cut_power() -> void:
+	if power_on:
+		power_on = false
+		_refresh_lights()
+		play_at(snd["pop"], fx.breaker, 4.0)
+		hud.say("Every light in the house goes out.", 2.5)
+
+
+## A spot on the floor just in front of a wall fixture, inside its room.
+func stand_point(p: Vector3) -> Vector3:
+	var r = room_at(p)
+	var flat := Vector3(p.x, 0, p.z)
+	if r == null:
+		return flat
+	var c: Vector2 = (r.rect as Rect2).get_center()
+	var dir := (Vector3(c.x, 0, c.y) - flat).normalized()
+	return flat + dir * 0.55
+
+
+func _nearest_node(p: Vector3, room) -> int:
+	var best := -1
+	var best_d := INF
+	for id in nav_pos.keys():
+		var q: Vector3 = nav_pos[id]
+		if room != null and room_at(q) != room:
+			continue
+		var d := flat_dist(p, q)
+		if d < best_d:
+			best_d = d
+			best = id
+	if best < 0:
+		return astar.get_closest_point(Vector3(p.x, 0, p.z))
+	return best
+
+
+## Route through the rooms (doors, the hall) from a to b.
+func path_between(a: Vector3, b: Vector3) -> PackedVector3Array:
+	var fb := Vector3(b.x, 0, b.z)
+	var ra = room_at(a)
+	var rb = room_at(b)
+	if ra != null and ra == rb:
+		return PackedVector3Array([fb])
+	var pts := astar.get_point_path(_nearest_node(a, ra), _nearest_node(b, rb))
+	pts.append(fb)
+	return pts
+
+
+func has_line_of_sight(p: Vector3) -> bool:
+	_ray.from = player.camera.global_position
+	_ray.to = p
+	_ray.collision_mask = 1
+	return get_world_3d().direct_space_state.intersect_ray(_ray).is_empty()
+
+
+func on_caught_in_act() -> void:
+	player.shake = maxf(player.shake, 0.25)
+
+
+func on_chase_started() -> void:
+	player.shake = maxf(player.shake, 0.4)
+	hud.say("RUN.", 1.2)
+
+
+func on_chase_ended() -> void:
+	hud.say("It's gone quiet.", 2.0)
+
+
+## Your eyes. With the torch on (or in a lit room) they close down and the
+## edges of the room fall to black. Torch off, and over a few seconds they
+## open until shapes come back as dim grey. The flare undoes it at once.
+func _adapt_eyes(delta: float) -> void:
+	var bright := player.beam_on() or room_lit(room_at(player.global_position)) or player.blind > 0.1
+	if bright:
+		dark_adapt = maxf(dark_adapt - delta * 3.0, 0.0)
+	else:
+		dark_adapt = minf(dark_adapt + delta / 4.5, 1.0)
+	RenderingServer.global_shader_parameter_set("dark_adapt", dark_adapt * dark_adapt)

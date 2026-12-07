@@ -13,6 +13,7 @@ extends RefCounted
 ##   sides   you keep checking behind   -> it stops creeping up behind you and comes from the sides
 ##   flare   you lean on overcharges    -> a flare only sends it a short way, and it's back sooner
 ##   route   you keep to Mrs Penner's list -> it waits along the way to your next task
+##   switches you rely on the room lights -> it goes and puts them out more often
 
 const PATH := "user://still_life_brain.json"
 const KINDS := ["lamp", "plant", "coat_rack", "armchair", "laundry"]
@@ -21,6 +22,7 @@ const UNLOCK_TEXT := {
 	"sides": "It has learned that you check behind you.",
 	"flare": "It's getting used to the flare.",
 	"route": "It knows where you'll be going.",
+	"switches": "It has learned you feel safe with the lights on.",
 }
 
 var weights := {}
@@ -40,13 +42,15 @@ func has(u: String) -> bool:
 
 
 func reset_night() -> void:
-	night = {"time": 0.0, "light": 0.0, "turns": 0, "bursts": 0, "tasks": 0, "inspected": {}, "fooled": {}}
+	night = {"time": 0.0, "light": 0.0, "lit_room": 0.0, "turns": 0, "bursts": 0, "tasks": 0, "inspected": {}, "fooled": {}}
 
 
-func observe(delta: float, light_on: bool) -> void:
+func observe(delta: float, light_on: bool, in_lit_room := false) -> void:
 	night.time += delta
 	if light_on:
 		night.light += delta
+	if in_lit_room:
+		night.lit_room += delta
 
 
 func on_quick_turn() -> void:
@@ -93,6 +97,7 @@ func end_night() -> Array:
 	_try("sides", night.turns >= 10, lines)
 	_try("flare", night.bursts >= 2, lines)
 	_try("route", night.tasks >= 3, lines)
+	_try("switches", night.lit_room / t > 0.4, lines)
 	for k in night.inspected.keys():
 		if night.inspected[k] >= 1:
 			lines.append("It saw you check the %s." % String(k).replace("_", " "))

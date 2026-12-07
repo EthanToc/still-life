@@ -182,6 +182,54 @@ static func laundry() -> Dictionary:
 	}
 
 
+## Its own shape, moving: low on four arms, spine stretched forward with
+## the head leading, hood folded shut along its back. `phase` drives the gait.
+static func crawl(phase: float) -> Dictionary:
+	var spine := _chain(Vector3(0, 0.42, 0.22), [Vector3(0, 0.25, 1), Vector3(0, 0.05, 1), Vector3(0, -0.25, 1)], SPINE_SEG)
+	var ribs := []
+	for i in 6:
+		var a := (i - 2.5) * 0.12
+		ribs.append(Vector3(sin(a), 0.35, -1.0))
+	var limbs := []
+	var feet := [Vector3(-1, 0, 1), Vector3(1, 0, 1), Vector3(-1, 0, -1), Vector3(1, 0, -1)]
+	for j in 4:
+		var f: Vector3 = feet[j]
+		var sh := Vector3(f.x * 0.24, 0.42, f.z * 0.22)
+		var ph := phase + (PI if j == 1 or j == 2 else 0.0)
+		var step := Vector3(0, maxf(sin(ph), 0.0) * 0.16, cos(ph) * 0.22)
+		var foot := Vector3(f.x * 0.75, 0.02, f.z * 0.45) + step
+		# knee/elbow sits up and out, like a spider's
+		var elbow := sh + ((sh + foot) * 0.5 + Vector3(f.x * 0.25, 0.45, 0) - sh).normalized() * LIMB_SEG
+		limbs.append([sh, elbow, elbow + (foot - elbow).normalized() * LIMB_SEG])
+	return {
+		"torso_c": Vector3(0, 0.42, 0), "torso_r": Vector3(0.28, 0.2, 0.36),
+		"spine": spine, "spine_r": 0.06,
+		"head_r": Vector3(0.14, 0.12, 0.14), "ribs": ribs, "rib_len": RIB, "rib_r": 0.025, "web_sag": 0.3,
+		"limbs": limbs, "limb_r": 0.05, "hand_r": Vector3(0.08, 0.04, 0.1),
+	}
+
+
+## Reared up to strike: everything opens toward you.
+static func rear() -> Dictionary:
+	var spine := _chain(Vector3(0, 0.9, 0.0), [Vector3(0, 1, 0.3), Vector3(0, 0.4, 1), Vector3(0, -0.15, 1)], SPINE_SEG)
+	var ribs := []
+	for i in 6:
+		var a := TAU * i / 6.0
+		ribs.append(Vector3(cos(a) * 1.2, sin(a) * 1.2, 0.5))
+	var limbs := [
+		_limb(Vector3(-0.25, 1.1, 0.1), Vector3(-0.6, 0.4, 1), Vector3(0.3, 0.1, 1)),
+		_limb(Vector3(0.25, 1.1, 0.1), Vector3(0.6, 0.4, 1), Vector3(-0.3, 0.1, 1)),
+		_limb(Vector3(-0.22, 0.6, 0), Vector3(-0.4, -0.6, 0.2), Vector3(0, -1, 0.1)),
+		_limb(Vector3(0.22, 0.6, 0), Vector3(0.4, -0.6, 0.2), Vector3(0, -1, 0.1)),
+	]
+	return {
+		"torso_c": Vector3(0, 0.85, 0), "torso_r": Vector3(0.3, 0.4, 0.24),
+		"spine": spine, "spine_r": 0.06,
+		"head_r": Vector3(0.16, 0.13, 0.15), "ribs": ribs, "rib_len": 0.5, "rib_r": 0.03, "web_sag": 0.25,
+		"limbs": limbs, "limb_r": 0.06, "hand_r": Vector3(0.1, 0.06, 0.12),
+	}
+
+
 ## Prints bone lengths per pose, to keep the body honest.
 static func report() -> void:
 	for k in ["lamp", "plant", "coat_rack", "armchair", "laundry"]:

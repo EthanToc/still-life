@@ -200,3 +200,15 @@ static func click() -> AudioStreamWAV:
 		var t := float(i) / RATE
 		s[i] = (randf() * 2.0 - 1.0) * exp(-t * 300.0) * 0.6
 	return _wav(s)
+
+
+static func hiss() -> AudioStreamWAV:
+	var s := _buf(0.9)
+	var prev := 0.0
+	for i in s.size():
+		var t := float(i) / RATE
+		var n := randf() * 2.0 - 1.0
+		var hp := n - prev
+		prev = n
+		s[i] = hp * 0.5 * minf(t * 20.0, 1.0) * exp(-t * 2.5)
+	return _wav(s)

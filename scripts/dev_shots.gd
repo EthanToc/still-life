@@ -48,6 +48,9 @@ func _sitter(spot: int, kind: String) -> Mimic:
 
 
 func _run() -> void:
+	if "--acts" in OS.get_cmdline_user_args():
+		await _acts()
+		return
 	if "--lineup" in OS.get_cmdline_user_args():
 		await _lineup()
 		return
@@ -234,4 +237,46 @@ func _lineup() -> void:
 		g.mimics.erase(m)
 		m.queue_free()
 		i += 1
+	get_tree().quit()
+
+
+## Room lights, eyes adjusting to the dark, and catching it at a switch.
+func _acts() -> void:
+	await _frames(3)
+	g.start_night(0)
+	for m in g.mimics:
+		m.queue_free()
+	g.mimics.clear()
+	g.spot_owner.clear()
+	g.spawn_times.clear()
+	g.move_interval = 99999.0
+	g.close_grace = 99999.0
+	await _look(Vector3(-1.6, 0.05, -2.6), Vector3(-5.0, 0.8, -5.5))
+	await _shot("a0_torch_on")
+	g.player.light_on = false
+	await get_tree().create_timer(0.3).timeout
+	await _shot("a1_torch_off_eyes_shut")
+	await get_tree().create_timer(5.0).timeout
+	await _shot("a2_eyes_adjusted")
+	var living: Dictionary = g.rooms[0]
+	g.room_on[living.id] = true
+	g._refresh_lights()
+	await _frames(4)
+	await _shot("a3_room_light_on")
+	# it crawls out to the switch while you're watching
+	var m := _sitter(2, "plant")
+	await _frames(2)
+	g.touch_range = -1.0
+	m.errand = "switch"
+	m.errand_room = living
+	m._start_path(g.stand_point(living.switch), 2.0)
+	await _look(Vector3(-4.0, 0.05, -5.6), Vector3(-2.2, 0.5, -4.0))
+	for f in 40:
+		await get_tree().process_frame
+		if m.state == Mimic.State.CAUGHT_OUT:
+			break
+	await _frames(3)
+	await _shot("a4_caught_in_the_act")
+	await get_tree().create_timer(1.6).timeout
+	await _shot("a5_after")
 	get_tree().quit()

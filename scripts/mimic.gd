@@ -1,12 +1,19 @@
 class_name Mimic
 extends Node3D
-## A sitter: one creature that poses as furniture. It can only move while
-## nobody is looking at it. Each move it slips into an empty spot closer to
-## the player, posing as whatever fits there. Close enough and unwatched, it
-## charges (you hear it), and if you still don't look, it gets you.
-## Its disguise only holds from the front; its back is hide and eyes.
+## A sitter: one creature that poses as furniture. Being watched discourages
+## it from moving. Most of the time it slips unseen into an empty spot closer
+## to the player, folding its body into whatever fits there. Close enough and
+## unwatched, it charges (you hear it), and if you still don't look, it gets
+## you. Sometimes it has an errand: it unfolds and crawls in its own shape to
+## a light switch or the breaker. Catch it at that and it freezes, half
+## unfolded, then refolds on the spot, bolts, or comes for you.
 
-enum State { HIDING, CHARGING, POUNCING, GONE }
+enum State { HIDING, CHARGING, POUNCING, GONE, CRAWLING, CAUGHT_OUT, REFOLDING, CHASING }
+
+const MAX_HOP := 5.5      # it creeps prop by prop, never across the whole house
+const CRAWL_SPEED := 2.0
+const BOLT_SPEED := 3.8
+const CHASE_SPEED := 3.1  # faster than walking, slower than running
 
 var game: Node
 var kind := ""
@@ -25,27 +32,51 @@ var inspected := false
 var glance_t := 0.0    # time you've looked at it from a distance
 var growl: AudioStreamPlayer3D
 var voice: AudioStreamPlayer3D
+var steps: AudioStreamPlayer3D
 
-const MAX_HOP := 5.5  # it creeps prop by prop, never across the whole house
+# errands and chases
+var errand := ""          # "switch", "breaker", "hide"
+var errand_room: Dictionary = {}
+var path: PackedVector3Array = PackedVector3Array()
+var path_i := 0
+var speed := CRAWL_SPEED
+var gait := 0.0
+var act_t := 0.0
+var lost_t := 0.0
+var chase_t := 0.0
+var repath_t := 0.0
+var target_spot := -1
+var refold_kind := ""
+var _from_pose: Dictionary = {}
+var _blend := 1.0
+var _step_acc := 0.0
 
 
 func setup(g: Node) -> void:
 	game = g
 	t = randf() * 10.0
-	growl = AudioStreamPlayer3D.new()
-	growl.stream = game.snd["growl"]
-	growl.unit_size = 3.0
-	growl.position.y = 0.8
-	add_child(growl)
-	voice = AudioStreamPlayer3D.new()
-	voice.unit_size = 4.0
-	voice.position.y = 0.8
-	add_child(voice)
+	growl = _voice(game.snd["growl"], 3.0)
+	voice = _voice(null, 4.0)
+	steps = _voice(game.snd["step"], 3.0)
+	steps.pitch_scale = 0.55
 	tick = game.move_interval * randf_range(1.0, 1.5)
 
 
+func _voice(stream: AudioStream, unit: float) -> AudioStreamPlayer3D:
+	var p := AudioStreamPlayer3D.new()
+	p.stream = stream
+	p.unit_size = unit
+	p.position.y = 0.6
+	add_child(p)
+	return p
+
+
+func moving() -> bool:
+	return state in [State.CRAWLING, State.CAUGHT_OUT, State.REFOLDING, State.CHASING]
+
+
 func height() -> float:
-	return Props.HEIGHT.get(kind, 1.0)
+	return 0.75 if moving() else Props.HEIGHT.get(kind, 1.0)
 
 
 func _set_kind(k: String) -> void:
@@ -76,14 +107,16 @@ func place_at(i: int, k := "") -> void:
 	inspect_t = 0.0
 	inspected = false
 	glance_t = 0.0
-	if spot >= 0 and game.spot_owner.get(spot) == self:
-		game.spot_owner.erase(spot)
+	_release_spot()
 	spot = i
 	game.spot_owner[i] = self
 	var s: Dictionary = game.spots[i]
 	if k == "":
 		k = game.brain.pick_kind(s.kinds)
 	_set_kind(k)
+	creature.eyes_front = false
+	creature.apply(Poses.get_pose(kind))
+	set_exposed(0.0)
 	global_position = s.pos
 	var d: Vector3 = s.view - s.pos
 	d.y = 0.0
@@ -91,6 +124,12 @@ func place_at(i: int, k := "") -> void:
 	for m in mats.values():
 		m.set_shader_parameter("mimic_origin", global_position)
 		m.set_shader_parameter("mimic_face", d.normalized())
+
+
+func _release_spot() -> void:
+	if spot >= 0 and game.spot_owner.get(spot) == self:
+		game.spot_owner.erase(spot)
+	spot = -1
 
 
 func set_exposed(v: float) -> void:
@@ -110,7 +149,7 @@ func _process(delta: float) -> void:
 	var seen: bool = game.is_mimic_seen(self)
 	var dist: float = game.flat_dist(global_position, game.player.global_position)
 	# walk right up to it, or bump into it, and it takes you, watched or not
-	if (state == State.HIDING or state == State.CHARGING) and dist < game.touch_range:
+	if state != State.POUNCING and state != State.GONE and dist < game.touch_range:
 		game.on_pounce(self)
 		return
 	match state:
@@ -131,10 +170,11 @@ func _process(delta: float) -> void:
 				close_unseen = 0.0
 			if tick <= 0.0:
 				tick = game.move_interval * randf_range(0.75, 1.25)
-				creep()
+				if not _maybe_errand():
+					creep()
 		State.CHARGING:
 			if seen:
-				# caught in the light: it freezes again
+				# caught in the light: it holds still again
 				growl.stop()
 				state = State.HIDING
 				close_unseen = -1.5
@@ -143,7 +183,33 @@ func _process(delta: float) -> void:
 			charge_t -= delta
 			if charge_t <= 0.0:
 				game.on_pounce(self)
+		State.CRAWLING:
+			if seen and errand != "hide":
+				_caught_out()
+				return
+			_follow_path(delta)
+		State.CAUGHT_OUT:
+			# frozen, half unfolded, eyes on you
+			act_t -= delta
+			if act_t <= 0.0:
+				_after_caught(dist)
+		State.REFOLDING:
+			_blend = minf(_blend + delta / 2.0, 1.0)
+			var s: Dictionary = game.spots[target_spot]
+			global_position = global_position.lerp(s.pos, minf(delta * 1.5, 1.0))
+			creature.apply(CreatureBody.blend(_from_pose, Poses.get_pose(refold_kind), _blend))
+			set_exposed(1.0 - _blend)
+			if _blend >= 1.0:
+				state = State.HIDING
+				tick = game.move_interval
+				kind = ""  # force a full re-skin and new collider
+				place_at(target_spot, refold_kind)
+				target_spot = -1
+		State.CHASING:
+			_chase(delta, dist)
 
+
+# ------------------------------------------------------------ ordinary creeping
 
 func _start_charge() -> void:
 	state = State.CHARGING
@@ -152,9 +218,9 @@ func _start_charge() -> void:
 
 
 ## Slip into a free, unwatched spot. It stalks smartly: it heads for where
-## you will have to go (the next task on the list) as much as for you, and likes spots
-## behind your back. When it leaves, the "prop" it was simply isn't there
-## any more, and the only clue is a soft shift where it used to be.
+## you will have to go (the next task on the list) as much as for you, and
+## likes spots behind your back. When it leaves, the "prop" it was simply
+## isn't there any more, and the only clue is a soft shift where it used to be.
 func creep() -> void:
 	if not _creep(MAX_HOP, 0.5):
 		_creep(MAX_HOP * 1.7, -0.5, 4.0)  # boxed in: take a longer way round
@@ -201,11 +267,211 @@ func _creep(max_hop: float, min_gain: float, min_dist := 1.4) -> bool:
 	return false
 
 
-## Hit by the camera flash: it shrieks and flees somewhere far and dark.
+# ------------------------------------------------------------ errands
+
+## Now and then, if you've got lights on, it goes to put them out.
+func _maybe_errand() -> bool:
+	var chance := 0.14 + (0.25 if game.brain.has("switches") else 0.0)
+	if randf() > chance or not game.power_on:
+		return false
+	var lit: Array = game.lit_rooms()
+	if lit.is_empty():
+		return false
+	# prefer the light you're standing in
+	var room = game.room_at(game.player.global_position)
+	if room == null or not (room in lit):
+		room = lit.pick_random()
+	var target: Vector3
+	if randf() < 0.3:
+		errand = "breaker"
+		target = game.fx.breaker
+	else:
+		errand = "switch"
+		errand_room = room
+		target = room.switch
+	target = game.stand_point(target)
+	if game.is_point_seen(target + Vector3(0, 0.5, 0)):
+		return false
+	_start_path(target, CRAWL_SPEED)
+	return true
+
+
+func _start_path(target: Vector3, spd: float) -> void:
+	path = game.path_between(global_position, target)
+	path_i = 0
+	speed = spd
+	_release_spot()
+	if state == State.HIDING:
+		# unfold out of the disguise: a shuffle you might just hear
+		game.play_at(game.snd["creak"], global_position + Vector3(0, 0.5, 0), -2.0)
+	state = State.CRAWLING
+	creature.eyes_front = true
+	set_exposed(1.0)
+	_from_pose = creature.pose
+	_blend = 0.0
+
+
+func _follow_path(delta: float) -> void:
+	_blend = minf(_blend + delta / 0.4, 1.0)
+	if path_i >= path.size():
+		_arrive()
+		return
+	var target := path[path_i]
+	var to := target - global_position
+	to.y = 0.0
+	var step := speed * delta
+	if to.length() <= step:
+		global_position = Vector3(target.x, 0, target.z)
+		path_i += 1
+	else:
+		global_position += to.normalized() * step
+		var want := atan2(to.x, to.z)
+		rotation.y = lerp_angle(rotation.y, want, minf(delta * 8.0, 1.0))
+	_animate_gait(delta, speed)
+
+
+func _animate_gait(delta: float, spd: float) -> void:
+	gait += delta * spd * 5.0
+	var p := Poses.crawl(gait)
+	creature.apply(CreatureBody.blend(_from_pose, p, _blend) if _blend < 1.0 else p)
+	_step_acc += delta * spd * 1.6
+	if _step_acc > 1.0:
+		_step_acc = 0.0
+		steps.play()
+
+
+func _arrive() -> void:
+	match errand:
+		"switch":
+			game.cut_room_light(errand_room)
+		"breaker":
+			game.cut_power()
+	if errand == "switch" or errand == "breaker":
+		# then off to hide somewhere near
+		var s := _hide_spot(global_position, 6.0, false)
+		if s >= 0:
+			errand = "hide"
+			target_spot = s
+			_start_path(game.spots[s].pos, CRAWL_SPEED)
+			return
+	_settle()
+
+
+## Back into a disguise at the end of an errand or a bolt.
+func _settle() -> void:
+	var s := target_spot if target_spot >= 0 and not game.spot_owner.has(target_spot) else _hide_spot(global_position, 99.0, false)
+	target_spot = -1
+	errand = ""
+	state = State.HIDING
+	tick = game.move_interval
+	if s >= 0:
+		place_at(s)
+
+
+func _hide_spot(near: Vector3, within: float, far_from_player: bool) -> int:
+	var best := -1
+	var best_d := INF
+	for i in game.spots.size():
+		if game.spot_owner.has(i):
+			continue
+		var p: Vector3 = game.spots[i].pos
+		if game.is_spot_seen(p):
+			continue
+		var d := near.distance_to(p)
+		if far_from_player:
+			d = -game.flat_dist(p, game.player.global_position)
+		elif d > within:
+			continue
+		if d < best_d:
+			best_d = d
+			best = i
+	return best
+
+
+# ------------------------------------------------------------ caught in the act
+
+func _caught_out() -> void:
+	state = State.CAUGHT_OUT
+	act_t = 1.3
+	game.play_at(game.snd["hiss"], global_position + Vector3(0, 0.6, 0))
+	game.on_caught_in_act()
+
+
+## After the stare: refold right there (pretending you didn't see that),
+## bolt for somewhere dark, or, if you're close, come for you.
+func _after_caught(dist: float) -> void:
+	var near_spot := -1
+	for i in game.spots.size():
+		if not game.spot_owner.has(i) and global_position.distance_to(game.spots[i].pos) < 2.5:
+			near_spot = i
+			break
+	if dist < 4.5:
+		state = State.CHASING
+		chase_t = 0.0
+		lost_t = 0.0
+		repath_t = 0.0
+		growl.play()
+		game.on_chase_started()
+	elif near_spot >= 0 and randf() < 0.6:
+		state = State.REFOLDING
+		target_spot = near_spot
+		refold_kind = game.brain.pick_kind(game.spots[near_spot].kinds)
+		creature.set_skin(Poses.skin(refold_kind))
+		mats = creature.mats
+		set_exposed(1.0)
+		_from_pose = creature.pose
+		_blend = 0.0
+	else:
+		var s := _hide_spot(global_position, 0.0, true)
+		errand = "hide"
+		target_spot = s
+		state = State.CRAWLING  # already unfolded: no shuffle
+		_start_path(game.spots[s].pos if s >= 0 else global_position, BOLT_SPEED)
+
+
+func _chase(delta: float, dist: float) -> void:
+	chase_t += delta
+	repath_t -= delta
+	if repath_t <= 0.0:
+		repath_t = 0.4
+		path = game.path_between(global_position, game.player.global_position)
+		path_i = 0
+	if path_i < path.size():
+		var target := path[path_i]
+		var to := target - global_position
+		to.y = 0.0
+		var step := CHASE_SPEED * delta
+		if to.length() <= step:
+			path_i += 1
+		else:
+			global_position += to.normalized() * step
+			rotation.y = lerp_angle(rotation.y, atan2(to.x, to.z), minf(delta * 10.0, 1.0))
+	_blend = 1.0
+	_animate_gait(delta, CHASE_SPEED)
+	# break its line of sight long enough and it gives up and hides again
+	if game.has_line_of_sight(global_position + Vector3(0, 0.6, 0)):
+		lost_t = 0.0
+	else:
+		lost_t += delta
+	if lost_t > 2.0 or chase_t > 10.0:
+		growl.stop()
+		var s := _hide_spot(global_position, 0.0, true)
+		if s >= 0 and not game.is_spot_seen(game.spots[s].pos):
+			state = State.HIDING
+			tick = game.move_interval * 1.5
+			place_at(s)
+			game.on_chase_ended()
+
+
+# ------------------------------------------------------------ the flare, the strike
+
+## Hit by the overcharge flare: it shrieks and flees somewhere far and dark.
 func repel() -> void:
 	if state == State.POUNCING or state == State.GONE:
 		return
 	growl.stop()
+	if state == State.CHASING:
+		game.on_chase_ended()
 	state = State.HIDING
 	close_unseen = 0.0
 	tick = game.move_interval * (0.6 if game.brain.has("flare") else 1.5)
@@ -222,20 +488,23 @@ func repel() -> void:
 		place_at(far.pick_random())
 
 
+## The strike: it rears up out of whatever it was, opens, and lunges.
 func pounce_at(cam: Camera3D) -> void:
 	state = State.POUNCING
 	growl.stop()
+	_release_spot()
 	set_exposed(1.0)
+	creature.eyes_front = true
 	var fwd := -cam.global_transform.basis.z
 	fwd.y = 0.0
 	fwd = fwd.normalized()
-	var start := cam.global_position + fwd * 2.2
+	var start := cam.global_position + fwd * 1.9
 	start.y = 0.0
 	global_position = start
 	look_at(Vector3(cam.global_position.x, 0, cam.global_position.z), Vector3.UP, true)
-	var end := cam.global_position + fwd * 0.55
-	end.y = cam.global_position.y - height() * 0.85
+	var from := creature.pose
 	var tw := create_tween()
-	tw.set_parallel(true)
-	tw.tween_property(self, "global_position", end, 0.18).set_ease(Tween.EASE_IN)
-	tw.tween_property(self, "scale", Vector3(1.5, 1.5, 1.5), 0.18)
+	tw.tween_method(func(k): creature.apply(CreatureBody.blend(from, Poses.rear(), k)), 0.0, 1.0, 0.22)
+	var end := cam.global_position + fwd * 0.35
+	end.y = 0.0
+	tw.tween_property(self, "global_position", end, 0.14).set_ease(Tween.EASE_IN)

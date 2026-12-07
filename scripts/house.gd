@@ -25,6 +25,8 @@ static func build(root: Node3D) -> Dictionary:
 	return {
 		"spots": _spots(),
 		"stations": _stations(root),
+		"rooms": _rooms(root),
+		"nav": _nav(),
 		"start_pos": Vector3(0, 0.05, 5.4),
 		"start_yaw": 0.0,
 	}
@@ -223,3 +225,45 @@ static func _stations(root: Node3D) -> Dictionary:
 		"chairs": [Vector3(-7.3, 0.6, -5.2), Vector3(7.2, 0.6, 1.2),
 			Vector3(-3.48, 0.6, 4.6), Vector3(-4.92, 0.6, 4.6)],
 	}
+
+
+# Rooms: footprint, ceiling light, wall switch just inside the door.
+static func _rooms(root: Node3D) -> Array:
+	var rooms := [
+		{"id": "living", "rect": Rect2(-8, -8, 7, 8), "light": Vector3(-4.5, 2.4, -4), "switch": Vector3(-1.1, 1.2, -3.0)},
+		{"id": "kitchen", "rect": Rect2(-8, 0, 7, 8), "light": Vector3(-4.5, 2.4, 4), "switch": Vector3(-1.1, 1.2, 2.9)},
+		{"id": "hall", "rect": Rect2(-1, -8, 2, 16), "light": Vector3(0, 2.4, -1.5), "switch": Vector3(0.9, 1.2, 6.6)},
+		{"id": "bedroom", "rect": Rect2(1, -8, 7, 10), "light": Vector3(4.5, 2.4, -3), "switch": Vector3(1.1, 1.2, -1.9)},
+		{"id": "bath", "rect": Rect2(1, 2, 7, 6), "light": Vector3(4.5, 2.4, 5), "switch": Vector3(1.1, 1.2, 3.9)},
+	]
+	for r in rooms:
+		# a plain shade on the ceiling and a switch plate on the wall
+		Props.cyl(root, 0.12, 0.2, 0.12, r.light + Vector3(0, 0.1, 0), Props.mat("shade"), 10)
+		var sw: Vector3 = r.switch
+		var face := Vector3(0.07, 0.11, 0.02)
+		if absf(sw.x) > 0.95 and absf(sw.x) < 1.2:
+			face = Vector3(0.02, 0.11, 0.07)
+		Props.box(root, face, sw, Props.mat("white"))
+	return rooms
+
+
+# Waypoints the creature crawls along when it has somewhere to be.
+# Each room is open enough to cross in a straight line; doors link rooms.
+static func _nav() -> Dictionary:
+	var pts := {
+		"living": Vector3(-4.5, 0, -3.0), "living_door": Vector3(-1.7, 0, -4.0),
+		"kitchen": Vector3(-4.5, 0, 2.0), "kitchen_door": Vector3(-1.7, 0, 4.0),
+		"pass_l": Vector3(-6.5, 0, -0.8), "pass_k": Vector3(-6.5, 0, 0.8),
+		"hall_n": Vector3(0, 0, -6.0), "hall_ld": Vector3(0, 0, -4.0), "hall_bd": Vector3(0, 0, -3.0),
+		"hall_c": Vector3(0, 0, 0.5), "hall_kd": Vector3(0, 0, 4.0), "hall_bad": Vector3(0, 0, 5.0), "hall_s": Vector3(0, 0, 6.5),
+		"bed_door": Vector3(1.7, 0, -3.0), "bedroom": Vector3(4.0, 0, -3.5), "bed_s": Vector3(3.5, 0, 1.0),
+		"bath_door": Vector3(1.7, 0, 5.0), "bath": Vector3(4.5, 0, 5.0),
+	}
+	var links := [
+		["living", "living_door"], ["living_door", "hall_ld"], ["living", "pass_l"], ["pass_l", "pass_k"],
+		["pass_k", "kitchen"], ["kitchen", "kitchen_door"], ["kitchen_door", "hall_kd"],
+		["hall_n", "hall_ld"], ["hall_ld", "hall_bd"], ["hall_bd", "hall_c"], ["hall_c", "hall_kd"],
+		["hall_kd", "hall_bad"], ["hall_bad", "hall_s"], ["hall_bd", "bed_door"], ["bed_door", "bedroom"],
+		["bedroom", "bed_s"], ["hall_bad", "bath_door"], ["bath_door", "bath"],
+	]
+	return {"points": pts, "links": links}
