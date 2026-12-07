@@ -1,0 +1,45 @@
+name: Build playable
+
+# Every push to first-demo or main exports the game and puts the newest
+# Windows .exe (and a web build) on the "latest" release:
+# https://github.com/EthanToc/still-life/releases/tag/latest
+on:
+  push:
+    branches: [first-demo, main]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: build-playable
+  cancel-in-progress: true
+
+jobs:
+  export:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Cache Godot and export templates
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cache/godot
+            ~/.local/share/godot/export_templates
+          key: godot-4.3-stable-v1
+
+      - name: Export Web + Windows
+        run: tools/export.sh
+
+      - name: Zip web build
+        run: cd build/web && zip -q -r ../StillLife-web.zip .
+
+      - name: Publish to the "latest" release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          notes="Built from ${GITHUB_REF_NAME} @ ${GITHUB_SHA::7} on $(date -u '+%Y-%m-%d %H:%M UTC'). Download StillLife-windows.zip, unzip, run StillLife.exe."
+          gh release delete latest --yes --cleanup-tag || true
+          gh release create latest build/StillLife-windows.zip build/StillLife-web.zip \
+            --title "Latest playable build" --notes "$notes" --prerelease --target "$GITHUB_SHA"
