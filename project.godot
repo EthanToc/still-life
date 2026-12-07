@@ -53,6 +53,14 @@ dark_adapt={
 "type": "float",
 "value": 0.0
 }
+grass_push_a={
+"type": "vec4",
+"value": Vector4(0, -100, 0, 0)
+}
+grass_push_b={
+"type": "vec4",
+"value": Vector4(0, -100, 0, 0)
+}
 
 [rendering]
 

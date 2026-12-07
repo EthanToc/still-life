@@ -11,6 +11,7 @@ var fold_only := false
 var kit_only: Array = []
 var ribs_only := false
 var glow_only := false
+var outdoor_only := false
 
 
 func _ready() -> void:
@@ -20,6 +21,8 @@ func _ready() -> void:
 			out = a.substr(6)
 		elif a == "--glow":
 			glow_only = true
+		elif a == "--outdoor":
+			outdoor_only = true
 		elif a == "--ribs":
 			ribs_only = true
 		elif a.begins_with("--kit="):
@@ -38,6 +41,10 @@ func _ready() -> void:
 	body = CreatureBody.new()
 	c.world.add_child(body)
 	_flesh()
+	if outdoor_only:
+		await _outdoor()
+		get_tree().quit()
+		return
 	if glow_only:
 		await _glow()
 		get_tree().quit()
@@ -87,7 +94,7 @@ func _ready() -> void:
 	await _view(Vector3(0.7, 0.05, -7.0), "10_plant_disguise_end_of_hall", true)
 	# --- the kit: every disguise in the lit living room, torch on
 	c._set_power(true)
-	await _kit(["lamp", "plant", "coat_rack", "armchair", "laundry", "hay_bale", "feed_sack", "covered_table"])
+	await _kit(["lamp", "plant", "coat_rack", "armchair", "laundry", "hay_bale", "feed_sack", "covered_table", "scarecrow", "tarp"])
 	await _fold_frames()
 	get_tree().quit()
 
@@ -101,7 +108,7 @@ func _kit(kinds: Array) -> void:
 		await _place(Vector3(1.5, 0, -26.0), yaw)
 		var f := Vector3(sin(yaw), 0, cos(yaw))
 		var sd := Vector3(cos(yaw), 0, -sin(yaw))
-		var low: bool = k in ["hay_bale", "feed_sack", "laundry", "covered_table", "armchair", "hide_corner", "hide_under"]
+		var low: bool = k in ["hay_bale", "feed_sack", "laundry", "covered_table", "armchair", "hide_corner", "hide_under", "tarp"]
 		var h := 0.45 if low else 1.25
 		var dist := 1.9 if low else 2.8
 		await _view(body.global_position + f * dist + Vector3(0, 0.05, 0), "kit_front_" + k, true, 0.2, null, h)
@@ -234,3 +241,40 @@ func _view(pos: Vector3, name: String, torch: bool, wait := 0.3, yaw = null, aim
 	await get_tree().create_timer(wait).timeout
 	await RenderingServer.frame_post_draw
 	get_tree().root.get_texture().get_image().save_png("%s/%s.png" % [out, name])
+
+
+## `--outdoor`: the outdoor disguises beside the real things they copy
+## (scarecrow behind the barn, tarp by the woodshed), then frames of it
+## creeping crouched through the tall grass by the west hedge (grass_NN).
+func _outdoor() -> void:
+	# a work light over each pair, so the comparison reads
+	var lamp := OmniLight3D.new()
+	lamp.omni_range = 7.0
+	lamp.light_energy = 1.6
+	c.world.add_child(lamp)
+	for k in [["scarecrow", Vector3(-7.0, 0, -31.0), Vector3(-8.0, 3.2, -29.0), Vector3(-7.6, 0.05, -25.6), 1.3],
+			["tarp", Vector3(14.6, 0, -22.8), Vector3(13.0, 2.5, -22.0), Vector3(11.6, 0.05, -21.4), 0.3]]:
+		_skin(k[0])
+		body.apply(Poses.get_pose(k[0]))
+		await _place(k[1], -0.15 if k[0] == "scarecrow" else -PI * 0.5)
+		lamp.global_position = k[2]
+		await _view(k[3], "out_%s_beside_real" % k[0], true, 0.3, null, k[4])
+		# aim between the two: the camera looks at the creature, nudge it
+		var p: Player = c.player
+		p.yaw += -0.2 if k[0] == "scarecrow" else 0.3
+		await get_tree().create_timer(0.2).timeout
+		await RenderingServer.frame_post_draw
+		get_tree().root.get_texture().get_image().save_png("%s/out_%s_pair.png" % [out, k[0]])
+	lamp.queue_free()
+	# creeping through the grass: crouched in its own skin, torch on it
+	_flesh()
+	var a := Vector3(-19.4, 0, -12.0)
+	var b := Vector3(-19.2, 0, -22.0)
+	var eye := Vector3(-14.5, 0.05, -15.0)
+	for i in 70:
+		var u := i / 69.0
+		var pos := a.lerp(b, u)
+		body.apply(Poses.gather())
+		await _place(pos, PI)
+		Grass.push(1, pos, 1.0)
+		await _view(eye, "grass_%02d" % i, i % 30 < 18, 0.0, null, 0.5)

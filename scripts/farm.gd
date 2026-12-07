@@ -70,6 +70,7 @@ static func build(r: Node3D) -> Dictionary:
 	f._bulkhead()
 	f._tunnel()
 	f._yard_cover()
+	f._outdoor()
 	f._dressing()
 	f._creature_data()
 	return f.info
@@ -1113,6 +1114,65 @@ func _yard_cover() -> void:
 	Props.box(root, Vector3(1.2, 1.2, 0.02), Vector3(-9.6, 1.35, 3.0), m("sheet"))
 
 
+# ------------------------------------------------------------ outside: things it can be
+
+## Out in the yard it needs things its own size to stand in for: a real one
+## of each with an empty place beside it (see the spots in _creature_data).
+## Scarecrows in the corner of the field beside the barn and by the coop, hay bales
+## and feed sacks either side of the barn door, tarps over a woodpile and
+## the tractor's engine. And tall winter grass along the hedges, behind the
+## barn and round the coop, that parts round anything moving through it.
+func _outdoor() -> void:
+	_scarecrow(Vector3(-9.0, 0, -33.8), 0.2)
+	_scarecrow(Vector3(-17.5, 0, -21.0), 0.3)
+	for b in [Vector3(3.0, 0.25, -21.65), Vector3(3.0, 0.75, -21.65), Vector3(4.2, 0.25, -21.65)]:
+		boxc(Vector3(1.1, 0.5, 0.5), b, "hay")
+	for x in [-2.4, -3.0]:
+		var sk := Props.sphere(root, 0.27, Vector3(x, 0.36, -21.6), m("burlap"), 0.72)
+		sk.scale = Vector3(1.0, 1.0, 0.8)
+		Props.collider(root, Vector3(0.5, 0.7, 0.45), Vector3(x, 0.35, -21.6))
+	_tarp_pile(Vector3(14.6, 0, -24.6), 0.0)
+	_tarp_pile(Vector3(16.4, 0, -13.2), 0.5)
+	for r in [[-20.6, -33.0, -17.5, 10.0], [18.6, -33.0, 20.6, 10.0], [-8.0, -34.8, 8.0, -32.4],
+			[-17.5, -30.5, -8.5, -27.5], [-10.5, -27.5, -8.5, -22.0], [13.5, -34.8, 18.6, -27.5], [-16.0, 6.0, -12.0, 12.0]]:
+		Grass.patch(root, r[0], r[1], r[2], r[3], 0.0, 2.6, int(absf(r[0] * 7.0 + r[1])) + 1)
+
+
+## A scarecrow on its post: old trousers round the post, a stuffed coat on a
+## crossbar, sacking head, straw hat, straw hands. The creature's version
+## is the same size and shape (Poses.scarecrow).
+func _scarecrow(pos: Vector3, yaw: float) -> void:
+	var n := Node3D.new()
+	root.add_child(n)
+	n.position = pos
+	n.rotation.y = yaw
+	Props.box(n, Vector3(0.09, 2.0, 0.09), Vector3(0, 1.0, -0.02), m("wood"))
+	for sx in [-1.0, 1.0]:
+		Props.box(n, Vector3(0.09, 1.1, 0.1), Vector3(sx * 0.055, 0.62, 0.02), m("coat"))
+	Props.box(n, Vector3(0.42, 0.72, 0.24), Vector3(0, 1.55, 0), m("coat"))
+	Props.box(n, Vector3(0.5, 0.5, 0.04), Vector3(0, 1.1, -0.13), m("coat"), Vector3(0.15, 0, 0))
+	Props.box(n, Vector3(2.2, 0.13, 0.13), Vector3(0, 1.88, 0), m("coat"))
+	for sx in [-1.0, 1.0]:
+		Props.box(n, Vector3(0.08, 0.22, 0.08), Vector3(sx * 1.12, 1.74, 0), m("hay"))
+	Props.sphere(n, 0.13, Vector3(0.03, 2.02, 0.12), m("burlap"))
+	Props.cyl(n, 0.3, 0.3, 0.03, Vector3(0.03, 2.13, 0.1), m("wicker"), 12)
+	Props.cyl(n, 0.13, 0.15, 0.14, Vector3(0.03, 2.21, 0.1), m("wicker"), 10)
+	Props.collider(n, Vector3(0.3, 2.2, 0.3), Vector3(0, 1.1, 0))
+
+
+## A heap under a tarpaulin: a low block with two humps.
+func _tarp_pile(pos: Vector3, yaw: float) -> void:
+	var n := Node3D.new()
+	root.add_child(n)
+	n.position = pos
+	n.rotation.y = yaw
+	Props.box(n, Vector3(1.3, 0.4, 0.78), Vector3(-0.08, 0.2, 0), m("tarp"))
+	for h in [[0.22, 0.42, 0.32], [-0.4, 0.36, 0.3]]:
+		var s := Props.sphere(n, 0.42, Vector3(h[0], 0.12, 0), m("tarp"), 0.5)
+		s.scale = Vector3(1.0, h[1] / 0.42 * 1.4, h[2] / 0.42 * 1.25)
+	Props.collider(n, Vector3(1.4, 0.6, 0.85), Vector3(-0.08, 0.3, 0))
+
+
 # ------------------------------------------------------------ for the creature
 
 func _p(id: String, x: float, y: float, z: float) -> void:
@@ -1231,8 +1291,22 @@ func _creature_data() -> void:
 	_spot("yard", Vector3(-11.0, 0, 3.4), ["laundry"], Vector3(-11.0, 0, 8.0))
 	_spot("yard", Vector3(11.0, 0, -23.6), ["hide_corner"], Vector3(11.0, 0, -19.0))
 	_spot("yard", Vector3(-4.5, 0, -16.9), ["hide_door"], Vector3(-4.5, 0, -22.0))
+	# outside: a free place beside each real thing it can stand in for
+	_spot("yard", Vector3(-7.0, 0, -31.0), ["scarecrow"], Vector3(-8.0, 0, -25.0))
+	_spot("yard", Vector3(-9.5, 0, -20.5), ["scarecrow"], Vector3(-11.0, 0, -15.0))
+	_spot("yard", Vector3(5.4, 0, -21.5), ["hay_bale"], Vector3(3.0, 0, -17.0))
+	_spot("yard", Vector3(-3.7, 0, -21.6), ["feed_sack"], Vector3(-1.0, 0, -18.0))
+	_spot("yard", Vector3(14.6, 0, -22.8), ["tarp"], Vector3(12.0, 0, -19.0))
+	_spot("yard", Vector3(16.8, 0, -16.8), ["tarp"], Vector3(12.0, 0, -18.0))
+	# crouched down in the tall grass, in its own skin
+	_spot("yard", Vector3(-19.4, 0, -24.0), ["hide_corner"], Vector3(-12.0, 0, -24.0))
+	_spot("yard", Vector3(5.5, 0, -33.6), ["hide_corner"], Vector3(0.0, 0, -33.6))
+	_spot("yard", Vector3(19.6, 0, -8.0), ["hide_corner"], Vector3(14.0, 0, -10.0))
+	_spot("yard", Vector3(-9.5, 0, -25.0), ["hide_corner"], Vector3(-6.0, 0, -20.0))
 	# --- where the player can hide (for when the hunt comes to the farm)
 	for h in [["pantry_cupboard", "pantry", Vector3(5.55, 0, -12.45)], ["back_wardrobe", "back_bedroom", Vector3(-2.2, U, -16.8)],
 			["back_bed", "back_bedroom", Vector3(-4.6, U, -16.0)], ["woodpile", "woodshed", Vector3(11.0, 0, -25.3)],
-			["coop", "coop", Vector3(-13.0, 0, -25.5)], ["casey_closet", "casey", Vector3(-3.4, U, -5.6)]]:
+			["coop", "coop", Vector3(-13.0, 0, -25.5)], ["casey_closet", "casey", Vector3(-3.4, U, -5.6)],
+			["grass_west", "yard", Vector3(-19.0, 0, -15.0)], ["grass_barn", "yard", Vector3(-1.0, 0, -33.6)],
+			["grass_east", "yard", Vector3(19.6, 0, -20.0)], ["grass_coop", "yard", Vector3(-13.0, 0, -29.0)]]:
 		info.hides.append({"id": h[0], "room": h[1], "pos": h[2]})

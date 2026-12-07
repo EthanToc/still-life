@@ -373,6 +373,13 @@ func _make_proxy(kind: String) -> Node3D:
 			_shadow_mesh(n, _ball_m(Vector3(0.3, 0.38, 0.3)), Vector3(0, 0.36, 0))
 		"covered_table":
 			_shadow_mesh(n, _box_m(Vector3(0.7, 0.04, 0.55)), Vector3(0, 0.68, 0))
+		"scarecrow":
+			_shadow_mesh(n, _cyl_m(0.06, 0.06, 1.2), Vector3(0, 0.6, 0))
+			_shadow_mesh(n, _box_m(Vector3(0.4, 0.7, 0.22)), Vector3(0, 1.55, 0))
+			_shadow_mesh(n, _box_m(Vector3(2.3, 0.12, 0.12)), Vector3(0, 1.9, 0))
+			_shadow_mesh(n, _cyl_m(0.3, 0.3, 0.05), Vector3(0, 2.1, 0.1))
+		"tarp":
+			_shadow_mesh(n, _ball_m(Vector3(0.7, 0.3, 0.4)), Vector3(-0.08, 0.2, 0))
 			_shadow_mesh(n, _cyl_m(0.38, 0.42, 0.66), Vector3(0, 0.34, 0))
 		_:
 			# wall light, lure, hiding: nothing it pretends to be throws much
@@ -380,7 +387,7 @@ func _make_proxy(kind: String) -> Node3D:
 			return null
 	# a bit inside its own skin, so the stand-in never shades the surface
 	# you actually see (low, soft things most of all)
-	n.scale = Vector3.ONE * (0.92 if kind in ["lamp", "lamp_lit", "plant", "coat_rack"] else 0.8)
+	n.scale = Vector3.ONE * (0.92 if kind in ["lamp", "lamp_lit", "plant", "coat_rack", "scarecrow"] else 0.8)
 	return n
 
 

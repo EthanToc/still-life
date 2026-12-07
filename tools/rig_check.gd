@@ -4,7 +4,7 @@ extends SceneTree
 ## Checks every pose and every frame (60 fps) of every fold and unfold
 ## against RigRules. Prints each break and exits 1 if there are any.
 
-const DISGUISES := ["lamp", "plant", "coat_rack", "armchair", "laundry", "hay_bale", "feed_sack", "covered_table", "lamp_lit", "wall_light", "lure"]
+const DISGUISES := ["lamp", "plant", "coat_rack", "armchair", "laundry", "hay_bale", "feed_sack", "covered_table", "scarecrow", "tarp", "lamp_lit", "wall_light", "lure"]
 
 
 func _init() -> void:

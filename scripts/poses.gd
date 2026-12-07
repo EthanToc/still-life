@@ -310,7 +310,7 @@ static func gather() -> Dictionary:
 ## The crouch it goes through on the way into `kind`, or {} if it folds
 ## straight into it standing up.
 static func gather_for(kind: String) -> Dictionary:
-	if kind in ["hay_bale", "feed_sack", "covered_table", "laundry", "armchair", "lure"]:
+	if kind in ["hay_bale", "feed_sack", "covered_table", "laundry", "armchair", "lure", "tarp"]:
 		return gather()
 	return {}
 
@@ -337,6 +337,8 @@ static func get_pose(kind: String) -> Dictionary:
 		"hay_bale": return hay_bale()
 		"feed_sack": return feed_sack()
 		"covered_table": return covered_table()
+		"scarecrow": return scarecrow()
+		"tarp": return tarp()
 		"hide_corner": return hide_corner()
 		"hide_door": return hide_door()
 		"hide_under": return hide_under()
@@ -364,8 +366,13 @@ static func skin(kind: String) -> Dictionary:
 		"laundry":
 			return {"torso": "sheet", "spine": "sheet", "limbs": "fabric_red", "hands": "fabric_red",
 				"head": "sheet", "ribs": "sheet", "web": "sheet", "sacs": "sheet", "sheet": "sheet"}
-		"hay_bale", "feed_sack", "covered_table":
-			var mat: String = {"hay_bale": "hay", "feed_sack": "burlap", "covered_table": "tablecloth"}[kind]
+		"scarecrow":
+			# old coat over the trunk and arms, sacking head under a straw
+			# hat (the frill), straw for hands, legs the colour of the post
+			return {"torso": "coat", "spine": "coat", "limbs": "coat", "hands": "hay",
+				"head": "burlap", "ribs": "coat", "web": "coat", "mane": "wicker", "quills": "hay", "sacs": "coat"}
+		"hay_bale", "feed_sack", "covered_table", "tarp":
+			var mat: String = {"hay_bale": "hay", "feed_sack": "burlap", "covered_table": "tablecloth", "tarp": "tarp"}[kind]
 			var d := {}
 			for r in ["torso", "spine", "limbs", "hands", "head", "ribs", "web", "mane", "quills", "sacs", "sheet"]:
 				d[r] = mat
@@ -721,6 +728,65 @@ static func covered_table() -> Dictionary:
 	return p
 
 
+## Scarecrow out in the field: bolt upright like the lamp, legs pressed
+## together into the post, arms straight out from the shoulders along an
+## invisible crossbar with the hands hanging limp off the ends, head hung
+## forward on its chest. The ribs fold down its back and the web hangs off
+## them as the tails of an old coat; the frill opens flat round the skull
+## as the brim of a hat; the belly bladder fills the coat out like stuffing.
+## It barely has to fold: it's the one thing outside already its shape.
+static func scarecrow() -> Dictionary:
+	var pelvis := Vector3(0, 1.2, 0)
+	var spine := _chain(pelvis, [Vector3.UP, Vector3(0, 1, 0.04), Vector3(0, 1, 0.08)], SPINE)
+	var p := _base(spine, [Vector3(0, 1, 0.35), Vector3(0, -0.3, 1)])
+	p.head_dir = Vector3(0.12, -0.75, 0.65).normalized()
+	p.head_up = Vector3(0, 0.65, 0.75).normalized()
+	p.chest_r = Vector3(0.15, 0.2, 0.1)
+	p.chest_fwd = Vector3(0, -0.1, 1)
+	p.jaw = 0.05
+	var chest: Vector3 = spine[3]
+	var legs := []
+	var arms := []
+	for s in [-1.0, 1.0]:
+		legs.append(leg(pelvis + Vector3(s * 0.04, -0.03, 0), Vector3(s * 0.04, 0.05, 0.02), Vector3(0, 0, 1), Vector3(s * 0.15, -0.35, 1)))
+		var sh := chest + Vector3(s * 0.2, -0.02, -0.04)
+		# one arm droops a little lower than the other, like a stuffed sleeve
+		var wrist := sh + Vector3(s * 1.06, -0.08 - (0.07 if s > 0 else 0.0), 0.02)
+		arms.append(arm(sh, wrist, Vector3(0, -1, -0.3), Vector3(s * 0.15, -1, 0.05)))
+	p.legs = legs
+	p.arms = arms
+	p.spread = [0.25, 0.2]
+	p.curl = [0.45, 0.6]
+	p.cloak = _cloak_folded(0.25)
+	p.cloak_len = 0.8
+	p.cloak_o = chest + Vector3(0, -0.04, -0.12)
+	p.web_reach = 1.0
+	p.web_sag = 0.35
+	p.rib_curl = 0.0
+	p.mane = 1.0
+	p.mane_ang = 1.35
+	p.mane_len = 0.2
+	_sac(p, 0, CreatureBody.sac_anchor(p, 0) + Vector3(0, 0.1, 0.06), Vector3(0.16, 0.2, 0.1))
+	p.sac_box = 0.0
+	return p
+
+
+## A tarpaulin thrown over a woodpile or a machine: curled low like the
+## laundry pile but longer, both big bladders blown up into two uneven
+## humps, the skin pulled over the lot and hanging stiff at the edges.
+static func tarp() -> Dictionary:
+	var p := _curled()
+	_sac(p, 0, Vector3(0.22, 0.27, 0.04), Vector3(0.42, 0.27, 0.32))
+	_sac(p, 1, Vector3(-0.4, 0.22, -0.04), Vector3(0.4, 0.22, 0.3))
+	_tuck_arms(p, Vector3(0.1, 0.2, 0.0))
+	p.sac_box = 0.45
+	p.sheet = 1.0
+	p.sheet_box = [Vector3(-0.78, 0, -0.42), Vector3(0.62, 0, 0.42)]
+	p.sheet_drop = 1.0
+	p.sheet_ragged = 0.25
+	return p
+
+
 # ------------------------------------------------------------ the mantle
 
 ## How it carries the six back ribs, like a peacock with its tail:
@@ -946,6 +1012,8 @@ const FOOTPRINT := {
 	"coat_rack": [Vector3(0.6, 2.0, 0.5), Vector3(0, 1.0, 0)],
 	"armchair": [Vector3(0.95, 1.0, 0.85), Vector3(0, 0.5, -0.05)],
 	"laundry": [Vector3(0.9, 0.5, 0.8), Vector3(0, 0.25, 0)],
+	"scarecrow": [Vector3(0.45, 2.1, 0.4), Vector3(0, 1.05, 0)],
+	"tarp": [Vector3(1.4, 0.6, 0.85), Vector3(-0.08, 0.3, 0)],
 	"hide_corner": [Vector3(0.7, 1.0, 0.7), Vector3(0, 0.5, 0.05)],
 	"hide_door": [Vector3(0.6, 2.0, 0.4), Vector3(0, 1.0, -0.1)],
 	"hide_under": [Vector3(0.9, 0.2, 1.4), Vector3(0, 0.1, -0.3)],

@@ -27,8 +27,8 @@ var rib_i := -1     # -1 = the form's own way of carrying the ribs
 var sect_i := 0
 var quick := false
 const TRUE_FORMS := ["standing", "walking", "listening"]
-const FORMS := ["standing", "walking", "listening", "rearing", "lamp", "plant", "coat_rack", "armchair", "laundry", "hay_bale", "feed_sack", "covered_table", "hide_corner", "hide_door", "hide_under", "lamp_lit", "wall_light", "lure"]
-const DISGUISES := ["lamp", "plant", "coat_rack", "armchair", "laundry", "hay_bale", "feed_sack", "covered_table", "lamp_lit", "wall_light", "lure"]
+const FORMS := ["standing", "walking", "listening", "rearing", "lamp", "plant", "coat_rack", "armchair", "laundry", "hay_bale", "feed_sack", "covered_table", "scarecrow", "tarp", "hide_corner", "hide_door", "hide_under", "lamp_lit", "wall_light", "lure"]
+const DISGUISES := ["lamp", "plant", "coat_rack", "armchair", "laundry", "hay_bale", "feed_sack", "covered_table", "scarecrow", "tarp", "lamp_lit", "wall_light", "lure"]
 
 
 func _ready() -> void:

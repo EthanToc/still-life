@@ -187,6 +187,7 @@ func _process(delta: float) -> void:
 	env.fog_light_color = env.background_color
 	env.ambient_light_energy = lerpf(0.1, 0.0, night)
 	_adapt_eyes(delta)
+	Grass.push(0, player.global_position)
 	if player.battery < 0.15 and player.light_on and not _low_warned:
 		_low_warned = true
 		ui.say("The torch is going yellow. R to change the battery, if you have one." if batteries > 0 else "The torch is going yellow. You need batteries.", 3.5)
