@@ -60,6 +60,46 @@ func _eyes() -> void:
 func _run() -> void:
 	await get_tree().create_timer(5.0).timeout
 	var p: Player = c.player
+	if "--chaserun" in OS.get_cmdline_user_args():
+		# you run across the yard, looking back over your shoulder at it
+		c.ui.visible = false
+		c.t = 999.0
+		var fx: Node = null
+		for n in c.get_children():
+			if n.get_script() == load("res://scripts/chase_fx.gd"):
+				fx = n
+		await _at(Vector3(-9.0, 0.05, 6.0), -PI * 0.5)
+		p.light_on = true
+		fx._arm()
+		fx._start("chase")
+		var me := Vector3(-9.0, 0.05, 6.0)
+		var side: Camera3D = null
+		if "--side" in OS.get_cmdline_user_args():
+			# a camera off to its flank, to see the run's bend and stride
+			side = Camera3D.new()
+			side.fov = 50.0
+			c.world.add_child(side)
+			side.make_current()
+			var lamp := OmniLight3D.new()
+			lamp.omni_range = 9.0
+			lamp.light_energy = 2.5
+			side.add_child(lamp)
+		for k in 48:
+			for i in 6:
+				me.x += 3.4 / 60.0
+				p.global_position = me
+				await get_tree().physics_frame
+			var b: Vector3 = fx.body.global_position
+			p.yaw = atan2(-(b.x - me.x), -(b.z - me.z))
+			p.pitch = -0.05
+			p._snap_flashlight()
+			if side:
+				side.global_position = b + Vector3(0.0, 1.2, 3.6)
+				side.look_at(b + Vector3(0.0, 1.1, 0.0))
+			if k % 4 == 3:
+				await _shot("chaserun_%02d" % k, 0.0)
+		get_tree().quit()
+		return
 	if "--chaseeyes" in OS.get_cmdline_user_args():
 		c.ui.visible = false
 		c.night = 1.0

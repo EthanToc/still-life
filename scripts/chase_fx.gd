@@ -98,7 +98,11 @@ var _smear := 0.0
 var _drone_db := -80.0
 
 var body: CreatureBody
-var _gait := 0.0
+var _spd := 0.0
+var _last_spot := Vector3.INF
+## The same body motion the real creature runs on (Mimic._animate_gait):
+## springs, planted feet, hands on walls, ducking through doorways.
+var motion: CreatureMotion
 
 var viewer          # the F3/F4 creature viewer, if it's in the scene
 var voice_pick := 0 # index into VOICE_MODES for the viewer creature
@@ -199,6 +203,7 @@ func _arm() -> void:
 	body.visible = false
 	c.world.add_child(body)
 	body.set_skin({})
+	motion = CreatureMotion.new(body)
 	for m in body.all_mats():
 		m.set_shader_parameter("flesh_cut", -10.0)
 
@@ -682,6 +687,9 @@ func _screen(delta: float) -> void:
 
 func _creature(delta: float) -> void:
 	if not (state in ["chase", "lunge"] and on.body):
+		if body.visible:
+			motion.snap(Poses.stand())   # next time it appears, it starts fresh
+			_last_spot = Vector3.INF
 		body.visible = false
 		return
 	var spot: Array = _behind(dist)
@@ -693,17 +701,19 @@ func _creature(delta: float) -> void:
 	if h.length() > 0.01:
 		body.rotation.y = atan2(h.x, h.z)
 	var l := Poses.life(st)
-	match mode:
-		"hunt":
-			_gait += delta * 1.2 / (0.32 * 4.0) * TAU * Poses.hitch(_gait)
-			body.apply(Poses.walk(_gait, 0.32, 0.1, l.x * 1.0, l.y * 0.5))
-		"stalk":
-			_gait += delta * 0.7 / (0.26 * 4.0) * TAU * Poses.hitch(_gait)
-			body.apply(Poses.walk(_gait, 0.26, 0.2, l.x * 0.3, l.y * 0.2))
-		_:
-			var spd := 2.6 + level * 1.5
-			_gait += delta * spd / (0.42 * 4.0) * TAU * Poses.hitch(_gait)
-			body.apply(Poses.walk(_gait, 0.42, 0.35, l.x * 0.4, l.y * 0.8))
+	# the game's own gait (CreatureMotion.walk_pose: the stride and forward
+	# lean for its speed) through the creature's springs, as Mimic runs.
+	# Here it rides your trail and closes the gap, so it can move faster than
+	# planted feet can step: the gait clock runs off how fast it's really
+	# going instead, so the legs always keep up with the ground.
+	var moved: float = (spot[0] - _last_spot).length() / maxf(delta, 0.001) if _last_spot != Vector3.INF else 0.0
+	_last_spot = spot[0]
+	var want := 1.2 if mode == "hunt" else (0.7 if mode == "stalk" else Mimic.CHASE_SPEED + level * 1.5)
+	_spd = lerpf(_spd, clampf(maxf(moved, want * 0.6), 0.0, 7.0), minf(delta * 4.0, 1.0))
+	var stride := CreatureMotion.stride_for(_spd)
+	motion.phase += delta * _spd / (stride * 4.0) * TAU * Poses.hitch(motion.phase)
+	var look: float = l.x * (1.0 if mode == "hunt" else 0.4)
+	motion.drive(delta, motion.walk_pose(_spd, look, l.y), 0.0, CreatureMotion.GAIT)
 
 
 # ------------------------------------------------------------ its voice

@@ -422,6 +422,11 @@ func _setup_sculpt() -> void:
 	if _skel == null:
 		_sculpt.queue_free()
 		return
+	# Godot 4.7's glTF import leaves the meshes' skeleton path empty, and an
+	# unbound mesh draws in its modelling pose whatever the bones do: bind
+	# every mesh to the skeleton by hand.
+	for mi in _sculpt_meshes:
+		(mi as MeshInstance3D).skeleton = (mi as MeshInstance3D).get_path_to(_skel)
 	var n: Node = _skel
 	while n != self:
 		_rel = (n as Node3D).transform * _rel
