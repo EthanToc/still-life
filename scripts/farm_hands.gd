@@ -20,6 +20,7 @@ static func build(c: Node, world: Node3D, info: Dictionary, all_open := false) -
 	_pockets(c, world)
 	_carry(world)
 	_barricades(world)
+	_hideaways(c, world)
 	for g in Grabbable.all:
 		g.noise = noise
 
@@ -206,3 +207,17 @@ static func _barricades(world: Node3D) -> void:
 	Barricade.make(world, Vector3(1.55, 0, -1.45), Vector3(1.55, 0, -2.5), PI * 0.5, _door_near(Vector3(1.2, 0, -2.5)), "the dresser")
 	# Orla's bedroom upstairs
 	Barricade.make(world, Vector3(-1.55, up, -8.9), Vector3(-1.55, up, -10.2), -PI * 0.5, _door_near(Vector3(-1.2, up, -10.2)), "the chest of drawers")
+
+
+## Wardrobes and closets you walk into and pull shut behind you: hidden
+## while you're inside with every door to, looking out through the crack.
+static func _hideaways(c: Node, world: Node3D) -> void:
+	var U := Farm.UP
+	# back bedroom: a deep old two-door wardrobe against the north wall
+	Hideaway.wardrobe(world, Vector3(-2.2, U, Farm.REAR + 1.0), Vector3(0, 0, 1), "back_wardrobe", 1.2, 0.9, 2.1)
+	# Casey's closet: a door on it now (its back is the false panel into Orla's)
+	Hideaway.closet(world, Vector3(-3.4, U, -5.27), Vector3(0, 0, 1), "casey_closet", 0.9, 0.62, 2.05, false)
+	for hw in Hideaway.all:
+		hw.player = c.player
+		hw.entered.connect(func(): c.player.set_walk_in(hw.id))
+		hw.left.connect(func(): if c.player.hidden == hw.id: c.player.set_walk_in(""))

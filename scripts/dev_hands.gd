@@ -86,6 +86,12 @@ func _run() -> void:
 	c.flags.gate_closed = true
 	if part == "" or part == "door":
 		await _door()
+	if part == "lean":
+		await _lean()
+	if part == "hide":
+		await _hide()
+	if part == "holdwalk":
+		await _holdwalk()
 	if part == "push":
 		await _push()
 	if part == "bar":
@@ -136,6 +142,91 @@ func _door() -> void:
 
 
 ## No hands: walk into the shut front door and lean it open with your body.
+## Alt + A / D: lean out round the hall doorway, then into a wall.
+func _lean() -> void:
+	await _at(Vector3(0.0, 0.05, -1.0), Vector3(0.0, 1.5, -5.0))
+	var alt := InputEventKey.new()
+	alt.physical_keycode = KEY_ALT
+	alt.keycode = KEY_ALT
+	alt.pressed = true
+	Input.parse_input_event(alt)
+	for dirn in ["move_left", "move_right"]:
+		Input.action_press(dirn)
+		await _frames(25)
+		print("lean %s: head x %.2f roll %.2f, moved to %s" % [dirn, p.head.position.x, p.head.rotation.z, p.global_position])
+		await RenderingServer.frame_post_draw
+		get_viewport().get_texture().get_image().save_png("/tmp/lean_%s.png" % dirn)
+		Input.action_release(dirn)
+		await _frames(20)
+	alt.pressed = false
+	Input.parse_input_event(alt)
+	# into a wall: stand 0.35 m off the hall's side wall and lean at it
+	await _at(Vector3(-0.85, 0.05, -1.0), Vector3(-0.85, 1.5, -5.0))
+	Input.parse_input_event(alt)
+	alt.pressed = true
+	Input.parse_input_event(alt)
+	Input.action_press("move_left")
+	await _frames(25)
+	print("lean into wall: head x %.2f" % p.head.position.x)
+	Input.action_release("move_left")
+	alt.pressed = false
+	Input.parse_input_event(alt)
+
+
+## Shut yourself in: the back bedroom wardrobe, then Casey's closet.
+func _hide() -> void:
+	for id in ["back_wardrobe", "casey_closet"]:
+		var hw: Hideaway = null
+		for x in Hideaway.all:
+			if x.id == id:
+				hw = x
+		var out := hw.global_basis.z
+		var front := hw.global_position
+		await _at(front + out * 1.4 + Vector3(0, 0.05, 0), front + Vector3(0, 1.2, 0))
+		await _frames(10)
+		for dr in hw.doors:
+			await _turn(dr.global_transform * Vector3(dr.width * 0.6, 1.05, 0), 12)
+			h._physics_process(0.0)
+			print(id, " E on: ", h.prompt_text(), " ", h.quick())
+			await _frames(30)
+		await _turn(front - out * 0.5 + Vector3(0, 1.3, 0), 10)
+		await _walk(front - out * (hw.depth * 0.6), 50)
+		print(id, " inside: ", hw.contains(p.global_position))
+		for dr in hw.doors:
+			await _turn(dr.global_transform * Vector3(dr.width * 0.45, 1.05, 0), 22)
+			h._physics_process(0.0)
+			print(id, " inside, hand on: ", h.prompt_text(), " ", h.press())
+			for i in 50:
+				if h.held != dr:
+					break
+				var v: Vector3 = dr.hand_point() - dr.global_position
+				v.y = 0.0
+				dr.drag(-(dr.swing * Vector3(v.z, 0, -v.x)).normalized() * 0.03, p.camera)
+				await get_tree().physics_frame
+			h.release()
+		await _turn(front + out * 3.0 + Vector3(0, 1.4, 0), 15)
+		await _frames(20)
+		await RenderingServer.frame_post_draw
+		get_viewport().get_texture().get_image().save_png("/tmp/hide_%s.png" % id)
+		print(id, " doors ", hw.doors.map(func(d): return snappedf(d.angle, 0.01)), " hidden=", p.hidden, " walk_in=", p.walk_in)
+
+
+## Hand on the front door, then just walk: in, it swings open ahead of you;
+## back, it follows you shut.
+func _holdwalk() -> void:
+	await _at(Vector3(0.15, 0.05, 1.2), Vector3(0.35, 1.0, 0.0))
+	await _frames(15)
+	h._physics_process(0.0)
+	print("holdwalk focus: ", h.prompt_text(), " ", h.press())
+	var door: PhysDoor = h.held
+	await _walk(Vector3(0.15, 0, 0.2), 40)
+	print("walked in holding it: angle %.2f held=%s" % [door.angle, door.held])
+	await _walk(Vector3(0.15, 0, 1.6), 60)
+	print("backed off holding it: angle %.2f held=%s" % [door.angle, door.held])
+	h.release()
+	await _frames(15)
+
+
 func _push() -> void:
 	await _at(Vector3(0.25, 0.05, 1.8), Vector3(0.25, 1.4, -2.0))
 	await _frames(20)

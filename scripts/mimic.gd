@@ -1121,6 +1121,13 @@ func _feel_hide(sure: bool) -> bool:
 	return false
 
 
+func _hideaway(id: String) -> Hideaway:
+	for hw in Hideaway.all:
+		if hw.id == id:
+			return hw
+	return null
+
+
 func _start_probe(h: Dictionary) -> void:
 	_probe = h
 	_probed[h.id] = true
@@ -1130,6 +1137,10 @@ func _start_probe(h: Dictionary) -> void:
 	var to: Vector3 = h.feel - global_position
 	_face = atan2(to.x, to.z)
 	motion.feel(h.feel, h.feel_n, PROBE_SECS)
+	# a wardrobe you walk into: it eases a door open and reaches in
+	var hw := _hideaway(h.id)
+	if hw != null:
+		hw.creature_peek(global_position)
 	if game.player.hidden == h.id and probes_on.get(h.id, 0) == 0:
 		game.hud.say("Hold C to hold your breath.", 2.5)
 
@@ -1147,6 +1158,11 @@ func _probe_tick(delta: float) -> void:
 		game.play_at(game.snd["cloth"], h.feel, -2.0)
 	var inside: bool = game.player.hidden == h.id
 	if inside:
+		# you've a hand on the door, holding it to: it feels the pull
+		var hwi := _hideaway(h.id)
+		if hwi != null and hwi.held_shut() and _probe_t > 0.6:
+			_end_probe(true)
+			return
 		if game.player.holding:
 			_probe_held += delta
 		# a gasp or the torch, and it has you
@@ -1172,6 +1188,9 @@ func _end_probe(got_you: bool) -> void:
 		_strike_t = 1.0
 		return
 	# nothing. It pulls its hand back, slowly, and moves on.
+	var hw := _hideaway(h.id)
+	if hw != null:
+		hw.creature_release()
 	game.suspicion[h.id] = minf(game.suspicion.get(h.id, 0.0), 0.15)
 	listen_t = randf_range(0.8, 1.4)
 	_pick_goal()

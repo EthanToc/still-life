@@ -35,6 +35,7 @@ var _pitch := 1.0
 var strain := 0.0            # 0..1: how hard something is pushing on it now
 var opened_by_it := false    # last opened by the creature (a trace)
 var _auto := -1.0            # E: swinging itself to this angle (-1 = no)
+var _auto_w := 0.0           # how fast (0 = the E speed)
 var _slice: BoxShape3D
 var bar = null               # a Barricade that can be dragged across it
 
@@ -134,6 +135,12 @@ func prompt() -> String:
 	return ("Open " if angle < 0.25 else "Close ") + label
 
 
+## Swing itself to `to` at `speed` rad/s (the creature's slow hand).
+func ease_to(to: float, speed: float) -> void:
+	_auto = clampf(to, 0.0, _limit())
+	_auto_w = speed
+
+
 ## The leaf's free edge, in the world.
 func tip() -> Vector3:
 	return global_transform * Vector3(width, 0, 0)
@@ -170,6 +177,7 @@ func drag(move: Vector3, _cam: Camera3D) -> void:
 ## ordinary pace, and the hinges creak for the creature to hear. Dragging
 ## it by hand is the quiet way.
 func quick(_cam: Camera3D) -> void:
+	_auto_w = 0.0
 	_auto = minf(max_open, _limit()) * 0.92 if angle < 0.35 else 0.0
 
 
@@ -219,7 +227,7 @@ func _physics_process(delta: float) -> void:
 		w += _shove * 0.3
 	elif _auto >= 0.0:
 		var to := _auto - angle
-		w = signf(to) * (1.4 if small else 1.8)
+		w = signf(to) * (_auto_w if _auto_w > 0.0 else (1.4 if small else 1.8))
 		if absf(to) < 0.04 or (_auto > 0.0 and angle >= _limit() - 0.01):
 			_auto = -1.0
 			w = signf(to) * 0.3

@@ -220,7 +220,7 @@ func _ready() -> void:
 		"You're house-sitting for Mrs Penner. She left a list.\n" +
 		"Something here pretends to be furniture. It can't move\n" +
 		"while you can see it. If a thing is gone, or one too many...\n\n" +
-		"WASD move  Shift run  C creep  E use  F light  Tab list\n" +
+		"WASD move  Shift run  C/Ctrl crouch  E use  F light  Tab list\n" +
 		"Click or Q: overcharge the light (last resort)\n\n" +
 		"Click to begin" + ("\n(It remembers you. Backspace to make it forget.)" if not brain.unlocks.is_empty() else ""))
 
@@ -228,6 +228,8 @@ func _ready() -> void:
 		add_child(preload("res://scripts/dev_shots.gd").new())
 	if "--doordemo" in OS.get_cmdline_user_args():
 		add_child(load("res://scripts/dev_door.gd").new())
+	if "--wardrobedemo" in OS.get_cmdline_user_args():
+		add_child(load("res://scripts/dev_wardrobe.gd").new())
 	for a in OS.get_cmdline_user_args():
 		if a.begins_with("--motion="):
 			add_child(load("res://scripts/dev_motion.gd").new())
@@ -565,7 +567,7 @@ func _near_task() -> String:
 func interact() -> void:
 	if state != PLAYING:
 		return
-	if player.hidden != "":
+	if player.hidden != "" and not player.walk_in:
 		_unhide()
 		return
 	var eye := player.camera.global_position
@@ -648,7 +650,7 @@ func _update_hud() -> void:
 			prompt = "[E] reset the breaker"
 		elif _near_switch() != null:
 			prompt = "[E] light switch"
-		elif player.hidden != "":
+		elif player.hidden != "" and not player.walk_in:
 			prompt = "[E] get out"
 		elif _near_hide() != null:
 			prompt = _near_hide().prompt
@@ -677,6 +679,12 @@ func _hands_setup(world: Node3D) -> void:
 		var hinge := Vector3(d[0], 0.005, d[1] - House.GAP * 0.5)
 		var door := PhysDoor.make(world, hinge, Vector3(0, 0, 1), House.GAP - 0.04, 2.07, d[2], wood, 1.5)
 		door.noise = make_sound
+	for hw in Hideaway.all:
+		hw.player = player
+		for d in hw.doors:
+			d.noise = make_sound
+		hw.entered.connect(_shut_in.bind(hw.id))
+		hw.left.connect(func(): if player.walk_in and player.hidden == hw.id: player.set_walk_in(""))
 	for n in world.get_children():
 		if n is Node3D and n.get_meta("prop", "") == "coat_rack":
 			var coat: Node3D = null
@@ -1167,6 +1175,8 @@ func trusted_noise() -> Dictionary:
 
 func _near_hide():
 	for h in hides:
+		if h.get("walk_in", false):
+			continue
 		if flat_dist(player.global_position, h.enter) < 0.9:
 			return h
 	return null
@@ -1184,7 +1194,19 @@ func _hide(h: Dictionary) -> void:
 	make_sound(h.eye, 4.0, "creak")
 
 
+## Shut yourself in a wardrobe (walk-in hiding, no teleport).
+func _shut_in(id: String) -> void:
+	for m in mimics:
+		if m.state in [Mimic.State.HUNTING, Mimic.State.CHASING] and mimic_sees_player(m):
+			suspect(id, 1.0)
+	brain.on_trick("hide_" + id)
+	player.set_walk_in(id)
+
+
 func _unhide() -> void:
+	if player.walk_in:
+		player.set_walk_in("")
+		return
 	for h in hides:
 		if h.id == player.hidden:
 			player.unhide(h.enter)
@@ -1205,7 +1227,13 @@ func on_found_hiding(m: Mimic) -> void:
 	if state != PLAYING:
 		return
 	var h = hide_by_id(player.hidden)
-	if h != null:
+	if h != null and player.walk_in:
+		# it tears the doors open on you
+		for hw in Hideaway.all:
+			if hw.id == h.id:
+				hw.burst_open()
+		player.set_walk_in("")
+	elif h != null:
 		player.unhide(h.enter)
 	hud.set_hiding("")
 	caught_by = m.kind

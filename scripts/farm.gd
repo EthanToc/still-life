@@ -1139,8 +1139,7 @@ func _rear_wing() -> void:
 	Props.box(root, Vector3(12.6, 0.12, z1 - z0 + 0.3), Vector3(0, y + H + 0.26, zc - 0.15), m("roof"))
 	# back bedroom: a stripped bed, a wardrobe, a lamp, a chair
 	prop("bed", Vector3(-4.6, y, -16.0))
-	boxc(Vector3(1.2, 2.0, 0.6), Vector3(-2.2, y + 1.0, z0 + 0.4), "wood_dark")
-	inter("back_wardrobe", Vector3(-2.2, y + 1.2, z0 + 0.8), "A wardrobe")
+	# (the wardrobe is a walk-in Hideaway, built by FarmHands: you can shut yourself in)
 	prop("lamp", Vector3(-5.5, y, -12.6))
 	_chair(Vector3(-2.4, y, -13.6), -PI * 0.5)
 	# eaves storage: boxes, an armchair under a sheet, the crawl panel in the

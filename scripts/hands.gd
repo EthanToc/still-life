@@ -159,10 +159,15 @@ func _physics_process(_delta: float) -> void:
 		elif held.hand_point().distance_to(player.camera.global_position) > REACH + 0.7:
 			# walked off, or it pulled away from you
 			release()
+		elif held is PhysDoor and not held.small:
+			# your hand goes where you go: walk into it to push it open, back
+			# off to pull it after you (the door weighs next to nothing)
+			var v: Vector3 = player.velocity
+			held.drag(Vector3(v.x, 0.0, v.z) * _delta, player.camera)
 		return
 	focus = null
 	focus_mimic = null
-	if not player.enabled or player.hidden != "":
+	if not player.enabled or (player.hidden != "" and not player.walk_in):
 		return
 	var cam := player.camera
 	var from := cam.global_position
