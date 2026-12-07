@@ -88,6 +88,8 @@ func _run() -> void:
 		await _door()
 	if part == "push":
 		await _push()
+	if part == "bar":
+		await _bar()
 	if part == "" or part == "drawer":
 		await _drawer()
 	if part == "" or part == "coat":
@@ -135,6 +137,36 @@ func _push() -> void:
 	await _frames(20)
 	await _walk(Vector3(0.25, 0, -1.8), 110)
 	print("pushed through to ", p.global_position)
+	await _frames(20)
+
+
+## Shut the living room door, drag the dresser across it, then try the door
+## from the hall: it opens a finger's width and hits the furniture.
+func _bar() -> void:
+	var bc: Barricade = null
+	for g in Grabbable.all:
+		if g is Barricade and g.label == "the dresser":
+			bc = g
+	bc.door.angle = 0.0
+	bc.door._apply()
+	await _at(Vector3(2.6, 0.05, -1.7), bc.global_position + Vector3(0, 0.7, 0))
+	await _frames(20)
+	h._physics_process(0.0)
+	print("bar focus ", h.prompt_text())
+	h.press()
+	# push it along its track toward the doorway
+	var axis := (bc.b - bc.a).normalized()
+	for i in 220:
+		bc.drag(axis * 0.02, p.camera)
+		await get_tree().physics_frame
+	h.release()
+	print("dresser across: ", bc.across(), " t=%.2f" % bc.t)
+	await _frames(20)
+	# round to the hall and lean on the door
+	await _at(Vector3(0.0, 0.05, -2.5), Vector3(1.2, 1.2, -2.5))
+	await _frames(10)
+	await _walk(Vector3(1.6, 0, -2.5), 40)
+	print("door angle after leaning on it: %.2f, you at %s" % [bc.door.angle, p.global_position])
 	await _frames(20)
 
 

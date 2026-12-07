@@ -19,6 +19,7 @@ static func build(c: Node, world: Node3D, info: Dictionary, all_open := false) -
 	_storage(c, world)
 	_pockets(c, world)
 	_carry(world)
+	_barricades(world)
 	for g in Grabbable.all:
 		g.noise = noise
 
@@ -179,3 +180,29 @@ static func _carry(world: Node3D) -> void:
 	Carry.make(world, Vector3(-4.1, 0.9, -3.25), "the bottle", Vector3(0.07, 0.24, 0.07), glass, true)
 	Carry.make(world, Vector3(12.9, 0.97, -8.6), "the tin", Vector3(0.09, 0.12, 0.09), metal)
 	Carry.make(world, Vector3(13.2, 0.97, -8.45), "the tin", Vector3(0.09, 0.12, 0.09), metal)
+
+
+static func _door_near(p: Vector3) -> PhysDoor:
+	var best: PhysDoor = null
+	var bd := 1.2
+	for d in PhysDoor.doors:
+		if d.small:
+			continue
+		var mid: Vector3 = d.global_position.lerp(d.global_transform * Vector3(d.width, 0, 0), 0.5)
+		var dd := Vector2(mid.x - p.x, mid.z - p.z).length() + absf(mid.y - p.y)
+		if dd < bd:
+			bd = dd
+			best = d
+	return best
+
+
+## Heavy pieces you can drag across a doorway and back, on fixed tracks
+## (Ethan: like checkpoints you open or close). Each starts clear.
+static func _barricades(world: Node3D) -> void:
+	var up: float = Farm.UP
+	# kitchen, beside its door from the hall
+	Barricade.make(world, Vector3(-1.55, 0, -9.25), Vector3(-1.55, 0, -10.5), -PI * 0.5, _door_near(Vector3(-1.2, 0, -10.5)), "the sideboard")
+	# living room, beside its door from the hall
+	Barricade.make(world, Vector3(1.55, 0, -1.45), Vector3(1.55, 0, -2.5), PI * 0.5, _door_near(Vector3(1.2, 0, -2.5)), "the dresser")
+	# Orla's bedroom upstairs
+	Barricade.make(world, Vector3(-1.55, up, -8.9), Vector3(-1.55, up, -10.2), -PI * 0.5, _door_near(Vector3(-1.2, up, -10.2)), "the chest of drawers")

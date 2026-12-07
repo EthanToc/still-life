@@ -42,10 +42,22 @@ func _run() -> void:
 	p.pitch = atan2(look.y, Vector2(look.x, look.z).length())
 	p.battery = 1.0
 	await _frames(20)
-	g.hands.sim = true
-	g.hands._physics_process(0.0)
-	print("focus: ", g.hands.prompt_text())
-	g.hands.press()
+	var barred := "--barred" in OS.get_cmdline_user_args()
+	if barred:
+		# a dresser dragged across it instead of your hands on it
+		var bc := Barricade.make(g.get_node("House"), Vector3(-1.4, 0, -2.6), Vector3(-1.4, 0, -4.0), -PI * 0.5, door)
+		bc.noise = g.make_sound
+		bc.t = 1.0
+		bc.global_position = bc.b
+		p.reset(Vector3(-3.2, 0.05, -2.6), 0.0)
+		var lk := Vector3(-1.2, 1.1, -4.0) - (p.global_position + Vector3(0, 1.55, 0))
+		p.yaw = atan2(-lk.x, -lk.z)
+		p.pitch = atan2(lk.y, Vector2(lk.x, lk.z).length())
+	else:
+		g.hands.sim = true
+		g.hands._physics_process(0.0)
+		print("focus: ", g.hands.prompt_text())
+		g.hands.press()
 	# it comes down the hall, hunting
 	var m := Mimic.new()
 	g.add_child(m)
@@ -59,7 +71,7 @@ func _run() -> void:
 	m.hunt_t = 60.0
 	m._go(Vector3(-3.5, 0, -4.0), "sound")
 	var t := 0
-	while t < 330 and g.state == g.PLAYING:
+	while t < (560 if barred else 330) and g.state == g.PLAYING:
 		# you lean on it: push the door back shut
 		if g.hands.held == door:
 			var v := door.hand_point() - door.global_position

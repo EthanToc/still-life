@@ -34,6 +34,16 @@ var _was_shut := true
 var _pitch := 1.0
 var strain := 0.0            # 0..1: how hard something is pushing on it now
 var opened_by_it := false    # last opened by the creature (a trace)
+var bar = null               # a Barricade that can be dragged across it
+
+
+## Barred shut by furniture dragged across it.
+func barred() -> bool:
+	return bar != null and is_instance_valid(bar) and bar.across()
+
+
+func _limit() -> float:
+	return 0.04 if barred() else max_open
 
 
 ## A door hinged at `hinge` (floor level for doors), leaf running along
@@ -175,6 +185,8 @@ func bash() -> void:
 		let_go.emit()
 	w = MAX_W
 	opened_by_it = true
+	if barred():
+		bar.knocked()
 	HandSfx.play(self, "slam", tip() + Vector3(0, 1.0, 0), 4.0, 0.8, 7.0)
 	make_noise(tip(), 14.0, "slam")
 
@@ -202,8 +214,8 @@ func _physics_process(delta: float) -> void:
 	if next <= 0.0:
 		next = 0.0
 		hit_shut = true
-	elif next >= max_open:
-		next = max_open
+	elif next >= _limit():
+		next = _limit()
 		hit_open = true
 	# a door never swings through you: it stops against you
 	if not small and _hits_player(next):
@@ -224,6 +236,10 @@ func _physics_process(delta: float) -> void:
 			HandSfx.play(self, "bump", tip() + Vector3(0, height * 0.5, 0), -4.0, 0.7, 4.0)
 			make_noise(tip(), 4.0, "door")
 		w = -w * 0.15
+		if barred() and speed > 0.3:
+			# it opens a finger's width and hits the furniture
+			HandSfx.play(self, "bump", tip() + Vector3(0, 1.0, 0), -2.0, 0.55, 5.0)
+			make_noise(tip(), 5.0, "door")
 	if _was_shut and next > 0.0 and not hit_shut:
 		HandSfx.play(self, "latch", tip() + Vector3(0, height * 0.5, 0), -12.0, _pitch * 1.1, 3.0)
 	_was_shut = next <= 0.0

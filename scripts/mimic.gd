@@ -601,7 +601,7 @@ func _door_in_way(dir: Vector3, delta: float) -> bool:
 		var n := global_position - mid
 		n.y = 0.0
 		motion.feel(mid, n.normalized(), 0.8)
-	if d.held:
+	if d.held or d.barred():
 		_door_thump -= delta
 		if _door_thump <= 0.0:
 			_door_thump = randf_range(0.35, 0.7) if angry else randf_range(0.9, 1.6)
@@ -609,7 +609,8 @@ func _door_in_way(dir: Vector3, delta: float) -> bool:
 			HandSfx.play(game, "shove", d.tip() + Vector3(0, 1.0, 0), -2.0 if angry else -10.0, randf_range(0.8, 1.0), 5.0)
 			if game.player != null:
 				game.player.shake = maxf(game.player.shake, 0.35 if angry else 0.15)
-		if angry and _door_t > 2.2:
+		# furniture across it takes longer to shift than your arms
+		if angry and _door_t > (5.5 if d.barred() else 2.2):
 			d.bash()
 		elif not angry and _door_t > 3.5:
 			# something is holding it. It lets go and goes another way.
