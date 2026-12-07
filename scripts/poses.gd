@@ -291,6 +291,9 @@ static func get_pose(kind: String) -> Dictionary:
 		"coat_rack": return coat_rack()
 		"armchair": return armchair()
 		"laundry": return laundry()
+		"hay_bale": return hay_bale()
+		"feed_sack": return feed_sack()
+		"covered_table": return covered_table()
 	return lamp()
 
 
@@ -312,6 +315,12 @@ static func skin(kind: String) -> Dictionary:
 		"laundry":
 			return {"torso": "sheet", "spine": "fabric_blue", "limbs": "fabric_red", "hands": "fabric_red",
 				"head": "sheet", "ribs": "sheet", "web": "sheet"}
+		"hay_bale", "feed_sack", "covered_table":
+			var mat: String = {"hay_bale": "hay", "feed_sack": "burlap", "covered_table": "tablecloth"}[kind]
+			var d := {}
+			for r in ["torso", "spine", "limbs", "hands", "head", "ribs", "web", "mane", "quills", "sacs", "sheet"]:
+				d[r] = mat
+			return d
 	return {}
 
 
@@ -502,6 +511,65 @@ static func laundry() -> Dictionary:
 	p.cloak_len = 0.62
 	p.cloak_o = Vector3(0.05, 0.42, 0.02)
 	p.web_sag = 0.18
+	return p
+
+
+## The disguise kit: a curled or crouched body, one or two bladders blown up
+## for bulk, and the skin of the mantle pulled over the lot. Each one leaves
+## one tell: the bladder under the skin still breathes, very slowly.
+
+## Fold both arms in against the body so the hands end near `at`.
+static func _tuck_arms(p: Dictionary, at: Vector3) -> void:
+	var arms := []
+	for s in 2:
+		var sh: Vector3 = p.arms[s][0]
+		var side := -1.0 if s == 0 else 1.0
+		arms.append(arm(sh, at + Vector3(side * 0.12, 0, 0), Vector3(side, 0.3, 0.2), Vector3(-side * 0.3, -1, 0)))
+	p.arms = arms
+	p.curl = [1.0, 1.0]
+
+
+## Hay bale on the barn floor: curled on its side like the laundry pile,
+## belly and back sacs blown up square into one block, skin pulled tight.
+static func hay_bale() -> Dictionary:
+	var p := laundry()
+	_sac(p, 0, Vector3(0.0, 0.25, 0.0), Vector3(0.52, 0.24, 0.24))
+	_sac(p, 1, Vector3(0.0, 0.25, 0.0), Vector3(0.5, 0.22, 0.22))
+	p.sac_box = 1.0
+	p.sheet = 1.0
+	p.sheet_box = [Vector3(-0.56, 0, -0.27), Vector3(0.56, 0, 0.27)]
+	p.cloak_o = Vector3(0.05, 0.4, 0.0)
+	_tuck_arms(p, Vector3(0.15, 0.2, 0.0))
+	return p
+
+
+## A sack of feed slumped against the wall: knelt and folded forward over
+## its knees, the belly sac blown round and heavy, skin tied off at the top
+## where its neck should be.
+static func feed_sack() -> Dictionary:
+	var p := laundry()
+	_sac(p, 0, Vector3(0.0, 0.36, 0.0), Vector3(0.27, 0.36, 0.22))
+	_sac(p, 2, Vector3(0.0, 0.74, 0.0), Vector3(0.09, 0.07, 0.08))
+	p.sac_box = 0.25
+	p.sheet = 1.0
+	p.sheet_box = [Vector3(-0.3, 0, -0.25), Vector3(0.3, 0, 0.25)]
+	p.cloak_o = Vector3(0.0, 0.6, 0.0)
+	_tuck_arms(p, Vector3(0.0, 0.25, 0.0))
+	return p
+
+
+## A little side table under a cloth: curls up on the floor, blows the
+## belly sac out flat and round as the table top at hip height, and lets
+## the skin hang from it to the floor.
+static func covered_table() -> Dictionary:
+	var p := laundry()
+	_sac(p, 0, Vector3(0.0, 0.68, 0.0), Vector3(0.3, 0.035, 0.3))
+	# the back sac props the top up from underneath, like a pedestal
+	_sac(p, 1, Vector3(0.0, 0.42, 0.0), Vector3(0.1, 0.26, 0.1))
+	p.sac_box = 0.0
+	p.sheet = 1.0
+	p.sheet_box = [Vector3(-0.34, 0, -0.34), Vector3(0.34, 0, 0.34)]
+	_tuck_arms(p, Vector3(0.0, 0.35, 0.05))
 	return p
 
 

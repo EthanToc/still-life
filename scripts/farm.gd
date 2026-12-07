@@ -422,6 +422,9 @@ func _ground_furniture() -> void:
 	prop("lamp", Vector3(5.4, 0, -0.5))
 	prop("plant", Vector3(1.8, 0, -4.4))
 	prop("coffee_table", Vector3(3.6, 0, -2.3))
+	# a little side table under a cloth, by the window
+	Props.cyl(root, 0.3, 0.34, 0.68, Vector3(2.0, 0.34, -0.6), m("tablecloth"), 14)
+	Props.collider(root, Vector3(0.6, 0.7, 0.6), Vector3(2.0, 0.35, -0.6))
 	# study: Walt's desk
 	boxc(Vector3(1.6, 0.78, 0.8), Vector3(4.6, 0.39, -8.4), "wood_dark")
 	inter("desk", Vector3(4.6, 0.9, -8.0), "Walt's desk")
@@ -622,6 +625,15 @@ func _barn() -> void:
 	info.barn_lamp = lamp
 	inter("barn_bench", Vector3(-3.6, 1.0, -29.3), "Walt's bench")
 	boxc(Vector3(0.4, 0.4, 0.4), Vector3(2.0, 0.2, -33.6), "metal")  # winch
+	# down on the barn floor: bales and feed sacks along the west stalls
+	# (the kind of thing it can be)
+	boxc(Vector3(1.1, 0.5, 0.5), Vector3(-5.2, 0.25, -32.0), "hay")
+	boxc(Vector3(1.1, 0.5, 0.5), Vector3(-5.2, 0.25, -32.7), "hay")
+	boxc(Vector3(1.1, 0.5, 0.5), Vector3(-5.2, 0.75, -32.35), "hay")
+	for k in 3:
+		var sk := Props.sphere(root, 0.27, Vector3(-5.3 + k * 0.62, 0.36, -30.5), m("burlap"), 0.72)
+		sk.scale = Vector3(1.0, 1.0, 0.8)
+		Props.collider(root, Vector3(0.5, 0.7, 0.45), Vector3(-5.3 + k * 0.62, 0.35, -30.5))
 	inter("winch", Vector3(2.0, 0.8, -33.4), "A winch")
 	# stalls along the east side
 	for z in [-36.0, -33.5, -31.0]:

@@ -52,6 +52,25 @@ func _ready() -> void:
 	body.apply(Poses.plant())
 	await _place(Vector3(-0.6, 0, -11.0), 0.0)
 	await _view(Vector3(0.7, 0.05, -7.0), "10_plant_disguise_end_of_hall", true)
+	# --- the kit: every disguise in the lit living room, torch on
+	c._set_power(true)
+	var kinds := ["lamp", "plant", "coat_rack", "armchair", "laundry", "hay_bale", "feed_sack", "covered_table"]
+	for k in kinds:
+		_skin(k)
+		body.apply(Poses.get_pose(k))
+		await _place(Vector3(3.0, 0, -2.6), PI * 0.5)
+		await _view(Vector3(1.5, 0.05, -1.4), "kit_" + k, true, 0.2)
+	# --- the slow inflate, folding into a hay bale (frames for a GIF)
+	_flesh()
+	await _place(Vector3(3.0, 0, -2.6), PI * 0.5)
+	var a := Poses.stand()
+	var b := Poses.hay_bale()
+	for f in 48:
+		var u := f / 40.0
+		if u >= 0.7:
+			_skin("hay_bale")
+		body.apply(CreatureBody.blend_bones(a, b, minf(u, 1.0), CreatureBody.FOLD))
+		await _view(Vector3(1.0, 0.05, -1.2), "fold_%02d" % f, true, 0.0)
 	get_tree().quit()
 
 

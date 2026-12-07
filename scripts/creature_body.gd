@@ -308,6 +308,23 @@ func apply(p: Dictionary) -> void:
 	_place_quills(cb, p)
 	_place_sacs(cb, p)
 	_place_sheet(p)
+	# once the skin is pulled right over, nothing underneath shows through
+	# (no finger or knee poking out of the cloth)
+	var under: bool = p.sheet > 0.92
+	for region in parts.keys():
+		if region == "sheet":
+			continue
+		for mi in parts[region]:
+			if mi == web_mesh or (mi in _hand_web):
+				continue
+			mi.visible = not under
+	if under:
+		web_mesh.visible = false
+		for hw in _hand_web:
+			hw.visible = false
+	for e in eyes:
+		e.visible = not under
+	_mouth.visible = not under
 
 
 # ------------------------------------------------------------ organs
@@ -704,7 +721,7 @@ const FOLD := {
 	"arms": Vector2(0.15, 0.5), "spread": Vector2(0.2, 0.55), "curl": Vector2(0.2, 0.55),
 	"hand_web": Vector3(0.5, 0.7, 0.6), "web_reach": Vector2(0.3, 0.6), "rib_curl": Vector2(0.3, 0.6),
 	"cloak": Vector2(0.3, 0.6), "cloak_len": Vector2(0.3, 0.6), "cloak_o": Vector2(0.3, 0.6), "web_sag": Vector2(0.3, 0.6),
-	"sac_off": Vector2(0.45, 0.6), "sac_box": Vector2(0.45, 0.5), "sac_r": Vector3(0.48, 0.75, 1.2),
+	"sac_off": Vector2(0.45, 0.6), "sac_box": Vector2(0.5, 0.7), "sac_r": Vector3(0.45, 0.95, 0.25),
 	"sheet": Vector2(0.62, 0.86), "sheet_box": Vector2(0.45, 0.5),
 	"quills": Vector3(0.55, 0.85, 1.0), "quill_up": Vector2(0.55, 0.7), "quill_fan": Vector2(0.55, 0.7), "quill_len": Vector2(0.55, 0.7),
 	"mane": Vector3(0.75, 0.95, 2.0), "mane_ang": Vector2(0.7, 0.8), "mane_len": Vector2(0.7, 0.8),
@@ -716,7 +733,7 @@ const UNFOLD := {
 	"hand_web": Vector2(0.0, 0.2), "web_reach": Vector2(0.1, 0.4), "rib_curl": Vector2(0.2, 0.5),
 	"quills": Vector2(0.0, 0.25), "quill_up": Vector2(0.0, 0.25), "quill_fan": Vector2(0.0, 0.25), "quill_len": Vector2(0.0, 0.25),
 	"sheet": Vector2(0.05, 0.3), "sheet_box": Vector2(0.28, 0.32),
-	"sac_r": Vector2(0.1, 0.35), "sac_box": Vector2(0.3, 0.35), "sac_off": Vector2(0.3, 0.4),
+	"sac_r": Vector2(0.05, 0.5), "sac_box": Vector2(0.3, 0.45), "sac_off": Vector2(0.35, 0.5),
 	"legs": Vector2(0.3, 0.75), "belly_r": Vector2(0.3, 0.75),
 	"spine": Vector2(0.35, 0.8), "chest_r": Vector2(0.35, 0.8), "chest_fwd": Vector2(0.35, 0.8),
 	"arms": Vector2(0.4, 0.85), "spread": Vector2(0.4, 0.85), "curl": Vector2(0.4, 0.85),
