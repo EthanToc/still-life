@@ -231,7 +231,12 @@ static func build(type: String, ctx = null, layer := LAYER_WORLD) -> Node3D:
 				box(n, Vector3(0.42, 0.5, 0.05), Vector3(0, 0.72, side * 0.92), _m("wood_dark", ctx))
 			collider(n, Vector3(1.4, 0.8, 1.9), Vector3(0, 0.4, 0), layer)
 		"bed":
-			box(n, Vector3(1.6, 0.35, 2.1), Vector3(0, 0.175, 0), _m("wood_dark", ctx))
+			# raised on legs: there's room to lie underneath
+			box(n, Vector3(1.6, 0.14, 2.1), Vector3(0, 0.28, 0), _m("wood_dark", ctx))
+			for lx in [-0.74, 0.74]:
+				for lz in [-0.98, 0.98]:
+					box(n, Vector3(0.08, 0.22, 0.08), Vector3(lx, 0.11, lz), _m("wood_dark", ctx))
+			box(n, Vector3(1.62, 0.2, 0.02), Vector3(0, 0.38, 1.06), _m("sheet", ctx))
 			box(n, Vector3(1.5, 0.15, 2.0), Vector3(0, 0.42, 0.02), _m("sheet", ctx))
 			box(n, Vector3(1.6, 0.9, 0.08), Vector3(0, 0.45, -1.04), _m("wood_dark", ctx))
 			box(n, Vector3(0.6, 0.12, 0.35), Vector3(-0.38, 0.55, -0.78), _m("white", ctx))

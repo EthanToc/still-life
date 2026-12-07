@@ -14,6 +14,9 @@ extends RefCounted
 ##   flare   you lean on overcharges    -> a flare only sends it a short way, and it's back sooner
 ##   route   you keep to Mrs Penner's list -> it waits along the way to your next task
 ##   switches you rely on the room lights -> it goes and puts them out more often
+##
+## Tricks wear out: every time you use a noise lure, a hiding place or a light
+## to flush it, it is a little less likely to fall for that one again.
 
 const PATH := "user://still_life_brain.json"
 const KINDS := ["lamp", "plant", "coat_rack", "armchair", "laundry"]
@@ -25,9 +28,17 @@ const UNLOCK_TEXT := {
 	"switches": "It has learned you feel safe with the lights on.",
 }
 
+const TRICK_NAME := {
+	"lure_radio": "the radio", "lure_kettle": "the kettle", "lure_alarm": "the alarm clock",
+	"lure_phone": "the phone off the hook", "hide_wardrobe": "the wardrobe", "hide_bed": "under the bed",
+	"flush": "the lights",
+}
+
 var weights := {}
 var unlocks: Array = []
 var night := {}
+var uses := {}         # trick -> times you've used it, ever
+var wise: Array = []   # tricks it has stopped falling for
 
 
 func _init() -> void:
@@ -77,6 +88,25 @@ func on_fooled(kind: String) -> void:
 	night.fooled[kind] = night.fooled.get(kind, 0) + 1
 
 
+func on_trick(id: String) -> void:
+	uses[id] = uses.get(id, 0) + 1
+
+
+## Chance a noise lure still draws it: high at first, down to 10%.
+func lure_trust(id: String) -> float:
+	return maxf(0.1, 0.95 - 0.28 * uses.get("lure_" + id, 0))
+
+
+## Chance it checks a hiding place you're in, as it passes.
+func hide_check(id: String) -> float:
+	return clampf(0.1 + 0.3 * maxf(uses.get("hide_" + id, 0) - 1, 0), 0.1, 0.9)
+
+
+## Chance a light switched on scares it out of a room while it hunts.
+func flush_chance() -> float:
+	return maxf(0.15, 0.9 - 0.25 * uses.get("flush", 0))
+
+
 func pick_kind(kinds: Array) -> String:
 	var total := 0.0
 	for k in kinds:
@@ -98,6 +128,10 @@ func end_night() -> Array:
 	_try("flare", night.bursts >= 2, lines)
 	_try("route", night.tasks >= 3, lines)
 	_try("switches", night.lit_room / t > 0.4, lines)
+	for id in uses.keys():
+		if uses[id] >= 3 and not (id in wise) and TRICK_NAME.has(id):
+			wise.append(id)
+			lines.append("It has stopped falling for %s." % TRICK_NAME[id])
 	for k in night.inspected.keys():
 		if night.inspected[k] >= 1:
 			lines.append("It saw you check the %s." % String(k).replace("_", " "))
@@ -115,13 +149,15 @@ func forget() -> void:
 	for k in KINDS:
 		weights[k] = 1.0
 	unlocks = []
+	uses = {}
+	wise = []
 	save()
 
 
 func save() -> void:
 	var f := FileAccess.open(PATH, FileAccess.WRITE)
 	if f:
-		f.store_string(JSON.stringify({"weights": weights, "unlocks": unlocks}))
+		f.store_string(JSON.stringify({"weights": weights, "unlocks": unlocks, "uses": uses, "wise": wise}))
 
 
 func _load() -> void:
@@ -132,3 +168,6 @@ func _load() -> void:
 		for k in data.get("weights", {}).keys():
 			weights[k] = float(data.weights[k])
 		unlocks = data.get("unlocks", [])
+		for k in data.get("uses", {}).keys():
+			uses[k] = int(data.uses[k])
+		wise = data.get("wise", [])

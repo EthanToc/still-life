@@ -34,6 +34,9 @@ var _last_step := 0
 var _flicker_t := 0.0
 var _dip := false
 var _flare := 0.0
+var hidden := ""          # id of the hiding place you're in, or ""
+var _hide_yaw := 0.0
+var _eye_h := 1.55
 
 
 func _ready() -> void:
@@ -86,6 +89,8 @@ func reset(pos: Vector3, facing_yaw: float) -> void:
 	head.rotation.x = pitch
 	shake = 0.0
 	blind = 0.0
+	if hidden != "":
+		unhide(pos)
 	_flare = 0.0
 	battery = 1.0
 	light_on = true
@@ -111,6 +116,10 @@ func _unhandled_input(event: InputEvent) -> void:
 	if event is InputEventMouseMotion:
 		yaw -= event.screen_relative.x * SENS
 		pitch = clampf(pitch - event.screen_relative.y * SENS, -1.35, 1.35)
+		if hidden != "":
+			# you can only look out the way the gap faces
+			yaw = _hide_yaw + clampf(angle_difference(_hide_yaw, yaw), -0.9, 0.9)
+			pitch = clampf(pitch, -0.5, 0.4)
 	elif event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT:
 		burst_requested.emit()
 	elif event.is_action_pressed("burst"):
@@ -125,6 +134,10 @@ func _unhandled_input(event: InputEvent) -> void:
 func _physics_process(delta: float) -> void:
 	rotation.y = yaw
 	head.rotation.x = pitch
+	if hidden != "":
+		velocity = Vector3.ZERO
+		head.position.y = _eye_h
+		return
 	var input := Vector2.ZERO
 	if enabled:
 		input = Input.get_vector("move_left", "move_right", "move_forward", "move_back")
@@ -148,6 +161,43 @@ func _physics_process(delta: float) -> void:
 			step_player.pitch_scale = randf_range(0.8, 1.1)
 			step_player.play()
 	head.position.y = 1.55 + sin(bob_t * 2.0) * 0.025 * minf(hspeed, 1.0)
+
+
+## Squeeze into a hiding place: you stop moving, your light goes off, and you
+## can only look out through the gap.
+func hide_in(id: String, eye: Vector3, facing_yaw: float) -> void:
+	hidden = id
+	collision_layer = 0
+	collision_mask = 0
+	global_position = Vector3(eye.x, 0.0, eye.z)
+	_eye_h = eye.y
+	yaw = facing_yaw
+	_hide_yaw = facing_yaw
+	pitch = 0.0
+	velocity = Vector3.ZERO
+	if light_on:
+		light_on = false
+		click_player.play()
+	head.position.y = _eye_h
+
+
+func unhide(at: Vector3) -> void:
+	hidden = ""
+	collision_layer = LAYER_PLAYER
+	collision_mask = 1 | 2
+	global_position = Vector3(at.x, 0.05, at.z)
+	_eye_h = 1.55
+	head.position.y = 1.55
+
+
+## How loud you are right now (0 still, 1 walking, 2 running).
+func noise() -> float:
+	if hidden != "":
+		return 0.0
+	var hs := Vector2(velocity.x, velocity.z).length()
+	if hs < 0.3:
+		return 0.0
+	return 2.0 if hs > WALK + 0.4 else 1.0
 
 
 func _process(delta: float) -> void:

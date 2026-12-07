@@ -48,6 +48,12 @@ func _sitter(spot: int, kind: String) -> Mimic:
 
 
 func _run() -> void:
+	if "--hunt" in OS.get_cmdline_user_args():
+		await _hunt()
+		return
+	if "--huntsim" in OS.get_cmdline_user_args():
+		await _hunt_sim()
+		return
 	if "--acts" in OS.get_cmdline_user_args():
 		await _acts()
 		return
@@ -279,4 +285,94 @@ func _acts() -> void:
 	await _shot("a4_caught_in_the_act")
 	await get_tree().create_timer(1.6).timeout
 	await _shot("a5_after")
+	get_tree().quit()
+
+
+## A hunt seen from inside the wardrobe, then from under the bed, plus a lure.
+func _hunt() -> void:
+	await _frames(3)
+	g.brain.forget()
+	g.start_night(0)
+	for m in g.mimics:
+		m.queue_free()
+	g.mimics.clear()
+	g.spot_owner.clear()
+	g.spawn_times.clear()
+	g.move_interval = 99999.0
+	g.close_grace = 99999.0
+	g.hunt_cd = 99999.0
+	g.elapsed = 30.0
+	g.room_on["bedroom"] = true
+	g._refresh_lights()
+	var m := _sitter(17, "armchair")
+	await _look(Vector3(2.15, 0.05, -6.3), Vector3(4.0, 1.0, -6.3))
+	g._hide(g.hides[0])
+	await _frames(4)
+	await _shot("h0_wardrobe")
+	m.begin_hunt()
+	await get_tree().create_timer(2.4).timeout
+	m._go(Vector3(3.4, 0, -5.6), "search")
+	for i in 6:
+		await get_tree().create_timer(0.7).timeout
+		await _shot("h1_wardrobe_%d" % i)
+	g._unhide()
+	m.hunt_t = 99.0
+	await _look(Vector3(6.6, 0.05, -5.3), Vector3(6.6, 0.5, -3.0))
+	g._hide(g.hides[1])
+	m._go(Vector3(5.2, 0, -4.4), "search")
+	for i in 4:
+		await get_tree().create_timer(0.8).timeout
+		await _shot("h2_bed_%d" % i)
+	g._unhide()
+	# a radio left on draws it out to the living room
+	g.brain.uses.erase("lure_radio")
+	g.start_noise("radio", g.usables[0].pos)
+	await _look(Vector3(-1.4, 0.05, -2.0), Vector3(-4.2, 0.4, -6.0))
+	for i in 14:
+		await get_tree().create_timer(0.7).timeout
+		if m.global_position.distance_to(Vector3(-4.2, 0, -6.1)) < 2.6:
+			break
+	await _shot("h3_at_the_radio")
+	await get_tree().create_timer(1.5).timeout
+	await _shot("h4_radio_off")
+	# the dust sheet comes off
+	await _look(Vector3(-5.8, 0.05, -4.6), Vector3(-7.3, 0.5, -5.2))
+	g.player.light_on = true
+	await _frames(2)
+	await _shot("h5_sheet_on")
+	g._use(g.usables[4])
+	await _frames(3)
+	await _shot("h6_sheet_off")
+	print("noises left: ", g.noises.keys(), " state ", m.state, " pos ", m.global_position)
+	get_tree().quit()
+
+
+var _tick_print := -1
+
+## Several nights, fast, with you standing about: when do hunts start and end?
+func _hunt_sim() -> void:
+	await _frames(3)
+	Engine.time_scale = 6.0
+	for n in [0, 2, 4]:
+		g.start_night(n)
+		g.close_grace = 99999.0  # it never strikes from hiding, so we see the hunts
+		await _look(Vector3(0, 0.05, 2.0), Vector3(-3, 1.5, 2.0))
+		g.player.light_on = n != 0
+		if n == 0:
+			g._hide(g.hides[0])  # night 1: spend it in the wardrobe
+		var last := -1
+		var log := []
+		while g.state == g.PLAYING and g.elapsed < 150.0:
+			await get_tree().physics_frame
+			if g.player.hidden == "":
+				g.player.yaw += 0.4 / 60.0
+			if int(g.elapsed) % 10 == 0 and int(g.elapsed) != _tick_print:
+				_tick_print = int(g.elapsed)
+				print("t=", _tick_print, " cd=", g.hunt_cd, " anger=", g.anger, " since=", g.since_hunt, " n=", g.mimics.size(), " ", log, " ", g.mimics.map(func(mm): return [mm.global_position, mm.hunt_wind, g.is_mimic_seen(mm)]))
+			for m in g.mimics:
+				if m.state != last:
+					log.append("%.0f:%s" % [g.elapsed, Mimic.State.keys()[m.state]])
+					last = m.state
+		print("night %d: end state=%d at %.0f caught_by=%s\n  %s" % [n + 1, g.state, g.elapsed, g.caught_by, " ".join(log)])
+		await get_tree().create_timer(2.0).timeout
 	get_tree().quit()

@@ -212,3 +212,64 @@ static func hiss() -> AudioStreamWAV:
 		prev = n
 		s[i] = hp * 0.5 * minf(t * 20.0, 1.0) * exp(-t * 2.5)
 	return _wav(s)
+
+
+## A hunt is coming: a long low groan that rises, with wet clicks in it.
+static func hunt_call() -> AudioStreamWAV:
+	var s := _buf(2.6)
+	var y := 0.0
+	for i in s.size():
+		var t := float(i) / RATE
+		y += 0.04 * ((randf() * 2.0 - 1.0) - y)
+		var f := 48.0 + 30.0 * t
+		var saw := fmod(t * f, 1.0) * 2.0 - 1.0
+		var env := minf(t * 1.5, 1.0) * exp(-maxf(t - 2.0, 0.0) * 6.0)
+		var clicks := 0.0
+		if fmod(t * 9.0 + sin(t * 3.0), 1.0) < 0.02:
+			clicks = (randf() * 2.0 - 1.0) * 0.8
+		s[i] = env * (saw * 0.3 + y * 2.2) + clicks * env
+	return _wav(s)
+
+
+## An old radio between stations, with a tune drifting in and out.
+static func radio() -> AudioStreamWAV:
+	var s := _buf(4.0)
+	var notes := [392.0, 440.0, 494.0, 440.0, 392.0, 330.0, 349.0, 392.0]
+	for i in s.size():
+		var t := float(i) / RATE
+		var f: float = notes[int(t * 2.0) % notes.size()]
+		var tune := sin(TAU * f * t) * 0.5 + sin(TAU * f * 2.0 * t) * 0.15
+		var fade := 0.5 + 0.5 * sin(TAU * 0.3 * t)
+		s[i] = 0.16 * tune * fade + 0.07 * (randf() * 2.0 - 1.0) * (1.2 - fade)
+	return _wav(s, true)
+
+
+## A receiver left off the hook.
+static func dial_tone() -> AudioStreamWAV:
+	var s := _buf(1.0)
+	for i in s.size():
+		var t := float(i) / RATE
+		s[i] = 0.12 * (sin(TAU * 350.0 * t) + sin(TAU * 440.0 * t))
+	return _wav(s, true)
+
+
+## A wind-up alarm clock going off.
+static func alarm() -> AudioStreamWAV:
+	var s := _buf(1.0)
+	for i in s.size():
+		var t := float(i) / RATE
+		var on := 1.0 if fmod(t, 0.5) < 0.32 else 0.0
+		var ring := signf(sin(TAU * 2100.0 * t)) * 0.5 + sin(TAU * 3300.0 * t) * 0.3
+		s[i] = 0.15 * ring * on * (0.6 + 0.4 * signf(sin(TAU * 24.0 * t)))
+	return _wav(s, true)
+
+
+## Cloth dragged off furniture.
+static func cloth() -> AudioStreamWAV:
+	var s := _buf(0.7)
+	var y := 0.0
+	for i in s.size():
+		var t := float(i) / RATE
+		y += 0.3 * ((randf() * 2.0 - 1.0) - y)
+		s[i] = y * 0.5 * sin(PI * t / 0.7)
+	return _wav(s)

@@ -95,6 +95,27 @@ func hide_screen() -> void:
 	screen.visible = false
 
 
+## What you see from inside a hiding place: wardrobe slats or the bed frame.
+var hide_view: Control
+
+func set_hiding(look: String) -> void:
+	if hide_view != null:
+		hide_view.queue_free()
+		hide_view = null
+	if look == "":
+		return
+	hide_view = Control.new()
+	hide_view.set_anchors_preset(Control.PRESET_FULL_RECT)
+	hide_view.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	get_child(0).add_child(hide_view)
+	get_child(0).move_child(hide_view, 0)
+	if look == "bed":
+		var top := ColorRect.new()
+		top.color = Color(0.02, 0.015, 0.01)
+		top.size = Vector2(320, 58)
+		hide_view.add_child(top)
+
+
 func say(text: String, secs := 3.5) -> void:
 	message.text = text
 	_msg_t = secs

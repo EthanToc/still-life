@@ -21,8 +21,11 @@ const GAP := 1.2 # doorway width
 static func build(root: Node3D) -> Dictionary:
 	_floors(root)
 	_walls(root)
-	_furniture(root)
+	var things := _furniture(root)
 	return {
+		"things": things,
+		"usables": _usables(root),
+		"hides": _hides(root),
 		"spots": _spots(),
 		"stations": _stations(root),
 		"rooms": _rooms(root),
@@ -125,11 +128,14 @@ static func _place(root: Node3D, type: String, x: float, z: float, face := Vecto
 	return p
 
 
-static func _furniture(root: Node3D) -> void:
+## Returns the real props you can change: dust sheets to pull off, laundry
+## to pick up.
+static func _furniture(root: Node3D) -> Dictionary:
+	var things := {}
 	# living room
 	_place(root, "sofa", -4.5, -7.45)
 	_place(root, "coffee_table", -4.5, -6.1)
-	_place(root, "armchair", -7.3, -5.2, Vector3(1, 0, 0))
+	things["sheet_living"] = _place(root, "armchair", -7.3, -5.2, Vector3(1, 0, 0))
 	_place(root, "lamp", -7.4, -7.4)
 	_place(root, "tv", -3.6, -0.45, Vector3(0, 0, -1))
 	_place(root, "plant", -1.6, -7.4)
@@ -146,14 +152,67 @@ static func _furniture(root: Node3D) -> void:
 	_place(root, "bed", 6.6, -6.85)
 	_place(root, "dresser", 7.65, -2.5, Vector3(-1, 0, 0))
 	_place(root, "lamp", 4.9, -7.5)
-	_place(root, "laundry", 4.6, -4.9, Vector3(1, 0, 0))
-	_place(root, "armchair", 7.2, 1.2, Vector3(-1, 0, -1))
+	things["laundry_bedroom"] = _place(root, "laundry", 4.6, -4.9, Vector3(1, 0, 0))
+	things["sheet_bedroom"] = _place(root, "armchair", 7.2, 1.2, Vector3(-1, 0, -1))
+	_wardrobe(root)
 	# bathroom
 	Props.solid(root, Vector3(0.8, 0.6, 1.9), Vector3(7.5, 0.3, 5.0), Props.mat("white"))
 	Props.box(root, Vector3(0.6, 0.02, 1.7), Vector3(7.5, 0.61, 5.0), Props.mat("black"))
 	_place(root, "toilet", 4.2, 7.6, Vector3(0, 0, -1))
-	_place(root, "laundry", 3.4, 3.0, Vector3(0, 0, 1))
+	things["laundry_bath"] = _place(root, "laundry", 3.4, 3.0, Vector3(0, 0, 1))
 	_place(root, "sink", 2.3, 7.65, Vector3(0, 0, -1))
+	return things
+
+
+## A tall wardrobe against the bedroom's west wall, with a slatted door you
+## can see out through when you hide inside.
+static func _wardrobe(root: Node3D) -> void:
+	var w := Node3D.new()
+	w.position = Vector3(1.45, 0, -6.3)
+	root.add_child(w)
+	var m := Props.mat("wood_dark")
+	Props.box(w, Vector3(0.04, 2.1, 1.2), Vector3(-0.33, 1.05, 0), m)       # back
+	Props.box(w, Vector3(0.7, 2.1, 0.04), Vector3(0, 1.05, -0.6), m)        # sides
+	Props.box(w, Vector3(0.7, 2.1, 0.04), Vector3(0, 1.05, 0.6), m)
+	Props.box(w, Vector3(0.7, 0.06, 1.2), Vector3(0, 2.08, 0), m)          # top
+	Props.box(w, Vector3(0.7, 0.06, 1.2), Vector3(0, 0.03, 0), m)
+	var slat := Props.mat("wood")
+	var y := 0.1
+	while y < 2.0:
+		Props.box(w, Vector3(0.02, 0.045, 1.16), Vector3(0.33, y, 0), slat)
+		y += 0.15
+	Props.collider(w, Vector3(0.7, 2.1, 1.2), Vector3(0, 1.05, 0))
+
+
+## Things you can switch on to make a noise somewhere else.
+static func _usables(root: Node3D) -> Array:
+	# a radio on the coffee table, a kettle on the kitchen counter, a wind-up
+	# alarm clock on the bedroom dresser
+	Props.box(root, Vector3(0.3, 0.16, 0.14), Vector3(-4.2, 0.53, -6.1), Props.mat("wood"))
+	Props.box(root, Vector3(0.12, 0.1, 0.01), Vector3(-4.25, 0.54, -6.03), Props.mat("fabric_red"))
+	Props.cyl(root, 0.09, 0.11, 0.18, Vector3(-7.6, 1.03, 2.2), Props.mat("metal"), 10)
+	Props.cyl(root, 0.06, 0.06, 0.04, Vector3(7.6, 1.06, -2.3), Props.mat("brass"), 10).rotation.z = PI / 2
+	return [
+		{"id": "radio", "kind": "lure", "pos": Vector3(-4.2, 0.55, -6.1), "prompt": "[E] turn the radio on"},
+		{"id": "kettle", "kind": "lure", "pos": Vector3(-7.6, 1.05, 2.2), "prompt": "[E] put the kettle on"},
+		{"id": "alarm", "kind": "lure", "pos": Vector3(7.6, 1.06, -2.3), "prompt": "[E] set the alarm clock off"},
+		{"id": "phone", "kind": "lure", "pos": Vector3(-0.7, 0.9, 0.8), "prompt": "[E] leave the phone off the hook"},
+		{"id": "sheet_living", "kind": "sheet", "pos": Vector3(-7.3, 0.6, -5.2), "room": "living", "prompt": "[E] pull the dust sheet off"},
+		{"id": "sheet_bedroom", "kind": "sheet", "pos": Vector3(7.2, 0.6, 1.2), "room": "bedroom", "prompt": "[E] pull the dust sheet off"},
+		{"id": "laundry_bath", "kind": "laundry", "pos": Vector3(3.4, 0.3, 3.0), "room": "bath", "prompt": "[E] pick up the laundry"},
+		{"id": "laundry_bedroom", "kind": "laundry", "pos": Vector3(4.6, 0.3, -4.9), "room": "bedroom", "prompt": "[E] pick up the laundry"},
+	]
+
+
+## Places you can hide while it hunts. `eye` and `yaw` are where you look
+## out from; `check` is where it stands to look in.
+static func _hides(root: Node3D) -> Array:
+	return [
+		{"id": "wardrobe", "room": "bedroom", "enter": Vector3(2.15, 0, -6.3), "eye": Vector3(1.42, 1.5, -6.3),
+			"yaw": -PI / 2, "check": Vector3(2.2, 0, -6.3), "prompt": "[E] hide in the wardrobe", "look": "slats"},
+		{"id": "bed", "room": "bedroom", "enter": Vector3(6.6, 0, -5.3), "eye": Vector3(6.6, 0.15, -6.0),
+			"yaw": PI, "check": Vector3(6.6, 0, -5.4), "prompt": "[E] crawl under the bed", "look": "bed"},
+	]
 
 
 # Empty places a mimic can sit. `view` is where a player usually looks from:
@@ -179,7 +238,7 @@ static func _spots() -> Array:
 		[-0.65, -1.6, ["lamp", "coat_rack", "laundry"], 0.0, 5.0],
 		[-0.65, 6.2, ["laundry", "plant"], 0.0, -4.0],
 		# bedroom
-		[1.6, -7.4, ["lamp", "coat_rack", "plant"], 2.0, -2.0],
+		[2.4, -7.5, ["lamp", "coat_rack", "plant"], 2.0, -2.0],
 		[3.6, -7.5, ["plant", "laundry"], 2.0, -3.0],
 		[7.4, -4.2, ["armchair", "laundry", "lamp"], 1.5, -3.0],
 		[4.5, 1.4, ["plant", "lamp", "coat_rack", "laundry"], 4.0, -4.0],

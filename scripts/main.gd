@@ -50,6 +50,12 @@ const PROMPTS := {"phone": "[E] pick up", "clock": "[E] wind the clock",
 	"porch": "[E] reset the breaker", "knock": "[E] open the door"}
 const COUNT := ["One.", "Two.", "Three.", "Four.", "Five.", "Six."]
 
+# Hunts: now and then (and sooner when you've provoked it) it drops the act
+# and searches the house openly. Seconds between hunts, per night.
+const HUNT_EVERY := [80.0, 68.0, 58.0, 50.0, 44.0]
+const HUNT_LENGTH := [16.0, 18.0, 20.0, 22.0, 24.0]
+const LURE_SECS := 14.0
+
 var state := TITLE
 var night := 0
 var elapsed := 0.0
@@ -89,6 +95,15 @@ var nav_pos := {}         # astar id -> position
 var dark_adapt := 0.0     # how used to the dark your eyes are
 var _yaw_hist := []       # recent yaw samples, to notice quick look-behinds
 var _turn_cd := 0.0
+var anger := 0.0          # provocation: flares, catching it, missed tasks
+var hunt_cd := 0.0        # time until the next hunt
+var since_hunt := 0.0
+var things := {}          # real props you can change (dust sheets, laundry)
+var usables: Array = []
+var hides: Array = []
+var used := {}            # usable id -> true once used tonight (sheets, laundry)
+var banned := {}          # room id -> disguise kinds that no longer fit there
+var noises := {}          # lure id -> {pos, t, trusted, player}
 
 
 func _ready() -> void:
@@ -97,7 +112,9 @@ func _ready() -> void:
 		"growl": Sfx.growl(), "creak": Sfx.creak(), "shift": Sfx.shift(), "shriek": Sfx.shriek(),
 		"scream": Sfx.scream(), "drone": Sfx.drone(), "burst": Sfx.burst(), "pop": Sfx.pop(),
 		"click": Sfx.click(), "ring": Sfx.ring(), "tick": Sfx.tick(), "knock": Sfx.knock(),
-		"step": Sfx.step(), "hiss": Sfx.hiss(),
+		"step": Sfx.step(), "hiss": Sfx.hiss(), "call": Sfx.hunt_call(), "cloth": Sfx.cloth(),
+		"lure_radio": Sfx.radio(), "lure_kettle": Sfx.kettle(), "lure_alarm": Sfx.alarm(),
+		"lure_phone": Sfx.dial_tone(),
 	}
 	var env := Environment.new()
 	env.background_mode = Environment.BG_COLOR
@@ -119,6 +136,9 @@ func _ready() -> void:
 	start_pos = info.start_pos
 	start_yaw = info.start_yaw
 	rooms = info.rooms
+	things = info.things
+	usables = info.usables
+	hides = info.hides
 	for r in rooms:
 		var l := OmniLight3D.new()
 		l.light_color = Color(1.0, 0.86, 0.66)
@@ -216,6 +236,10 @@ func start_night(n: int) -> void:
 	power_on = true
 	for r in rooms:
 		room_on[r.id] = false
+	_reset_things()
+	anger = 0.0
+	since_hunt = 0.0
+	hunt_cd = HUNT_EVERY[n] * randf_range(0.6, 0.8)
 	_set_porch(true)
 	_stop_loops()
 	loops.tick.play()
@@ -237,6 +261,8 @@ func _process(delta: float) -> void:
 		return
 	elapsed += delta
 	_watch_player(delta)
+	_tick_noises(delta)
+	_tick_hunts(delta)
 	while not spawn_times.is_empty() and elapsed >= spawn_times[0]:
 		spawn_times.pop_front()
 		_spawn()
@@ -249,7 +275,7 @@ func _process(delta: float) -> void:
 func _spawn() -> void:
 	var options := []
 	for i in spots.size():
-		if spot_owner.has(i):
+		if not spot_usable(i):
 			continue
 		if flat_dist(spots[i].pos, player.global_position) > 9.0 and not is_spot_seen(spots[i].pos):
 			options.append(i)
@@ -265,6 +291,8 @@ func _spawn() -> void:
 func _stop_loops() -> void:
 	for p in loops.values():
 		p.stop()
+	for id in noises.keys():
+		stop_noise(id, false)
 
 
 func _night_done() -> void:
@@ -385,6 +413,7 @@ func burst() -> void:
 		if m.state != Mimic.State.POUNCING and is_mimic_seen(m, BURST_HALF_ANGLE, BURST_RANGE, false):
 			m.repel()
 			hit = true
+	anger += 1.0 if hit else 0.35
 	if hit:
 		agitation += 0.25
 		hud.say("Something shrieks and scrambles off into the dark. It sounded angry.", 3.0)
@@ -439,6 +468,7 @@ func _end(id: String) -> void:
 			loops.tick.stop()
 	tasks[id] = "missed"
 	agitation += 0.4
+	anger += 1.0
 	hud.say(FAIL_TEXT[id], 3.5)
 
 
@@ -500,6 +530,9 @@ func _near_task() -> String:
 func interact() -> void:
 	if state != PLAYING:
 		return
+	if player.hidden != "":
+		_unhide()
+		return
 	var eye := player.camera.global_position
 	if not power_on and eye.distance_to(fx.breaker) < USE_RANGE:
 		power_on = true
@@ -517,16 +550,30 @@ func interact() -> void:
 		play_at(snd["click"], sw.switch)
 		if not power_on:
 			hud.say("Nothing. The power's off.", 2.0)
+		elif room_on[sw.id]:
+			_flush(sw)
 		return
 	var id := _near_task()
 	if id == "knock":
 		_lose("YOU ANSWERED", "She told you not to.", 0.15)
+		return
 	elif id != "":
 		_complete(id)
+		return
+	var h = _near_hide()
+	if h != null:
+		_hide(h)
+		return
+	var u = _near_usable()
+	if u != null:
+		_use(u)
 
 
 ## Where the creature expects you to go next: the fixture for the current task.
 func lure_point() -> Vector3:
+	var n := trusted_noise()
+	if not n.is_empty():
+		return n.pos
 	for id in ["phone", "clock", "porch"]:
 		if tasks.get(id) == "active":
 			return _fixture_for(id)
@@ -566,6 +613,12 @@ func _update_hud() -> void:
 			prompt = "[E] reset the breaker"
 		elif _near_switch() != null:
 			prompt = "[E] light switch"
+		elif player.hidden != "":
+			prompt = "[E] get out"
+		elif _near_hide() != null:
+			prompt = _near_hide().prompt
+		elif _near_usable() != null:
+			prompt = _near_usable().prompt
 	hud.prompt.text = prompt
 
 
@@ -700,6 +753,7 @@ func has_line_of_sight(p: Vector3) -> bool:
 
 func on_caught_in_act() -> void:
 	player.shake = maxf(player.shake, 0.25)
+	anger += 0.8
 
 
 func on_chase_started() -> void:
@@ -721,3 +775,256 @@ func _adapt_eyes(delta: float) -> void:
 	else:
 		dark_adapt = minf(dark_adapt + delta / 4.5, 1.0)
 	RenderingServer.global_shader_parameter_set("dark_adapt", dark_adapt * dark_adapt)
+
+
+# ---------------------------------------------------------------- hunts
+
+## Counts down to the next hunt. Provoke it enough and it comes sooner.
+func _tick_hunts(delta: float) -> void:
+	since_hunt += delta
+	anger = maxf(anger - delta * 0.015, 0.0)
+	for m in mimics:
+		if m.state == Mimic.State.HUNTING or m.hunt_wind > 0.0:
+			return
+	hunt_cd -= delta * (1.0 + anger * 0.6)
+	if elapsed < 25.0 or since_hunt < 22.0:
+		return
+	if hunt_cd > 0.0 and anger < 1.6:
+		return
+	for m in mimics:
+		if m.state == Mimic.State.HIDING and not is_mimic_seen(m):
+			# never starts a hunt right on top of you: it slips away first
+			if flat_dist(m.global_position, player.global_position) < 6.0:
+				var far: int = m._hide_spot(m.global_position, 0.0, true)
+				if far < 0 or flat_dist(spots[far].pos, player.global_position) < 6.0:
+					return
+				m.place_at(far)
+			m.begin_hunt()
+			anger = 0.0
+			hunt_cd = HUNT_EVERY[night] * randf_range(0.85, 1.2)
+			since_hunt = 0.0
+			return
+
+
+func hunt_length() -> float:
+	return HUNT_LENGTH[night] * randf_range(0.85, 1.15)
+
+
+func on_hunt_started() -> void:
+	player.shake = maxf(player.shake, 0.15)
+
+
+func on_hunt_ended() -> void:
+	since_hunt = 0.0
+	hud.say("It's gone quiet.", 2.5)
+
+
+## Can it see you? Hidden, never (unless it looks in). Otherwise: in front of
+## it, a clear line, and either your light is on, the room is lit, or you're close.
+func mimic_sees_player(m: Mimic) -> bool:
+	if player.hidden != "":
+		return false
+	var head := m.global_position + Vector3(0, 0.6, 0)
+	var eye := player.camera.global_position
+	var to := eye - head
+	var d := to.length()
+	if d > 10.0:
+		return false
+	var fwd := m.global_transform.basis.z
+	var flat := Vector3(to.x, 0, to.z).normalized()
+	if d > 2.2 and fwd.dot(flat) < cos(deg_to_rad(75.0)):
+		return false
+	var visible := player.beam_on() or room_lit(room_at(player.global_position)) or d < 4.0
+	if not visible:
+		return false
+	return has_line_of_sight(head)
+
+
+## Did it hear you? Running carries, walking only up close.
+func mimic_hears_player(m: Mimic) -> bool:
+	var n := player.noise()
+	if n <= 0.0:
+		return false
+	var d := flat_dist(m.global_position, player.global_position)
+	return d < (8.0 if n > 1.5 else 3.2)
+
+
+## Turning a light on in the room it's hunting can scare it out, the first
+## few times.
+func _flush(r: Dictionary) -> void:
+	for m in mimics:
+		if m.state == Mimic.State.HUNTING and room_at(m.global_position) == r:
+			brain.on_trick("flush")
+			if randf() < brain.flush_chance():
+				m.flush()
+			else:
+				hud.say("It doesn't even flinch.", 2.0)
+
+
+# ---------------------------------------------------------------- lures
+
+func _near_usable():
+	var eye := player.camera.global_position
+	var best = null
+	var best_d := USE_RANGE
+	for u in usables:
+		if used.get(u.id, false) or noises.has(u.id):
+			continue
+		if u.id == "phone" and tasks.get("phone") == "active":
+			continue
+		var d := eye.distance_to(u.pos)
+		if d < best_d:
+			best_d = d
+			best = u
+	return best
+
+
+func _use(u: Dictionary) -> void:
+	match u.kind:
+		"lure":
+			start_noise(u.id, u.pos)
+		"sheet":
+			used[u.id] = true
+			var chair: Node3D = things[u.id]
+			for c in chair.get_children():
+				if c is MeshInstance3D:
+					c.material_override = Props.mat("fabric_green")
+			play_at(snd["cloth"], u.pos)
+			_ban(u.room, "armchair")
+			# every sheet off: a sheeted chair anywhere is a giveaway
+			if used.get("sheet_living", false) and used.get("sheet_bedroom", false):
+				for r in rooms:
+					_ban(r.id, "armchair")
+			hud.say("Green velvet under the sheet. Now a covered chair would stand out.", 3.0)
+		"laundry":
+			used[u.id] = true
+			things[u.id].visible = false
+			for c in things[u.id].get_children():
+				if c is CollisionObject3D:
+					c.collision_layer = 0
+			play_at(snd["cloth"], u.pos)
+			_ban(u.room, "laundry")
+			hud.say("You bundle it into the basket. One less heap to wonder about.", 3.0)
+
+
+func _ban(room_id: String, kind: String) -> void:
+	if not banned.has(room_id):
+		banned[room_id] = []
+	if not (kind in banned[room_id]):
+		banned[room_id].append(kind)
+
+
+## The disguises that still fit a spot, given what you've changed.
+func allowed_kinds(i: int) -> Array:
+	var s: Dictionary = spots[i]
+	var r = room_at(s.pos)
+	if r == null or not banned.has(r.id):
+		return s.kinds
+	return s.kinds.filter(func(k): return not (k in banned[r.id]))
+
+
+func spot_usable(i: int) -> bool:
+	return not spot_owner.has(i) and not allowed_kinds(i).is_empty()
+
+
+func _reset_things() -> void:
+	for id in used.keys():
+		if id.begins_with("sheet_"):
+			for c in things[id].get_children():
+				if c is MeshInstance3D:
+					c.material_override = Props.mat("dust_sheet")
+		elif id.begins_with("laundry_"):
+			things[id].visible = true
+			for c in things[id].get_children():
+				if c is CollisionObject3D:
+					c.collision_layer = 1
+	used.clear()
+	banned.clear()
+	if player != null and player.hidden != "":
+		_unhide()
+
+
+## Switch something noisy on. Whether it falls for it is decided now, and
+## gets less likely each time you use the same trick.
+func start_noise(id: String, pos: Vector3) -> void:
+	var p := AudioStreamPlayer3D.new()
+	p.stream = snd["lure_" + id]
+	p.unit_size = 6.0
+	add_child(p)
+	p.global_position = pos
+	p.play()
+	noises[id] = {"id": id, "pos": pos, "t": LURE_SECS, "trusted": randf() < brain.lure_trust(id), "player": p}
+	brain.on_trick("lure_" + id)
+	play_at(snd["click"], pos)
+
+
+func stop_noise(id: String, by_it := false) -> void:
+	if not noises.has(id):
+		return
+	var n: Dictionary = noises[id]
+	n.player.stop()
+	n.player.queue_free()
+	noises.erase(id)
+	if by_it:
+		# it found the noise and switched it off. You hear the click.
+		play_at(snd["click"], n.pos, 4.0)
+
+
+func _tick_noises(delta: float) -> void:
+	for id in noises.keys():
+		noises[id].t -= delta
+		if noises[id].t <= 0.0:
+			stop_noise(id)
+
+
+## The most recent noise it believes, or {}.
+func trusted_noise() -> Dictionary:
+	var best := {}
+	for n in noises.values():
+		if n.trusted and (best.is_empty() or n.t > best.t):
+			best = n
+	return best
+
+
+# ---------------------------------------------------------------- hiding
+
+func _near_hide():
+	for h in hides:
+		if flat_dist(player.global_position, h.enter) < 0.9:
+			return h
+	return null
+
+
+func _hide(h: Dictionary) -> void:
+	brain.on_trick("hide_" + h.id)
+	player.hide_in(h.id, h.eye, h.yaw)
+	hud.set_hiding(h.look)
+	play_at(snd["creak"], h.eye, -4.0)
+
+
+func _unhide() -> void:
+	for h in hides:
+		if h.id == player.hidden:
+			player.unhide(h.enter)
+			play_at(snd["creak"], h.eye, -4.0)
+	hud.set_hiding("")
+
+
+func hide_by_id(id: String):
+	for h in hides:
+		if h.id == id:
+			return h
+	return null
+
+
+## It looked in and you were there.
+func on_found_hiding(m: Mimic) -> void:
+	if state != PLAYING:
+		return
+	var h = hide_by_id(player.hidden)
+	if h != null:
+		player.unhide(h.enter)
+	hud.set_hiding("")
+	caught_by = m.kind
+	m.pounce_at(player.camera)
+	_lose("FOUND", "It looked in. It knew where you'd be.")

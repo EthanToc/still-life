@@ -18,7 +18,7 @@ Open the folder in Godot 4.3 or newer and press F5.
 | --- | --- |
 | WASD | walk |
 | Shift | run |
-| E | use (phone, clock, breaker, door) |
+| E | use: phone, clock, breaker, door, light switches, radio/kettle/alarm, dust sheets, laundry, hide/get out |
 | F | flashlight on/off |
 | Left click or Q | overcharge the flashlight (last resort) |
 | Tab (hold) | read Mrs Penner's whole list |
@@ -67,6 +67,25 @@ Open the folder in Godot 4.3 or newer and press F5.
   (the breaker is in the bedroom), and if someone knocks before six, don't
   answer. Missing a task makes it bolder for the rest of the night.
 
+- **Room lights and your eyes.** Every room has a switch. The creature
+  sometimes crawls out to a switch or the breaker to put the lights out; catch
+  it at that and it freezes half unfolded, then refolds on the spot, bolts, or
+  chases you if you're close. With your torch on, everything outside the beam is
+  black; torch off, your eyes adjust over a few seconds to a faint grey.
+- **Hunts.** Now and then, and sooner when you provoke it (flares, catching it
+  in the act, missed tasks), you hear a long groan. It drops the act and
+  searches the house in its own shape; you can hear it walking. It heads for
+  noises and for the room you're in, hears you running, and chases you if it
+  sees you (your light, a lit room, or close). Then it goes silent and folds
+  into a new spot, and you have to work out where (`Mimic._hunt`).
+- **Tricks.** Noise lures (radio, kettle, alarm clock, phone off the hook) draw
+  it away while hunting and pull its stalking toward them. Switching a light on
+  in the room it's searching can scare it out. Hide in the bedroom wardrobe or
+  under the bed. Pull the dust sheets off the armchairs or pick up the laundry,
+  and those disguises no longer fit that room. **Every trick wears out:** each
+  use makes it less likely to fall for that one again, and it starts looking in
+  the hiding places you use (`Brain.lure_trust`, `hide_check`, `flush_chance`).
+
 ## Look
 
 Everything renders at 320x180 and is scaled up. `shaders/pixel_lit.gdshader`
@@ -85,4 +104,7 @@ outlines.
 - `scripts/hud.gd` overlay
 - `scripts/sfx.gd` all sounds are generated in code
 - `scripts/dev_shots.gd` dev only: `godot -- --shots --out=DIR` saves
-  screenshots; add `--sim` to simulate nights with an idle player
+  screenshots; add `--sim` to simulate nights with an idle player, `--hunt`
+  for hunt/hiding/lure views, `--huntsim` to log hunts over simulated nights
+- `scripts/dev_motion.gd` dev only: `godot -- --motion=unfold|run|wall|chair --out=DIR`
+  renders the creature's motion clips frame by frame

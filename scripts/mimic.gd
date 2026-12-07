@@ -7,13 +7,20 @@ extends Node3D
 ## you. Sometimes it has an errand: it unfolds and crawls in its own shape to
 ## a light switch or the breaker. Catch it at that and it freezes, half
 ## unfolded, then refolds on the spot, bolts, or comes for you.
+##
+## Hunts: now and then, or when you've provoked it, it groans, drops the act
+## and searches the house in its own shape. You hear it walking. It follows
+## noises (lures), checks hiding places it has learned you use, and chases you
+## if it sees you. When the hunt is over it goes silent and folds itself into
+## a new spot, and you have to work out where.
 
-enum State { HIDING, CHARGING, POUNCING, GONE, CRAWLING, CAUGHT_OUT, REFOLDING, CHASING }
+enum State { HIDING, CHARGING, POUNCING, GONE, CRAWLING, CAUGHT_OUT, REFOLDING, CHASING, HUNTING }
 
 const MAX_HOP := 5.5      # it creeps prop by prop, never across the whole house
 const CRAWL_SPEED := 2.0
 const BOLT_SPEED := 3.8
 const CHASE_SPEED := 3.1  # faster than walking, slower than running
+const HUNT_SPEED := 1.45  # a prowl: slower than you walk
 
 var game: Node
 var kind := ""
@@ -51,6 +58,15 @@ var _from_pose: Dictionary = {}
 var _blend := 1.0
 var _step_acc := 0.0
 
+# hunting
+var hunt_wind := 0.0      # the groan before a hunt
+var hunt_t := 0.0
+var listen_t := 0.0
+var goal_kind := ""       # "search", "noise", "sound", "look_in"
+var goal_id := ""
+var quiet := false        # sneaking back into hiding: no footsteps
+var _last_room = null
+
 
 func setup(g: Node) -> void:
 	game = g
@@ -72,7 +88,7 @@ func _voice(stream: AudioStream, unit: float) -> AudioStreamPlayer3D:
 
 
 func moving() -> bool:
-	return state in [State.CRAWLING, State.CAUGHT_OUT, State.REFOLDING, State.CHASING]
+	return state in [State.CRAWLING, State.CAUGHT_OUT, State.REFOLDING, State.CHASING, State.HUNTING]
 
 
 func height() -> float:
@@ -112,7 +128,8 @@ func place_at(i: int, k := "") -> void:
 	game.spot_owner[i] = self
 	var s: Dictionary = game.spots[i]
 	if k == "":
-		k = game.brain.pick_kind(s.kinds)
+		var ks: Array = game.allowed_kinds(i)
+		k = game.brain.pick_kind(ks if not ks.is_empty() else s.kinds)
 	_set_kind(k)
 	creature.eyes_front = false
 	creature.apply(Poses.get_pose(kind))
@@ -154,6 +171,11 @@ func _process(delta: float) -> void:
 		return
 	match state:
 		State.HIDING:
+			if hunt_wind > 0.0:
+				hunt_wind -= delta
+				if hunt_wind <= 0.0:
+					_start_hunt()
+				return
 			if seen:
 				close_unseen = 0.0
 				return
@@ -207,6 +229,8 @@ func _process(delta: float) -> void:
 				target_spot = -1
 		State.CHASING:
 			_chase(delta, dist)
+		State.HUNTING:
+			_hunt(delta)
 
 
 # ------------------------------------------------------------ ordinary creeping
@@ -236,7 +260,7 @@ func _creep(max_hop: float, min_gain: float, min_dist := 1.4) -> bool:
 	var best := -1
 	var best_cost := INF
 	for i in game.spots.size():
-		if game.spot_owner.has(i):
+		if not game.spot_usable(i):
 			continue
 		var s: Dictionary = game.spots[i]
 		var pd: float = game.flat_dist(s.pos, you)
@@ -337,7 +361,9 @@ func _animate_gait(delta: float, spd: float) -> void:
 	_step_acc += delta * spd * 1.6
 	if _step_acc > 1.0:
 		_step_acc = 0.0
-		steps.play()
+		if not quiet:
+			steps.pitch_scale = randf_range(0.5, 0.62)
+			steps.play()
 
 
 func _arrive() -> void:
@@ -359,9 +385,12 @@ func _arrive() -> void:
 
 ## Back into a disguise at the end of an errand or a bolt.
 func _settle() -> void:
-	var s := target_spot if target_spot >= 0 and not game.spot_owner.has(target_spot) else _hide_spot(global_position, 99.0, false)
+	var s := target_spot if target_spot >= 0 and game.spot_usable(target_spot) else _hide_spot(global_position, 99.0, false)
 	target_spot = -1
 	errand = ""
+	if quiet:
+		quiet = false
+		game.on_hunt_ended()
 	state = State.HIDING
 	tick = game.move_interval
 	if s >= 0:
@@ -372,7 +401,7 @@ func _hide_spot(near: Vector3, within: float, far_from_player: bool) -> int:
 	var best := -1
 	var best_d := INF
 	for i in game.spots.size():
-		if game.spot_owner.has(i):
+		if not game.spot_usable(i):
 			continue
 		var p: Vector3 = game.spots[i].pos
 		if game.is_spot_seen(p):
@@ -402,7 +431,7 @@ func _caught_out() -> void:
 func _after_caught(dist: float) -> void:
 	var near_spot := -1
 	for i in game.spots.size():
-		if not game.spot_owner.has(i) and global_position.distance_to(game.spots[i].pos) < 2.5:
+		if game.spot_usable(i) and global_position.distance_to(game.spots[i].pos) < 2.5:
 			near_spot = i
 			break
 	if dist < 4.5:
@@ -415,7 +444,7 @@ func _after_caught(dist: float) -> void:
 	elif near_spot >= 0 and randf() < 0.6:
 		state = State.REFOLDING
 		target_spot = near_spot
-		refold_kind = game.brain.pick_kind(game.spots[near_spot].kinds)
+		refold_kind = game.brain.pick_kind(game.allowed_kinds(near_spot))
 		creature.set_skin(Poses.skin(refold_kind))
 		mats = creature.mats
 		set_exposed(1.0)
@@ -472,13 +501,16 @@ func repel() -> void:
 	growl.stop()
 	if state == State.CHASING:
 		game.on_chase_ended()
+	hunt_wind = 0.0
+	quiet = false
+	steps.unit_size = 3.0
 	state = State.HIDING
 	close_unseen = 0.0
 	tick = game.move_interval * (0.6 if game.brain.has("flare") else 1.5)
 	var flee_dist := 4.5 if game.brain.has("flare") else 7.0
 	var far := []
 	for i in game.spots.size():
-		if game.spot_owner.has(i):
+		if not game.spot_usable(i):
 			continue
 		var s: Dictionary = game.spots[i]
 		if game.flat_dist(s.pos, game.player.global_position) > flee_dist and not game.is_spot_seen(s.pos):
@@ -508,3 +540,157 @@ func pounce_at(cam: Camera3D) -> void:
 	var end := cam.global_position + fwd * 0.35
 	end.y = 0.0
 	tw.tween_property(self, "global_position", end, 0.14).set_ease(Tween.EASE_IN)
+
+
+# ------------------------------------------------------------ hunting
+
+## The groan first, from wherever it is. A couple of seconds later it unfolds.
+func begin_hunt() -> void:
+	hunt_wind = 2.2
+	voice.stream = game.snd["call"]
+	voice.unit_size = 14.0
+	voice.play()
+
+
+func _start_hunt() -> void:
+	_start_path(global_position, HUNT_SPEED)
+	state = State.HUNTING
+	errand = ""
+	hunt_t = game.hunt_length()
+	listen_t = 0.8
+	steps.unit_size = 7.0  # heavy, so you can follow it through the walls
+	_last_room = game.room_at(global_position)
+	game.on_hunt_started()
+	_pick_goal()
+
+
+func _hunt(delta: float) -> void:
+	hunt_t -= delta
+	_blend = minf(_blend + delta / 0.6, 1.0)
+	if game.mimic_sees_player(self):
+		_start_chase()
+		return
+	if hunt_t <= 0.0:
+		_end_hunt()
+		return
+	# something new to go after?
+	if goal_kind != "sound" and game.mimic_hears_player(self):
+		_go(game.player.global_position, "sound")
+	var n: Dictionary = game.trusted_noise()
+	if not n.is_empty() and not (goal_kind == "noise" and goal_id == n.id):
+		_go(game.stand_point(n.pos), "noise", n.id)
+	if listen_t > 0.0:
+		# stops and listens, head swaying
+		listen_t -= delta
+		gait += delta * 0.8
+		var p := Poses.crawl(0.0)
+		p.spine = (p.spine as Array).duplicate()
+		var sway := Vector3(sin(t * 2.3) * 0.12, 0.05 * sin(t * 1.7), 0)
+		p.spine[3] = (p.spine[3] as Vector3) + sway
+		creature.apply(CreatureBody.blend(_from_pose, p, _blend) if _blend < 1.0 else p)
+		return
+	if path_i >= path.size():
+		_hunt_arrive()
+		return
+	var target := path[path_i]
+	var to := target - global_position
+	to.y = 0.0
+	var spd: float = HUNT_SPEED * (1.0 + 0.08 * game.night) * (1.5 if goal_kind == "sound" else 1.0)
+	var step := spd * delta
+	if to.length() <= step:
+		global_position = Vector3(target.x, 0, target.z)
+		path_i += 1
+	else:
+		global_position += to.normalized() * step
+		rotation.y = lerp_angle(rotation.y, atan2(to.x, to.z), minf(delta * 6.0, 1.0))
+	_animate_gait(delta, spd)
+
+
+func _go(target: Vector3, kind_: String, id := "") -> void:
+	path = game.path_between(global_position, target)
+	path_i = 0
+	goal_kind = kind_
+	goal_id = id
+	listen_t = 0.0
+
+
+func _hunt_arrive() -> void:
+	match goal_kind:
+		"noise":
+			game.stop_noise(goal_id, true)  # it switches the thing off
+		"look_in":
+			if game.player.hidden == goal_id:
+				game.on_found_hiding(self)
+				return
+	listen_t = randf_range(1.0, 2.0)
+	_pick_goal()
+
+
+## Where next: a hiding place it's learned you use, if you're in one nearby;
+## otherwise a room, leaning toward the one you're in.
+func _pick_goal() -> void:
+	var hid: String = game.player.hidden
+	if hid != "":
+		var h = game.hide_by_id(hid)
+		var here = game.room_at(global_position)
+		if h != null and (here == null or here.id == h.room or randf() < 0.35) \
+				and randf() < game.brain.hide_check(hid):
+			_go(h.check, "look_in", hid)
+			return
+	var you = game.room_at(game.player.global_position)
+	var total := 0.0
+	var weights := []
+	for r in game.rooms:
+		var w := 1.0
+		if r == you:
+			w = 3.0
+		if r == _last_room:
+			w *= 0.3
+		weights.append(w)
+		total += w
+	var pick := randf() * total
+	var room = game.rooms[0]
+	for i in game.rooms.size():
+		pick -= weights[i]
+		if pick <= 0.0:
+			room = game.rooms[i]
+			break
+	_last_room = room
+	var rect: Rect2 = room.rect
+	var c := rect.get_center()
+	var off := Vector2(randf_range(-0.3, 0.3) * rect.size.x, randf_range(-0.3, 0.3) * rect.size.y)
+	_go(Vector3(c.x + off.x, 0, c.y + off.y), "search")
+
+
+func _start_chase() -> void:
+	state = State.CHASING
+	chase_t = 0.0
+	lost_t = 0.0
+	repath_t = 0.0
+	steps.unit_size = 3.0
+	growl.play()
+	game.on_chase_started()
+
+
+## The hunt is over: it goes silent and creeps off to fold into a new spot.
+func _end_hunt() -> void:
+	steps.unit_size = 3.0
+	quiet = true
+	var s := _hide_spot(global_position, 0.0, true)
+	if s < 0:
+		s = _hide_spot(global_position, 99.0, false)
+	errand = "hide"
+	target_spot = s
+	_start_path(game.spots[s].pos if s >= 0 else global_position, CRAWL_SPEED)
+
+
+## A light snapped on in the room it's searching: it hisses and bolts.
+func flush() -> void:
+	game.play_at(game.snd["hiss"], global_position + Vector3(0, 0.6, 0))
+	hunt_t = 0.0
+	steps.unit_size = 3.0
+	quiet = true
+	var s := _hide_spot(global_position, 0.0, true)
+	errand = "hide"
+	target_spot = s
+	_start_path(game.spots[s].pos if s >= 0 else global_position, BOLT_SPEED)
