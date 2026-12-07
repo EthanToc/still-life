@@ -125,18 +125,19 @@ func _door() -> void:
 	h.release()
 	await _turn(Vector3(-0.2, 1.4, -3.0), 25)
 	await _frames(30)
-	await _turn(Vector3(0.35, 1.0, -0.2), 15)
-	h._physics_process(0.0)
-	h.press()
-	# push it the rest of the way, wide enough to walk through
-	await _drag(Vector2(0, -7.0), 55)
-	h.release()
-	await _frames(20)
 	var front: PhysDoor = null
 	for d in PhysDoor.doors:
 		if d.global_position.distance_to(Vector3(-0.55, 0, 0)) < 0.3:
 			front = d
-	print("front door open %.2f rad" % (front.angle if front != null else -1.0))
+	# push it the rest of the way, wide enough to walk through: take it by its
+	# face where it stands now, a crack open (its edge is too thin to aim at)
+	await _turn(front.global_position.lerp(front.tip(), 0.75) + Vector3(0, 1.0, 0), 15)
+	h._physics_process(0.0)
+	h.press()
+	await _drag(Vector2(0, -7.0), 40)
+	h.release()
+	await _frames(20)
+	print("front door open %.2f rad" % front.angle)
 	await _walk(Vector3(0.3, 0, -1.8), 70)
 	print("walked to ", p.global_position)
 	await _frames(10)
