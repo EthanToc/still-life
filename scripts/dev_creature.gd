@@ -1,0 +1,88 @@
+## Dev: `-- --ch1creature --out=DIR` puts the creature on the farm at night
+## and saves what the window shows (CRT included): true form in the yard and
+## hall, lit and unlit, near and far; disguises beside the real props.
+extends Node
+
+var c
+var out := "/tmp/creature"
+var body: CreatureBody
+
+
+func _ready() -> void:
+	c = get_parent()
+	for a in OS.get_cmdline_user_args():
+		if a.begins_with("--out="):
+			out = a.substr(6)
+	DirAccess.make_dir_recursive_absolute(out)
+	await get_tree().create_timer(9.0).timeout
+	c.flags.open = true
+	c.flags.gate_closed = true
+	c.flags.power_cut = true
+	c._set_power(false)
+	c.night = 1.0
+	c.t = 999.0
+	body = CreatureBody.new()
+	c.world.add_child(body)
+	_flesh()
+	# --- true form in the yard, by the yard lamp's pool and beyond it
+	body.apply(Poses.rear())
+	await _place(Vector3(0, 0, 12.0), 0.0)
+	await _view(Vector3(0, 0.05, 15.0), "01_yard_3m_torch", true)
+	await _view(Vector3(0, 0.05, 15.0), "02_yard_3m_torch_off", false, 5.0)
+	await _view(Vector3(0, 0.05, 22.0), "03_yard_10m_torch", true)
+	await _view(Vector3(0, 0.05, 13.6), "04_yard_1_5m_torch", true, 0.3, 0.25)
+	body.apply(Poses.listen(0.4, 0.25))
+	await _place(Vector3(0.2, 0, 12.0), 0.0)
+	await _view(Vector3(0, 0.05, 16.0), "05_yard_stalking_4m_torch", true)
+	# --- in the dark hall, half round the stair
+	body.apply(Poses.listen(-0.3, 0.15))
+	await _place(Vector3(0.3, 0, -6.5), 0.0)
+	await _view(Vector3(0, 0.05, -1.5), "06_hall_5m_torch", true)
+	await _view(Vector3(0, 0.05, -4.5), "07_hall_2m_torch_off", false, 5.0)
+	# --- disguises next to the real thing, living room
+	_skin("lamp")
+	body.apply(Poses.lamp())
+	await _place(Vector3(4.3, 0, -0.5), PI)
+	await _view(Vector3(3.6, 0.05, -4.2), "08_lamp_disguise_beside_real_lamp", true, 0.3, PI - 0.05)
+	await _view(Vector3(1.8, 0.05, -1.0), "09_lamp_disguise_from_the_side", true, 0.3, -PI * 0.5 + 0.1)
+	_skin("plant")
+	body.apply(Poses.plant())
+	await _place(Vector3(-0.6, 0, -11.0), 0.0)
+	await _view(Vector3(0.7, 0.05, -7.0), "10_plant_disguise_end_of_hall", true)
+	get_tree().quit()
+
+
+func _flesh() -> void:
+	body.set_skin({})
+	for m in body.all_mats():
+		m.set_shader_parameter("flesh_cut", -10.0)
+
+
+func _skin(kind: String) -> void:
+	body.set_skin(Poses.skin(kind))
+	for m in body.all_mats():
+		m.set_shader_parameter("flesh_cut", -10.0)
+
+
+func _place(pos: Vector3, yaw: float) -> void:
+	body.global_position = pos
+	body.rotation.y = yaw
+	await get_tree().process_frame
+
+
+## stand the player at `pos` looking at the creature, torch on or off
+func _view(pos: Vector3, name: String, torch: bool, wait := 0.3, yaw = null) -> void:
+	var p: Player = c.player
+	p.global_position = pos
+	p.velocity = Vector3.ZERO
+	var to := body.global_position + Vector3(0, 1.0, 0) - (pos + Vector3(0, 1.6, 0))
+	p.yaw = yaw if yaw != null else atan2(-to.x, -to.z)
+	p.pitch = atan2(to.y, Vector2(to.x, to.z).length())
+	p.light_on = torch
+	p.battery = 1.0
+	c.dark_adapt = 0.0 if torch else 1.0
+	for i in 4:
+		await get_tree().physics_frame
+	await get_tree().create_timer(wait).timeout
+	await RenderingServer.frame_post_draw
+	get_tree().root.get_texture().get_image().save_png("%s/%s.png" % [out, name])

@@ -102,6 +102,8 @@ func _ready() -> void:
 	await _bake_photos()
 	_give("postcard", "Postcard from Casey", "note")
 	ui.title_card("Penner farm", "Harlow County, December. Dusk.\nCasey's last postcard came from here.", 3.5)
+	if "--ch1creature" in args:
+		add_child(load("res://scripts/dev_creature.gd").new())
 	if "--ch1tour" in args:
 		var tour = load("res://scripts/dev_tour.gd").new()
 		add_child(tour)
