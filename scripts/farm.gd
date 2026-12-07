@@ -383,6 +383,9 @@ func _ground_furniture() -> void:
 	inter("fridge", Vector3(-1.8, 1.3, -11.0), "Read the note on the fridge")
 	boxc(Vector3(2.4, 0.9, 0.6), Vector3(-3.4, 0.45, -11.6), "counter")
 	inter("drawer", Vector3(-3.4, 0.85, -11.2), "Kitchen drawer")
+	# downstairs bathroom: a medicine cabinet over the sink
+	boxc(Vector3(0.12, 0.5, 0.6), Vector3(5.92, 1.5, -10.6), "wood_dark")
+	inter("bath_cabinet", Vector3(5.7, 1.5, -10.6), "Bathroom cabinet")
 	# dining room: seven chairs round the table, the 1989 likeness on the wall
 	prop("table", Vector3(-3.6, 0, -3.0))
 	var chairs := []
@@ -530,6 +533,8 @@ func _upstairs() -> void:
 	prop("bed", Vector3(-4.6, y, -10.6))
 	prop("dresser", Vector3(-1.8, y, -7.0), PI * 0.5)
 	inter("inventory", Vector3(-1.9, y + 1.0, -7.0), "A ledger on the dresser")
+	boxc(Vector3(0.45, 0.55, 0.4), Vector3(-5.6, y + 0.275, -9.0), "wood_dark")
+	inter("nightstand", Vector3(-5.5, y + 0.6, -9.0), "Orla's nightstand")
 	# sewing room: the likeness camera on its marked feet
 	Props.cyl(root, 0.02, 0.02, 1.3, Vector3(3.6, y + 0.65, -3.0), m("wood_dark"))
 	boxc(Vector3(0.3, 0.3, 0.4), Vector3(3.6, y + 1.4, -3.0), "wood_dark", false)

@@ -38,6 +38,8 @@ var focus = null
 var night := 0.0              # 0 dusk .. 1 full night
 var snd := {}
 var _gate_t := -1.0
+var batteries := 0
+var _low_warned := false
 var _gate_audio: AudioStreamPlayer3D
 
 
@@ -52,13 +54,13 @@ func _ready() -> void:
 		"creak": Sfx.creak(), "pop": Sfx.pop(), "dial": Sfx.dial_tone(), "cloth": Sfx.cloth(), "tick": Sfx.tick()}
 	env = Environment.new()
 	env.background_mode = Environment.BG_COLOR
-	env.background_color = Color(0.16, 0.15, 0.2)
+	env.background_color = Color(0.09, 0.085, 0.12)
 	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
 	env.ambient_light_color = Color(0.3, 0.32, 0.42)
-	env.ambient_light_energy = 0.25
+	env.ambient_light_energy = 0.1
 	env.tonemap_mode = Environment.TONE_MAPPER_LINEAR
 	env.fog_enabled = true
-	env.fog_light_color = Color(0.16, 0.15, 0.2)
+	env.fog_light_color = Color(0.09, 0.085, 0.12)
 	env.fog_density = 0.035
 	var we := WorldEnvironment.new()
 	we.environment = env
@@ -69,7 +71,7 @@ func _ready() -> void:
 	info = Farm.build(world)
 	sun = DirectionalLight3D.new()
 	sun.light_color = Color(1.0, 0.7, 0.5)
-	sun.light_energy = 0.55
+	sun.light_energy = 0.22
 	# no sun shadows: at this grazing dusk angle the cascades follow the
 	# camera, so their texels swam across walls as a moving grid
 	sun.shadow_enabled = false
@@ -79,7 +81,11 @@ func _ready() -> void:
 	add_child(player)
 	player.reset(info.start_pos, info.start_yaw)
 	player.light_on = false
-	player.drain = 1.0 / 900.0
+	# a fresh battery lasts about five minutes and never recovers by itself:
+	# spares are hidden round the property
+	player.drain = 1.0 / 300.0
+	player.recover = 0.0
+	player.battery = 0.45
 	player.interact_requested.connect(_interact)
 	ui = ChapterUI.new()
 	add_child(ui)
@@ -154,16 +160,25 @@ func _age(img: Image, sepia: bool) -> void:
 func _process(delta: float) -> void:
 	t += delta
 	# dusk drains away over the first few minutes; the power cut finishes it
-	var target := smoothstep(0.0, 300.0, t)
+	# last light is nearly gone when you arrive; full dark within two minutes,
+	# and at once when the gate shuts behind you
+	var target := smoothstep(0.0, 120.0, t)
+	if flags.get("gate_closed", false):
+		target = maxf(target, 0.8)
 	if flags.get("power_cut", false):
-		target = maxf(target, 0.85)
-	night = move_toward(night, target, delta * 0.05)
-	sun.light_energy = lerpf(0.55, 0.03, night)
+		target = maxf(target, 0.9)
+	night = move_toward(night, target, delta * 0.08)
+	sun.light_energy = lerpf(0.22, 0.0, night)
 	sun.light_color = Color(1.0, 0.7, 0.5).lerp(Color(0.5, 0.6, 0.9), night)
-	env.background_color = Color(0.16, 0.15, 0.2).lerp(Color(0.02, 0.02, 0.035), night)
+	env.background_color = Color(0.09, 0.085, 0.12).lerp(Color(0.012, 0.012, 0.02), night)
 	env.fog_light_color = env.background_color
-	env.ambient_light_energy = lerpf(0.25, 0.04, night)
+	env.ambient_light_energy = lerpf(0.1, 0.0, night)
 	_adapt_eyes(delta)
+	if player.battery < 0.15 and player.light_on and not _low_warned:
+		_low_warned = true
+		ui.say("The torch is going yellow. R to change the battery, if you have one." if batteries > 0 else "The torch is going yellow. You need batteries.", 3.5)
+	elif player.battery > 0.3:
+		_low_warned = false
 	if Input.mouse_mode == Input.MOUSE_MODE_CONFINED_HIDDEN:
 		# recentre only near an edge, and drop the jump that warping causes
 		var vp := get_viewport()
@@ -186,7 +201,7 @@ func _process(delta: float) -> void:
 
 
 func _adapt_eyes(delta: float) -> void:
-	var lit: bool = player.beam_on() or (not flags.get("power_cut", false) and _indoors()) or night < 0.5
+	var lit: bool = player.beam_on() or (not flags.get("power_cut", false) and _indoors()) or night < 0.25
 	if lit:
 		dark_adapt = maxf(dark_adapt - delta * 3.0, 0.0)
 	else:
@@ -247,6 +262,8 @@ func _unhandled_input(event: InputEvent) -> void:
 			_use_item()
 		elif ui.reading and event.keycode == KEY_E:
 			_interact()
+		elif event.keycode == KEY_R and player.enabled:
+			_swap_battery()
 		elif event.keycode == KEY_ESCAPE:
 			Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 	elif event is InputEventMouseButton and event.pressed:
@@ -277,6 +294,9 @@ func _use_item() -> void:
 	match it.kind:
 		"note":
 			_read(it.id)
+		"battery":
+			player.enabled = true
+			_swap_battery()
 		"photo":
 			ui.hold_photo(it.id, photos[it.id].tex, photos[it.id].caption)
 			player.enabled = true
@@ -284,6 +304,43 @@ func _use_item() -> void:
 		_:
 			player.enabled = true
 			ui.say(it.get("desc", it.name), 3.0)
+
+
+## Each spot gives one battery, once. Returns true if one was found.
+func _find_battery(spot: String) -> bool:
+	if flags.has("bat_" + spot):
+		return false
+	flags["bat_" + spot] = true
+	batteries += 1
+	_battery_item()
+	_play(snd.click, -12.0)
+	return true
+
+
+func _battery_item() -> void:
+	for it in items:
+		if it.id == "batteries":
+			if batteries <= 0:
+				items.erase(it)
+			else:
+				it.name = "Batteries (%d)" % batteries
+			return
+	if batteries > 0:
+		items.append({"id": "batteries", "name": "Batteries (%d)" % batteries, "kind": "battery", "desc": ""})
+
+
+func _swap_battery() -> void:
+	if batteries <= 0:
+		ui.say("No spare batteries.")
+		return
+	if player.battery > 0.9:
+		ui.say("The torch is still bright. Save the spare.")
+		return
+	batteries -= 1
+	player.battery = 1.0
+	_battery_item()
+	_play(snd.click, -6.0)
+	ui.say("You thumb the old battery out and push in a fresh one.", 2.5)
 
 
 func _give(id: String, name: String, kind: String, desc := "") -> void:
@@ -363,9 +420,21 @@ func _use(id: String) -> void:
 		"drawer":
 			if not has("crank"):
 				_give("crank", "Clock crank", "item", "A brass crank, for winding something.")
-				ui.say("Cutlery, string, a box of matches. And a brass crank.")
+				_find_battery("drawer")
+				ui.say("Cutlery, string, a box of matches. A brass crank, and a battery.")
 			else:
 				ui.say("Cutlery, string, matches.")
+		"bath_cabinet":
+			if _find_battery("bath_cabinet"):
+				ui.say("Aspirin, a razor, curlers. Two batteries rolling loose on the shelf.")
+				_find_battery("bath_cabinet_2")
+			else:
+				ui.say("Aspirin, a razor, curlers.")
+		"nightstand":
+			if _find_battery("nightstand"):
+				ui.say("A Bible, reading glasses, and the battery out of her alarm clock. The clock stopped at 3:12.", 4.0)
+			else:
+				ui.say("A Bible and her reading glasses. The alarm clock stopped at 3:12.")
 		"chairs":
 			flags.counted = flags.get("counted", 0) + 1
 			ui.say("You count them. Seven." if flags.counted == 1 else "Seven. You count again. Seven.")
@@ -441,7 +510,10 @@ func _use(id: String) -> void:
 			ui.say("You haul yourself up the chute and out into the yard. There's no getting back down that way.", 4.0)
 			_fade_to(info.chute_out)
 		"barn_bench":
-			ui.say("A work lamp left burning over Walt's bench. Someone was here not long ago.", 4.0)
+			if _find_battery("barn_bench"):
+				ui.say("A work lamp left burning over Walt's bench. Someone was here not long ago. A battery in the tray.", 4.0)
+			else:
+				ui.say("A work lamp left burning over Walt's bench. Someone was here not long ago.", 4.0)
 		"winch":
 			ui.say("A winch for the loft ladder. The ladder's been hauled up. It'll be loud.")
 		"truck":
@@ -449,7 +521,10 @@ func _use(id: String) -> void:
 		"pegboard":
 			ui.say("Every tool hangs inside its own painted outline. One outline is empty.")
 		"garage_drawers":
-			ui.say("A chest of drawers, each one painted with a tool's outline.")
+			if _find_battery("garage_drawers"):
+				ui.say("A chest of drawers, each one painted with a tool's outline. A battery in the top one.")
+			else:
+				ui.say("A chest of drawers, each one painted with a tool's outline.")
 		"potting_bench":
 			ui.say("Seed trays, labels in Orla's hand. Everything in here is dead except the big plants.", 4.0)
 

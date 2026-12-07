@@ -25,6 +25,7 @@ var step_player: AudioStreamPlayer
 var click_player: AudioStreamPlayer
 
 var enabled := false
+var recover := RECOVER  # chapter: 0, you need fresh batteries
 var drain := DRAIN        # chapter mode drains slower: it's a long night
 var light_on := true
 var battery := 1.0
@@ -216,7 +217,7 @@ func _process(delta: float) -> void:
 		if light_on:
 			battery = maxf(battery - drain * delta, 0.0)
 		else:
-			battery = minf(battery + RECOVER * delta, 1.0)
+			battery = minf(battery + recover * delta, 1.0)
 	# the beam weakens and stutters when the battery is low
 	var e := 3.2
 	_dip = false
