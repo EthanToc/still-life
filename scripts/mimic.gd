@@ -290,6 +290,13 @@ func _process(delta: float) -> void:
 		State.WATCHING:
 			# only the middle of the beam counts: the spill just catches its eyes
 			_watch(delta, game.is_mimic_seen(self, 15.0), dist)
+	# disguised: its shadow is the thing's, not its own (see set_disguise)
+	var dk := ""
+	if state in [State.HIDING, State.CHARGING]:
+		dk = kind
+	elif state == State.REFOLDING and _blend > 0.85:
+		dk = refold_kind
+	creature.set_disguise(dk)
 	creature.eyes_open = state in [State.WATCHING, State.CRAWLING, State.HUNTING, State.CHASING, State.CAUGHT_OUT, State.CHARGING]
 	_hear_body()
 

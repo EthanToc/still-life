@@ -28,7 +28,7 @@ var sect_i := 0
 var quick := false
 const TRUE_FORMS := ["standing", "walking", "listening"]
 const FORMS := ["standing", "walking", "listening", "rearing", "lamp", "plant", "coat_rack", "armchair", "laundry", "hay_bale", "feed_sack", "covered_table", "hide_corner", "hide_door", "hide_under", "lamp_lit", "wall_light", "lure"]
-const DISGUISES := ["lamp", "plant", "coat_rack", "armchair", "laundry", "hay_bale", "feed_sack", "covered_table"]
+const DISGUISES := ["lamp", "plant", "coat_rack", "armchair", "laundry", "hay_bale", "feed_sack", "covered_table", "lamp_lit", "wall_light", "lure"]
 
 
 func _ready() -> void:
@@ -166,7 +166,11 @@ func _process(delta: float) -> void:
 				body.apply(CreatureBody.blend(from, to, blend))
 	elif form == "walking":
 		body.apply(to)
-	elif form in DISGUISES:
+	# disguised, it throws the thing's shadow, not its own
+	body.set_disguise(form if form in DISGUISES and blend >= 0.85 and mode != "unfold" else "")
+	if blend < 1.0 or form == "walking":
+		pass
+	elif form in DISGUISES and form != "wall_light":
 		# the tell: the blown-up bladder under the skin still breathes
 		var q := to.duplicate()
 		var rs: Array = (q.sac_r as Array).duplicate()

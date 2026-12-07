@@ -200,12 +200,14 @@ func _glow() -> void:
 
 func _flesh() -> void:
 	body.set_skin({})
+	body.set_disguise("")
 	for m in body.all_mats():
 		m.set_shader_parameter("flesh_cut", -1000.0)
 
 
 func _skin(kind: String) -> void:
 	body.set_skin(Poses.skin(kind))
+	body.set_disguise(kind if not ("--realshadow" in OS.get_cmdline_user_args()) else "")
 	for m in body.all_mats():
 		m.set_shader_parameter("flesh_cut", -1000.0)
 

@@ -273,6 +273,117 @@ func set_skin(region_mats: Dictionary) -> void:
 				mi.set_surface_override_material(k, Props.mat("eye"))
 
 
+# ------------------------------------------------------------ disguise shadows
+## Folded into a disguise, its real body would throw spiky rib and limb
+## shadows up the walls and give it away (Ethan, 2026-12-07). So while it's
+## disguised the body casts none, and a plain shadow stand-in shaped like
+## the thing it's pretending to be casts them instead. Its own glow lights
+## through the stand-in like a bulb in a shade. The one wrong detail a sharp
+## eye might catch: a single long finger still throws its shadow.
+var disguise := ""
+var _shadow_proxy: Node3D
+
+
+func set_disguise(kind: String) -> void:
+	if kind == disguise:
+		return
+	disguise = kind
+	if _shadow_proxy != null:
+		_shadow_proxy.queue_free()
+		_shadow_proxy = null
+	var on := kind == ""
+	var mode := GeometryInstance3D.SHADOW_CASTING_SETTING_ON if on else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	var stack: Array = get_children()
+	while not stack.is_empty():
+		var n: Node = stack.pop_back()
+		if n is MeshInstance3D and n != web_mesh and n != mane_mesh and not (n in _hand_web):
+			(n as MeshInstance3D).cast_shadow = mode
+		stack.append_array(n.get_children())
+	if on:
+		return
+	# the tell: one finger of the right hand
+	var tell: MeshInstance3D = _fing[1][_fing[1].size() - 1]
+	tell.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
+	_shadow_proxy = _make_proxy(kind)
+	if _shadow_proxy != null:
+		add_child(_shadow_proxy)
+
+
+static func _shadow_mesh(parent: Node3D, mesh: Mesh, pos: Vector3, rot := Vector3.ZERO) -> void:
+	var mi := MeshInstance3D.new()
+	mi.mesh = mesh
+	mi.position = pos
+	mi.rotation = rot
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY
+	parent.add_child(mi)
+
+
+static func _cyl_m(rt: float, rb: float, h: float, caps := true) -> CylinderMesh:
+	var c := CylinderMesh.new()
+	c.top_radius = rt
+	c.bottom_radius = rb
+	c.height = h
+	c.radial_segments = 12
+	c.cap_top = caps
+	c.cap_bottom = caps
+	return c
+
+
+static func _box_m(size: Vector3) -> BoxMesh:
+	var b := BoxMesh.new()
+	b.size = size
+	return b
+
+
+static func _ball_m(r: Vector3) -> SphereMesh:
+	var sm := SphereMesh.new()
+	sm.radius = r.x
+	sm.height = r.y * 2.0
+	return sm
+
+
+## Stand-in shapes, in the pose's space (front = +Z).
+func _make_proxy(kind: String) -> Node3D:
+	var n := Node3D.new()
+	n.name = "ShadowProxy"
+	match kind:
+		"lamp", "lamp_lit":
+			_shadow_mesh(n, _cyl_m(0.05, 0.06, 1.62), Vector3(0, 0.83, 0))
+			_shadow_mesh(n, _cyl_m(0.2, 0.2, 0.04), Vector3(0, 0.03, 0))
+			# an open shade: the light only spills out of the top and bottom
+			_shadow_mesh(n, _cyl_m(0.2, 0.36, 0.36, false), Vector3(0, 1.9, 0.03))
+		"plant":
+			_shadow_mesh(n, _cyl_m(0.27, 0.2, 0.55), Vector3(0, 0.28, 0))
+			for i in 7:
+				var a := TAU * i / 7.0
+				_shadow_mesh(n, _box_m(Vector3(0.14, 0.7, 0.02)), Vector3(cos(a) * 0.22, 1.0, sin(a) * 0.22),
+					Vector3(sin(a) * 0.5, -a, -cos(a) * 0.5))
+		"coat_rack":
+			_shadow_mesh(n, _cyl_m(0.03, 0.04, 1.8), Vector3(0, 0.9, 0))
+			_shadow_mesh(n, _ball_m(Vector3(0.2, 0.42, 0.2)), Vector3(0.06, 1.35, 0.05))
+			_shadow_mesh(n, _ball_m(Vector3(0.16, 0.34, 0.16)), Vector3(-0.1, 1.4, -0.05))
+		"armchair":
+			_shadow_mesh(n, _box_m(Vector3(0.82, 0.44, 0.76)), Vector3(0, 0.22, 0.02))
+			_shadow_mesh(n, _box_m(Vector3(0.82, 0.62, 0.2)), Vector3(0, 0.72, -0.31))
+		"laundry":
+			_shadow_mesh(n, _ball_m(Vector3(0.42, 0.22, 0.42)), Vector3(0, 0.16, 0))
+		"hay_bale":
+			_shadow_mesh(n, _box_m(Vector3(0.9, 0.42, 0.5)), Vector3(0, 0.21, 0))
+		"feed_sack":
+			_shadow_mesh(n, _ball_m(Vector3(0.3, 0.38, 0.3)), Vector3(0, 0.36, 0))
+		"covered_table":
+			_shadow_mesh(n, _box_m(Vector3(0.7, 0.04, 0.55)), Vector3(0, 0.68, 0))
+			_shadow_mesh(n, _cyl_m(0.38, 0.42, 0.66), Vector3(0, 0.34, 0))
+		_:
+			# wall light, lure, hiding: nothing it pretends to be throws much
+			n.free()
+			return null
+	# a bit inside its own skin, so the stand-in never shades the surface
+	# you actually see (low, soft things most of all)
+	n.scale = Vector3.ONE * (0.92 if kind in ["lamp", "lamp_lit", "plant", "coat_rack"] else 0.8)
+	return n
+
+
 func eye_points() -> Array:
 	var out := []
 	for e in eyes:
@@ -770,7 +881,8 @@ func _place_glow(at: Vector3, p: Dictionary) -> void:
 	var shade: bool = lit and p.get("mane", 0.0) > 0.3
 	mane_mesh.material_overlay = _shade_mat if shade else null
 	# the light sits in the bladder; the bladder itself must not shade it
-	sac.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF if lit else GeometryInstance3D.SHADOW_CASTING_SETTING_ON
+	# (and disguised, nothing of the body throws a shadow at all)
+	sac.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF if (lit or disguise != "") else GeometryInstance3D.SHADOW_CASTING_SETTING_ON
 	if not lit:
 		return
 	glow_light.position = at
