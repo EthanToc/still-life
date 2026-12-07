@@ -26,8 +26,8 @@ uniform float flesh_mix = 0.0;
 uniform float world_tex = 0.0;
 uniform vec3 tex_offset = vec3(0.0);
 uniform float pulse = 0.0;       // breathing, 0..1
-uniform vec3 flesh_color : source_color = vec3(0.6, 0.45, 0.42);
-uniform vec3 flesh_dark : source_color = vec3(0.33, 0.17, 0.17);
+uniform vec3 flesh_color : source_color = vec3(0.8, 0.76, 0.7);
+uniform vec3 flesh_dark : source_color = vec3(0.36, 0.28, 0.28);
 uniform vec3 hide_grey : source_color = vec3(0.47, 0.45, 0.44);
 
 // 0 = your eyes are set for the flashlight (everything else is black),

@@ -1,24 +1,25 @@
 class_name Poses
 extends RefCounted
-## How the sitter folds its one body into each piece of furniture.
-## Front = +Z (the side that faces the room). Everything that would give it
-## away (head, eyes, the curl of the spine) is tucked toward the back.
+## How the sitter holds its one tall body: walking, stalking, rearing to
+## strike, and folded into each piece of furniture. Front = +Z.
 ##
-## Bone lengths are the same in every pose (checked by `report()`):
-##   spine segments ~0.45, upper/lower limb ~0.48, ribs 0.34.
+## Bone lengths are the same in every pose (`report()` prints them):
+##   spine 3 x 0.24, neck 2 x 0.15, thigh 0.62, shin 0.6, foot 0.24,
+##   upper arm 0.56, forearm 0.56, hand 0.2 (+ fingers 0.25).
+## Standing up straight it is about 2.3 m tall. It almost never does.
 
-const SPINE_SEG := 0.45
-const LIMB_SEG := 0.48
-const RIB := 0.34
+const SPINE := 0.24
+const NECK := 0.15
+const THIGH := 0.62
+const SHIN := 0.6
+const FOOT := 0.24
+const UPPER := 0.56
+const FORE := 0.56
+const HAND := 0.2
+const CLOAK := 0.75
 
 
-static func _ring(n: int, y: float, out: float, start := 0.0) -> Array:
-	var r := []
-	for i in n:
-		var a := start + TAU * float(i) / n
-		r.append(Vector3(cos(a) * out, y, sin(a) * out))
-	return r
-
+# ------------------------------------------------------------ helpers
 
 ## Walk a chain from `start` along directions, each step a fixed length.
 static func _chain(start: Vector3, dirs: Array, seg: float) -> Array:
@@ -30,9 +31,166 @@ static func _chain(start: Vector3, dirs: Array, seg: float) -> Array:
 	return pts
 
 
-static func _limb(shoulder: Vector3, d1: Vector3, d2: Vector3) -> Array:
-	return _chain(shoulder, [d1, d2], LIMB_SEG)
+## Two-bone reach from `a` toward `target`, the middle joint pushed toward
+## `pole`. Returns [a, mid, end] with exact bone lengths.
+static func ik(a: Vector3, target: Vector3, l1: float, l2: float, pole: Vector3) -> Array:
+	var d := target - a
+	var len := clampf(d.length(), absf(l1 - l2) + 0.01, l1 + l2 - 0.002)
+	var dir := d.normalized() if d.length() > 0.001 else Vector3.DOWN
+	var x := (l1 * l1 - l2 * l2 + len * len) / (2.0 * len)
+	var h := sqrt(maxf(l1 * l1 - x * x, 0.0))
+	var p := pole - dir * pole.dot(dir)
+	if p.length() < 0.001:
+		p = dir.cross(Vector3.RIGHT)
+	p = p.normalized()
+	return [a, a + dir * x + p * h, a + dir * len]
 
+
+static func leg(hip: Vector3, ankle: Vector3, knee_pole: Vector3, foot_dir: Vector3) -> Array:
+	var c := ik(hip, ankle, THIGH, SHIN, knee_pole)
+	c.append((c[2] as Vector3) + foot_dir.normalized() * FOOT)
+	return c
+
+
+static func arm(shoulder: Vector3, wrist: Vector3, elbow_pole: Vector3, hand_dir: Vector3) -> Array:
+	var c := ik(shoulder, wrist, UPPER, FORE, elbow_pole)
+	c.append((c[2] as Vector3) + hand_dir.normalized() * HAND)
+	return c
+
+
+## The parts every pose shares; poses override what they need.
+static func _base(spine: Array, neck_dirs: Array) -> Dictionary:
+	var chest: Vector3 = spine[3]
+	return {
+		"spine": spine,
+		"neck": _chain(chest, neck_dirs, NECK),
+		"chest_fwd": Vector3(0, 0, 1),
+		"chest_r": Vector3(0.17, 0.22, 0.12),
+		"belly_r": Vector3(0.12, 0.1, 0.09),
+		"head_dir": (neck_dirs[1] as Vector3).normalized(),
+		"head_up": Vector3.UP,
+		"jaw": 0.0,
+		"spread": [0.35, 0.35],
+		"curl": [0.4, 0.4],
+		"web_sag": 0.15,
+		"cloak_len": CLOAK,
+		"cloak_o": chest + Vector3(0, -0.05, -0.12),
+	}
+
+
+## Six cloak ribs folded down its back.
+static func _cloak_folded(open := 0.0) -> Array:
+	var r := []
+	for i in 6:
+		var a := (i - 2.5) * (0.12 + 0.25 * open)
+		r.append(Vector3(sin(a) * (0.6 + open), -1.0 + open * 0.6, -0.3 - open * 0.4))
+	return r
+
+
+# ------------------------------------------------------------ moving
+
+## Upright on two legs, stooped, head pushed forward and low, arms hanging
+## to its knees. `phase` drives the gait (0 = standing), `stride` is how far
+## each foot swings, `lean` tips it forward (it runs bent nearly double).
+## `look` turns its head (radians), `twitch` adds small jerks to the neck.
+static func walk(phase: float, stride := 0.32, lean := 0.0, look := 0.0, twitch := 0.0) -> Dictionary:
+	var moving := stride > 0.01
+	var bob := absf(sin(phase)) * 0.05 if moving else 0.0
+	var sway := sin(phase) * 0.04 if moving else 0.0
+	var pelvis := Vector3(sway, 1.06 - bob - lean * 0.18, 0)
+	var spine := _chain(pelvis, [Vector3(0, 1, 0.3 + lean), Vector3(0, 1, 0.55 + lean * 1.5), Vector3(0, 0.7, 0.8 + lean * 2.0)], SPINE)
+	# the head hangs lower than its shoulders, pushed forward, face still up
+	var nd := [Vector3(0, 0.05 - lean * 0.2, 1), Vector3(sin(look) * 0.8, -0.85 + twitch * 0.3, cos(look))]
+	var p := _base(spine, nd)
+	p.head_dir = Vector3(sin(look), -0.1 + twitch * 0.4, cos(look)).normalized()
+	p.jaw = 0.15 + absf(twitch) * 0.3
+	p.head_up = Vector3(sin(twitch * 2.0) * 0.3, 1, 0).normalized()
+	var chest: Vector3 = spine[3]
+	p.chest_fwd = Vector3(0, -0.3, 1)
+	var legs := []
+	var arms := []
+	for s in [-1.0, 1.0]:
+		var ph := phase + (PI if s > 0.0 else 0.0)
+		var swing := cos(ph) * stride
+		var lift := maxf(sin(ph), 0.0) * (0.12 + stride * 0.3) if moving else 0.0
+		var hip := pelvis + Vector3(s * 0.13, -0.03, 0)
+		var ankle := Vector3(s * 0.17, 0.1 + lift, swing + lean * 0.1)
+		# feet roll: toe down as the foot lifts, flat on the ground
+		var toe := Vector3(s * 0.15, -0.3 - lift * 2.0, 1)
+		legs.append(leg(hip, ankle, Vector3(s * 0.15, 0, 1), toe))
+		# shoulders hunched up high, above the hanging head
+		var sh := chest + Vector3(s * 0.2, 0.07, -0.07)
+		# long arms swing a little behind the legs, loose at the wrist
+		var armswing := -cos(ph - 0.5) * stride * 0.7
+		var wrist := sh + Vector3(s * 0.1, -1.02 + lean * 0.25, 0.12 + armswing + lean * 0.3)
+		arms.append(arm(sh, wrist, Vector3(s * 0.3, 0, -1), Vector3(s * 0.05, -1, 0.15 + armswing)))
+	p.legs = legs
+	p.arms = arms
+	p.curl = [0.5, 0.5]
+	p.cloak = _cloak_folded()
+	return p
+
+
+## Small signs of life layered on any moving pose, so it never moves like a
+## machine: the head drifts and checks around, and every so often the neck
+## jerks. Returns Vector2(look, twitch) for walk().
+static func life(t: float, seed := 0.0) -> Vector2:
+	var look := sin(t * 0.7 + seed) * 0.35 + sin(t * 1.9 + seed * 2.0) * 0.12
+	var k := sin(t * 2.3 + seed) * sin(t * 0.41 + seed * 3.0)
+	var twitch := pow(maxf(k, 0.0), 6.0) * 2.5 * signf(sin(t * 13.0))
+	return Vector2(look, clampf(twitch, -1.0, 1.0))
+
+
+## Gait speed isn't even: it lurches through each step and hangs at the
+## end of it. Multiply the phase rate by this.
+static func hitch(phase: float) -> float:
+	return 1.0 + 0.45 * sin(phase * 2.0 - 0.6)
+
+
+## Old name for the gait.
+static func crawl(phase: float, stride := 0.32, _lift := 0.16) -> Dictionary:
+	return walk(phase, stride)
+
+
+## Standing still, listening, head tilted. `look` turns the head.
+static func listen(look: float, tilt: float) -> Dictionary:
+	var p := walk(0.0, 0.0, -0.1, look, 0.0)
+	p.head_up = Vector3(sin(tilt), 1, 0).normalized()
+	p.spread = [0.6, 0.5]
+	return p
+
+
+## Reared up to strike: as tall as it gets, arms out wide, fingers spread,
+## jaw hanging open, the cloak flared into a hood round its head.
+static func rear() -> Dictionary:
+	var pelvis := Vector3(0, 1.12, 0)
+	var spine := _chain(pelvis, [Vector3(0, 1, 0.1), Vector3(0, 1, 0.15), Vector3(0, 1, 0.3)], SPINE)
+	var p := _base(spine, [Vector3(0, 0.5, 1), Vector3(0, -0.15, 1)])
+	p.jaw = 1.0
+	p.head_dir = Vector3(0, -0.2, 1)
+	var chest: Vector3 = spine[3]
+	var legs := []
+	var arms := []
+	for s in [-1.0, 1.0]:
+		legs.append(leg(pelvis + Vector3(s * 0.14, -0.03, 0), Vector3(s * 0.32, 0.1, s * 0.08), Vector3(s * 0.3, 0, 1), Vector3(s * 0.3, -0.2, 1)))
+		var sh := chest + Vector3(s * 0.21, -0.05, -0.04)
+		arms.append(arm(sh, sh + Vector3(s * 0.55, 0.25, 0.7), Vector3(s * 1.0, -0.6, -0.4), Vector3(s * 0.3, 0.1, 1)))
+	p.legs = legs
+	p.arms = arms
+	p.spread = [1.3, 1.3]
+	p.curl = [0.15, 0.15]
+	var cl := []
+	for i in 6:
+		var a := PI * (0.08 + 0.84 * i / 5.0)
+		cl.append(Vector3(cos(a), sin(a) * 0.9 + 0.1, -0.25))
+	p.cloak = cl
+	p.cloak_len = 0.85
+	p.cloak_o = chest + Vector3(0, 0.05, -0.1)
+	p.web_sag = 0.25
+	return p
+
+
+# ------------------------------------------------------------ disguises
 
 static func get_pose(kind: String) -> Dictionary:
 	match kind:
@@ -50,11 +208,11 @@ static func skin(kind: String) -> Dictionary:
 			return {"torso": "brass", "spine": "brass", "limbs": "brass", "hands": "brass",
 				"head": "shade", "ribs": "shade", "web": "shade"}
 		"plant":
-			return {"torso": "pot", "spine": "leaf", "limbs": "leaf", "hands": "leaf",
+			return {"torso": "pot", "spine": "pot", "limbs": "pot", "hands": "leaf",
 				"head": "leaf", "ribs": "leaf", "web": "leaf"}
 		"coat_rack":
-			return {"torso": "coat", "spine": "wood_dark", "limbs": "coat2", "hands": "coat2",
-				"head": "wood_dark", "ribs": "wood_dark", "web": "wood_dark"}
+			return {"torso": "coat", "spine": "wood_dark", "limbs": "wood_dark", "hands": "wood_dark",
+				"head": "wood_dark", "ribs": "coat", "web": "coat"}
 		"armchair":
 			return {"torso": "dust_sheet", "spine": "dust_sheet", "limbs": "dust_sheet",
 				"hands": "dust_sheet", "head": "dust_sheet", "ribs": "dust_sheet", "web": "dust_sheet"}
@@ -64,215 +222,227 @@ static func skin(kind: String) -> Dictionary:
 	return {}
 
 
-## Floor lamp: the torso squashes into the round base, the spine is the pole
-## (with all four arms wrapped tight around it), the hood is the shade.
+## Floor lamp: stands bolt upright with its legs pressed together into the
+## pole and its long feet turned out as the base. Arms flat down its sides.
+## The head bows into the top and the cloak furls round it as the shade.
 static func lamp() -> Dictionary:
-	var spine := _chain(Vector3(0, 0.16, 0), [Vector3.UP, Vector3.UP, Vector3(0, 1, -0.02)], SPINE_SEG)
-	var ribs := []
-	for v in _ring(6, -0.62, 0.8):
-		ribs.append(v)
-	var limbs := []
-	for i in 4:
-		var a := TAU * (i + 0.5) / 4.0
-		var o := Vector3(cos(a), 0, sin(a))
-		limbs.append(_limb(Vector3(0, 0.2, 0) + o * 0.07, Vector3(0, 1, 0) - o * 0.07, Vector3(0, 1, 0)))
-	return {
-		"torso_c": Vector3(0, 0.09, 0), "torso_r": Vector3(0.26, 0.1, 0.26),
-		"spine": spine, "spine_r": 0.03,
-		"head_r": Vector3(0.12, 0.06, 0.12), "ribs": ribs, "rib_len": RIB, "rib_r": 0.012, "web_sag": 0.05,
-		"limbs": limbs, "limb_r": 0.016, "hand_r": Vector3(0.026, 0.04, 0.026),
-	}
+	var pelvis := Vector3(0, 1.2, 0)
+	var spine := _chain(pelvis, [Vector3.UP, Vector3.UP, Vector3.UP], SPINE)
+	var p := _base(spine, [Vector3(0, 1, 0.15), Vector3(0, -0.2, 1)])
+	p.head_dir = Vector3(0, -1, 0.15)
+	p.head_up = Vector3(0, 0, -1)
+	p.chest_r = Vector3(0.1, 0.2, 0.08)
+	p.belly_r = Vector3(0.07, 0.08, 0.06)
+	var chest: Vector3 = spine[3]
+	var legs := []
+	var arms := []
+	for s in [-1.0, 1.0]:
+		legs.append(leg(pelvis + Vector3(s * 0.03, -0.03, 0), Vector3(s * 0.025, 0.04, 0), Vector3(0, 0, 1), Vector3(s * 1.0, -0.15, s * 0.35)))
+		var sh := chest + Vector3(s * 0.07, -0.08, -0.03)
+		arms.append(arm(sh, Vector3(s * 0.05, 0.85, -0.02), Vector3(s * 0.2, 0, -1), Vector3(0, -1, 0)))
+	p.legs = legs
+	p.arms = arms
+	p.spread = [0.0, 0.0]
+	p.curl = [0.0, 0.0]
+	var cl := []
+	for i in 6:
+		var a := TAU * i / 5.0
+		cl.append(Vector3(cos(a) * 0.8, -0.9, sin(a) * 0.8))
+	p.cloak = cl
+	p.cloak_len = 0.55
+	p.cloak_o = chest + Vector3(0, 0.2, 0)
+	p.web_sag = 0.05
+	return p
 
 
-## Big floor plant: the torso stretches into the pot, the hands spread into
-## leaf clusters, the hood is the crown. The head hides in the back of the crown.
+## Big floor plant: squats right down with its knees to its chest (the pot),
+## raises its long arms up and out as stems with the fingers spread as twigs,
+## and spreads the cloak up round them as the leaves. Head tucked in the middle.
 static func plant() -> Dictionary:
-	# spine rises through the middle of the foliage and curls back on itself,
-	# so the head sits at the back of the crown
-	var spine := _chain(Vector3(0, 0.52, 0), [Vector3(0, 1, 0.05), Vector3(0, 1, -0.15), Vector3(0, -0.2, -1)], SPINE_SEG)
-	var ribs := []
-	for v in _ring(6, 0.9, 1.0, 0.3):
-		ribs.append(v + Vector3(0, 0, 0.45))
-	# arms bend out and back in, so the hands bunch into the bush
-	var limbs := []
-	var outs := [Vector3(-1, 0, 0.6), Vector3(1, 0, 0.5), Vector3(-0.8, 0, -0.6), Vector3(0.9, 0, -0.5)]
-	var ups := [0.75, 0.95, 1.15, 0.85]
-	for j in 4:
-		var o: Vector3 = (outs[j] as Vector3).normalized()
-		var sh := Vector3(0, 0.5, 0) + o * 0.1
-		var elbow := sh + (o * 0.55 + Vector3(0, 1, 0)).normalized() * LIMB_SEG
-		var hand_target := Vector3(0, ups[j], 0) + o * 0.2
-		limbs.append([sh, elbow, elbow + (hand_target - elbow).normalized() * LIMB_SEG])
-	return {
-		"torso_c": Vector3(0, 0.27, 0), "torso_r": Vector3(0.24, 0.27, 0.24),
-		"spine": spine, "spine_r": 0.04,
-		"head_r": Vector3(0.17, 0.15, 0.13), "ribs": ribs, "rib_len": RIB, "rib_r": 0.03, "web_sag": 0.3,
-		"limbs": limbs, "limb_r": 0.03, "hand_r": Vector3(0.27, 0.22, 0.25),
-	}
+	var pelvis := Vector3(0, 0.22, -0.05)
+	var spine := _chain(pelvis, [Vector3(0, 1, 0.05), Vector3(0, 1, 0), Vector3(0, 1, -0.05)], SPINE)
+	var p := _base(spine, [Vector3(0, 0.2, 1), Vector3(0, -1, 0.3)])
+	p.head_dir = Vector3(0, -1, -0.2)
+	p.head_up = Vector3(0, 0, -1)
+	# the soft torso squats down into a round pot shape round its folded legs
+	p.chest_r = Vector3(0.2, 0.2, 0.2)
+	p.belly_r = Vector3(0.25, 0.24, 0.25)
+	var chest: Vector3 = spine[3]
+	var legs := []
+	var arms := []
+	for s in [-1.0, 1.0]:
+		legs.append(leg(pelvis + Vector3(s * 0.11, -0.03, 0), Vector3(s * 0.1, 0.06, -0.08), Vector3(s * 0.15, 1, 0.35), Vector3(s * 0.2, -0.1, -1)))
+	var targets := [Vector3(-0.24, 0.48, 0.08), Vector3(0.22, 0.52, -0.06)]
+	for i in 2:
+		var s := -1.0 if i == 0 else 1.0
+		var sh := chest + Vector3(s * 0.2, -0.05, -0.02)
+		arms.append(arm(sh, chest + targets[i], Vector3(s * 1.0, -0.3, 0), Vector3(s * 0.3, 1, 0)))
+	p.legs = legs
+	p.arms = arms
+	p.spread = [1.3, 1.2]
+	p.curl = [-0.25, -0.2]
+	var cl := []
+	for i in 6:
+		var a := TAU * i / 6.0 + 0.3
+		cl.append(Vector3(cos(a) * 0.55, 1.0, sin(a) * 0.55))
+	p.cloak = cl
+	p.cloak_len = 0.75
+	p.cloak_o = chest + Vector3(0, 0.06, 0)
+	p.web_sag = 0.45
+	return p
 
 
-## Coat rack: the torso hangs high as the heavy coat, the spine runs down to
-## the floor as the pole, the hood splays flat into the rack's feet, two arms
-## reach up into the top knob and two hang as a second coat.
+## Coat rack: bolt upright like the lamp, but the arms go up past its head
+## and bend out and down at the wrist into hooks. The cloak hangs off one
+## shoulder down its front: the coat.
 static func coat_rack() -> Dictionary:
-	var spine := _chain(Vector3(0, 1.4, -0.02), [Vector3.DOWN, Vector3(0, -1, 0.01), Vector3(0, -1, -0.01)], SPINE_SEG)
-	var ribs := []
-	for v in _ring(6, -0.02, 1.0, 0.5):
-		ribs.append(v)
-	var limbs := [
-		_limb(Vector3(-0.04, 1.6, -0.02), Vector3(0, 1, 0), Vector3(0.6, 0.2, 0.1)),
-		_limb(Vector3(0.04, 1.6, -0.02), Vector3(0, 1, 0), Vector3(-0.6, 0.2, -0.2)),
-		_limb(Vector3(0.14, 1.55, 0.02), Vector3(0.1, -1, 0.02), Vector3(-0.05, -1, 0.05)),
-		_limb(Vector3(-0.14, 1.55, 0.02), Vector3(-0.08, -1, 0.0), Vector3(0.05, -1, 0.05)),
-	]
-	return {
-		"torso_c": Vector3(-0.02, 1.28, 0.04), "torso_r": Vector3(0.19, 0.36, 0.15),
-		"spine": spine, "spine_r": 0.032,
-		"head_r": Vector3(0.12, 0.05, 0.12), "ribs": ribs, "rib_len": 0.3, "rib_r": 0.02, "web_sag": 0.2,
-		"limbs": limbs, "limb_r": 0.055, "hand_r": Vector3(0.07, 0.09, 0.07),
-	}
+	var p := lamp()
+	var spine: Array = p.spine
+	var chest: Vector3 = spine[3]
+	p.head_dir = Vector3(0, -0.6, -1)
+	p.head_up = Vector3(0, 1, 0)
+	var arms := []
+	for s in [-1.0, 1.0]:
+		var sh := chest + Vector3(s * 0.07, -0.05, -0.03)
+		arms.append(arm(sh, chest + Vector3(s * 0.32, 0.55, 0.0), Vector3(s * 0.3, 1, 0), Vector3(s * 0.4, -1, 0)))
+	p.arms = arms
+	p.curl = [0.9, 0.9]
+	p.spread = [0.2, 0.2]
+	var cl := []
+	for i in 6:
+		var a := (i - 2.5) * 0.16
+		cl.append(Vector3(sin(a) * 0.5 + 0.12, -1, 0.42))
+	p.cloak = cl
+	p.cloak_len = 0.85
+	p.cloak_o = chest + Vector3(0.05, 0.05, 0.08)
+	p.web_sag = 0.1
+	return p
 
 
-## Armchair: the torso flattens into the seat, the hood fans up behind it as
-## the backrest (the spine arches over behind), the front arms become the
-## armrests and front legs, the back arms fold under the seat.
+## Armchair: kneels with its shins flat along the floor (the seat), leans its
+## back into the backrest, folds its arms forward as the armrests with the
+## hands down to the floor as front legs, and throws the cloak over the lot:
+## the dust sheet.
 static func armchair() -> Dictionary:
-	# spine coils in an S under the seat; the head ends up under the seat's back
-	var spine := [Vector3(0, 0.35, -0.2), Vector3(0.3, 0.08, -0.05), Vector3(-0.12, 0.1, 0.12), Vector3(0, 0.34, -0.2)]
-	spine[3] = spine[2] + (spine[3] - spine[2]).normalized() * SPINE_SEG
-	var ribs := []
+	var pelvis := Vector3(0, 0.42, -0.2)
+	var spine := _chain(pelvis, [Vector3(0, 1, -0.55), Vector3(0, 1, -0.4), Vector3(0, 1, -0.1)], SPINE)
+	var p := _base(spine, [Vector3(0, -0.2, 1), Vector3(0, -1, 0.4)])
+	p.head_dir = Vector3(0, -1, 0.3)
+	p.head_up = Vector3(0, 0, -1)
+	p.chest_r = Vector3(0.2, 0.2, 0.1)
+	var chest: Vector3 = spine[3]
+	var legs := []
+	var arms := []
+	for s in [-1.0, 1.0]:
+		var hip := pelvis + Vector3(s * 0.16, -0.03, 0)
+		legs.append(leg(hip, Vector3(s * 0.22, 0.07, -0.3), Vector3(0, -0.2, 1), Vector3(0, -0.1, -1)))
+		var sh := chest + Vector3(s * 0.24, -0.05, 0)
+		arms.append(arm(sh, Vector3(s * 0.4, 0.4, 0.3), Vector3(s * 0.3, 1, -0.4), Vector3(0, -1, 0.1)))
+	p.legs = legs
+	p.arms = arms
+	p.spread = [0.5, 0.5]
+	p.curl = [0.2, 0.2]
+	var cl := []
 	for i in 6:
-		var a := deg_to_rad(-12.0 + i * 40.8)
-		ribs.append(Vector3(cos(a), 0.04, sin(a)))
-	var limbs := [
-		_limb(Vector3(-0.4, 0.56, -0.25), Vector3(0, 0.06, 1), Vector3(0.0, -1, 0.1)),
-		_limb(Vector3(0.4, 0.56, -0.25), Vector3(0, 0.06, 1), Vector3(0.0, -1, 0.1)),
-		_limb(Vector3(-0.3, 0.42, -0.3), Vector3(0, -0.55, 1), Vector3(0, -0.3, -1)),
-		_limb(Vector3(0.3, 0.42, -0.3), Vector3(0, -0.55, 1), Vector3(0, -0.3, -1)),
-	]
-	return {
-		"torso_c": Vector3(0, 0.62, -0.27), "torso_r": Vector3(0.43, 0.36, 0.11),
-		"spine": spine, "spine_r": 0.05,
-		"head_r": Vector3(0.13, 0.08, 0.1), "ribs": ribs, "rib_len": 0.44, "rib_r": 0.035, "web_sag": 0.0,
-		"limbs": limbs, "limb_r": 0.075, "hand_r": Vector3(0.06, 0.04, 0.06),
-	}
+		var a := lerpf(-1.45, 1.45, i / 5.0)
+		cl.append(Vector3(sin(a), -0.78, cos(a) * 0.9))
+	p.cloak = cl
+	p.cloak_len = 1.0
+	p.cloak_o = chest + Vector3(0, 0.06, -0.03)
+	p.web_sag = 0.02
+	return p
 
 
-## Laundry pile: the torso slumps into the heap, the hood drapes over it like
-## a sheet, the arms flop out like sleeves and trouser legs.
+## Laundry pile: lies curled on its side, knees to chest, and drapes the
+## cloak over the heap. Arms flop out like sleeves.
 static func laundry() -> Dictionary:
-	var spine := _chain(Vector3(0, 0.34, -0.1), [Vector3(1, 0.05, 0.5), Vector3(-0.6, 0.05, 1), Vector3(-1, -0.2, -0.7)], SPINE_SEG)
-	var ribs := []
-	for v in _ring(6, -0.5, 1.0, 0.2):
-		ribs.append(v)
-	# arms go out and fold straight back over the heap, like dropped sleeves
-	var limbs := []
-	var outs := [Vector3(-1, 0, 0.4), Vector3(1, 0, 0.2), Vector3(0.6, 0, -0.8), Vector3(-0.3, 0, 1)]
-	for j in 4:
-		var o: Vector3 = (outs[j] as Vector3).normalized()
-		var sh := Vector3(0, 0.3, 0) + o * 0.15
-		var elbow := sh + (o + Vector3(0, -0.45, 0)).normalized() * LIMB_SEG
-		var back := (-o + Vector3(0.35 * (j - 1.5), 0.45, 0.2)).normalized()
-		limbs.append([sh, elbow, elbow + back * LIMB_SEG])
-	return {
-		"torso_c": Vector3(0, 0.2, 0), "torso_r": Vector3(0.38, 0.2, 0.32),
-		"spine": spine, "spine_r": 0.06,
-		"head_r": Vector3(0.13, 0.1, 0.12), "ribs": ribs, "rib_len": RIB, "rib_r": 0.025, "web_sag": 0.15,
-		"limbs": limbs, "limb_r": 0.07, "hand_r": Vector3(0.1, 0.06, 0.12),
-	}
-
-
-## Its own shape, moving: low on four arms, spine stretched forward with
-## the head leading, hood folded shut along its back. `phase` drives the gait.
-static func crawl(phase: float, stride := 0.22, lift := 0.16) -> Dictionary:
-	var spine := _chain(Vector3(0, 0.42, 0.22), [Vector3(0, 0.25, 1), Vector3(0, 0.05, 1), Vector3(0, -0.25, 1)], SPINE_SEG)
-	var ribs := []
+	var pelvis := Vector3(0.25, 0.18, 0)
+	var spine := _chain(pelvis, [Vector3(-1, 0.05, 0.25), Vector3(-1, 0.05, -0.1), Vector3(-0.8, 0.0, -0.6)], SPINE)
+	var p := _base(spine, [Vector3(0, 0.0, -1), Vector3(0.6, -0.1, -1)])
+	p.head_dir = Vector3(0.5, -0.4, -1)
+	p.head_up = Vector3(0, 0, 1)
+	p.chest_fwd = Vector3(0, 0, 1)
+	p.chest_r = Vector3(0.18, 0.15, 0.13)
+	var chest: Vector3 = spine[3]
+	var legs := []
+	var arms := []
+	for s in [-1.0, 1.0]:
+		var hip := pelvis + Vector3(0, -0.02 + s * 0.05, s * 0.1)
+		legs.append(leg(hip, Vector3(0.05, 0.08 + 0.05 * s, 0.25 * s + 0.15), Vector3(-1, 0, 0.6), Vector3(0.6, 0, s * 0.4)))
+		var sh := chest + Vector3(0, 0.03 * s, 0.18 * s)
+		arms.append(arm(sh, sh + Vector3(0.35, -0.08, 0.55 * s), Vector3(-0.5, 0.5, s), Vector3(0.5, -0.2, s * 0.5)))
+	p.legs = legs
+	p.arms = arms
+	p.spread = [0.3, 0.3]
+	p.curl = [0.6, 0.6]
+	var cl := []
 	for i in 6:
-		var a := (i - 2.5) * 0.12
-		ribs.append(Vector3(sin(a), 0.35, -1.0))
-	var limbs := []
-	var feet := [Vector3(-1, 0, 1), Vector3(1, 0, 1), Vector3(-1, 0, -1), Vector3(1, 0, -1)]
-	for j in 4:
-		var f: Vector3 = feet[j]
-		var sh := Vector3(f.x * 0.24, 0.42, f.z * 0.22)
-		var ph := phase + (PI if j == 1 or j == 2 else 0.0)
-		var step := Vector3(0, maxf(sin(ph), 0.0) * lift, cos(ph) * stride)
-		var foot := Vector3(f.x * 0.75, 0.02, f.z * 0.45) + step
-		# knee/elbow sits up and out, like a spider's
-		var elbow := sh + ((sh + foot) * 0.5 + Vector3(f.x * 0.25, 0.45, 0) - sh).normalized() * LIMB_SEG
-		limbs.append([sh, elbow, elbow + (foot - elbow).normalized() * LIMB_SEG])
-	return {
-		"torso_c": Vector3(0, 0.42, 0), "torso_r": Vector3(0.28, 0.2, 0.36),
-		"spine": spine, "spine_r": 0.06,
-		"head_r": Vector3(0.14, 0.12, 0.14), "ribs": ribs, "rib_len": RIB, "rib_r": 0.025, "web_sag": 0.3,
-		"limbs": limbs, "limb_r": 0.05, "hand_r": Vector3(0.08, 0.04, 0.1),
-	}
+		var a := TAU * i / 5.0 + 0.4
+		cl.append(Vector3(cos(a), -0.35, sin(a)))
+	p.cloak = cl
+	p.cloak_len = 0.62
+	p.cloak_o = Vector3(0.05, 0.42, 0.02)
+	p.web_sag = 0.18
+	return p
 
 
-## Reared up to strike: everything opens toward you.
-static func rear() -> Dictionary:
-	var spine := _chain(Vector3(0, 0.9, 0.0), [Vector3(0, 1, 0.3), Vector3(0, 0.4, 1), Vector3(0, -0.15, 1)], SPINE_SEG)
-	var ribs := []
-	for i in 6:
-		var a := TAU * i / 6.0
-		ribs.append(Vector3(cos(a) * 1.2, sin(a) * 1.2, 0.5))
-	var limbs := [
-		_limb(Vector3(-0.25, 1.1, 0.1), Vector3(-0.6, 0.4, 1), Vector3(0.3, 0.1, 1)),
-		_limb(Vector3(0.25, 1.1, 0.1), Vector3(0.6, 0.4, 1), Vector3(-0.3, 0.1, 1)),
-		_limb(Vector3(-0.22, 0.6, 0), Vector3(-0.4, -0.6, 0.2), Vector3(0, -1, 0.1)),
-		_limb(Vector3(0.22, 0.6, 0), Vector3(0.4, -0.6, 0.2), Vector3(0, -1, 0.1)),
-	]
-	return {
-		"torso_c": Vector3(0, 0.85, 0), "torso_r": Vector3(0.3, 0.4, 0.24),
-		"spine": spine, "spine_r": 0.06,
-		"head_r": Vector3(0.16, 0.13, 0.15), "ribs": ribs, "rib_len": 0.5, "rib_r": 0.03, "web_sag": 0.25,
-		"limbs": limbs, "limb_r": 0.06, "hand_r": Vector3(0.1, 0.06, 0.12),
-	}
-
-
-## Flattened against a wall (wall behind it, room in front = +Z). The torso
-## presses into a thin slab, the spine runs up and sideways into the corner
-## (head tucked in, eyes to the wall), hood and limbs splay flat on the paper.
+## Flattened against a wall (wall behind it, room in front = +Z): stands
+## spread like something pinned there, arms up and out, legs apart, the head
+## turned into the corner and the cloak spread flat around its shoulders.
 static func wall_flat() -> Dictionary:
-	var z := 0.06
-	var spine := _chain(Vector3(0, 1.38, z), [Vector3(-0.5, 1, 0), Vector3(-1, 0.3, 0), Vector3(-1, -0.4, 0)], SPINE_SEG)
-	var ribs := []
+	var z := 0.07
+	var pelvis := Vector3(0, 1.08, z)
+	var spine := _chain(pelvis, [Vector3.UP, Vector3.UP, Vector3(-0.1, 1, 0)], SPINE)
+	var p := _base(spine, [Vector3(-0.6, 1, 0), Vector3(-1, 0.3, 0)])
+	p.head_dir = Vector3(-0.3, 0, -1)
+	p.head_up = Vector3(-0.3, 1, 0)
+	p.chest_r = Vector3(0.18, 0.22, 0.06)
+	p.belly_r = Vector3(0.12, 0.1, 0.05)
+	var chest: Vector3 = spine[3]
+	var legs := []
+	var arms := []
+	for s in [-1.0, 1.0]:
+		legs.append(leg(pelvis + Vector3(s * 0.14, -0.03, 0), Vector3(s * 0.46, 0.14, z), Vector3(s * 1.0, 0.3, 0), Vector3(s * 0.6, -0.4, 0)))
+		var sh := chest + Vector3(s * 0.21, -0.05, 0)
+		arms.append(arm(sh, sh + Vector3(s * 0.72, 0.5, 0), Vector3(s * 0.2, -1, 0), Vector3(s * 0.5, 1, 0)))
+	p.legs = legs
+	p.arms = arms
+	p.spread = [1.2, 1.2]
+	p.curl = [0.0, 0.0]
+	var cl := []
 	for i in 6:
-		var a := deg_to_rad(80.0 + i * 36.0)
-		ribs.append(Vector3(cos(a), sin(a), 0.0))
-	var limbs := [
-		_limb(Vector3(-0.22, 1.25, z), Vector3(-1, 0.7, 0), Vector3(-0.2, 1, 0)),
-		_limb(Vector3(0.22, 1.25, z), Vector3(1, 0.5, 0), Vector3(0.4, 1, 0)),
-		_limb(Vector3(-0.2, 0.85, z), Vector3(-0.8, -0.6, 0), Vector3(0.1, -1, 0)),
-		_limb(Vector3(0.2, 0.85, z), Vector3(0.9, -0.5, 0), Vector3(0.1, -1, 0)),
-	]
-	return {
-		"torso_c": Vector3(0, 1.05, z), "torso_r": Vector3(0.42, 0.44, 0.06),
-		"spine": spine, "spine_r": 0.045,
-		"head_r": Vector3(0.15, 0.12, 0.05), "ribs": ribs, "rib_len": RIB, "rib_r": 0.025, "web_sag": 0.1,
-		"limbs": limbs, "limb_r": 0.045, "hand_r": Vector3(0.11, 0.12, 0.03),
-	}
+		var a := PI * (-0.25 + 1.5 * i / 5.0)
+		cl.append(Vector3(cos(a), sin(a), 0))
+	p.cloak = cl
+	p.cloak_len = 0.7
+	p.cloak_o = chest + Vector3(0, 0.0, 0)
+	p.web_sag = 0.08
+	return p
 
 
 ## Prints bone lengths per pose, to keep the body honest.
 static func report() -> void:
-	for k in ["lamp", "plant", "coat_rack", "armchair", "laundry"]:
-		var p := get_pose(k)
-		var s := []
-		for i in 3:
-			s.append("%.2f" % (p.spine[i] as Vector3).distance_to(p.spine[i + 1]))
+	for k in ["lamp", "plant", "coat_rack", "armchair", "laundry", "walk", "rear", "wall"]:
+		var p: Dictionary
+		match k:
+			"walk": p = walk(0.7)
+			"rear": p = rear()
+			"wall": p = wall_flat()
+			_: p = get_pose(k)
 		var l := []
-		for limb in p.limbs:
-			l.append("%.2f/%.2f" % [(limb[0] as Vector3).distance_to(limb[1]), (limb[1] as Vector3).distance_to(limb[2])])
-		var r: Vector3 = p.torso_r
-		print("%s: spine %s limbs %s torso vol %.3f" % [k, s, l, r.x * r.y * r.z])
+		for c in p.legs + p.arms:
+			l.append("%.2f/%.2f" % [(c[0] as Vector3).distance_to(c[1]), (c[1] as Vector3).distance_to(c[2])])
+		var top := 0.0
+		for c in p.arms:
+			top = maxf(top, (c[3] as Vector3).y)
+		print("%s: limbs %s head y %.2f hands y %.2f" % [k, l, (p.neck[2] as Vector3).y, top])
 
 
 ## Collision footprint per disguise: [size, centre].
 const FOOTPRINT := {
-	"lamp": [Vector3(0.45, 1.8, 0.45), Vector3(0, 0.9, 0)],
+	"lamp": [Vector3(0.45, 2.0, 0.45), Vector3(0, 1.0, 0)],
 	"plant": [Vector3(0.8, 1.6, 0.8), Vector3(0, 0.8, 0)],
-	"coat_rack": [Vector3(0.6, 1.85, 0.5), Vector3(0, 0.92, 0)],
+	"coat_rack": [Vector3(0.6, 2.0, 0.5), Vector3(0, 1.0, 0)],
 	"armchair": [Vector3(0.95, 1.0, 0.85), Vector3(0, 0.5, -0.05)],
 	"laundry": [Vector3(0.9, 0.5, 0.8), Vector3(0, 0.25, 0)],
 }

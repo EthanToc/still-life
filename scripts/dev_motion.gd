@@ -18,18 +18,27 @@ var phase := 0.0
 var props: Array = []
 var shake := 0.0
 
-const UNFOLD := {  # hands and arms first, the spine next, the hood last
-	"hand_r": Vector2(0.0, 0.45), "limbs": Vector2(0.0, 0.7), "limb_r": Vector2(0.0, 0.6),
-	"torso_c": Vector2(0.1, 0.7), "torso_r": Vector2(0.1, 0.7),
-	"spine": Vector2(0.25, 0.9), "spine_r": Vector2(0.25, 0.9), "head_r": Vector2(0.3, 0.9),
-	"ribs": Vector2(0.4, 1.0), "rib_len": Vector2(0.4, 1.0), "rib_r": Vector2(0.4, 1.0), "web_sag": Vector2(0.4, 1.0),
+const UNFOLD := {  # it stands up first, then the arms come down, the head last
+	"legs": Vector2(0.0, 0.6), "belly_r": Vector2(0.0, 0.6),
+	"spine": Vector2(0.1, 0.7), "chest_r": Vector2(0.1, 0.7), "chest_fwd": Vector2(0.1, 0.7),
+	"arms": Vector2(0.2, 0.8), "spread": Vector2(0.2, 0.8), "curl": Vector2(0.2, 0.8),
+	"cloak": Vector2(0.3, 0.95), "cloak_len": Vector2(0.3, 0.95), "cloak_o": Vector2(0.3, 0.95), "web_sag": Vector2(0.3, 0.95),
+	"neck": Vector2(0.45, 1.0), "head_dir": Vector2(0.5, 1.0), "head_up": Vector2(0.5, 1.0), "jaw": Vector2(0.5, 1.0),
 }
-const FOLD := {  # hood and spine settle first, the arms tuck in last
-	"ribs": Vector2(0.0, 0.6), "rib_len": Vector2(0.0, 0.6), "rib_r": Vector2(0.0, 0.6), "web_sag": Vector2(0.0, 0.6),
-	"spine": Vector2(0.1, 0.7), "spine_r": Vector2(0.1, 0.7), "head_r": Vector2(0.1, 0.7),
-	"torso_c": Vector2(0.2, 0.8), "torso_r": Vector2(0.2, 0.8),
-	"limbs": Vector2(0.3, 1.0), "limb_r": Vector2(0.4, 1.0), "hand_r": Vector2(0.5, 1.0),
+const FOLD := {  # head down first, arms into place, the cloak, and it sinks last
+	"neck": Vector2(0.0, 0.5), "head_dir": Vector2(0.0, 0.5), "head_up": Vector2(0.0, 0.5), "jaw": Vector2(0.0, 0.3),
+	"arms": Vector2(0.1, 0.7), "spread": Vector2(0.1, 0.7), "curl": Vector2(0.1, 0.7),
+	"spine": Vector2(0.2, 0.8), "chest_r": Vector2(0.2, 0.8), "chest_fwd": Vector2(0.2, 0.8),
+	"cloak": Vector2(0.3, 0.95), "cloak_len": Vector2(0.3, 0.95), "cloak_o": Vector2(0.3, 0.95), "web_sag": Vector2(0.3, 0.95),
+	"legs": Vector2(0.35, 1.0), "belly_r": Vector2(0.35, 1.0),
 }
+var clock := 0.0
+
+
+## The gait with signs of life on top.
+func _gp(stride := 0.32, lean := 0.0) -> Dictionary:
+	var l := Poses.life(clock)
+	return Poses.walk(phase, stride, lean, l.x, l.y)
 
 
 func _ready() -> void:
@@ -65,6 +74,7 @@ func _run() -> void:
 		"run": await _run_charge()
 		"wall": await _wall()
 		"chair": await _chair()
+		"poses": await _poses()
 	get_tree().quit()
 
 
@@ -173,11 +183,12 @@ func _along(pts: Array, dist: float) -> Array:
 	return [pts[n - 1], _face(pts[n - 1] - pts[n - 2]), true]
 
 
-func _gait(dt: float, speed: float, stride := 0.22) -> void:
-	phase += speed * dt / (stride * 4.0) * TAU
+func _gait(dt: float, speed: float, stride := 0.32) -> void:
+	phase += speed * dt / (stride * 4.0) * TAU * Poses.hitch(phase)
 
 
 func _snap() -> void:
+	clock += 1.0 / FPS
 	await RenderingServer.frame_post_draw
 	var img := get_viewport().get_texture().get_image()
 	img.save_png("%s/%s_%04d.png" % [out, clip, frame])
@@ -224,25 +235,24 @@ func _unfold() -> void:
 			_drain(smoothstep(1.2, 2.1, t))
 		elif t < 3.5:  # it unfolds, facing you
 			var u := (t - 2.1) / 1.4
-			body.eyes_front = u > 0.55
-			body.apply(CreatureBody.blend_bones(plant, Poses.crawl(0.0), u, UNFOLD))
+			body.apply(CreatureBody.blend_bones(plant, Poses.listen(0.0, 0.1), u, UNFOLD))
 			pos = a.lerp(a + Vector3(0, 0, 0.5), smoothstep(0.5, 1.0, u))
 			_drain(1.0)
 		elif t < 4.0:  # a beat: it looks at you
-			body.apply(Poses.crawl(0.0))
+			body.apply(Poses.listen(0.0, 0.1))
 		elif t < 7.0:
 			walked += 1.25 * dt
 			var r := _along(path, walked)
 			pos = r[0]
 			yaw = lerp_angle(yaw, r[1], 0.35)
 			_gait(dt, 1.25)
-			body.apply(Poses.crawl(phase))
+			body.apply(_gp())
 			if r[2]:
 				t = maxf(t, 6.99)
 		elif t < 7.5:  # turns its back to the wall
 			yaw = lerp_angle(yaw, 0.0, 0.3)
 			_gait(dt, 0.6)
-			crawl_at_fold = Poses.crawl(phase)
+			crawl_at_fold = _gp()
 			body.apply(crawl_at_fold)
 			if t + dt >= 7.5:
 				_skin("lamp")
@@ -250,7 +260,6 @@ func _unfold() -> void:
 		elif t < 8.8:  # folds into a lamp
 			yaw = 0.0
 			var u := (t - 7.5) / 1.3
-			body.eyes_front = u < 0.45
 			body.apply(CreatureBody.blend_bones(crawl_at_fold, lamp, u, FOLD))
 		elif t < 9.4:  # and the lamp's colours seep back in
 			body.apply(lamp)
@@ -270,7 +279,6 @@ func _unfold() -> void:
 func _run_charge() -> void:
 	_skin("flesh")
 	_drain(1.0)
-	body.eyes_front = true
 	var dt := 1.0 / FPS
 	var t := 0.0
 	var centre := Vector3(0, 0, -1.0)
@@ -288,24 +296,24 @@ func _run_charge() -> void:
 			var np := centre + Vector3(cos(ang), 0, sin(ang)) * rad
 			yaw = lerp_angle(yaw, _face(np - pos), 0.5)
 			pos = np
-			_gait(dt, 3.1, 0.3)
-			body.apply(Poses.crawl(phase, 0.3, 0.22))
+			_gait(dt, 3.1, 0.4)
+			body.apply(_gp(0.4, 0.45))
 		elif t < 3.9:  # skids round to face you
 			var to := eye - pos
 			to.y = 0
 			yaw = lerp_angle(yaw, _face(to), 0.35)
-			_gait(dt, 0.8, 0.3)
-			body.apply(Poses.crawl(phase, 0.3, 0.22))
+			_gait(dt, 0.8, 0.4)
+			body.apply(_gp(0.4, 0.45))
 		elif reared == 0.0:  # charges
 			var to := eye - pos
 			to.y = 0
 			yaw = _face(to)
 			pos += to.normalized() * 4.6 * dt
-			_gait(dt, 4.6, 0.32)
-			body.apply(Poses.crawl(phase, 0.32, 0.26))
+			_gait(dt, 4.6, 0.44)
+			body.apply(_gp(0.44, 0.6))
 			if to.length() < 2.9:
 				reared = t
-				rear_from = Poses.crawl(phase, 0.32, 0.26)
+				rear_from = _gp(0.44, 0.6)
 		else:  # rears up into your face
 			var u := (t - reared) / 0.3
 			var to := eye - pos
@@ -322,7 +330,7 @@ func _run_charge() -> void:
 		_place(pos + Vector3(0, bob, 0), yaw)
 		_breathe(t)
 		if t > 3.4:  # your eyes snap to it
-			var want := pos + Vector3(0, 0.6 if reared == 0.0 else 1.3, 0)
+			var want := pos + Vector3(0, 0.9 if reared == 0.0 else 1.7, 0)
 			look = look.lerp(want, 0.25)
 		_cam(eye, look)
 		await _snap()
@@ -334,7 +342,6 @@ func _run_charge() -> void:
 func _wall() -> void:
 	_skin("flesh")
 	_drain(1.0)
-	body.eyes_front = true
 	var dt := 1.0 / FPS
 	var t := 0.0
 	var spot := Vector3(-2.35, 0, -3.0)
@@ -354,19 +361,18 @@ func _wall() -> void:
 			pos = r[0]
 			yaw = lerp_angle(yaw, r[1], 0.35)
 			_gait(dt, 1.4)
-			body.apply(Poses.crawl(phase))
+			body.apply(_gp())
 			if r[2]:
 				arrive = t
 		elif t < arrive + 0.6:  # turns round, back to the wall
 			yaw = lerp_angle(yaw, 0.0, 0.3)
 			_gait(dt, 0.7)
-			from = Poses.crawl(phase)
+			from = _gp()
 			body.apply(from)
 		elif t < arrive + 2.0:  # backs up and climbs, spreading flat
 			yaw = 0.0
 			var u := (t - arrive - 0.6) / 1.4
 			pos = (spot + Vector3(0, 0, 0.75)).lerp(spot, smoothstep(0.0, 0.7, u))
-			body.eyes_front = u < 0.5
 			body.apply(CreatureBody.blend_bones(from, flat, u, FOLD))
 			if t + dt >= arrive + 2.0:
 				_skin("wall", true)
@@ -381,7 +387,13 @@ func _wall() -> void:
 			eye = eye.lerp(Vector3(-1.9, CAM_EYE, -0.9), u)
 			look = look.lerp(Vector3(-2.6, 1.25, -3.0), u)
 		_place(pos, yaw)
-		_breathe(t)
+		if t < arrive + 2.0:
+			_breathe(t)
+		else:
+			# on the wall it is a flat picture: no breathing, nothing moves
+			rig.scale = Vector3.ONE
+			for m in body.all_mats():
+				m.set_shader_parameter("pulse", 0.5)
 		for m in body.all_mats():
 			m.set_shader_parameter("mimic_origin", rig.global_position)
 		_cam(eye, look)
@@ -394,7 +406,6 @@ func _chair() -> void:
 	_prop("armchair", Vector3(-1.2, 0, -2.3))
 	_skin("flesh")
 	_drain(1.0)
-	body.eyes_front = true
 	var dt := 1.0 / FPS
 	var t := 0.0
 	var spot := Vector3(0.4, 0, -2.3)
@@ -412,18 +423,17 @@ func _chair() -> void:
 			pos = r[0]
 			yaw = lerp_angle(yaw, r[1], 0.35)
 			_gait(dt, 1.3)
-			body.apply(Poses.crawl(phase))
+			body.apply(_gp())
 			if r[2]:
 				arrive = t
 		elif t < arrive + 0.6:
 			yaw = lerp_angle(yaw, 0.0, 0.3)
 			_gait(dt, 0.7)
-			from = Poses.crawl(phase)
+			from = _gp()
 			body.apply(from)
 		elif t < arrive + 2.0:
 			yaw = 0.0
 			var u := (t - arrive - 0.6) / 1.4
-			body.eyes_front = u < 0.5
 			body.apply(CreatureBody.blend_bones(from, chair, u, FOLD))
 			if t + dt >= arrive + 2.0:
 				_skin("armchair")
@@ -440,3 +450,21 @@ func _chair() -> void:
 		_cam(Vector3(-0.3, CAM_EYE, 1.6), Vector3(-0.35, 0.55, -2.3))
 		await _snap()
 		t += dt
+
+
+## Every pose in flesh, front and three-quarter, for checking the body.
+func _poses() -> void:
+	_skin("flesh")
+	_drain(1.0)
+	var list := {"walk": Poses.walk(0.8), "stalk": Poses.listen(0.5, 0.2), "rear": Poses.rear(),
+		"lamp": Poses.lamp(), "plant": Poses.plant(), "coat_rack": Poses.coat_rack(),
+		"armchair": Poses.armchair(), "laundry": Poses.laundry(), "wall": Poses.wall_flat()}
+	for k in list.keys():
+		body.apply(list[k])
+		var at := Vector3(0, 0, -1.6) if k != "wall" else Vector3(0, 0, -3.0)
+		_place(at, 0.0)
+		for v in [["front", Vector3(0, 1.3, 1.3)], ["side", Vector3(2.2, 1.3, at.z + 1.4)]]:
+			_cam(v[1], at + Vector3(0, 0.95, 0))
+			clip = "pose_%s_%s" % [k, v[0]]
+			frame = 0
+			await _snap()

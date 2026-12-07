@@ -57,6 +57,11 @@ var refold_kind := ""
 var _from_pose: Dictionary = {}
 var _blend := 1.0
 var _step_acc := 0.0
+var _last_half := 0
+var heat := 0.0           # how hard you've been staring at it (never shown)
+var _twitch_cd := 0.0
+var _sag := 0.0
+var _seed := randf() * 100.0
 
 # hunting
 var hunt_wind := 0.0      # the groan before a hunt
@@ -131,7 +136,8 @@ func place_at(i: int, k := "") -> void:
 		var ks: Array = game.allowed_kinds(i)
 		k = game.brain.pick_kind(ks if not ks.is_empty() else s.kinds)
 	_set_kind(k)
-	creature.eyes_front = false
+	heat = 0.0
+	_sag = 0.0
 	creature.apply(Poses.get_pose(kind))
 	set_exposed(0.0)
 	global_position = s.pos
@@ -157,8 +163,10 @@ func set_exposed(v: float) -> void:
 func _process(delta: float) -> void:
 	t += delta
 	if body != null and state != State.POUNCING:
-		# barely-there breathing: a tell if you stare long enough
-		body.scale = Vector3(1.0, 1.0 + 0.006 * sin(t * 1.8), 1.0)
+		# barely-there breathing: a tell if you stare long enough. Under a
+		# hard stare it holds its breath (the first warning).
+		var b := 0.0 if heat > 0.35 and state == State.HIDING else 0.006
+		body.scale = Vector3(1.0, 1.0 + b * sin(t * 1.8), 1.0)
 		for m in mats.values():
 			m.set_shader_parameter("pulse", 0.5 + 0.5 * sin(t * 1.8))
 	if game.state != game.PLAYING:
@@ -175,6 +183,9 @@ func _process(delta: float) -> void:
 				hunt_wind -= delta
 				if hunt_wind <= 0.0:
 					_start_hunt()
+				return
+			_stare(delta, seen, dist)
+			if state != State.HIDING:
 				return
 			if seen:
 				close_unseen = 0.0
@@ -329,7 +340,6 @@ func _start_path(target: Vector3, spd: float) -> void:
 		# unfold out of the disguise: a shuffle you might just hear
 		game.play_at(game.snd["creak"], global_position + Vector3(0, 0.5, 0), -2.0)
 	state = State.CRAWLING
-	creature.eyes_front = true
 	set_exposed(1.0)
 	_from_pose = creature.pose
 	_blend = 0.0
@@ -355,12 +365,23 @@ func _follow_path(delta: float) -> void:
 
 
 func _animate_gait(delta: float, spd: float) -> void:
-	gait += delta * spd * 5.0
-	var p := Poses.crawl(gait)
+	# slow and stooped when it prowls, bent nearly double when it runs
+	var stride := 0.3 if spd < 1.8 else (0.4 if spd < 3.0 else 0.46)
+	var lean := clampf((spd - 1.5) * 0.3, 0.0, 0.6)
+	# uneven: it lurches through each step and hangs at the end of it
+	gait += delta * spd / (stride * 4.0) * TAU * Poses.hitch(gait)
+	var l := Poses.life(t, _seed)
+	var look := l.x
+	# when you're in front of it, its head turns to follow you
+	var to: Vector3 = game.player.global_position - global_position
+	var ang := angle_difference(rotation.y, atan2(to.x, to.z))
+	if to.length() < 9.0 and absf(ang) < 1.6:
+		look = lerpf(look, clampf(ang, -1.0, 1.0), 0.8)
+	var p := Poses.walk(gait, stride, lean, look, l.y)
 	creature.apply(CreatureBody.blend(_from_pose, p, _blend) if _blend < 1.0 else p)
-	_step_acc += delta * spd * 1.6
-	if _step_acc > 1.0:
-		_step_acc = 0.0
+	var half := int(gait / PI)
+	if half != _last_half:
+		_last_half = half
 		if not quiet:
 			steps.pitch_scale = randf_range(0.5, 0.62)
 			steps.play()
@@ -475,7 +496,7 @@ func _chase(delta: float, dist: float) -> void:
 		else:
 			global_position += to.normalized() * step
 			rotation.y = lerp_angle(rotation.y, atan2(to.x, to.z), minf(delta * 10.0, 1.0))
-	_blend = 1.0
+	_blend = minf(_blend + delta / 0.35, 1.0)
 	_animate_gait(delta, CHASE_SPEED)
 	# break its line of sight long enough and it gives up and hides again
 	if game.has_line_of_sight(global_position + Vector3(0, 0.6, 0)):
@@ -526,7 +547,6 @@ func pounce_at(cam: Camera3D) -> void:
 	growl.stop()
 	_release_spot()
 	set_exposed(1.0)
-	creature.eyes_front = true
 	var fwd := -cam.global_transform.basis.z
 	fwd.y = 0.0
 	fwd = fwd.normalized()
@@ -583,10 +603,7 @@ func _hunt(delta: float) -> void:
 		# stops and listens, head swaying
 		listen_t -= delta
 		gait += delta * 0.8
-		var p := Poses.crawl(0.0)
-		p.spine = (p.spine as Array).duplicate()
-		var sway := Vector3(sin(t * 2.3) * 0.12, 0.05 * sin(t * 1.7), 0)
-		p.spine[3] = (p.spine[3] as Vector3) + sway
+		var p := Poses.listen(sin(t * 0.9) * 0.8, sin(t * 1.3) * 0.35)
 		creature.apply(CreatureBody.blend(_from_pose, p, _blend) if _blend < 1.0 else p)
 		return
 	if path_i >= path.size():
@@ -694,3 +711,45 @@ func flush() -> void:
 	errand = "hide"
 	target_spot = s
 	_start_path(game.spots[s].pos if s >= 0 else global_position, BOLT_SPEED)
+
+
+# ------------------------------------------------------------ being stared at
+
+## A hidden meter: staring at it builds it, fast up close and barely from
+## across the room; looking away cools it. You get warnings, never a bar:
+## first it stops breathing, then it twitches, then the disguise starts to
+## sag toward its real shape. Full, and it drops the act and comes at you.
+func _stare(delta: float, seen: bool, dist: float) -> void:
+	if seen:
+		var close := clampf((8.0 - dist) / 6.5, 0.0, 1.0)
+		heat += delta * (0.015 + 0.3 * close * close)
+	else:
+		heat = maxf(heat - delta * 0.12, 0.0)
+	if heat > 0.6:
+		_twitch_cd -= delta
+		if _twitch_cd <= 0.0:
+			_twitch_cd = randf_range(0.6, 1.6) * (1.6 - heat)
+			# a small jerk inside the disguise, and a creak
+			body.rotation.z = randf_range(-0.035, 0.035)
+			body.position.y = randf_range(0.0, 0.02)
+			game.play_at(game.snd["creak"], global_position + Vector3(0, 1.0, 0), -10.0)
+	body.rotation.z = lerpf(body.rotation.z, 0.0, minf(delta * 6.0, 1.0))
+	body.position.y = lerpf(body.position.y, 0.0, minf(delta * 6.0, 1.0))
+	var want := clampf((heat - 0.78) / 0.22, 0.0, 1.0) * 0.3
+	if absf(want - _sag) > 0.002:
+		_sag = move_toward(_sag, want, delta * 0.2)
+		creature.apply(CreatureBody.blend(Poses.get_pose(kind), Poses.listen(0.0, 0.2), _sag))
+	if heat >= 1.0:
+		_break_cover()
+
+
+## It's had enough of being looked at.
+func _break_cover() -> void:
+	heat = 0.0
+	_release_spot()
+	set_exposed(1.0)
+	_from_pose = creature.pose
+	_blend = 0.0
+	game.play_at(game.snd["hiss"], global_position + Vector3(0, 1.2, 0))
+	game.brain.on_inspected(kind)
+	_start_chase()

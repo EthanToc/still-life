@@ -41,12 +41,21 @@ Open the folder in Godot 4.3 or newer and press F5.
   your back (`Mimic.creep`). When it leaves, the prop it was posing as is just
   gone, and the only clue is a soft shift sound where it used to be.
 - **One body.** Every disguise is the same creature (`scripts/creature_body.gd`):
-  a soft torso, a three-joint spine ending in a head with a webbed hood of six
-  ribs, and four two-joint arms with padded hands. Bone lengths never change;
-  `scripts/poses.gd` folds it into a floor lamp (torso = base, spine = pole,
-  hood = shade), a big floor plant, a coat rack, an armchair under a dust sheet
-  and a laundry pile, and recolours each region to match. Poses can be blended
-  for unfolding animations later.
+  tall and gaunt on two legs, about 2.3 m if it ever stood straight, with
+  arms long enough that its three-fingered hands hang at its knees, a narrow
+  skull with a jaw that hangs open and three milky eyes, and a cloak of skin
+  on six long ribs off its shoulder blades. Bone lengths never change;
+  `scripts/poses.gd` folds it into a floor lamp (legs = column, feet = base,
+  cloak = shade), a big floor plant (squats into the pot, cloak fans out as
+  the leaves), a coat rack, an armchair under a dust sheet and a laundry pile,
+  and recolours each region to match. Poses blend joint by joint.
+- **It moves like something alive.** Its gait lurches through each step and
+  hangs at the end of it, its head drifts, checks around and jerks now and
+  then, and when you're in front of it its head turns to follow you.
+- **Don't stare.** A hidden meter builds while you look at it, fast up close
+  and barely from across the room, and cools when you look away. Warnings,
+  never a bar: it stops breathing, then twitches and creaks, then the disguise
+  starts to sag. Full, and it drops the act and comes at you.
 - **It learns** (`scripts/brain.gd`, saved between sessions; Backspace on the
   title screen makes it forget). Disguises you walk up and study get used less;
   ones you glance at and pass get used more. Between nights it unlocks counters

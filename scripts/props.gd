@@ -19,7 +19,7 @@ const MATS := {
 	"metal": [Color(0.5, 0.5, 0.48), Color(0.4, 0.4, 0.39), 0],
 	"brass": [Color(0.58, 0.46, 0.24), Color(0.48, 0.37, 0.18), 0],
 	"shade": [Color(0.8, 0.72, 0.56), Color(0.72, 0.64, 0.48), 5],
-	"pot": [Color(0.58, 0.32, 0.21), Color(0.48, 0.26, 0.17), 0],
+	"pot": [Color(0.36, 0.24, 0.17), Color(0.29, 0.19, 0.13), 0],
 	"leaf": [Color(0.22, 0.38, 0.19), Color(0.13, 0.27, 0.12), 0],
 	"card": [Color(0.6, 0.46, 0.29), Color(0.52, 0.4, 0.25), 0],
 	"white": [Color(0.84, 0.84, 0.8), Color(0.76, 0.76, 0.72), 0],
@@ -40,6 +40,7 @@ const MATS := {
 	"floor_tile": [Color(0.58, 0.56, 0.5), Color(0.32, 0.3, 0.27), 3],
 	"ceiling": [Color(0.4, 0.39, 0.36), Color(0.36, 0.35, 0.33), 0],
 	"counter": [Color(0.7, 0.68, 0.62), Color(0.6, 0.58, 0.53), 0],
+	"mouth": [Color(0.16, 0.03, 0.04), Color(0.08, 0.01, 0.02), 0],
 	"flesh": [Color(0.62, 0.42, 0.38), Color(0.3, 0.12, 0.13), 4],
 }
 
@@ -77,6 +78,24 @@ static func _add(parent: Node3D, mesh: Mesh, pos: Vector3, m: Material, rot := V
 	mi.position = pos
 	mi.rotation = rot
 	mi.material_override = m
+	parent.add_child(mi)
+	return mi
+
+
+## A flat strip (leaf, stem) from `from` along `dir`.
+static func blade(parent: Node3D, from: Vector3, dir: Vector3, len: float, width: float, m: Material) -> MeshInstance3D:
+	var y := dir.normalized()
+	var x := y.cross(Vector3.UP)
+	if x.length() < 0.01:
+		x = Vector3.RIGHT
+	x = x.normalized()
+	var z := x.cross(y).normalized()
+	var b := BoxMesh.new()
+	b.size = Vector3(width, len, 0.02)
+	var mi := MeshInstance3D.new()
+	mi.mesh = b
+	mi.material_override = m
+	mi.transform = Transform3D(Basis(x, y, z), from + y * len * 0.5)
 	parent.add_child(mi)
 	return mi
 
@@ -137,7 +156,7 @@ static func solid(parent: Node3D, size: Vector3, pos: Vector3, m: Material) -> v
 
 # Approximate height of each prop (used for visibility checks).
 const HEIGHT := {
-	"lamp": 1.75, "plant": 1.6, "armchair": 1.0, "coat_rack": 1.8, "boxes": 0.75, "laundry": 0.5,
+	"lamp": 2.0, "plant": 1.6, "armchair": 1.0, "coat_rack": 1.8, "boxes": 0.75, "laundry": 0.5,
 }
 
 # How far back (metres behind its centre, toward the wall) the hide gives way
@@ -162,17 +181,27 @@ static func build(type: String, ctx = null, layer := LAYER_WORLD) -> Node3D:
 	n.name = type
 	match type:
 		"lamp":
-			cyl(n, 0.17, 0.19, 0.04, Vector3(0, 0.02, 0), _m("brass", ctx))
-			cyl(n, 0.025, 0.025, 1.45, Vector3(0, 0.75, 0), _m("brass", ctx), 6)
-			cyl(n, 0.14, 0.28, 0.32, Vector3(0, 1.6, 0), _m("shade", ctx), 12)
-			collider(n, Vector3(0.4, 1.8, 0.4), Vector3(0, 0.9, 0), layer)
+			# a tall floor lamp: splayed feet, a thick turned column, a deep shade
+			for i in 3:
+				var a := TAU * i / 3.0
+				blade(n, Vector3(0, 0.12, 0), Vector3(cos(a), -0.35, sin(a)), 0.3, 0.05, _m("brass", ctx))
+			cyl(n, 0.06, 0.08, 1.6, Vector3(0, 0.85, 0), _m("brass", ctx), 8)
+			sphere(n, 0.08, Vector3(0, 0.95, 0), _m("brass", ctx))
+			cyl(n, 0.2, 0.38, 0.36, Vector3(0, 1.82, 0), _m("shade", ctx), 12)
+			collider(n, Vector3(0.45, 2.0, 0.45), Vector3(0, 1.0, 0), layer)
 		"plant":
-			# a big floor plant: a whole body could curl up in the pot and leaves
-			cyl(n, 0.27, 0.21, 0.5, Vector3(0, 0.25, 0), _m("pot", ctx), 12)
-			sphere(n, 0.42, Vector3(0, 1.0, 0), _m("leaf", ctx), 0.72)
-			sphere(n, 0.3, Vector3(-0.2, 1.28, 0.06), _m("leaf", ctx))
-			sphere(n, 0.28, Vector3(0.19, 1.33, -0.05), _m("leaf", ctx))
-			sphere(n, 0.21, Vector3(0.02, 1.52, 0.0), _m("leaf", ctx))
+			# a big floor plant: a tall pot, a few woody stems and a fan of
+			# long leaves. A whole body could squat in the pot and fan out.
+			cyl(n, 0.27, 0.2, 0.55, Vector3(0, 0.275, 0), _m("pot", ctx), 12)
+			for st in [[-0.06, 0.04, -0.15], [0.07, -0.03, 0.12], [0.0, 0.06, 0.02]]:
+				blade(n, Vector3(st[0], 0.5, st[1]), Vector3(st[2], 1, st[1]), 0.55, 0.03, _m("pot", ctx))
+			for i in 7:
+				var a := TAU * i / 7.0 + 0.2
+				var d := Vector3(cos(a) * 0.55, 1.0, sin(a) * 0.55)
+				blade(n, Vector3(0, 1.02, 0) + d.normalized() * 0.05, d, 0.72, 0.16, _m("leaf", ctx))
+			for i in 5:
+				var a := TAU * i / 5.0 + 0.9
+				blade(n, Vector3(0, 1.0, 0), Vector3(cos(a) * 0.3, 1.0, sin(a) * 0.3), 0.45, 0.1, _m("leaf", ctx))
 			collider(n, Vector3(0.8, 1.6, 0.8), Vector3(0, 0.8, 0), layer)
 		"armchair":
 			# Mrs Penner keeps her armchairs under dust sheets

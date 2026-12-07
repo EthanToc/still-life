@@ -887,7 +887,7 @@ func _use(u: Dictionary) -> void:
 			used[u.id] = true
 			var chair: Node3D = things[u.id]
 			for c in chair.get_children():
-				if c is MeshInstance3D:
+				if c is MeshInstance3D and c.material_override == Props.mat("dust_sheet"):
 					c.material_override = Props.mat("fabric_green")
 			play_at(snd["cloth"], u.pos)
 			_ban(u.room, "armchair")
@@ -931,7 +931,7 @@ func _reset_things() -> void:
 	for id in used.keys():
 		if id.begins_with("sheet_"):
 			for c in things[id].get_children():
-				if c is MeshInstance3D:
+				if c is MeshInstance3D and c.material_override == Props.mat("fabric_green"):
 					c.material_override = Props.mat("dust_sheet")
 		elif id.begins_with("laundry_"):
 			things[id].visible = true
