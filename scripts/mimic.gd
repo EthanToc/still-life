@@ -431,7 +431,8 @@ func _maybe_errand() -> bool:
 ## without being seen, in a room with the light off, that can see you.
 ## Each time you catch it at it, it watches from further back.
 func _maybe_watch() -> bool:
-	if game.watch_cd > 0.0 or game.player.hidden != "" or randf() > 0.3:
+	if game.watch_cd > 0.0 or game.player.hidden != "" or randf() > 0.3 \
+			or (game.director != null and not game.director.can_watch()):
 		return false
 	var eye: Vector3 = game.player.camera.global_position
 	var you = game.room_at(eye)
@@ -462,6 +463,22 @@ func _maybe_watch() -> bool:
 	errand = "watch"
 	_start_path(picks.pick_random(), SNEAK_SPEED)
 	return true
+
+
+## The director wants a breather: break off and go "backstage", into a
+## disguise far from you. A chase isn't broken off.
+func withdraw() -> void:
+	match state:
+		State.HUNTING:
+			hunt_t = 0.0
+		State.WATCHING:
+			watch_t = 0.0
+		State.CRAWLING:
+			if errand == "watch":
+				var s := _hide_spot(global_position, 0.0, true)
+				errand = "hide"
+				target_spot = s
+				_start_path(game.spots[s].pos if s >= 0 else global_position, SNEAK_SPEED)
 
 
 func _watch(delta: float, seen: bool, dist: float) -> void:

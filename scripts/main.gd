@@ -88,6 +88,7 @@ var _ray := PhysicsRayQueryParameters3D.new()
 var brain := Brain.new()
 var rooms: Array = []
 var router: SoundRouter
+var director: Director
 var room_lights := {}     # room id -> OmniLight3D
 var room_on := {}         # room id -> switch position
 var power_on := true      # the breaker
@@ -200,6 +201,9 @@ func _ready() -> void:
 	router = SoundRouter.new()
 	add_child(router)
 	router.setup(self, drone)
+	director = Director.new()
+	add_child(director)
+	director.setup(self)
 
 	hud = Hud.new()
 	add_child(hud)
@@ -326,6 +330,8 @@ func _night_done() -> void:
 
 
 func _lose(title: String, text: String, fade := 0.5) -> void:
+	if director != null:
+		director.on_death()
 	state = CAUGHT
 	player.enabled = false
 	player.shake = 1.0
@@ -419,6 +425,7 @@ func burst() -> void:
 		hud.say("No charge left.", 1.5)
 		return
 	bursts -= 1
+	director.add(0.35)
 	brain.on_burst()
 	player.fire_burst()
 	play_at(snd["burst"], player.camera.global_position)
@@ -490,6 +497,7 @@ func _end(id: String) -> void:
 func _complete(id: String) -> void:
 	tasks[id] = "done"
 	brain.on_task_done()
+	director.on_progress()
 	match id:
 		"phone":
 			loops.ring.stop()
@@ -820,6 +828,9 @@ func _tick_hunts(delta: float) -> void:
 				if far < 0 or flat_dist(spots[far].pos, player.global_position) < 6.0:
 					return
 				m.place_at(far)
+			if not director.can_hunt():
+				hunt_cd = 10.0  # ask again in a bit
+				return
 			m.begin_hunt()
 			anger = 0.0
 			hunt_cd = HUNT_EVERY[night] * randf_range(0.85, 1.2)
@@ -928,6 +939,8 @@ func _walls_between(a: Vector3, b: Vector3) -> int:
 ## Something you did made a sound: it can hear it for half a second.
 func make_sound(pos: Vector3, reach: float, kind: String) -> void:
 	sounds.append({"pos": pos, "reach": reach, "kind": kind, "t": 0.5})
+	if reach >= 4.0 and director != null:
+		director.add(0.03 * reach / 4.0)
 	if kind == "gasp":
 		play_at(snd["gasp"], player.camera.global_position, 2.0)
 
