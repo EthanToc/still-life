@@ -14,6 +14,8 @@ var _haze: MeshInstance3D
 var _moon_level := 0.0
 var _glints := {}   # CreatureBody -> [MeshInstance3D x3]
 var _glint_mat: ShaderMaterial
+var _shadow_t := 0.0
+const SHADOWED_LIGHTS := 2
 
 
 func _ready() -> void:
@@ -39,6 +41,10 @@ func _process(_delta: float) -> void:
 	_moon_level = smoothstep(0.35, 0.95, night)
 	RenderingServer.global_shader_parameter_set("moon", _moon_level)
 	_eyeshine(on)
+	_shadow_t -= _delta
+	if _shadow_t <= 0.0:
+		_shadow_t = 0.25
+		_pick_shadows()
 
 
 # ------------------------------------------------------------ the beam
@@ -349,3 +355,29 @@ func _make_glints() -> Array:
 		get_parent().add_child(g)
 		out.append(g)
 	return out
+
+
+# ------------------------------------------------------------ room lights
+
+## Room lights without shadows shine straight through walls into the next
+## room. Every shadowed omni light is another set of render passes, so only
+## the couple of lamps nearest you (on your floor) cast shadows.
+func _pick_shadows() -> void:
+	if not info.has("lights"):
+		return
+	var eye := player.camera.global_position
+	var ls: Array = []
+	for l in info.lights:
+		var n: Light3D = l.node
+		if is_instance_valid(n):
+			ls.append(n)
+	ls.sort_custom(func(a, b): return _light_cost(a, eye) < _light_cost(b, eye))
+	for i in ls.size():
+		var n: Light3D = ls[i]
+		n.shadow_enabled = i < SHADOWED_LIGHTS and n.is_visible_in_tree()
+
+
+func _light_cost(l: Light3D, eye: Vector3) -> float:
+	var d := l.global_position - eye
+	# another floor counts as much further away
+	return Vector2(d.x, d.z).length() + absf(d.y) * 4.0
