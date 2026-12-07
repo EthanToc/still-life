@@ -62,9 +62,9 @@ void fragment() {
 	float ndv = abs(dot(normalize(NORMAL), normalize(VIEW)));
 	a *= mix(0.35, 1.0, ndv);
 	a *= strength;
-	// dithered in game pixels like everything else
-	ivec2 q = ivec2(mod(FRAGCOORD.xy, 4.0));
-	float th = (B[q.x + q.y * 4] + 0.5) / 16.0;
+	// dithered on world-pinned cells (10 cm), not on the screen
+	vec3 wc = floor(wp / 0.1);
+	float th = fract(sin(dot(wc, vec3(12.9898, 78.233, 37.719))) * 43758.5453);
 	a = floor(a * 40.0 + th) / 40.0;
 	ALBEDO = vec3(1.0, 0.9, 0.72) * a;
 }
@@ -151,11 +151,22 @@ shader_type spatial;
 render_mode unshaded, cull_disabled, shadows_disabled, blend_add, depth_draw_never;
 global uniform float moon;
 uniform vec3 tint : source_color;
+uniform vec2 size = vec2(1.0);
+const float B[16] = float[16](0.0, 8.0, 2.0, 10.0, 12.0, 4.0, 14.0, 6.0, 3.0, 11.0, 1.0, 9.0, 15.0, 7.0, 13.0, 5.0);
 void fragment() {
+	// in the glass's own texels (16 per metre), dithered like everything
+	vec2 t = UV * size / 0.0625;
+	vec2 fw = fwidth(t);
+	float lod = exp2(ceil(log2(max(max(fw.x, fw.y), 0.25))));
+	vec2 cell = floor(t / lod) * lod;
+	vec2 uv = cell * 0.0625 / size;
 	// paler towards the top of the glass, with a faint mottle of old glass
-	float g = mix(0.55, 1.0, 1.0 - UV.y);
-	float wob = 0.9 + 0.1 * sin(UV.x * 23.0 + UV.y * 7.0) * sin(UV.y * 17.0);
-	ALBEDO = tint * moon * 0.16 * g * wob;
+	float g = mix(0.55, 1.0, 1.0 - uv.y);
+	float wob = 0.9 + 0.1 * sin(uv.x * 23.0 + uv.y * 7.0) * sin(uv.y * 17.0);
+	float a = moon * 0.16 * g * wob;
+	ivec2 q = ivec2(mod(floor(t / lod), 4.0));
+	a = floor(a * 40.0 + (B[q.x + q.y * 4] + 0.5) / 16.0) / 40.0;
+	ALBEDO = tint * a;
 }
 """
 
@@ -165,6 +176,8 @@ render_mode unshaded, cull_disabled, shadows_disabled, blend_add, depth_draw_nev
 global uniform float moon;
 uniform vec3 tint : source_color;
 const float B[16] = float[16](0.0, 8.0, 2.0, 10.0, 12.0, 4.0, 14.0, 6.0, 3.0, 11.0, 1.0, 9.0, 15.0, 7.0, 13.0, 5.0);
+varying vec3 wp;
+void vertex() { wp = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz; }
 void fragment() {
 	vec2 uv = UV;
 	// the window frame and its cross of glazing bars throw dark lines
@@ -175,9 +188,14 @@ void fragment() {
 	// soft penumbra at the far edge, brightest near the window
 	a *= mix(1.0, 0.65, uv.y) * smoothstep(0.0, 0.08, min(uv.x, 1.0 - uv.x) + 0.04);
 	a *= moon * 0.2;
-	ivec2 q = ivec2(mod(FRAGCOORD.xy, 4.0));
+	// dithered in world-pinned texels (16 per metre, like every surface),
+	// coarser far away so a cell is never smaller than a screen pixel
+	vec2 t = wp.xz / 0.0625;
+	vec2 fw = fwidth(t);
+	float lod = exp2(ceil(log2(max(max(fw.x, fw.y), 0.25))));
+	ivec2 q = ivec2(mod(floor(t / lod), 4.0));
 	float th = (B[q.x + q.y * 4] + 0.5) / 16.0;
-	a = floor(a * 30.0 + th) / 30.0;
+	a = floor(a * 8.0 + th) / 8.0;
 	ALBEDO = tint * a;
 }
 """
@@ -216,7 +234,9 @@ func _make_windows() -> void:
 		q.size = Vector2(wid, hgt)
 		var pane := MeshInstance3D.new()
 		pane.mesh = q
-		pane.material_override = pane_m
+		var pm: ShaderMaterial = pane_m.duplicate()
+		pm.set_shader_parameter("size", Vector2(wid, hgt))
+		pane.material_override = pm
 		pane.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		root.add_child(pane)
 		pane.global_position = centre
