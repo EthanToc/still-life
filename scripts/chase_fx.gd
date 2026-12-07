@@ -48,7 +48,7 @@ const NEAR := 2.2
 
 var c          # the chapter
 var p: Player
-var boot       # the boot screen (holds the CRT material and the game viewport)
+var boot       # the boot screen (holds the film material and the game viewport)
 var on := {}
 var armed := false
 var state := "idle"   # idle / chase / lunge / grabbed / lost

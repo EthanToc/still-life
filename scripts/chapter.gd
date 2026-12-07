@@ -46,8 +46,8 @@ var _gate_audio: AudioStreamPlayer3D
 func _ready() -> void:
 	var args := OS.get_cmdline_user_args()
 	if get_viewport() == get_tree().root:
-		# run on its own (F6): go through the boot scene so the CRT screen
-		# and F2 work the same as a normal run
+		# run on its own (F6): go through the boot scene so the film look
+		# works the same as a normal run
 		get_tree().set_meta("boot_scene", "res://chapter1.tscn")
 		get_tree().change_scene_to_file.call_deferred("res://boot.tscn")
 		return
@@ -109,6 +109,8 @@ func _ready() -> void:
 	add_child(load("res://scripts/grab_scare.gd").new())
 	if "--ch1creature" in args:
 		add_child(load("res://scripts/dev_creature.gd").new())
+	if "--looks" in args:
+		add_child(load("res://scripts/dev_looks.gd").new())
 	if "--ch1tour" in args:
 		var tour = load("res://scripts/dev_tour.gd").new()
 		add_child(tour)

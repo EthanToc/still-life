@@ -1,5 +1,5 @@
 ## Dev: `-- --ch1creature --out=DIR` puts the creature on the farm at night
-## and saves what the window shows (CRT included): true form in the yard and
+## and saves what the window shows (film look included): true form in the yard and
 ## hall, lit and unlit, near and far; disguises beside the real props.
 extends Node
 
