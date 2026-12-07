@@ -1,0 +1,619 @@
+## Playtest: the grab (death) scares, one for each way it can get you.
+## Each ends the same way: its face filling the screen, jaw wide, the bare
+## ribs flaring round you, then a hard cut to black and silence.
+##   F10        play the next variant (Shift+F10: previous)
+##   chase      grabbed mid-run from behind, yanked round to its face
+##   ambush     you walked up to a disguise: it unfolds in your face
+##   stalk      silence, then a long webbed hand over your eyes from
+##              behind; it turns you round to look at it
+##   hiding     found in a wardrobe: the door eases open, it peers in,
+##              then pulls you out
+##   wall       the wall you're looking at peels off at you
+## Preview only: afterwards you get your view back where you stood.
+## Run `-- --grabreel` to play all five in a row (for recording).
+extends Node
+
+const KINDS := ["chase", "ambush", "stalk", "hiding", "wall"]
+const FACE := 0.62         # how close its face ends up (m): close enough to
+                           # fill the screen, far enough to see jaw, hands
+                           # and the ribs round it
+
+var c
+var p: Player
+var fx              # chase_fx, for its voice samples and buses
+var pick := -1
+var kind := ""
+var t := 0.0
+var body: CreatureBody
+var set_nodes: Array = []   # temporary props for this scare
+var black: ColorRect
+var cut_at := 99.0
+var snd: AudioStreamPlayer3D
+var snd2: AudioStreamPlayer3D
+
+# where you were, to give it back afterwards
+var _pos0: Vector3
+var _yaw0 := 0.0
+var _pitch0 := 0.0
+var _light0 := false
+# the camera at the start of the scare
+var cam0: Transform3D
+var fwd0: Vector3
+var right0: Vector3
+var _from := {}
+var _face_from := Vector3.ZERO
+var _played := {}
+var reel := false
+var reel_kinds: Array = KINDS
+var _reel_i := 0
+var _reel_wait := 0.0
+var _door: Node3D
+var _door_side := Vector3.RIGHT
+var _light: OmniLight3D
+var done_cb: Callable
+
+
+func _ready() -> void:
+	c = get_parent()
+	p = c.player
+	for n in c.get_children():
+		if n.get_script() == load("res://scripts/chase_fx.gd"):
+			fx = n
+	var reel_only := ""
+	for a in OS.get_cmdline_user_args():
+		if a.begins_with("--grabreel="):
+			reel_only = a.substr(11)
+	if "--grabreel" in OS.get_cmdline_user_args() or reel_only != "":
+		reel = true
+		_reel_wait = 5.0
+		if reel_only != "":
+			reel_kinds = [reel_only]
+		# in the dining room, looking across it
+		p.global_position = Vector3(-2.6, 0.05, -2.1)
+		p.yaw = atan2(2.3, 2.2)
+		p.light_on = true
+
+
+func _unhandled_input(event: InputEvent) -> void:
+	if not (event is InputEventKey and event.pressed and not event.echo):
+		return
+	if event.keycode == KEY_F10 and kind == "":
+		pick = (pick + (KINDS.size() - 1 if event.shift_pressed else 1)) % KINDS.size()
+		play(KINDS[pick])
+		get_viewport().set_input_as_handled()
+
+
+## Start a grab scare. `cb` is called when it's over and you can move.
+func play(k: String, cb := Callable()) -> void:
+	if kind != "":
+		return
+	if fx != null:
+		fx._arm()
+	done_cb = cb
+	kind = k
+	t = 0.0
+	_played = {}
+	cut_at = 99.0
+	_pos0 = p.global_position
+	_yaw0 = p.yaw
+	_pitch0 = p.pitch
+	_light0 = p.light_on
+	p.enabled = false
+	p.velocity = Vector3.ZERO
+	cam0 = p.camera.global_transform
+	fwd0 = -cam0.basis.z
+	fwd0.y = 0.0
+	fwd0 = fwd0.normalized()
+	right0 = fwd0.cross(Vector3.UP).normalized()
+	p.pitch = 0.0
+	body = CreatureBody.new()
+	c.world.add_child(body)
+	body.set_skin({})
+	_mats(-10.0, 0.0)
+	snd = _player()
+	snd2 = _player()
+	match kind:
+		"chase": _setup_chase()
+		"ambush": _setup_ambush()
+		"stalk": _setup_stalk()
+		"hiding": _setup_hiding()
+		"wall": _setup_wall()
+
+
+func _player() -> AudioStreamPlayer3D:
+	var a := AudioStreamPlayer3D.new()
+	a.bus = &"ChaseFx" if AudioServer.get_bus_index("ChaseFx") >= 0 else &"Master"
+	a.unit_size = 6.0
+	a.max_db = 6.0
+	add_child(a)
+	return a
+
+
+func _say(a: AudioStreamPlayer3D, name: String, db := 0.0) -> void:
+	if fx == null or not fx.v.has(name):
+		return
+	a.stream = fx.v[name]
+	a.volume_db = db
+	a.pitch_scale = randf_range(0.95, 1.05)
+	a.play()
+
+
+## Do something once at time `at`.
+func _at(at: float) -> bool:
+	if t >= at and not _played.has(at):
+		_played[at] = true
+		return true
+	return false
+
+
+func _mats(cut: float, flesh_mix: float) -> void:
+	for m in body.all_mats():
+		m.set_shader_parameter("flesh_cut", cut)
+		m.set_shader_parameter("flesh_mix", flesh_mix)
+		m.set_shader_parameter("mimic_origin", body.global_position)
+		m.set_shader_parameter("mimic_face", body.global_transform.basis.z)
+
+
+# ------------------------------------------------------------ the end pose
+
+## Its strike: bent right down into your face, jaw wide, both hands reaching
+## past your head with every finger spread and webbed, the bare ribs off its
+## back arching forward round you like a closing hand. `open` 0..1 how far
+## the ribs have come round.
+static func grab_pose(open := 1.0) -> Dictionary:
+	var p := Poses.rear()
+	p.jaw = 1.0
+	p.head_dir = Vector3(0.05, -0.05, 1)
+	p.head_up = Vector3(0.35, 1, 0).normalized()
+	var chest: Vector3 = p.spine[3]
+	var arms := []
+	for s in [-1.0, 1.0]:
+		var sh := chest + Vector3(s * 0.21, 0.04, -0.06)
+		var reach := Vector3(s * 0.42, 0.18 + (0.1 if s > 0 else -0.05), 0.95)
+		arms.append(Poses.arm(sh, sh + reach, Vector3(s * 1.0, 0.2, -0.4), Vector3(-s * 0.6, 0.1, 1)))
+	p.arms = arms
+	p.spread = [1.7, 1.5]
+	p.curl = [0.2, 0.35]
+	p.hand_web = [1.0, 1.0]
+	var cl := []
+	for i in 6:
+		var a := PI * (-0.12 + 1.24 * i / 5.0)
+		cl.append(Vector3(cos(a) * 1.15, sin(a) * 0.95 + 0.25, lerpf(-0.2, 0.95, open)))
+	p.cloak = cl
+	p.cloak_len = 1.4
+	p.rib_curl = lerpf(0.5, 1.2, open)
+	p.web_reach = 0.28
+	p.web_sag = 0.35
+	p.mane = 1.0
+	p.mane_ang = 1.55
+	p.mane_len = 0.38
+	p.quills = 1.0
+	p.quill_up = 0.9
+	return p
+
+
+## Where the front of its face is, in the body's own space.
+static func face_local(pose: Dictionary) -> Vector3:
+	var hb := CreatureBody._frame(pose.head_dir, pose.head_up)
+	var nk: Array = pose.neck
+	return (nk[2] as Vector3) + hb.z * 0.2 + hb.y * 0.05
+
+
+## Put the body so its face is at `at`, the body facing along `facing`.
+func _place_face(pose: Dictionary, at: Vector3, facing: Vector3) -> void:
+	var b := Basis(Vector3.UP, atan2(facing.x, facing.z))
+	body.global_transform = Transform3D(b, at - b * face_local(pose))
+
+
+func _cam() -> Transform3D:
+	return p.camera.global_transform
+
+
+static func _ez(x: float) -> float:
+	x = clampf(x, 0.0, 1.0)
+	return x * x * (3.0 - 2.0 * x)
+
+
+static func _snap(x: float) -> float:
+	# fast out, a little overshoot, settle
+	x = clampf(x, 0.0, 1.0)
+	return 1.0 + 1.6 * pow(x - 1.0, 3.0) + 0.6 * pow(x - 1.0, 2.0)
+
+
+# ------------------------------------------------------------ per frame
+
+func _process(delta: float) -> void:
+	if reel and kind == "":
+		_reel_wait -= delta
+		if _reel_wait <= 0.0:
+			if _reel_i >= reel_kinds.size():
+				get_tree().quit()
+				return
+			play(reel_kinds[_reel_i])
+			_reel_i += 1
+			_reel_wait = 2.0
+	if kind == "":
+		return
+	t += delta
+	if t < cut_at:
+		match kind:
+			"chase": _chase(delta)
+			"ambush": _ambush(delta)
+			"stalk": _stalk(delta)
+			"hiding": _hiding(delta)
+			"wall": _wall(delta)
+		for a in [snd, snd2]:
+			if body != null:
+				a.global_position = body.global_transform * face_local(body.pose) if not body.pose.is_empty() else body.global_position
+	else:
+		_after(t - cut_at)
+
+
+## The cut: black and silence at once, then (preview only) you're back.
+func _cut() -> void:
+	cut_at = t
+	if black == null:
+		var layer := CanvasLayer.new()
+		layer.layer = 85
+		c.add_child(layer)
+		black = ColorRect.new()
+		black.set_anchors_preset(Control.PRESET_FULL_RECT)
+		black.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		layer.add_child(black)
+	black.color = Color(0, 0, 0, 1)
+	black.visible = true
+	AudioServer.set_bus_mute(0, true)
+	snd.stop()
+	snd2.stop()
+
+
+func _after(k: float) -> void:
+	if k > 1.4 and AudioServer.is_bus_mute(0):
+		AudioServer.set_bus_mute(0, false)
+	if k > 1.6 and body != null:
+		_clear()
+	if k > 1.6:
+		black.color.a = clampf(1.0 - (k - 1.6) / 0.5, 0.0, 1.0)
+	if k > 2.1:
+		black.visible = false
+		kind = ""
+		p.enabled = true
+		if done_cb.is_valid():
+			done_cb.call()
+
+
+func _clear() -> void:
+	body.queue_free()
+	body = null
+	for n in set_nodes:
+		n.queue_free()
+	set_nodes.clear()
+	_door = null
+	_light = null
+	if fx != null and fx.bus_world >= 0:
+		AudioServer.set_bus_volume_db(fx.bus_world, 0.0)
+	p.camera.rotation.z = 0.0
+	p.camera.fov = Player.FOV
+	p.camera.position = Vector3.ZERO
+	p.global_position = _pos0
+	p.yaw = _yaw0
+	p.pitch = _pitch0
+	p.light_on = _light0
+	p.shake = 0.0
+	snd.queue_free()
+	snd2.queue_free()
+
+
+## The last beat every variant shares: face at FACE in front of the camera,
+## pushing in a little, jaw working, ribs closing round; then the cut.
+func _final(k: float, from_pose: Dictionary, from_face: Vector3, blend_t: float, hold: float) -> void:
+	var cam := _cam()
+	var fwd := -cam.basis.z
+	var u := _ez(k / blend_t)
+	var target := cam.origin + fwd * lerpf(FACE + 0.05, FACE - 0.06, clampf((k - blend_t) / hold, 0.0, 1.0))
+	var pose := grab_pose(lerpf(0.3, 1.0, _ez(k / (blend_t + hold * 0.6))))
+	pose.jaw = 0.8 + 0.2 * sin(k * 30.0)
+	var pz := CreatureBody.blend_bones(from_pose, pose, u, CreatureBody.UNFOLD) if u < 1.0 else pose
+	body.apply(pz)
+	var facing := -fwd
+	facing.y = 0.0
+	_place_face(pz, from_face.lerp(target, _snap(k / blend_t)), facing)
+	if k >= blend_t + hold:
+		_cut()
+
+
+# ------------------------------------------------------------ 1. chase
+
+func _setup_chase() -> void:
+	var pose := Poses.walk(0.0, 0.42, 0.35)
+	body.apply(pose)
+	var at := cam0.origin - fwd0 * 1.4 + Vector3(0, -0.15, 0)
+	_place_face(pose, at, fwd0)
+	_from = pose
+
+
+func _chase(delta: float) -> void:
+	var cam := _cam()
+	if t < 0.5:
+		# still running: you, and it right behind you
+		p.global_position += fwd0 * 3.6 * delta
+		p.head.position.y = 1.55 + sin(t * 18.0) * 0.03
+		var ph := t * 11.0
+		var pose := Poses.walk(ph, 0.42, 0.35)
+		body.apply(pose)
+		_place_face(pose, cam.origin - fwd0 * lerpf(1.2, 0.7, t / 0.5) + Vector3(0, -0.15, 0), fwd0)
+		if _at(0.05) or _at(0.32):
+			_say(snd2, "jaw", 2.0)
+		_from = pose
+		_face_from = body.global_transform * face_local(pose)
+		return
+	var k := t - 0.5
+	if _at(0.5):
+		_say(snd, "grab", 6.0)
+		p.shake = 0.4
+	# yanked back by the shoulders and spun round
+	var spin := _snap(k / 0.3)
+	p.yaw = _yaw0 + PI * 0.97 * spin
+	p.pitch = -0.25 * sin(clampf(k / 0.4, 0.0, 1.0) * PI) + 0.05
+	p.camera.rotation.z = 0.35 * sin(clampf(k / 0.45, 0.0, 1.0) * PI)
+	p.camera.fov = lerpf(Player.FOV, 60.0, _ez(k / 0.4))
+	if k < 0.4:
+		p.global_position -= fwd0 * 1.4 * delta
+	_final(k, _from, _face_from, 0.3, 0.8)
+	if _at(0.95):
+		_say(snd2, "rasp_out", 2.0)
+
+
+# ------------------------------------------------------------ 2. ambush
+
+func _setup_ambush() -> void:
+	body.set_skin(Poses.skin("lamp"))
+	var pose := Poses.lamp()
+	body.apply(pose)
+	var base := cam0.origin - Vector3(0, cam0.origin.y - p.global_position.y, 0) + fwd0 * 1.5
+	var b := Basis(Vector3.UP, atan2(-fwd0.x, -fwd0.z))
+	body.global_transform = Transform3D(b, base)
+	_mats(Props.FLESH_CUT.lamp, 0.0)
+	_from = pose
+	p.light_on = true
+
+
+func _ambush(delta: float) -> void:
+	if t < 1.3:
+		# walking up to the lamp for a closer look
+		p.global_position += fwd0 * 0.45 * delta
+		p.head.position.y = 1.55 + sin(t * 7.0) * 0.012
+		p.pitch = lerpf(0.0, 0.12, _ez(t / 1.3))
+		_face_from = body.global_transform * face_local(_from)
+		if _at(0.9):
+			_say(snd2, "held", -6.0)
+		return
+	var k := t - 1.3
+	if _at(1.3):
+		_say(snd, "grab", 6.0)
+		p.shake = 0.5
+	# the hide gives way to flesh as it comes apart
+	_mats(lerpf(Props.FLESH_CUT.lamp, 1.5, _ez(k / 0.5)), _ez(k / 0.45))
+	p.pitch = lerpf(0.12, 0.0, _ez(k / 0.3))
+	if k < 0.25:
+		p.global_position -= fwd0 * 0.6 * delta   # you flinch back
+	_final(k, _from, _face_from, 0.3, 0.8)
+
+
+# ------------------------------------------------------------ 3. stalk
+
+const STALK_AT := Vector3(0, 0.25, -0.42)   # its face: up, back from your eyes
+
+
+func _stalk_face() -> Vector3:
+	return cam0.origin - fwd0 * -STALK_AT.z + Vector3(0, STALK_AT.y, 0)
+
+
+func _setup_stalk() -> void:
+	var pose := _stalk_pose(0.0, Vector3.ZERO)
+	body.apply(pose)
+	_place_face(pose, _stalk_face(), fwd0)
+	_from = pose
+	# total silence: the house and everything in it goes away
+	if fx != null and fx.bus_world >= 0:
+		AudioServer.set_bus_volume_db(fx.bus_world, -80.0)
+
+
+## Standing right behind you, stooped over your head; `cover` 0..1 brings its
+## right hand over your eyes from above.
+func _stalk_pose(cover: float, over: Vector3) -> Dictionary:
+	var pose := Poses.stand(0.0)
+	pose.head_dir = Vector3(0, -0.35, 1).normalized()
+	pose.head_up = Vector3(0.2, 1, 0.3).normalized()
+	pose.jaw = 0.2
+	var chest: Vector3 = pose.spine[3]
+	var sh := chest + Vector3(0.2, 0.1, -0.08)
+	var arms: Array = (pose.arms as Array).duplicate()
+	# from hanging at its side up and over your shoulder, then the hand
+	# hangs down over your face, palm to you
+	var hang: Vector3 = (arms[1] as Array)[2]
+	var wrist := hang.lerp(over, _ez(cover)) if cover > 0.0 else hang
+	arms[1] = Poses.arm(sh, wrist, Vector3(1.0, 0.4, -0.3), Vector3(-0.15, -1.0, 0.25 * (1.0 - cover)).lerp(Vector3(-0.05, -1, 0.02), cover))
+	pose.arms = arms
+	pose.spread = [0.5, lerpf(0.4, 1.6, cover)]
+	pose.curl = [0.2, lerpf(0.5, 0.1, cover)]
+	pose.hand_web = [0.0, cover]
+	return pose
+
+
+func _stalk(delta: float) -> void:
+	var cam := _cam()
+	if t < 2.5:
+		var cover := _ez((t - 1.4) / 0.5)
+		# where your eyes are, in its own space: the hand comes down there
+		var eyes := body.global_transform.affine_inverse() * (cam0.origin + fwd0 * 0.14 + Vector3(0, 0.27, 0))
+		var pose := _stalk_pose(cover, eyes)
+		body.apply(pose)
+		_place_face(pose, _stalk_face(), fwd0)
+		# you stand there looking at nothing
+		p.yaw = _yaw0 + sin(t * 0.7) * 0.03
+		if _at(1.3):
+			_say(snd2, "click", -6.0)
+		if t > 1.9:
+			# its hand tips your head back
+			p.pitch = lerpf(0.0, 0.18, _ez((t - 1.9) / 0.5))
+		_from = pose
+		_face_from = body.global_transform * face_local(pose)
+		return
+	var k := t - 2.5
+	# it turns you round to look at it
+	p.yaw = _yaw0 + PI * 0.96 * _ez(k / 0.55)
+	p.pitch = lerpf(0.18, 0.1, _ez(k / 0.55))
+	p.camera.rotation.z = -0.15 * sin(clampf(k / 0.55, 0.0, 1.0) * PI)
+	if _at(2.5):
+		_say(snd2, "exhale", -2.0)
+	if k < 0.55:
+		# the hand slides off as you come round
+		var eyes := body.global_transform.affine_inverse() * (cam0.origin + fwd0 * 0.14 + Vector3(0, 0.27, 0))
+		var pose := _stalk_pose(1.0 - _ez(k / 0.4), eyes)
+		body.apply(pose)
+		_place_face(pose, _face_from, fwd0)
+		_from = pose
+		return
+	if _at(3.05):
+		_say(snd, "jaw", 4.0)
+	_final(k - 0.55, _from, _face_from, 0.2, 0.75)
+
+
+# ------------------------------------------------------------ 4. hiding
+
+func _setup_hiding() -> void:
+	# a wardrobe round you: you're pressed to its back, looking out through
+	# the crack between the doors
+	var root := Node3D.new()
+	c.world.add_child(root)
+	set_nodes.append(root)
+	var floor_y := p.global_position.y
+	var b := Basis(Vector3.UP, atan2(fwd0.x, fwd0.z))   # +Z = out of the wardrobe
+	root.global_transform = Transform3D(b, Vector3(cam0.origin.x, floor_y, cam0.origin.z))
+	_door_side = b.x   # the hinged door's side, in the world
+	var mat: Material = Props.mat("wood_dark")
+	_box(root, Vector3(0, 1.0, -0.25), Vector3(1.0, 2.0, 0.04), mat)    # back
+	_box(root, Vector3(-0.5, 1.0, 0.05), Vector3(0.04, 2.0, 0.64), mat)  # sides
+	_box(root, Vector3(0.5, 1.0, 0.05), Vector3(0.04, 2.0, 0.64), mat)
+	_box(root, Vector3(0, 2.0, 0.05), Vector3(1.0, 0.04, 0.64), mat)     # top
+	_box(root, Vector3(-0.27, 1.0, 0.37), Vector3(0.46, 2.0, 0.03), mat) # left door (a crack to look through)
+	# right door on a hinge at its outer edge
+	_door = Node3D.new()
+	root.add_child(_door)
+	_door.position = Vector3(0.49, 0.0, 0.37)
+	_box(_door, Vector3(-0.245, 1.0, 0.0), Vector3(0.47, 2.0, 0.03), mat)
+	# the room outside, lit a little, so it shows through the crack
+	_light = OmniLight3D.new()
+	root.add_child(_light)
+	_light.position = Vector3(0.3, 2.0, 1.5)
+	_light.light_color = Color(0.65, 0.7, 0.9)
+	_light.light_energy = 3.0
+	_light.omni_range = 7.0
+	p.light_on = false
+	var pose := Poses.walk(0.0, 0.3)
+	body.apply(pose)
+	_from = pose
+
+
+func _box(parent: Node3D, at: Vector3, size: Vector3, mat: Material) -> void:
+	var mi := MeshInstance3D.new()
+	var bm := BoxMesh.new()
+	bm.size = size
+	mi.mesh = bm
+	mi.material_override = mat
+	parent.add_child(mi)
+	mi.position = at
+
+
+func _hiding(delta: float) -> void:
+	var out := cam0.origin + fwd0 * 1.7
+	if t < 2.2:
+		# it walks past the crack, slowly, then stops
+		var u := clampf((t - 0.3) / 1.9, 0.0, 1.0)
+		var ph := t * 3.2
+		var pose := Poses.walk(ph, 0.3, 0.05, 0.6 * u)
+		body.apply(pose)
+		var at := out + _door_side * lerpf(-1.6, 0.3, u)
+		at.y = p.global_position.y
+		var b := Basis(Vector3.UP, atan2(_door_side.x, _door_side.z))
+		body.global_transform = Transform3D(b, at)
+		if _at(0.6) or _at(1.25) or _at(1.9):
+			_say(snd2, "click", -8.0)
+		_from = pose
+		return
+	if t < 4.6:
+		# it turns to the wardrobe; the door eases open; it bends and peers in
+		var u := _ez((t - 2.2) / 0.6)
+		var open := _ez((t - 2.8) / 1.2)
+		_door.rotation.y = -1.25 * open
+		if _at(2.8):
+			_say(snd2, "creak", -2.0)
+		var peer := _ez((t - 3.4) / 0.7)
+		var pose := Poses.stand(0.0)
+		pose.head_dir = Vector3(0, -0.15, 1).normalized()
+		pose.head_up = Vector3(lerpf(0.0, 0.8, peer) + 0.1 * sin(t * 2.0), 1, 0).normalized()  # head tilts, sideways
+		pose.jaw = 0.25
+		body.apply(CreatureBody.blend_bones(_from, pose, u))
+		var facing := -fwd0
+		var face_at := (out + _door_side * 0.3 + Vector3(0, 1.75 - cam0.origin.y + p.global_position.y, 0)).lerp(cam0.origin + fwd0 * 0.6 + _door_side * 0.2, peer)
+		_place_face(body.pose, face_at, facing)
+		_face_from = face_at
+		if t > 4.0 and _at(4.0):
+			_say(snd2, "snuffle", -4.0)
+		return
+	var k := t - 4.6
+	if _at(4.6):
+		_say(snd, "grab", 6.0)
+		p.shake = 0.7
+	# dragged out by the head
+	if k < 0.3:
+		p.global_position += fwd0 * 3.0 * delta
+	p.pitch = -0.2 * sin(clampf(k / 0.35, 0.0, 1.0) * PI)
+	p.camera.rotation.z = 0.25 * sin(clampf(k / 0.4, 0.0, 1.0) * PI)
+	_final(k, body.pose, _face_from, 0.25, 0.8)
+
+
+# ------------------------------------------------------------ 5. wall
+
+func _setup_wall() -> void:
+	var root := Node3D.new()
+	c.world.add_child(root)
+	set_nodes.append(root)
+	var floor_y := p.global_position.y
+	var wall_at := Vector3(cam0.origin.x, floor_y, cam0.origin.z) + fwd0 * 1.8
+	var b := Basis(Vector3.UP, atan2(-fwd0.x, -fwd0.z))   # +Z = toward you
+	root.global_transform = Transform3D(b, wall_at)
+	_box(root, Vector3(0, 1.25, -0.06), Vector3(3.2, 2.5, 0.12), Props.mat("wall_living"))
+	var skin := {}
+	for r in body.parts.keys():
+		skin[r] = "wall_living"
+	body.set_skin(skin)
+	for m in body.all_mats():
+		m.set_shader_parameter("world_tex", 1.0)
+		m.set_shader_parameter("texel_size", 0.0625)
+	var pose := Poses.wall_flat()
+	body.apply(pose)
+	body.global_transform = Transform3D(b, wall_at)
+	_mats(-10.0, 0.0)
+	_from = pose
+	p.light_on = true
+
+
+func _wall(delta: float) -> void:
+	if t < 1.8:
+		# a flat picture on the wall: nothing moves
+		p.global_position += fwd0 * 0.12 * delta
+		p.pitch = lerpf(0.0, -0.03, _ez(t / 1.8))
+		_face_from = body.global_transform * face_local(_from)
+		if _at(1.5):
+			_say(snd2, "pop", -6.0)
+		return
+	var k := t - 1.8
+	if _at(1.8):
+		_say(snd, "grab", 6.0)
+		p.shake = 0.5
+	_mats(-10.0, _ez(k / 0.4))
+	if k < 0.25:
+		p.global_position -= fwd0 * 0.5 * delta
+	_final(k, _from, _face_from, 0.3, 0.8)

@@ -106,6 +106,7 @@ func _ready() -> void:
 	ui.title_card("Penner farm", "Harlow County, December. Dusk.\nCasey's last postcard came from here.", 3.5)
 	add_child(load("res://scripts/creature_viewer.gd").new())
 	add_child(load("res://scripts/chase_fx.gd").new())
+	add_child(load("res://scripts/grab_scare.gd").new())
 	if "--ch1creature" in args:
 		add_child(load("res://scripts/dev_creature.gd").new())
 	if "--ch1tour" in args:

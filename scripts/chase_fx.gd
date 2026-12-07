@@ -294,11 +294,34 @@ func _start(m := "chase") -> void:
 
 
 func _lunge() -> void:
+	var grab = null
+	for n in c.get_children():
+		if n.get_script() == load("res://scripts/grab_scare.gd"):
+			grab = n
+	if grab != null and grab.kind == "":
+		# the real grab: yanked round to its face (it plays its own shriek)
+		state = "grabbed"
+		st = 0.0
+		for a in [step3d, drag3d, bang3d, voice, voice2]:
+			a.stop()
+		_drone_db = -80.0
+		drone.volume_db = -80.0
+		scrape.volume_db = -80.0
+		body.visible = false
+		grab.play("chase", _grab_done)
+		return
 	state = "lunge"
 	st = 0.0
 	_lunge_from = dist
 	if on.grab_shriek:
 		_one(voice2, v.grab, 6.0, 30.0, 6.0)
+
+
+func _grab_done() -> void:
+	state = "idle"
+	arousal = 0.0
+	_world_db = 0.0
+	AudioServer.set_bus_effect_enabled(bus_world, 0, false)
 
 
 ## Caught: everything cuts to black and silence (stand-in for the death).
@@ -388,9 +411,11 @@ func _process(delta: float) -> void:
 		"grabbed":
 			level = 0.0
 			arousal = 0.0
-			if st > 2.2:
+			if black == null:
+				pass
+			elif st > 2.2:
 				black.color.a = clampf(1.0 - (st - 2.2) / 0.8, 0.0, 1.0)
-			if st > 3.0:
+			if st > 3.0 and black != null:
 				black.visible = false
 				p.enabled = true
 				state = "idle"
@@ -1201,15 +1226,21 @@ static func _shriek() -> AudioStreamWAV:
 ## Right before the grab: a sharp, torn screech at full stretch, with the
 ## big throat still roaring under it. Short and ugly, not a cry.
 static func _grab_shriek() -> AudioStreamWAV:
-	var dur := 0.75
+	var dur := 0.8
 	var env := func(t: float) -> float:
-		return minf(t / 0.02, 1.0) * (1.0 if t < 0.45 else exp(-(t - 0.45) * 9.0))
-	var hi_f0 := func(t: float) -> float: return lerpf(420.0, 760.0, minf(t / 0.12, 1.0)) - 120.0 * t
+		return minf(t / 0.015, 1.0) * (1.0 if t < 0.5 else exp(-(t - 0.5) * 9.0))
+	# shrill: high, pinched and strained, sliding up as it lunges
+	var hi_f0 := func(t: float) -> float: return lerpf(700.0, 1250.0, minf(t / 0.1, 1.0)) - 150.0 * t
 	var lo_f0 := func(t: float) -> float: return lerpf(95.0, 140.0, minf(t / 0.1, 1.0))
-	var top := _throat(dur, hi_f0, env, 0.8, 1.0, 0.5, 5.0, 2.6)
+	var top := _throat(dur, hi_f0, env, 0.8, 0.9, 0.9, 5.0, 3.6)
 	var body := _throat(dur, lo_f0, env, 1.0, 0.6, 0.0, 3.5)
+	var peak := 0.001
 	for i in top.size():
-		top[i] = clampf(top[i] * 1.1 + body[i] * 0.7, -1.0, 1.0)
+		top[i] = top[i] * 1.4 + body[i] * 0.45
+		peak = maxf(peak, absf(top[i]))
+	# loud but not clipped: soft-limit, then set the peak just under full
+	for i in top.size():
+		top[i] = tanh(top[i] / peak * 1.3) / tanh(1.3) * 0.92
 	return _wav(top)
 
 
