@@ -60,6 +60,7 @@ func _walk(to: Vector3, n: int) -> void:
 		var v := d.normalized() * minf(Player.WALK, d.length() * 30.0) if d.length() > 0.02 else Vector3.ZERO
 		p.velocity = Vector3(v.x, p.velocity.y, v.z)
 		p.move_and_slide()
+		p._lean_on_doors(v)
 		p.bob_t += 0.12
 		await get_tree().physics_frame
 
@@ -85,6 +86,8 @@ func _run() -> void:
 	c.flags.gate_closed = true
 	if part == "" or part == "door":
 		await _door()
+	if part == "push":
+		await _push()
 	if part == "" or part == "drawer":
 		await _drawer()
 	if part == "" or part == "coat":
@@ -124,6 +127,15 @@ func _door() -> void:
 	await _walk(Vector3(0.3, 0, -1.8), 70)
 	print("walked to ", p.global_position)
 	await _frames(10)
+
+
+## No hands: walk into the shut front door and lean it open with your body.
+func _push() -> void:
+	await _at(Vector3(0.25, 0.05, 1.8), Vector3(0.25, 1.4, -2.0))
+	await _frames(20)
+	await _walk(Vector3(0.25, 0, -1.8), 110)
+	print("pushed through to ", p.global_position)
+	await _frames(20)
 
 
 func _drawer() -> void:

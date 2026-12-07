@@ -154,6 +154,20 @@ func shove(dw: float, by_it := true) -> void:
 		opened_by_it = true
 
 
+## Leaned on by a body moving at `v` (m/s) touching it at `at`: it swings
+## to keep out of the way, a little ahead of the body so you don't snag.
+func body_push(v: Vector3, at: Vector3) -> void:
+	if held or small:
+		return
+	var r := at - global_position
+	r.y = 0.0
+	var r2 := maxf(r.length_squared(), 0.09)
+	var tangent := swing * Vector3(r.z, 0, -r.x)
+	var dw := v.dot(tangent) / r2 * 1.25
+	if absf(dw) > absf(w) or signf(dw) != signf(w):
+		w = lerpf(w, dw, 0.6)
+
+
 ## Smashed open: out of your hands, flung wide, loud.
 func bash() -> void:
 	if held:

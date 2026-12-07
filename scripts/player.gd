@@ -213,6 +213,7 @@ func _physics_process(delta: float) -> void:
 	else:
 		velocity.y = 0.0
 	move_and_slide()
+	_lean_on_doors(target)
 
 	var hspeed := Vector2(velocity.x, velocity.z).length()
 	if hspeed > 0.3:
@@ -335,3 +336,18 @@ func fire_burst() -> void:
 
 func forward() -> Vector3:
 	return -camera.global_transform.basis.z
+
+
+## You have weight: walk into an unlocked door and it swings away from you,
+## as fast as you're walking (creep and it eases open, run and it bangs).
+## A door in your hand stays under your hand.
+func _lean_on_doors(want: Vector3) -> void:
+	if want.length() < 0.1:
+		return
+	for i in get_slide_collision_count():
+		var c := get_slide_collision(i)
+		var o = c.get_collider()
+		if o is Object and o.has_meta("grab"):
+			var g = o.get_meta("grab")
+			if g is PhysDoor:
+				g.body_push(want, c.get_position())
