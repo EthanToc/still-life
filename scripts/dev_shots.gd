@@ -75,6 +75,9 @@ func _run() -> void:
 	if "--sim" in OS.get_cmdline_user_args():
 		await _sim()
 		return
+	if "--hearing" in OS.get_cmdline_user_args():
+		await _hearing()
+		return
 	await _frames(5)
 	await _shot("00_title")
 	g.start_night(0)
@@ -123,6 +126,31 @@ func _run() -> void:
 
 
 ## Stand in the hall facing a wall and see how long night 3 takes to kill you.
+## Prints what it hears from where: same room, through one wall, two.
+func _hearing() -> void:
+	await _frames(3)
+	g.start_night(0)
+	for m in g.mimics:
+		m.queue_free()
+	g.mimics.clear()
+	g.move_interval = 99999.0
+	var m := Mimic.new()
+	g.add_child(m)
+	m.setup(g)
+	m.global_position = Vector3(-4.0, 0, -4.0)  # living room
+	await _frames(2)
+	for at in [Vector3(-4.0, 0.05, -1.5), Vector3(-1.6, 0.05, -4.0), Vector3(0.0, 0.05, -4.0), Vector3(2.5, 0.05, -4.0), Vector3(-4.0, 0.05, 2.5)]:
+		g.player.global_position = at
+		await _frames(2)
+		var walls: int = g._walls_between(at + Vector3(0, 1, 0), m.global_position + Vector3(0, 1, 0))
+		var res := []
+		for kind in [["creep", 0.5], ["walk", 1.0], ["run", 2.0]]:
+			var reach: float = 8.0 if kind[1] > 1.5 else (3.2 if kind[1] > 0.75 else 1.1)
+			res.append("%s=%s" % [kind[0], g.audible(at, m.global_position, reach) > 0.0])
+		print("from %s (%.1f m, %d walls): %s" % [at, g.flat_dist(at, m.global_position), walls, " ".join(res)])
+	get_tree().quit()
+
+
 func _sim() -> void:
 	await _frames(3)
 	Engine.time_scale = 6.0

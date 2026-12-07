@@ -710,7 +710,7 @@ func _hunt(delta: float) -> void:
 		return
 	# something new to go after?
 	if goal_kind != "sound" and game.mimic_hears_player(self):
-		_go(game.player.global_position, "sound")
+		_go(game.last_heard, "sound")
 	var n: Dictionary = game.trusted_noise()
 	if not n.is_empty() and not (goal_kind == "noise" and goal_id == n.id):
 		_go(game.stand_point(n.pos), "noise", n.id)

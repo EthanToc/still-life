@@ -185,6 +185,7 @@ func _ready() -> void:
 	player.reset(start_pos, start_yaw)
 	player.burst_requested.connect(burst)
 	player.interact_requested.connect(interact)
+	player.made_sound.connect(make_sound)
 
 	var drone := AudioStreamPlayer.new()
 	drone.stream = snd["drone"]
@@ -198,7 +199,7 @@ func _ready() -> void:
 		"You're house-sitting for Mrs Penner. She left a list.\n" +
 		"Something here pretends to be furniture. It can't move\n" +
 		"while you can see it. If a thing is gone, or one too many...\n\n" +
-		"WASD move  Shift run  E use  F light  Tab list\n" +
+		"WASD move  Shift run  C creep  E use  F light  Tab list\n" +
 		"Click or Q: overcharge the light (last resort)\n\n" +
 		"Click to begin" + ("\n(It remembers you. Backspace to make it forget.)" if not brain.unlocks.is_empty() else ""))
 
@@ -266,6 +267,7 @@ func _process(delta: float) -> void:
 	elapsed += delta
 	_watch_player(delta)
 	_tick_noises(delta)
+	_tick_sounds(delta)
 	_tick_hunts(delta)
 	while not spawn_times.is_empty() and elapsed >= spawn_times[0]:
 		spawn_times.pop_front()
@@ -487,6 +489,7 @@ func _complete(id: String) -> void:
 		"porch":
 			_set_porch(true)
 	play_at(snd["click"], player.camera.global_position)
+	make_sound(player.global_position, 3.0, "task")
 	hud.say(DONE_TEXT.get(id, ""), 4.0)
 
 
@@ -844,13 +847,79 @@ func mimic_sees_player(m: Mimic) -> bool:
 	return has_line_of_sight(head)
 
 
-## Did it hear you? Running carries, walking only up close.
+## Did it hear you? Every sound has a reach in the open (running 8 m,
+## walking 3.2, creeping 1.1); each wall or shut door between cuts it to
+## 40%. Besides your feet: the torch click, hiding-place creaks, things you
+## use. It goes where the sound came from, not to you (`last_heard`).
+const WALL_CUT := 0.4
+var sounds: Array = []           # [{pos, reach, kind, t}]
+var last_heard := Vector3.ZERO
+var last_heard_kind := ""
+
+
 func mimic_hears_player(m: Mimic) -> bool:
-	var n := player.noise()
-	if n <= 0.0:
+	var ev := heard_by(m)
+	if ev.is_empty():
 		return false
-	var d := flat_dist(m.global_position, player.global_position)
-	return d < (8.0 if n > 1.5 else 3.2)
+	last_heard = ev.pos
+	last_heard_kind = ev.kind
+	return true
+
+
+## The loudest sound it can hear right now, or {}.
+func heard_by(m: Mimic) -> Dictionary:
+	var best := {}
+	var best_k := 0.0
+	var n := player.noise()
+	if n > 0.0:
+		var reach := 8.0 if n > 1.5 else (3.2 if n > 0.75 else 1.1)
+		var k := audible(player.global_position, m.global_position, reach)
+		if k > best_k:
+			best_k = k
+			best = {"pos": player.global_position, "kind": "steps"}
+	for e in sounds:
+		var k := audible(e.pos, m.global_position, e.reach)
+		if k > best_k:
+			best_k = k
+			best = e
+	return best
+
+
+## > 0 if a sound with `reach` (m, in the open) made at `from` gets to `to`
+## through whatever walls and doors are between: how far inside its reach.
+func audible(from: Vector3, to: Vector3, reach: float) -> float:
+	var d := flat_dist(from, to)
+	if d > reach:
+		return 0.0
+	var walls := _walls_between(from + Vector3(0, 1.0, 0), to + Vector3(0, 1.0, 0))
+	var r := reach * pow(WALL_CUT, walls)
+	return 1.0 - d / r if d < r else 0.0
+
+
+func _walls_between(a: Vector3, b: Vector3) -> int:
+	var space := get_world_3d().direct_space_state
+	var q := PhysicsRayQueryParameters3D.create(a, b, 1)
+	var n := 0
+	var ex: Array[RID] = []
+	while n < 3:
+		q.exclude = ex
+		var h := space.intersect_ray(q)
+		if h.is_empty():
+			break
+		n += 1
+		ex.append(h.rid)
+	return n
+
+
+## Something you did made a sound: it can hear it for half a second.
+func make_sound(pos: Vector3, reach: float, kind: String) -> void:
+	sounds.append({"pos": pos, "reach": reach, "kind": kind, "t": 0.5})
+
+
+func _tick_sounds(delta: float) -> void:
+	for e in sounds:
+		e.t -= delta
+	sounds = sounds.filter(func(e): return e.t > 0.0)
 
 
 ## Turning a light on in the room it's hunting can scare it out, the first
@@ -1004,6 +1073,7 @@ func _hide(h: Dictionary) -> void:
 	player.hide_in(h.id, h.eye, h.yaw)
 	hud.set_hiding(h.look)
 	play_at(snd["creak"], h.eye, -4.0)
+	make_sound(h.eye, 4.0, "creak")
 
 
 func _unhide() -> void:
@@ -1011,6 +1081,7 @@ func _unhide() -> void:
 		if h.id == player.hidden:
 			player.unhide(h.enter)
 			play_at(snd["creak"], h.eye, -4.0)
+			make_sound(h.eye, 4.0, "creak")
 	hud.set_hiding("")
 
 

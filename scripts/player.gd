@@ -7,12 +7,14 @@ extends CharacterBody3D
 
 signal burst_requested
 signal interact_requested
+signal made_sound(pos: Vector3, reach: float, kind: String)
 
 const SENS := 0.0022
 # set after the game warps the cursor, so the jump isn't read as a look
 var skip_motion := false
 const WALK := 2.3
 const RUN := 3.6
+const CREEP := 1.1     # crouched (C or Ctrl): slow, low and nearly silent
 const FOV := 72.0
 const LAYER_PLAYER := 4
 const DRAIN := 1.0 / 95.0     # a full battery gives ~95 s of light
@@ -41,6 +43,8 @@ var _flare := 0.0
 var hidden := ""          # id of the hiding place you're in, or ""
 var _hide_yaw := 0.0
 var _eye_h := 1.55
+var crouched := false
+var _crouch := 0.0
 
 
 func _ready() -> void:
@@ -139,6 +143,7 @@ func _unhandled_input(event: InputEvent) -> void:
 	elif event.is_action_pressed("flashlight"):
 		light_on = not light_on
 		click_player.play()
+		made_sound.emit(global_position, 2.2, "click")
 	elif event.is_action_pressed("interact"):
 		interact_requested.emit()
 
@@ -153,7 +158,8 @@ func _physics_process(delta: float) -> void:
 	var input := Vector2.ZERO
 	if enabled:
 		input = Input.get_vector("move_left", "move_right", "move_forward", "move_back")
-	var speed := RUN if Input.is_action_pressed("sprint") else WALK
+	crouched = enabled and Input.is_action_pressed("crouch")
+	var speed := CREEP if crouched else (RUN if Input.is_action_pressed("sprint") else WALK)
 	var dir := (transform.basis * Vector3(input.x, 0, input.y)).normalized()
 	var target := dir * speed
 	velocity.x = move_toward(velocity.x, target.x, 20.0 * delta)
@@ -171,8 +177,10 @@ func _physics_process(delta: float) -> void:
 		if step_i != _last_step:
 			_last_step = step_i
 			step_player.pitch_scale = randf_range(0.8, 1.1)
+			step_player.volume_db = -14.0 if crouched else 0.0
 			step_player.play()
-	head.position.y = 1.55 + sin(bob_t * 2.0) * 0.025 * minf(hspeed, 1.0)
+	_crouch = move_toward(_crouch, 1.0 if crouched else 0.0, delta * 4.0)
+	head.position.y = lerpf(1.55, 0.95, _crouch) + sin(bob_t * 2.0) * 0.025 * minf(hspeed, 1.0)
 
 
 ## Squeeze into a hiding place: you stop moving, your light goes off, and you
@@ -209,6 +217,8 @@ func noise() -> float:
 	var hs := Vector2(velocity.x, velocity.z).length()
 	if hs < 0.3:
 		return 0.0
+	if crouched:
+		return 0.5
 	return 2.0 if hs > WALK + 0.4 else 1.0
 
 
