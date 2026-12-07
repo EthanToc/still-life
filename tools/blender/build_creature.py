@@ -373,7 +373,7 @@ def build_body(p):
         S.ell(hc + hx * s * 0.06 - hy * 0.005 + hz * 0.07, (0.018, 0.014, 0.045), hb, seg=12)  # cheekbone
         S.ell(hc + hx * s * 0.072 - hy * 0.035 - hz * 0.02, (0.012, 0.03, 0.018), hb, seg=10)  # jaw muscle
     S.tube([hc + hy * 0.06 + hz * 0.13, hc - hy * 0.005 + hz * 0.165], [0.011, 0.014], seg=10)  # nose ridge
-    eo = [Vector((-0.042, 0.035, 0.13)), Vector((0.042, 0.035, 0.13)), Vector((0.0, 0.072, 0.12))]
+    eo = [Vector((-0.042, 0.035, 0.13)), Vector((0.042, 0.035, 0.13))]  # two eyes (Ethan: the third felt alien)
     eyes = [hc + hx * e.x + hy * e.y + hz * e.z for e in eo]
     for e in eyes:
         S.ell(e + hz * 0.012, (0.03, 0.026, 0.026), hb, bm=S.cut)

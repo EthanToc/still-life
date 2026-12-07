@@ -187,13 +187,13 @@ const FLESH_CUT := {
 	"lamp": -0.12, "plant": -0.2, "armchair": -0.26, "coat_rack": -0.08, "boxes": -0.14, "laundry": -0.2,
 }
 
-# Where a mimic hides its three eyes on each body: the back, away from the front.
+# Where a mimic hides its two eyes on each body: the back, away from the front.
 const EYES := {
-	"lamp": [Vector3(-0.08, 1.6, -0.2), Vector3(0.0, 1.53, -0.24), Vector3(0.08, 1.6, -0.2)],
-	"plant": [Vector3(-0.12, 1.06, -0.39), Vector3(0.0, 0.96, -0.42), Vector3(0.12, 1.06, -0.39)],
-	"armchair": [Vector3(-0.15, 0.82, -0.42), Vector3(0.0, 0.72, -0.42), Vector3(0.15, 0.82, -0.42)],
-	"coat_rack": [Vector3(-0.08, 1.42, -0.17), Vector3(0.0, 1.32, -0.19), Vector3(0.08, 1.42, -0.17)],
-	"boxes": [Vector3(-0.12, 0.3, -0.22), Vector3(0.0, 0.22, -0.22), Vector3(0.12, 0.3, -0.22)],
+	"lamp": [Vector3(-0.08, 1.6, -0.2), Vector3(0.08, 1.6, -0.2)],
+	"plant": [Vector3(-0.12, 1.06, -0.39), Vector3(0.12, 1.06, -0.39)],
+	"armchair": [Vector3(-0.15, 0.82, -0.42), Vector3(0.15, 0.82, -0.42)],
+	"coat_rack": [Vector3(-0.08, 1.42, -0.17), Vector3(0.08, 1.42, -0.17)],
+	"boxes": [Vector3(-0.12, 0.3, -0.22), Vector3(0.12, 0.3, -0.22)],
 }
 
 
@@ -318,7 +318,7 @@ static func build(type: String, ctx = null, layer := LAYER_WORLD) -> Node3D:
 	return n
 
 
-## Three milky eyes on the back of a mimic. Never part of the hide shader.
+## Two milky eyes on the back of a mimic. Never part of the hide shader.
 static func eyes(parent: Node3D, type: String) -> void:
 	for p in EYES.get(type, []):
 		sphere(parent, 0.032, p, mat("eye"))

@@ -7,7 +7,7 @@ extends Node3D
 ##   legs     thigh, shin and a long foot, knees that bend the wrong amount
 ##   torso    a narrow ribcage with the ribs showing, and a small pelvis
 ##   spine    three segments, then a long two-part neck
-##   head     a narrow skull, a jaw that can hang open, three milky eyes
+##   head     a narrow skull, a jaw that can hang open, two milky eyes
 ##   arms     too long: the hands hang at its knees, three long fingers each
 ##   cloak    six long ribs off its shoulder blades with skin webbed between
 ##            them. Folded, it hangs down its back. Spread, it's a coat, a
@@ -30,7 +30,7 @@ var web_mesh: MeshInstance3D
 var eyes: Array = []
 ## For eyeshine (the visuals side reads these): true while its eyes are
 ## open and on you (true form: watching, prowling, chasing); false folded
-## into a disguise. eye_points() gives where the three eyes are, in world space.
+## into a disguise. eye_points() gives where the two eyes are, in world space.
 var eyes_open := true   # mimic.gd / the viewer shut them for disguises
 ## Eyeshine needs the eyes uncovered (head not under cloth) and facing you.
 var eyes_covered := false
@@ -168,7 +168,7 @@ func _init() -> void:
 	sheet_mesh = MeshInstance3D.new()
 	add_child(sheet_mesh)
 	parts.sheet.append(sheet_mesh)
-	for i in 3:
+	for i in 2:
 		var e := MeshInstance3D.new()
 		var s := SphereMesh.new()
 		s.radius = 0.022
@@ -653,9 +653,9 @@ func apply(p: Dictionary) -> void:
 	_skull.transform = _ball(hc, Vector3(0.085, 0.11, 0.15), hb)
 	_jaw.transform = _ball(hc - hb.y * 0.07 + jb.z * 0.05, Vector3(0.062, 0.028, 0.13), jb)
 	_mouth.transform = _ball(hc - hb.y * (0.04 + 0.05 * jaw) + hb.z * 0.06, Vector3(0.055, 0.02 + 0.05 * jaw, 0.08), hb)
-	# three eyes, close together, high on the long face
-	var eo := [Vector3(-0.042, 0.035, 0.13), Vector3(0.042, 0.035, 0.13), Vector3(0.0, 0.072, 0.12)]
-	for i in 3:
+	# two eyes, close together, high on the long face
+	var eo := [Vector3(-0.042, 0.035, 0.13), Vector3(0.042, 0.035, 0.13)]
+	for i in 2:
 		eyes[i].position = hc + hb * eo[i]
 	if is_inside_tree():
 		eye_fwd = (global_transform.basis * hb.z).normalized()
