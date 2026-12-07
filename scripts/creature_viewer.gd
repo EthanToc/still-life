@@ -84,7 +84,7 @@ func _skin(form: String) -> void:
 	else:
 		body.set_skin({})
 	for m in body.all_mats():
-		m.set_shader_parameter("flesh_cut", -10.0)
+		m.set_shader_parameter("flesh_cut", -1000.0)
 
 
 func _pose(form: String) -> Dictionary:

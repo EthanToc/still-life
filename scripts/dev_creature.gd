@@ -58,8 +58,16 @@ func _ready() -> void:
 	for k in kinds:
 		_skin(k)
 		body.apply(Poses.get_pose(k))
-		await _place(Vector3(3.0, 0, -2.6), PI * 0.5)
-		await _view(Vector3(1.5, 0.05, -1.4), "kit_" + k, true, 0.2)
+		# facing the sofa side of the room; front view and three-quarter
+		var yaw := 0.0
+		await _place(Vector3(1.5, 0, -32.0), yaw)
+		var f := Vector3(sin(yaw), 0, cos(yaw))
+		var sd := Vector3(cos(yaw), 0, -sin(yaw))
+		var low: bool = k in ["hay_bale", "feed_sack", "laundry", "covered_table", "armchair"]
+		var h := 0.45 if low else 1.0
+		var dist := 1.9 if low else 2.8
+		await _view(body.global_position + f * dist + Vector3(0, 0.05, 0), "kit_front_" + k, true, 0.2, null, h)
+		await _view(body.global_position + (f + sd).normalized() * dist + Vector3(0, 0.05, 0), "kit_34_" + k, true, 0.2, null, h)
 	# --- the slow inflate, folding into a hay bale (frames for a GIF)
 	_flesh()
 	await _place(Vector3(3.0, 0, -2.6), PI * 0.5)
@@ -70,20 +78,20 @@ func _ready() -> void:
 		if u >= 0.7:
 			_skin("hay_bale")
 		body.apply(CreatureBody.blend_bones(a, b, minf(u, 1.0), CreatureBody.FOLD))
-		await _view(Vector3(1.0, 0.05, -1.2), "fold_%02d" % f, true, 0.0)
+		await _view(Vector3(4.7, 0.05, -1.0), "fold_%02d" % f, true, 0.0)
 	get_tree().quit()
 
 
 func _flesh() -> void:
 	body.set_skin({})
 	for m in body.all_mats():
-		m.set_shader_parameter("flesh_cut", -10.0)
+		m.set_shader_parameter("flesh_cut", -1000.0)
 
 
 func _skin(kind: String) -> void:
 	body.set_skin(Poses.skin(kind))
 	for m in body.all_mats():
-		m.set_shader_parameter("flesh_cut", -10.0)
+		m.set_shader_parameter("flesh_cut", -1000.0)
 
 
 func _place(pos: Vector3, yaw: float) -> void:
@@ -93,11 +101,11 @@ func _place(pos: Vector3, yaw: float) -> void:
 
 
 ## stand the player at `pos` looking at the creature, torch on or off
-func _view(pos: Vector3, name: String, torch: bool, wait := 0.3, yaw = null) -> void:
+func _view(pos: Vector3, name: String, torch: bool, wait := 0.3, yaw = null, aim := 1.0) -> void:
 	var p: Player = c.player
 	p.global_position = pos
 	p.velocity = Vector3.ZERO
-	var to := body.global_position + Vector3(0, 1.0, 0) - (pos + Vector3(0, 1.6, 0))
+	var to := body.global_position + Vector3(0, aim, 0) - (pos + Vector3(0, 1.6, 0))
 	p.yaw = yaw if yaw != null else atan2(-to.x, -to.z)
 	p.pitch = atan2(to.y, Vector2(to.x, to.z).length())
 	p.light_on = torch
