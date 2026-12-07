@@ -265,18 +265,18 @@ static func plant() -> Dictionary:
 	p.head_dir = Vector3(0, -1, -0.2)
 	p.head_up = Vector3(0, 0, -1)
 	# the soft torso squats down into a round pot shape round its folded legs
-	p.chest_r = Vector3(0.2, 0.2, 0.2)
-	p.belly_r = Vector3(0.25, 0.24, 0.25)
+	p.chest_r = Vector3(0.15, 0.16, 0.14)
+	p.belly_r = Vector3(0.26, 0.27, 0.26)
 	var chest: Vector3 = spine[3]
 	var legs := []
 	var arms := []
 	for s in [-1.0, 1.0]:
 		legs.append(leg(pelvis + Vector3(s * 0.11, -0.03, 0), Vector3(s * 0.1, 0.06, -0.08), Vector3(s * 0.15, 1, 0.35), Vector3(s * 0.2, -0.1, -1)))
-	var targets := [Vector3(-0.24, 0.48, 0.08), Vector3(0.22, 0.52, -0.06)]
+	var targets := [Vector3(-0.16, 0.62, 0.05), Vector3(0.15, 0.66, -0.04)]
 	for i in 2:
 		var s := -1.0 if i == 0 else 1.0
 		var sh := chest + Vector3(s * 0.2, -0.05, -0.02)
-		arms.append(arm(sh, chest + targets[i], Vector3(s * 1.0, -0.3, 0), Vector3(s * 0.3, 1, 0)))
+		arms.append(arm(sh, chest + targets[i], Vector3(s * 0.25, 0.3, -1.0), Vector3(s * 0.3, 1, 0)))
 	p.legs = legs
 	p.arms = arms
 	p.spread = [1.3, 1.2]
@@ -284,10 +284,10 @@ static func plant() -> Dictionary:
 	var cl := []
 	for i in 6:
 		var a := TAU * i / 6.0 + 0.3
-		cl.append(Vector3(cos(a) * 0.55, 1.0, sin(a) * 0.55))
+		cl.append(Vector3(cos(a) * 0.62, 1.0, sin(a) * 0.62))
 	p.cloak = cl
-	p.cloak_len = 0.75
-	p.cloak_o = chest + Vector3(0, 0.06, 0)
+	p.cloak_len = 0.85
+	p.cloak_o = chest + Vector3(0, -0.22, 0)
 	p.web_sag = 0.45
 	return p
 
