@@ -6,7 +6,7 @@ config_version=5
 config/name="Still Life"
 config/description="A small first-person horror demo. Things in the house pretend to be furniture."
 run/main_scene="res://boot.tscn"
-config/features=PackedStringArray("4.3", "GL Compatibility")
+config/features=PackedStringArray("4.7", "GL Compatibility")
 config/icon="res://icon.svg"
 
 [display]

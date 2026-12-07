@@ -22,10 +22,9 @@ func _init() -> void:
 	for name in poses:
 		var p: Dictionary = poses[name]
 		body.apply(p)
-		body._skel.force_update_all_bone_transforms()
 		var pts := CreatureBody.bone_points(p, body._arm_ch, body._fpts, body._rib_pts)
 		for b in body._bones:
-			var g: Transform3D = body._rel * body._skel.get_bone_global_pose(b.i)
+			var g: Transform3D = body._rel * _global_pose(body._skel, b.i)
 			var h: Vector3 = pts[b.name][0]
 			var t: Vector3 = pts[b.name][1]
 			var off := g.origin.distance_to(h)
@@ -38,3 +37,15 @@ func _init() -> void:
 	print("%d bones, %d poses, worst %.2f mm %.2f deg" % [body._bones.size(), poses.size(), worst[0] * 1000.0, worst[1]])
 	print("SCULPT CHECK %s" % ("OK" if bad == 0 else "FAILED (%d)" % bad))
 	quit(1 if bad else 0)
+
+
+## A bone's pose in skeleton space, built from the local poses. Godot 4.4+
+## only refreshes get_bone_global_pose() on the skeleton's own update, which
+## never runs inside this one-shot script.
+static func _global_pose(s: Skeleton3D, i: int) -> Transform3D:
+	var g := s.get_bone_pose(i)
+	var q := s.get_bone_parent(i)
+	while q >= 0:
+		g = s.get_bone_pose(q) * g
+		q = s.get_bone_parent(q)
+	return g
