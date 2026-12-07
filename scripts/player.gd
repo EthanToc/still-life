@@ -60,6 +60,7 @@ var breath := 1.0
 const BREATH_HOLD := 6.0
 const BREATH_BACK := 4.0
 var _crouch := 0.0
+var _bend := 0.0   # bent over at the waist to look at something low (0..1)
 ## Your hands (Hands): doors, drawers, pockets, things to carry. While they
 ## hold something, the mouse moves the hand instead of your eyes.
 var hands = null
@@ -253,8 +254,13 @@ func _physics_process(delta: float) -> void:
 		# head low, rolling side to side with each pull forward
 		head.position.y = 0.45 + sin(bob_t) * 0.02 * minf(hspeed, 1.0)
 		head.rotation.z = sin(bob_t) * 0.04 * minf(hspeed, 1.0)
+		head.position.z = 0.0
 	else:
-		head.position.y = lerpf(1.55, 0.95, _crouch) + sin(bob_t * 2.0) * 0.025 * minf(hspeed, 1.0)
+		# looking well down you bend at the waist: head lower and forward, so
+		# a low drawer is in arm's reach (Hands.in_reach) without crouching
+		_bend = move_toward(_bend, smoothstep(0.45, 1.1, -pitch) * (1.0 - 0.6 * _crouch), delta * 2.5)
+		head.position.y = lerpf(1.55, 0.95, _crouch) - 0.42 * _bend + sin(bob_t * 2.0) * 0.025 * minf(hspeed, 1.0)
+		head.position.z = -0.22 * _bend
 	_do_lean(lean_want, delta)
 
 
