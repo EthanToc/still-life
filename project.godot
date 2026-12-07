@@ -62,6 +62,10 @@ grass_push_b={
 "value": Vector4(0, -100, 0, 0)
 }
 
+[physics]
+
+3d/physics_engine="Jolt Physics"
+
 [rendering]
 
 renderer/rendering_method="gl_compatibility"
