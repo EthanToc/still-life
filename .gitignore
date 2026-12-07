@@ -4,3 +4,4 @@ export/
 .DS_Store
 *.uid
 __pycache__/
+override.cfg

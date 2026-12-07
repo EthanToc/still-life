@@ -48,6 +48,9 @@ func _sitter(spot: int, kind: String) -> Mimic:
 
 
 func _run() -> void:
+	if "--aitrace" in OS.get_cmdline_user_args():
+		await _ai_trace()
+		return
 	if "--watch" in OS.get_cmdline_user_args():
 		await _watching()
 		return
@@ -179,6 +182,53 @@ func _sim() -> void:
 					last[m] = m.spot
 		print("spin %.1f night %d: state=%d at %.1fs, moves=%d, caught_by=%s, tasks=%s, battery=%.2f, porch=%s" % [spin, n + 1, g.state, g.elapsed - t0, moves, g.caught_by, g.tasks, g.player.battery, g.porch_on])
 		await get_tree().create_timer(2.0).timeout
+	get_tree().quit()
+
+
+## Same seed, same fixed frame rate, same spinning player: logs every
+## creature's state, spot and position each frame and prints a hash, so a
+## change to how its brain is wired can be checked to behave identically.
+## `godot --headless --fixed-fps 60 -- --shots --aitrace`
+func _ai_trace() -> void:
+	await _frames(3)
+	var ctx := HashingContext.new()
+	ctx.start(HashingContext.HASH_MD5)
+	for run in [[0, 0.0, 11], [0, 0.9, 12], [2, 0.9, 13], [4, 0.4, 14]]:
+		g.brain.forget()
+		seed(run[2])
+		g.start_night(run[0])
+		await _look(Vector3(0, 0.05, 2.0), Vector3(-3, 1.5, 2.0))
+		seed(run[2])
+		var states := {}
+		var frames := 0
+		# the game and its creatures step at exactly 1/60 s, driven from here,
+		# so the run doesn't depend on how fast this machine renders
+		var steppers: Array = [g, g.player]
+		for n in g.get_children():
+			if n.get_script() == load("res://scripts/director.gd"):
+				steppers.append(n)
+		for n in steppers:
+			n.set_process(false)
+		while g.state == g.PLAYING and frames < 60 * 150:
+			await get_tree().physics_frame
+			frames += 1
+			for n in steppers:
+				n._process(1.0 / 60.0)
+			for m in g.mimics:
+				if is_instance_valid(m):
+					m.set_process(false)
+					m._process(1.0 / 60.0)
+			g.player.yaw += run[1] / 60.0
+			for m in g.mimics:
+				if not is_instance_valid(m):
+					continue
+				var line := "%d %d %d %s %.3f\n" % [frames, m.state, m.spot, m.global_position.snapped(Vector3.ONE * 0.001), m.rotation.y]
+				ctx.update(line.to_utf8_buffer())
+				states[m.state] = states.get(m.state, 0) + 1
+		for n in steppers:
+			n.set_process(true)
+		print("AITRACE night %d spin %.1f: game state %d after %d frames, caught_by=%s, frames per creature state %s" % [run[0] + 1, run[1], g.state, frames, g.caught_by, states])
+	print("AITRACE hash ", ctx.finish().hex_encode())
 	get_tree().quit()
 
 

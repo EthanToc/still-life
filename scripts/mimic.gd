@@ -101,6 +101,13 @@ var probes_on := {}       # spots probed this night (count)
 ## or tries to fold into something right there, in front of you.
 var watch_t := 0.0
 const PROBE_SECS := 3.8
+## The behaviour tree that decides what it does each frame (MimicTree), and
+## what it sensed this frame, for the tree's leaves.
+var brain_tree: BeehaveTree
+var _dt := 0.0
+var _seen := false
+var _dist := 0.0
+var _bail := false
 var _face := INF          # a way it turns to while it stands still
 
 
@@ -210,86 +217,18 @@ func _process(delta: float) -> void:
 	if state != State.POUNCING and state != State.GONE and dist < game.touch_range and game.player.hidden == "":
 		game.on_pounce(self)
 		return
-	match state:
-		State.HIDING:
-			if hunt_wind > 0.0:
-				hunt_wind -= delta
-				if hunt_wind <= 0.0:
-					_start_hunt()
-				return
-			_stare(delta, seen, dist)
-			if state != State.HIDING:
-				return
-			if seen:
-				close_unseen = 0.0
-				return
-			var boost := 1.0
-			if game.brain.has("dark") and (not game.player.beam_on() or game.player.battery < 0.25):
-				boost = 2.0
-			tick -= delta * game.agitation * boost
-			if dist < game.pounce_range:
-				close_unseen += delta
-				if close_unseen > game.close_grace:
-					_start_charge()
-					return
-			else:
-				close_unseen = 0.0
-			if tick <= 0.0:
-				tick = game.move_interval * randf_range(0.75, 1.25)
-				if not _maybe_errand() and not _maybe_watch():
-					creep()
-		State.CHARGING:
-			if seen:
-				# caught in the light: it holds still again
-				growl.stop()
-				state = State.HIDING
-				close_unseen = -1.5
-				tick = game.move_interval
-				return
-			charge_t -= delta
-			if charge_t <= 0.0:
-				game.on_pounce(self)
-		State.CRAWLING:
-			if seen and errand != "hide":
-				_caught_out()
-				return
-			_follow_path(delta)
-		State.CAUGHT_OUT:
-			# frozen, half unfolded, eyes on you
-			act_t -= delta
-			if act_t <= 0.0:
-				_after_caught(dist)
-		State.REFOLDING:
-			# crouch over the spot, curl up, swell, drag the skin over (the
-			# same fold as the viewer); the hide changes in blotches at the end
-			_blend = minf(_blend + delta / (4.5 if not _gather.is_empty() else 4.0), 1.0)
-			var s: Dictionary = game.spots[target_spot]
-			global_position = global_position.lerp(s.pos, minf(delta * 1.5, 1.0))
-			if _refold_yaw != INF:
-				rotation.y = lerp_angle(rotation.y, _refold_yaw, minf(delta * 4.0, 1.0))
-			motion.drive(delta, CreatureBody.fold(_from_pose, Poses.get_pose(refold_kind), _blend, _gather))
-			set_exposed(0.0)
-			creature.set_flesh_mix(1.0 - smoothstep(0.72, 1.0, _blend))
-			if _blend >= 1.0:
-				state = State.HIDING
-				tick = game.move_interval
-				kind = ""  # force a full re-skin and new collider
-				if game.spot_owner.get(target_spot) == self:
-					game.spot_owner.erase(target_spot)
-				place_at(target_spot, refold_kind)
-				target_spot = -1
-				_refold_yaw = INF
-				errand = ""
-				if quiet:
-					quiet = false
-					game.on_hunt_ended()
-		State.CHASING:
-			_chase(delta, dist)
-		State.HUNTING:
-			_hunt(delta)
-		State.WATCHING:
-			# only the middle of the beam counts: the spill just catches its eyes
-			_watch(delta, game.is_mimic_seen(self, 15.0), dist)
+	# what it does this frame: the behaviour tree in scripts/ai/mimic_tree.gd,
+	# whose leaves are the bt_* methods below
+	_dt = delta
+	_seen = seen
+	_dist = dist
+	if brain_tree == null:
+		brain_tree = MimicTree.build(self)
+		add_child(brain_tree)
+	_bail = false
+	brain_tree.tick()
+	if _bail:
+		return   # a branch that ends the frame early (no disguise/eyes/body sounds update)
 	# disguised: its shadow is the thing's, not its own (see set_disguise)
 	var dk := ""
 	if state in [State.HIDING, State.CHARGING]:
@@ -299,6 +238,162 @@ func _process(delta: float) -> void:
 	creature.set_disguise(dk)
 	creature.eyes_open = state in [State.WATCHING, State.CRAWLING, State.HUNTING, State.CHASING, State.CAUGHT_OUT, State.CHARGING]
 	_hear_body()
+
+
+# ------------------------------------------------------------ the tree's leaves
+# Checks (bt_is_*, bt_seen...) only look. Actions return true when this
+# frame's thinking is done, false to let the tree try the next branch.
+
+func bt_is_hiding() -> bool: return state == State.HIDING
+func bt_is_charging() -> bool: return state == State.CHARGING
+func bt_is_crawling() -> bool: return state == State.CRAWLING
+func bt_is_caught_out() -> bool: return state == State.CAUGHT_OUT
+func bt_is_refolding() -> bool: return state == State.REFOLDING
+func bt_is_chasing() -> bool: return state == State.CHASING
+func bt_is_hunting() -> bool: return state == State.HUNTING
+func bt_is_watching() -> bool: return state == State.WATCHING
+func bt_seen() -> bool: return _seen
+func bt_hunt_winding() -> bool: return hunt_wind > 0.0
+func bt_move_due() -> bool: return tick <= 0.0
+func bt_seen_on_errand() -> bool: return _seen and errand != "hide"
+
+
+## The groan before a hunt; when it's done, the hunt starts.
+func bt_wind_hunt() -> bool:
+	hunt_wind -= _dt
+	if hunt_wind <= 0.0:
+		_start_hunt()
+	_bail = true
+	return true
+
+
+## Being stared at: holds its breath, then may give up the spot. Done if
+## that moved it on.
+func bt_stare_down() -> bool:
+	_stare(_dt, _seen, _dist)
+	_bail = state != State.HIDING
+	return _bail
+
+
+func bt_hold_still() -> bool:
+	close_unseen = 0.0
+	_bail = true
+	return true
+
+
+## Unwatched: the move timer runs (twice as fast in the dark once it has
+## learned that), and close enough for long enough it charges.
+func bt_close_in() -> bool:
+	var boost := 1.0
+	if game.brain.has("dark") and (not game.player.beam_on() or game.player.battery < 0.25):
+		boost = 2.0
+	tick -= _dt * game.agitation * boost
+	if _dist < game.pounce_range:
+		close_unseen += _dt
+		if close_unseen > game.close_grace:
+			_start_charge()
+			_bail = true
+			return true
+	else:
+		close_unseen = 0.0
+	return false
+
+
+func bt_reset_move_timer() -> bool:
+	tick = game.move_interval * randf_range(0.75, 1.25)
+	return true
+
+
+func bt_errand() -> bool: return _maybe_errand()
+func bt_go_watch() -> bool: return _maybe_watch()
+
+
+func bt_creep() -> bool:
+	creep()
+	return true
+
+
+func bt_wait() -> bool: return true
+
+
+## Caught in the light mid-charge: it holds still again.
+func bt_freeze_in_light() -> bool:
+	growl.stop()
+	state = State.HIDING
+	close_unseen = -1.5
+	tick = game.move_interval
+	_bail = true
+	return true
+
+
+func bt_charge_on() -> bool:
+	charge_t -= _dt
+	if charge_t <= 0.0:
+		game.on_pounce(self)
+	return true
+
+
+func bt_caught_out() -> bool:
+	_caught_out()
+	_bail = true
+	return true
+
+
+func bt_follow_path() -> bool:
+	_follow_path(_dt)
+	return true
+
+
+## Frozen, half unfolded, eyes on you.
+func bt_frozen() -> bool:
+	act_t -= _dt
+	if act_t <= 0.0:
+		_after_caught(_dist)
+	return true
+
+
+## Crouch over the spot, curl up, swell, drag the skin over (the same fold
+## as the viewer); the hide changes in blotches at the end.
+func bt_refold() -> bool:
+	var delta := _dt
+	_blend = minf(_blend + delta / (4.5 if not _gather.is_empty() else 4.0), 1.0)
+	var s: Dictionary = game.spots[target_spot]
+	global_position = global_position.lerp(s.pos, minf(delta * 1.5, 1.0))
+	if _refold_yaw != INF:
+		rotation.y = lerp_angle(rotation.y, _refold_yaw, minf(delta * 4.0, 1.0))
+	motion.drive(delta, CreatureBody.fold(_from_pose, Poses.get_pose(refold_kind), _blend, _gather))
+	set_exposed(0.0)
+	creature.set_flesh_mix(1.0 - smoothstep(0.72, 1.0, _blend))
+	if _blend >= 1.0:
+		state = State.HIDING
+		tick = game.move_interval
+		kind = ""  # force a full re-skin and new collider
+		if game.spot_owner.get(target_spot) == self:
+			game.spot_owner.erase(target_spot)
+		place_at(target_spot, refold_kind)
+		target_spot = -1
+		_refold_yaw = INF
+		errand = ""
+		if quiet:
+			quiet = false
+			game.on_hunt_ended()
+	return true
+
+
+func bt_chase() -> bool:
+	_chase(_dt, _dist)
+	return true
+
+
+func bt_hunt() -> bool:
+	_hunt(_dt)
+	return true
+
+
+## Only the middle of the beam counts: the spill just catches its eyes.
+func bt_watch() -> bool:
+	_watch(_dt, game.is_mimic_seen(self, 15.0), _dist)
+	return true
 
 
 ## What its body bumped and leaned on this frame (CreatureMotion.events):
