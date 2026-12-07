@@ -94,7 +94,7 @@ func _kit(kinds: Array) -> void:
 		await _place(Vector3(1.5, 0, -32.0), yaw)
 		var f := Vector3(sin(yaw), 0, cos(yaw))
 		var sd := Vector3(cos(yaw), 0, -sin(yaw))
-		var low: bool = k in ["hay_bale", "feed_sack", "laundry", "covered_table", "armchair"]
+		var low: bool = k in ["hay_bale", "feed_sack", "laundry", "covered_table", "armchair", "hide_corner", "hide_under"]
 		var h := 0.45 if low else 1.25
 		var dist := 1.9 if low else 2.8
 		await _view(body.global_position + f * dist + Vector3(0, 0.05, 0), "kit_front_" + k, true, 0.2, null, h)

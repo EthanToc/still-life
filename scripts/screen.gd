@@ -10,7 +10,7 @@ const SETTINGS := "user://settings.cfg"
 var sub: SubViewport
 var screen: TextureRect
 var mat: ShaderMaterial
-var crt := true
+var crt := false  # off for now (Ethan, 2026-12-07); F2 still turns it on
 
 
 func _ready() -> void:
@@ -41,7 +41,7 @@ func _ready() -> void:
 	add_child(screen)
 	var cfg := ConfigFile.new()
 	if cfg.load(SETTINGS) == OK:
-		crt = cfg.get_value("video", "crt", true)
+		pass  # the saved CRT choice is ignored while it is off by default
 	if "--nocrt" in OS.get_cmdline_user_args():
 		crt = false
 	get_tree().root.size_changed.connect(_layout)
