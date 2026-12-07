@@ -206,12 +206,31 @@ func _process(delta: float) -> void:
 
 
 func _adapt_eyes(delta: float) -> void:
-	var lit: bool = player.beam_on() or (not flags.get("power_cut", false) and _indoors()) or night < 0.25
+	var lit: bool = player.beam_on() or _in_light() or night < 0.25
 	if lit:
 		dark_adapt = maxf(dark_adapt - delta * 3.0, 0.0)
 	else:
 		dark_adapt = minf(dark_adapt + delta / 4.5, 1.0)
 	RenderingServer.global_shader_parameter_set("dark_adapt", dark_adapt * dark_adapt)
+
+
+## Standing in any lamp's pool (room lights, porch, yard lamp, the barn's
+## work lamp) sets your eyes for the light, just like the torch.
+func _in_light() -> bool:
+	var eye := player.global_position + Vector3(0, 1.2, 0)
+	var ls: Array = []
+	for l in info.lights + info.yard_lights:
+		ls.append(l.node)
+	if info.has("barn_lamp") and info.barn_lamp is Light3D:
+		ls.append(info.barn_lamp)
+	for n in ls:
+		var l: Light3D = n
+		if not l.is_visible_in_tree() or l.light_energy <= 0.05:
+			continue
+		var r: float = (l as OmniLight3D).omni_range if l is OmniLight3D else 6.0
+		if l.global_position.distance_to(eye) < r * 0.6:
+			return true
+	return false
 
 
 func _indoors() -> bool:
