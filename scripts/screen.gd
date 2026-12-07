@@ -63,11 +63,14 @@ func _ready() -> void:
 
 func _layout() -> void:
 	var win := Vector2(get_tree().root.size)
-	var s := minf(win.x / RES.x, win.y / RES.y)
+	# whole-number scale so each game row is exactly N screen rows and the
+	# scanlines sit still
+	var s := maxf(floorf(minf(win.x / RES.x, win.y / RES.y)), 1.0)
 	var sz := Vector2(RES) * s
 	screen.position = ((win - sz) * 0.5).floor()
 	screen.size = sz.floor()
 	mat.set_shader_parameter("out_px", screen.size)
+	mat.set_shader_parameter("out_top", screen.position.y)
 	mat.set_shader_parameter("enabled", 1.0 if crt else 0.0)
 	screen.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR if crt else CanvasItem.TEXTURE_FILTER_NEAREST
 
