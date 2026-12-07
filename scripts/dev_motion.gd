@@ -65,6 +65,7 @@ func _run() -> void:
 		"poses": await _poses()
 		"match": await _match()
 		"stalk": await _stalk()
+		"house": await _house()
 	get_tree().quit()
 
 
@@ -535,3 +536,53 @@ func _match() -> void:
 				frame = 0
 				await _snap()
 				await _snap()
+
+
+## The real thing: the game's own creature (Mimic, on CreatureMotion) in
+## the house. It prowls out of the living room, folds up through the
+## doorway, comes down the hall feeling along the walls, stops to listen,
+## sees you and comes for you. Run with --fixed-fps 30: one frame per step.
+func _house() -> void:
+	rig.queue_free()
+	g.player.reset(Vector3(0.2, 0, 6.4), 0.0)
+	var m := Mimic.new()
+	g.add_child(m)
+	m.setup(g)
+	g.mimics.append(m)
+	m._set_kind("lamp")
+	m.creature.set_skin({})
+	m.mats = m.creature.mats
+	m.set_exposed(1.0)
+	m.global_position = Vector3(-4.3, 0, -4.2)
+	m.rotation.y = PI * 0.5
+	m.motion.snap(Poses.stand())
+	m._from_pose = m.creature.pose
+	m._blend = 1.0
+	m.errand = "hide"
+	m.target_spot = -1
+	m.state = Mimic.State.CRAWLING
+	m.speed = Mimic.HUNT_SPEED
+	m.path = PackedVector3Array([Vector3(-1.7, 0, -4.0), Vector3(0, 0, -3.6), Vector3(0, 0, 0.2)])
+	m.path_i = 0
+	var a_eye := Vector3(0.75, 1.45, -1.9)
+	var a_look := Vector3(-1.2, 1.0, -4.1)
+	var b_eye: Vector3 = g.player.camera.global_position
+	var hunted := false
+	var t := 0.0
+	while t < 16.0:
+		t += 1.0 / 30.0
+		var at := m.global_position
+		var near_b: bool = hunted or at.z > -1.0
+		cam.global_position = b_eye if near_b else a_eye
+		cam.look_at(Vector3(at.x * 0.5, 1.15, at.z) if near_b else a_look)
+		if not hunted and m.state == Mimic.State.CRAWLING and at.z > -0.2:
+			hunted = true
+			m._start_hunt()
+			m.listen_t = 1.8
+		if at.distance_to(Vector3(b_eye.x, 0, b_eye.z)) < 1.7:
+			break
+		await get_tree().process_frame
+		await RenderingServer.frame_post_draw
+		get_viewport().get_texture().get_image().save_png("%s/%s_%04d.png" % [out, clip, frame])
+		print("frame %d  z %.2f  state %d  squeeze %.2f  grips %s  steps %d" % [frame, at.z, m.state, m.motion.squeeze, m.motion._grip.map(func(x): return x != null), m.motion.landed])
+		frame += 1

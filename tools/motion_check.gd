@@ -1,0 +1,94 @@
+extends SceneTree
+## CreatureMotion on a test stage: a wall with a doorway the house's size
+## (1.2 m wide), walked through at a prowl, a hunt and a chase, a stop to
+## listen on the far side, and a walk along a wall. Every frame is checked
+## against the rig rule, and it reports how far planted feet slid, whether
+## it folded up for the door and whether its hands took hold of anything.
+##   godot --headless --path . --script res://tools/motion_check.gd
+## Exits 1 if any frame breaks the rule or a foot slides.
+
+const DT := 1.0 / 60.0
+
+
+func _init() -> void:
+	_run.call_deferred()
+
+
+var world := Node3D.new()
+
+
+func _wall(at: Vector3, size: Vector3) -> void:
+	Props.collider(world, size, at)
+
+
+func _run() -> void:
+	root.add_child(world)
+	# a wall along x at z = 3 with a 1.2 m gap at x = 0, and a long wall at x = 1.1 past it
+	_wall(Vector3(-3.6, 1.3, 3.0), Vector3(6.0, 2.6, 0.16))
+	_wall(Vector3(3.6, 1.3, 3.0), Vector3(6.0, 2.6, 0.16))
+	_wall(Vector3(1.1, 1.3, 9.0), Vector3(0.16, 2.6, 8.0))
+	var rig := Node3D.new()
+	world.add_child(rig)
+	var body := CreatureBody.new()
+	rig.add_child(body)
+	body.set_skin({})
+	var m := CreatureMotion.new(body)
+	m.snap(Poses.stand())
+	await physics_frame
+	await physics_frame
+	var bad := 0
+	var prev := {}
+	var slid := 0.0
+	var slid_at := 0.0
+	var max_squeeze := 0.0
+	var grips := 0
+	var planted := [null, null]
+	var held := [false, false]
+	var t := 0.0
+	# legs of the walk: [speed, distance, then listen seconds]
+	for leg in [[1.45, 4.5, 1.5], [3.1, 4.0, 0.0], [1.6, 3.0, 1.0]]:
+		var spd: float = leg[0]
+		var go: float = leg[1]
+		var walked := 0.0
+		var listen: float = leg[2]
+		while walked < go or listen > 0.0:
+			t += DT
+			var p: Dictionary
+			if walked < go:
+				rig.position += Vector3(0, 0, spd * DT)
+				walked += spd * DT
+				var l := Poses.life(t)
+				p = m.drive(DT, m.walk_pose(spd, l.x, l.y), 1.0, CreatureMotion.GAIT)
+			else:
+				listen -= DT
+				p = m.drive(DT, Poses.listen(sin(t * 1.6), sin(t * 2.1) * 0.4), 1.0)
+			await physics_frame
+			var errs := RigRules.check(p)
+			if not prev.is_empty():
+				errs += RigRules.check_step(prev, p)
+			if not errs.is_empty():
+				bad += 1
+				if bad <= 10:
+					print("t=%.2f z=%.2f: %s" % [t, rig.position.z, ", ".join(errs)])
+			prev = p
+			max_squeeze = maxf(max_squeeze, m.squeeze)
+			for s in 2:
+				if m._grip[s] != null and not held[s]:
+					grips += 1
+				held[s] = m._grip[s] != null
+				# a planted foot stays where it landed
+				var ankle: Vector3 = body.global_transform * (p.legs[s][2] as Vector3)
+				if m._sw[s] < 0.0 and m._feet_w >= 1.0:
+					if planted[s] != null:
+						var sl := Vector2(ankle.x, ankle.z).distance_to(Vector2(planted[s].x, planted[s].z))
+						if sl > slid:
+							slid = sl
+							slid_at = t
+					else:
+						planted[s] = ankle
+				else:
+					planted[s] = null
+	print("frames %d, steps %d, folded for the door %.2f, grabs %d, unfurls %d, worst foot slide %.3f m at t=%.2f" % [int(t / DT), m.landed, max_squeeze, grips, m.unfurled, slid, slid_at])
+	var ok := bad == 0 and slid < 0.03 and max_squeeze > 0.9 and m.unfurled > 0
+	print("MOTION CHECK %s" % ("OK" if ok else "FAILED (%d bad frames)" % bad))
+	quit(0 if ok else 1)

@@ -33,6 +33,7 @@ var state := State.HIDING
 var mats := {}
 var body: Node3D
 var creature: CreatureBody
+var motion: CreatureMotion   # springs, planted feet, grabbing hands, doorways
 var collider: StaticBody3D
 var tick := 0.0
 var charge_t := 0.0
@@ -51,7 +52,6 @@ var errand_room: Dictionary = {}
 var path: PackedVector3Array = PackedVector3Array()
 var path_i := 0
 var speed := CRAWL_SPEED
-var gait := 0.0
 var act_t := 0.0
 var lost_t := 0.0
 var chase_t := 0.0
@@ -62,7 +62,8 @@ var _from_pose: Dictionary = {}
 var _gather: Dictionary = {}
 var _blend := 1.0
 var _step_acc := 0.0
-var _last_half := 0
+var _landed := 0
+var _unfurled := 0
 var heat := 0.0           # how hard you've been staring at it (never shown)
 var _twitch_cd := 0.0
 var _sag := 0.0
@@ -121,11 +122,12 @@ func _set_kind(k: String) -> void:
 		add_child(body)
 		creature = CreatureBody.new()
 		body.add_child(creature)
+		motion = CreatureMotion.new(creature)
 	if collider != null:
 		collider.queue_free()
 	# the same body, refolded and reskinned
 	creature.set_skin(Poses.skin(kind))
-	creature.apply(Poses.get_pose(kind))
+	motion.snap(Poses.get_pose(kind))
 	mats = creature.mats
 	var fp: Array = Poses.FOOTPRINT[kind]
 	collider = Props.collider(body, fp[0], fp[1], Props.LAYER_MIMIC)
@@ -150,12 +152,12 @@ func place_at(i: int, k := "") -> void:
 	_set_kind(k)
 	heat = 0.0
 	_sag = 0.0
-	creature.apply(Poses.get_pose(kind))
 	set_exposed(0.0)
 	global_position = s.pos
 	var d: Vector3 = s.view - s.pos
 	d.y = 0.0
 	rotation.y = atan2(d.x, d.z)
+	motion.snap(Poses.get_pose(kind))
 	for m in mats.values():
 		m.set_shader_parameter("mimic_origin", global_position)
 		m.set_shader_parameter("mimic_face", d.normalized())
@@ -246,7 +248,7 @@ func _process(delta: float) -> void:
 			global_position = global_position.lerp(s.pos, minf(delta * 1.5, 1.0))
 			if _refold_yaw != INF:
 				rotation.y = lerp_angle(rotation.y, _refold_yaw, minf(delta * 4.0, 1.0))
-			creature.apply(CreatureBody.fold(_from_pose, Poses.get_pose(refold_kind), _blend, _gather))
+			motion.drive(delta, CreatureBody.fold(_from_pose, Poses.get_pose(refold_kind), _blend, _gather))
 			set_exposed(0.0)
 			creature.set_flesh_mix(1.0 - smoothstep(0.72, 1.0, _blend))
 			if _blend >= 1.0:
@@ -421,13 +423,10 @@ func _follow_path(delta: float) -> void:
 	_animate_gait(delta, speed)
 
 
+## Walking on its own feet (CreatureMotion plants them and keeps the gait
+## clock): slow and stooped when it prowls, bent nearly double when it runs,
+## folding up to get through doorways.
 func _animate_gait(delta: float, spd: float) -> void:
-	# slow and stooped when it prowls, bent nearly double when it runs
-	var stride := 0.3 if spd < 1.8 else (0.4 if spd < 3.0 else 0.46)
-	var lean := clampf((spd - 1.5) * 0.3, 0.0, 0.6)
-	# uneven: it lurches through each step and hangs at the end of it
-	if spd > 0.0:
-		gait += delta * spd / (stride * 4.0) * TAU * Poses.hitch(gait)
 	var l := Poses.life(t, _seed)
 	var look := l.x
 	# when you're in front of it, its head turns to follow you
@@ -441,14 +440,18 @@ func _animate_gait(delta: float, spd: float) -> void:
 		_look_to = look
 	_look = move_toward(_look, _look_to, delta * 9.0)
 	look = _look
-	var p := Poses.walk(gait, stride, lean, look, l.y)
-	creature.apply(CreatureBody.blend(_from_pose, p, _blend, CreatureBody.UNFOLD) if _blend < 1.0 else p)
-	var half := int(gait / PI)
-	if half != _last_half:
-		_last_half = half
+	var p := motion.walk_pose(spd, look, l.y)
+	var want := CreatureBody.blend(_from_pose, p, _blend, CreatureBody.UNFOLD) if _blend < 1.0 else p
+	motion.drive(delta, want, smoothstep(0.6, 1.0, _blend), CreatureMotion.GAIT)
+	if motion.landed != _landed:
+		_landed = motion.landed
 		if not quiet:
 			steps.pitch_scale = randf_range(0.5, 0.62)
 			steps.play()
+	if motion.unfurled != _unfurled:
+		# through a doorway: the ribs snap back open behind it
+		_unfurled = motion.unfurled
+		game.play_at(game.snd["shift"], global_position + Vector3(0, 1.6, 0), -6.0 if quiet else 0.0)
 
 
 func _arrive() -> void:
@@ -608,7 +611,7 @@ func _chase(delta: float, dist: float) -> void:
 	if searching:
 		# at the spot it last had you: stops, head swinging, listening
 		var p := Poses.listen(sin(t * 1.6) * 1.0, sin(t * 2.1) * 0.4)
-		creature.apply(p)
+		motion.drive(delta, p, 1.0)
 		_from_pose = p
 		_blend = 0.0
 	else:
@@ -669,7 +672,7 @@ func pounce_at(cam: Camera3D) -> void:
 	look_at(Vector3(cam.global_position.x, 0, cam.global_position.z), Vector3.UP, true)
 	var from := creature.pose
 	var tw := create_tween()
-	tw.tween_method(func(k): creature.apply(CreatureBody.blend(from, Poses.rear(), k)), 0.0, 1.0, 0.22)
+	tw.tween_method(func(k): motion.drive(get_process_delta_time(), CreatureBody.blend(from, Poses.rear(), k), 0.0, CreatureMotion.STRIKE), 0.0, 1.0, 0.22)
 	var end := cam.global_position + fwd * 0.35
 	end.y = 0.0
 	tw.tween_property(self, "global_position", end, 0.14).set_ease(Tween.EASE_IN)
@@ -715,9 +718,8 @@ func _hunt(delta: float) -> void:
 	if listen_t > 0.0:
 		# stops and listens, head swaying
 		listen_t -= delta
-		gait += delta * 0.8
 		var p := Poses.listen(sin(t * 0.9) * 0.8, sin(t * 1.3) * 0.35)
-		creature.apply(CreatureBody.blend(_from_pose, p, _blend) if _blend < 1.0 else p)
+		motion.drive(delta, CreatureBody.blend(_from_pose, p, _blend) if _blend < 1.0 else p, 1.0)
 		return
 	if path_i >= path.size():
 		_hunt_arrive()
@@ -852,7 +854,7 @@ func _stare(delta: float, seen: bool, dist: float) -> void:
 	var want := clampf((heat - 0.78) / 0.22, 0.0, 1.0) * 0.3
 	if absf(want - _sag) > 0.002:
 		_sag = move_toward(_sag, want, delta * 0.2)
-		creature.apply(CreatureBody.blend(Poses.get_pose(kind), Poses.listen(0.0, 0.2), _sag, CreatureBody.UNFOLD))
+		motion.snap(CreatureBody.blend(Poses.get_pose(kind), Poses.listen(0.0, 0.2), _sag, CreatureBody.UNFOLD))
 	if heat >= 1.0:
 		_break_cover()
 
