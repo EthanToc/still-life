@@ -11,11 +11,13 @@
 ##   hiding     found in a wardrobe: the door eases open, it peers in,
 ##              then pulls you out
 ##   wall       the nearest real wall peels off at you, same whip-round
+##   wall_walk  you walk on with it flat on a wall in plain view, not
+##              noticing; then the same hit, no warning
 ## Preview only: afterwards you get your view back where you stood.
 ## Run `-- --grabreel` to play all five in a row (for recording).
 extends Node
 
-const KINDS := ["chase", "chase_front", "ambush", "stalk", "hiding", "wall"]
+const KINDS := ["chase", "chase_front", "ambush", "stalk", "hiding", "wall", "wall_walk"]
 ## Each variant's sound, [time, layer, dB, at its face?]. "hush" = every
 ## other sound in the game drops out (the half-second of nothing before).
 const SCORE := {
@@ -36,6 +38,8 @@ const SCORE := {
 		[4.6, "cluster", -2, false], [4.63, "cracks", 0, true], [4.8, "scream", -3, true]],
 	"wall": [[0.0, "hush", 0, false], [0.0, "sub", 4, false], [0.0, "tear", 2, true], [0.0, "cracks", 2, true],
 		[0.02, "grab", 2, true], [0.03, "cluster", -2, false], [0.22, "scream", -2, true]],
+	"wall_walk": [[1.9, "hush", 0, false], [1.9, "sub", 4, false], [1.9, "tear", 2, true], [1.9, "cracks", 2, true],
+		[1.92, "grab", 2, true], [1.93, "cluster", -2, false], [2.12, "scream", -2, true]],
 }
 
 const FACE := 0.62         # how close its face ends up (m): close enough to
@@ -98,6 +102,10 @@ func _ready() -> void:
 		# in the dining room, looking across it
 		p.global_position = Vector3(-2.6, 0.05, -2.1)
 		p.yaw = atan2(2.3, 2.2)
+		if reel_only == "wall_walk":
+			# down the hall from the front door, nothing in the way
+			p.global_position = Vector3(0.5, 0.05, -1.4)
+			p.yaw = 0.0
 		if reel_only == "ambush":
 			# in the living room, the armchair off to your right
 			p.global_position = Vector3(3.4, 0.05, -3.0)
@@ -158,6 +166,7 @@ func play(k: String, cb := Callable()) -> void:
 		"stalk": _setup_stalk()
 		"hiding": _setup_hiding()
 		"wall": _setup_wall()
+		"wall_walk": _setup_wall(WALK_ANGLES, 9.0)
 
 
 func _player() -> AudioStreamPlayer3D:
@@ -284,6 +293,7 @@ func _process(delta: float) -> void:
 			"stalk": _stalk(delta)
 			"hiding": _hiding(delta)
 			"wall": _wall(delta)
+			"wall_walk": _wall_walk(delta)
 		for a in [snd, snd2] + pool:
 			if body != null:
 				a.global_position = body.global_transform * face_local(body.pose) if not body.pose.is_empty() else body.global_position
@@ -718,41 +728,70 @@ func _hiding(delta: float) -> void:
 # ------------------------------------------------------------ 5. wall
 
 ## The nearest real wall round you (sides first, then ahead).
-func _near_wall() -> Dictionary:
+const WALL_ANGLES := [PI * 0.5, -PI * 0.5, PI * 0.25, -PI * 0.25, PI * 0.75, -PI * 0.75, 0.0]
+## The wall you are walking up to, a little off where you look.
+const WALK_ANGLES := [0.1, -0.1, 0.0, 0.18, -0.18]
+
+
+func _near_wall(angles: Array = WALL_ANGLES, reach := 2.6) -> Dictionary:
 	var space := p.get_world_3d().direct_space_state
 	var eye := cam0.origin
 	var best := {}
-	var bd := 2.6
-	for a in [PI * 0.5, -PI * 0.5, PI * 0.25, -PI * 0.25, PI * 0.75, -PI * 0.75, 0.0]:
+	var bd := reach
+	for a in angles:
 		var d: Vector3 = fwd0.rotated(Vector3.UP, a)
-		var q := PhysicsRayQueryParameters3D.create(eye, eye + d * 2.6)
+		var q := PhysicsRayQueryParameters3D.create(eye, eye + d * reach)
 		q.exclude = [p.get_rid()]
 		var hit := space.intersect_ray(q)
 		if hit.is_empty() or absf((hit.normal as Vector3).y) > 0.3:
 			continue
 		var dist := eye.distance_to(hit.position)
+		# a real stretch of wall: the same flat surface half a metre either
+		# side too, not a door frame or the end of a partition
+		var nrm: Vector3 = hit.normal
+		var along := nrm.cross(Vector3.UP).normalized()
+		var flat := true
+		for off in [-0.45, 0.45]:
+			var from: Vector3 = (hit.position as Vector3) + nrm * 0.5 + along * off
+			var q2 := PhysicsRayQueryParameters3D.create(from, from - nrm * 0.8)
+			q2.exclude = [p.get_rid()]
+			var h2 := space.intersect_ray(q2)
+			if h2.is_empty() or (h2.normal as Vector3).dot(nrm) < 0.95 or absf(((h2.position as Vector3) - (hit.position as Vector3)).dot(nrm)) > 0.05:
+				flat = false
+		if not flat:
+			continue
 		# rather a wall to the side than one dead ahead
-		var score := dist + (0.6 if absf(a) < 0.1 else 0.0)
+		var score := dist + (0.6 if absf(a) < 0.1 and angles == WALL_ANGLES else 0.0)
 		if dist > 0.7 and score < bd:
 			bd = score
 			best = hit
 	return best
 
 
-## What the wall is made of, copied from the mesh beside its collider.
-func _wall_mat(collider: Object) -> ShaderMaterial:
+## What the wall is made of: the mesh beside its collider that the hit
+## point is actually on.
+func _wall_mat(collider: Object, at: Vector3) -> ShaderMaterial:
 	if collider is Node:
 		var par: Node = (collider as Node).get_parent()
 		if par != null:
+			var best: ShaderMaterial = null
+			var bd := 0.25
 			for ch in par.get_children():
 				if ch is MeshInstance3D and (ch as MeshInstance3D).material_override is ShaderMaterial:
-					return (ch as MeshInstance3D).material_override
+					var mi := ch as MeshInstance3D
+					var box: AABB = mi.global_transform * mi.get_aabb()
+					var d := (box.get_center() - at).abs() - box.size * 0.5
+					var out := Vector3(maxf(d.x, 0.0), maxf(d.y, 0.0), maxf(d.z, 0.0)).length()
+					if out < bd:
+						bd = out
+						best = mi.material_override
+			return best
 	return null
 
 
-func _setup_wall() -> void:
+func _setup_wall(angles: Array = WALL_ANGLES, reach := 2.6) -> void:
 	var floor_y := p.global_position.y
-	var hit := _near_wall()
+	var hit := _near_wall(angles, reach)
 	var b: Basis
 	var wall_at: Vector3
 	var mat: ShaderMaterial = null
@@ -762,7 +801,7 @@ func _setup_wall() -> void:
 		nrm = nrm.normalized()
 		b = Basis(Vector3.UP, atan2(nrm.x, nrm.z))   # +Z = out of the wall
 		wall_at = Vector3(hit.position.x, floor_y, hit.position.z) + nrm * 0.02
-		mat = _wall_mat(hit.collider)
+		mat = _wall_mat(hit.collider, hit.position)
 	else:
 		# no wall near: one just off to your side
 		var side := right0 * (1.0 if randf() < 0.5 else -1.0)
@@ -791,6 +830,27 @@ func _setup_wall() -> void:
 	_from = pose
 	_face_from = body.global_transform * face_local(pose)
 	_start_whip()
+
+
+const WALK := 1.9
+
+
+## You walk on, looking ahead; it's flat on the wall in plain view the whole
+## time, perfectly still. Then, with nothing first, it's off the wall at you.
+func _wall_walk(delta: float) -> void:
+	if t < WALK:
+		p.global_position += fwd0 * 0.9 * delta
+		p.head.position.y = 1.55 + sin(t * 9.0) * 0.015
+		_start_whip()
+		return
+	var k := t - WALK
+	if _at(WALK):
+		p.shake = 0.6
+	_whip(k)
+	_mats(-10.0, _ez(k / 0.35))
+	if k < 0.2:
+		p.global_position -= fwd0 * 0.5 * delta
+	_final(k, _from, _face_from, 0.28, 0.8)
 
 
 func _wall(delta: float) -> void:
