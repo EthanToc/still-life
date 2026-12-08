@@ -202,13 +202,15 @@ func _black(n: int) -> void:
 # ------------------------------------------------------------------ clips
 
 ## A plant beside a real plant unfolds into its true shape, crawls across
-## and folds itself into a floor lamp.
+## and folds itself into a floor lamp beside a real one.
 func _unfold() -> void:
 	_prop("plant", Vector3(-1.6, 0, -2.4))
+	_prop("lamp", Vector3(0.75, 0, -2.5))  # the real one it folds in beside
 	var a := Vector3(-0.4, 0, -2.3)
 	var b := Vector3(1.7, 0, -2.4)
 	var path := [a + Vector3(0, 0, 0.5), Vector3(0.6, 0, -1.2), b + Vector3(0, 0, 0.4), b]
 	_skin("plant")
+	body.set_disguise("plant")
 	var plant := Poses.plant()
 	var lamp := Poses.lamp()
 	var yaw := 0.0
@@ -227,6 +229,7 @@ func _unfold() -> void:
 			body.apply(plant)
 			_drain(smoothstep(1.2, 2.1, t))
 		elif t < 4.3:  # it unfolds, facing you: organs first, then the body
+			body.set_disguise("")
 			var u := (t - 2.1) / 2.2
 			body.apply(CreatureBody.blend_bones(plant, Poses.listen(0.0, 0.1), u, UNFOLD))
 			pos = a.lerp(a + Vector3(0, 0, 0.5), smoothstep(0.5, 1.0, u))
@@ -249,6 +252,7 @@ func _unfold() -> void:
 			body.apply(crawl_at_fold)
 			if t + dt >= 8.3:
 				_skin("lamp")
+				body.set_disguise("lamp")  # the real lamp's shadow, as in the game
 				_drain(1.0)
 		elif t < 11.0:  # folds into a lamp: body, then knob, then the shade snaps open
 			yaw = 0.0
