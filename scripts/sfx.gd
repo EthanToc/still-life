@@ -273,3 +273,70 @@ static func cloth() -> AudioStreamWAV:
 		y += 0.3 * ((randf() * 2.0 - 1.0) - y)
 		s[i] = y * 0.5 * sin(PI * t / 0.7)
 	return _wav(s)
+
+
+## Crawling: cloth and skin dragged over packed dirt, a little grit.
+static func scrape() -> AudioStreamWAV:
+	var s := _buf(0.45)
+	var y := 0.0
+	for i in s.size():
+		var t := float(i) / RATE
+		y += 0.45 * ((randf() * 2.0 - 1.0) - y)
+		var grit := (randf() * 2.0 - 1.0) * 0.6 if randf() < 0.004 else 0.0
+		s[i] = (y * 0.55 + grit) * sin(PI * t / 0.45) * (0.6 + 0.4 * sin(TAU * 7.0 * t))
+	return _wav(s)
+
+
+## You ran out of air: a ragged, loud intake.
+static func gasp() -> AudioStreamWAV:
+	var s := _buf(0.6)
+	var y := 0.0
+	for i in s.size():
+		var t := float(i) / RATE
+		y += 0.22 * ((randf() * 2.0 - 1.0) - y)
+		var env := minf(t / 0.03, 1.0) * exp(-t * 4.5)
+		var rasp := 0.6 + 0.4 * sin(TAU * 31.0 * t)
+		s[i] = y * 2.2 * env * rasp
+	return _wav(s)
+
+
+## Recorded layers for a sound, if any are in the project:
+## res://audio/<folder>/<name>_1.ogg (or .wav) up to _8, played as a
+## randomizer (pitch 0.92-1.08, +-2 dB) so no two are the same. Without any,
+## the synthesized `fallback` (which may be null). Sources and licences:
+## docs/audio_sources.md.
+static func recorded(name: String, fallback: AudioStream, folder := "creature") -> AudioStream:
+	var r := AudioStreamRandomizer.new()
+	for i in range(1, 9):
+		for ext in ["ogg", "wav"]:
+			var path := "res://audio/%s/%s_%d.%s" % [folder, name, i, ext]
+			if ResourceLoader.exists(path):
+				r.add_stream(-1, load(path))
+	if r.streams_count == 0:
+		return fallback
+	r.random_pitch = 1.08
+	r.random_volume_offset_db = 2.0
+	return r
+
+
+## One recorded file, res://audio/<folder>/<name>.wav, played as it is (for
+## sounds the game picks by index, like breaths from calm to ragged); else
+## the synthesized `fallback`.
+static func recorded_one(name: String, fallback: AudioStream, folder := "player") -> AudioStream:
+	var path := "res://audio/%s/%s.wav" % [folder, name]
+	return load(path) if ResourceLoader.exists(path) else fallback
+
+
+## A recorded loop, res://audio/<folder>/<name>.wav, cut to the length the
+## synth loop had (tick: 2 s, knock: 3 s, ring: 3 s, radio: 4 s, kettle: 2 s,
+## alarm and dial tone: 1 s) so the game's timing holds; else the synthesized
+## `fallback`.
+static func recorded_loop(name: String, fallback: AudioStream, folder := "house") -> AudioStream:
+	var one = recorded_one(name, null, folder)
+	if one == null:
+		return fallback
+	var w: AudioStreamWAV = one.duplicate()
+	w.loop_mode = AudioStreamWAV.LOOP_FORWARD
+	w.loop_begin = 0
+	w.loop_end = int(w.get_length() * w.mix_rate)
+	return w

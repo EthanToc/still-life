@@ -1,0 +1,465 @@
+extends Node
+## Dev only: a scripted run through the hand interactions on the farm, for
+## a video. Easing the front door open a crack and peeking, pushing it wide,
+## sliding the kitchen drawer out and taking the crank, rummaging a coat,
+## throwing a jar, slamming a door.
+## `godot -- --hands [--part=door|drawer|coat|jar|slam] --write-movie x.avi --fixed-fps 30`
+
+var c: Node
+var p: Player
+var h: Hands
+var part := ""
+
+
+func _ready() -> void:
+	c = get_parent()
+	for a in OS.get_cmdline_user_args():
+		if a.begins_with("--part="):
+			part = a.substr(7)
+	_run()
+
+
+func _frames(n: int) -> void:
+	for i in n:
+		await get_tree().physics_frame
+
+
+func _at(pos: Vector3, look: Vector3) -> void:
+	p.global_position = pos
+	p.velocity = Vector3.ZERO
+	var eye := pos + Vector3(0, 1.55, 0)
+	var d := look - eye
+	p.yaw = atan2(-d.x, -d.z)
+	p.pitch = atan2(d.y, Vector2(d.x, d.z).length())
+	await _frames(2)
+	p._snap_flashlight()
+
+
+## Turn the head smoothly to look at `look` over `n` frames.
+func _turn(look: Vector3, n: int) -> void:
+	var eye := p.camera.global_position
+	var d := look - eye
+	var y1 := atan2(-d.x, -d.z)
+	var p1 := atan2(d.y, Vector2(d.x, d.z).length())
+	var y0 := p.yaw
+	var p0 := p.pitch
+	for i in n:
+		var k := smoothstep(0.0, 1.0, float(i + 1) / n)
+		p.yaw = lerp_angle(y0, y1, k)
+		p.pitch = lerpf(p0, p1, k)
+		await get_tree().physics_frame
+
+
+## Walk toward `to` (flat) over `n` frames.
+## Walk toward `to` (flat) for `n` frames, colliding like the real walker:
+## a door that isn't open far enough stops you.
+func _walk(to: Vector3, n: int) -> void:
+	for i in n:
+		var d := to - p.global_position
+		d.y = 0.0
+		var v := d.normalized() * minf(Player.WALK, d.length() * 30.0) if d.length() > 0.02 else Vector3.ZERO
+		p.velocity = Vector3(v.x, p.velocity.y, v.z)
+		p.move_and_slide()
+		p._lean_on_doors(v)
+		p.bob_t += 0.12
+		await get_tree().physics_frame
+
+
+func _drag(rel: Vector2, n: int) -> void:
+	for i in n:
+		h.drag_mouse(rel)
+		await get_tree().physics_frame
+
+
+func _run() -> void:
+	await get_tree().create_timer(7.5).timeout
+	p = c.player
+	h = c.hands
+	h.sim = true
+	h._hinted = {"door": 1, "drawer": 1, "pocket": 1, "carry": 1}
+	c.ui.title_card("", "", 0.01)
+	p.enabled = true
+	p.light_on = true
+	p.drain = 0.0
+	p.battery = 1.0
+	c.t = 140.0
+	c.flags.gate_closed = true
+	if part == "" or part == "door":
+		await _door()
+	if part == "lean":
+		await _lean()
+	if part == "hide":
+		await _hide()
+	if part == "holdwalk":
+		await _holdwalk()
+	if part == "push":
+		await _push()
+	if part == "bar":
+		await _bar()
+	if part == "e":
+		await _e()
+	if part == "doors":
+		await _doors_report()
+	if part == "" or part == "drawer":
+		await _drawer()
+	if part == "" or part == "coat":
+		await _coat()
+	if part == "" or part == "jar":
+		await _jar()
+	if part == "" or part == "slam":
+		await _slam()
+	get_tree().quit()
+
+
+func _door() -> void:
+	# on the porch, the front door shut
+	await _at(Vector3(0.15, 0.05, 1.8), Vector3(0.35, 1.1, 0.0))
+	await _frames(20)
+	await _walk(Vector3(0.2, 0, 0.7), 20)
+	h._physics_process(0.0)
+	h.press()
+	# ease it: a crack, and hold there
+	await _drag(Vector2(0, -2.2), 40)
+	await _drag(Vector2.ZERO, 10)
+	h.release()
+	await _turn(Vector3(-0.2, 1.4, -3.0), 25)
+	await _frames(30)
+	await _turn(Vector3(0.35, 1.0, -0.2), 15)
+	h._physics_process(0.0)
+	h.press()
+	# push it the rest of the way, wide enough to walk through
+	await _drag(Vector2(0, -7.0), 55)
+	h.release()
+	await _frames(20)
+	var front: PhysDoor = null
+	for d in PhysDoor.doors:
+		if d.global_position.distance_to(Vector3(-0.55, 0, 0)) < 0.3:
+			front = d
+	print("front door open %.2f rad" % (front.angle if front != null else -1.0))
+	await _walk(Vector3(0.3, 0, -1.8), 70)
+	print("walked to ", p.global_position)
+	await _frames(10)
+
+
+## No hands: walk into the shut front door and lean it open with your body.
+## Alt + A / D: lean out round the hall doorway, then into a wall.
+func _lean() -> void:
+	await _at(Vector3(0.0, 0.05, -1.0), Vector3(0.0, 1.5, -5.0))
+	var alt := InputEventKey.new()
+	alt.physical_keycode = KEY_ALT
+	alt.keycode = KEY_ALT
+	alt.pressed = true
+	Input.parse_input_event(alt)
+	for dirn in ["move_left", "move_right"]:
+		Input.action_press(dirn)
+		await _frames(25)
+		print("lean %s: head x %.2f roll %.2f, moved to %s" % [dirn, p.head.position.x, p.head.rotation.z, p.global_position])
+		await RenderingServer.frame_post_draw
+		get_viewport().get_texture().get_image().save_png("/tmp/lean_%s.png" % dirn)
+		Input.action_release(dirn)
+		await _frames(20)
+	alt.pressed = false
+	Input.parse_input_event(alt)
+	# into a wall: stand 0.35 m off the hall's side wall and lean at it
+	await _at(Vector3(-0.85, 0.05, -1.0), Vector3(-0.85, 1.5, -5.0))
+	Input.parse_input_event(alt)
+	alt.pressed = true
+	Input.parse_input_event(alt)
+	Input.action_press("move_left")
+	await _frames(25)
+	print("lean into wall: head x %.2f" % p.head.position.x)
+	Input.action_release("move_left")
+	alt.pressed = false
+	Input.parse_input_event(alt)
+
+
+## Shut yourself in: the back bedroom wardrobe, then Casey's closet.
+func _hide() -> void:
+	for id in ["back_wardrobe", "casey_closet"]:
+		var hw: Hideaway = null
+		for x in Hideaway.all:
+			if x.id == id:
+				hw = x
+		var out := hw.global_basis.z
+		var front := hw.global_position
+		await _at(front + out * 1.4 + Vector3(0, 0.05, 0), front + Vector3(0, 1.2, 0))
+		await _frames(10)
+		for dr in hw.doors:
+			await _turn(dr.global_transform * Vector3(dr.width * 0.6, 1.05, 0), 12)
+			h._physics_process(0.0)
+			print(id, " E on: ", h.prompt_text(), " ", h.quick())
+			await _frames(30)
+		await _turn(front - out * 0.5 + Vector3(0, 1.3, 0), 10)
+		await _walk(front - out * (hw.depth * 0.6), 50)
+		print(id, " inside: ", hw.contains(p.global_position))
+		for dr in hw.doors:
+			await _turn(dr.global_transform * Vector3(dr.width * 0.45, 1.05, 0), 22)
+			h._physics_process(0.0)
+			print(id, " inside, hand on: ", h.prompt_text(), " ", h.press())
+			for i in 50:
+				if h.held != dr:
+					break
+				var v: Vector3 = dr.hand_point() - dr.global_position
+				v.y = 0.0
+				dr.drag(-(dr.swing * Vector3(v.z, 0, -v.x)).normalized() * 0.03, p.camera)
+				await get_tree().physics_frame
+			h.release()
+		await _turn(front + out * 3.0 + Vector3(0, 1.4, 0), 15)
+		await _frames(20)
+		await RenderingServer.frame_post_draw
+		get_viewport().get_texture().get_image().save_png("/tmp/hide_%s.png" % id)
+		print(id, " doors ", hw.doors.map(func(d): return snappedf(d.angle, 0.01)), " hidden=", p.hidden, " walk_in=", p.walk_in)
+
+
+## Hand on the front door, then just walk: in, it swings open ahead of you;
+## back, it follows you shut.
+func _holdwalk() -> void:
+	await _at(Vector3(0.15, 0.05, 1.2), Vector3(0.35, 1.0, 0.0))
+	await _frames(15)
+	h._physics_process(0.0)
+	print("holdwalk focus: ", h.prompt_text(), " ", h.press())
+	var door: PhysDoor = h.held
+	await _walk(Vector3(0.15, 0, 0.2), 40)
+	print("walked in holding it: angle %.2f held=%s" % [door.angle, door.held])
+	await _walk(Vector3(0.15, 0, 1.6), 60)
+	print("backed off holding it: angle %.2f held=%s" % [door.angle, door.held])
+	h.release()
+	await _frames(15)
+
+
+func _push() -> void:
+	await _at(Vector3(0.25, 0.05, 1.8), Vector3(0.25, 1.4, -2.0))
+	await _frames(20)
+	await _walk(Vector3(0.25, 0, -1.8), 110)
+	print("pushed through to ", p.global_position)
+	await _frames(20)
+
+
+## Shut the living room door, drag the dresser across it, then try the door
+## from the hall: it opens a finger's width and hits the furniture.
+func _bar() -> void:
+	var bc: Barricade = null
+	for g in Grabbable.all:
+		if g is Barricade and g.label == "the dresser":
+			bc = g
+	bc.door.angle = 0.0
+	bc.door._apply()
+	await _at(Vector3(2.6, 0.05, -1.7), bc.global_position + Vector3(0, 0.7, 0))
+	await _frames(20)
+	h._physics_process(0.0)
+	print("bar focus ", h.prompt_text())
+	h.press()
+	# push it along its track toward the doorway
+	var axis := (bc.b - bc.a).normalized()
+	for i in 220:
+		bc.drag(axis * 0.02, p.camera)
+		await get_tree().physics_frame
+	h.release()
+	print("dresser across: ", bc.across(), " t=%.2f" % bc.t)
+	await _frames(20)
+	# round to the hall and lean on the door
+	await _at(Vector3(0.0, 0.05, -2.5), Vector3(1.2, 1.2, -2.5))
+	await _frames(10)
+	await _walk(Vector3(1.6, 0, -2.5), 40)
+	print("door angle after leaning on it: %.2f, you at %s" % [bc.door.angle, p.global_position])
+	await _frames(20)
+
+
+## E on things: the quick, noisy way.
+func _e() -> void:
+	var heard := []
+	p.made_sound.connect(func(pos, reach, kind): heard.append("%s %.1f" % [kind, reach]))
+	await _at(Vector3(0.2, 0.05, 1.0), Vector3(0.35, 1.1, 0.0))
+	await _frames(10)
+	h._physics_process(0.0)
+	print("E on: ", h.prompt_text())
+	h.quick()
+	await _frames(90)
+	var front: PhysDoor = h.focus if h.focus is PhysDoor else null
+	for d in PhysDoor.doors:
+		if d.global_position.distance_to(Vector3(-0.55, 0, 0)) < 0.3:
+			front = d
+	print("front door after E: %.2f rad; heard %s" % [front.angle, heard])
+	heard.clear()
+	await _at(Vector3(-3.4, 0.05, -10.62), Vector3(-3.4, 0.8, -11.28))
+	await _frames(10)
+	h._physics_process(0.0)
+	print("E on: ", h.prompt_text())
+	h.quick()
+	await _frames(60)
+	h._physics_process(0.0)
+	print("after E: %s; heard %s" % [h.prompt_text(), heard])
+
+
+## Every door: where it hangs, which way it swings, how far it can open
+## before it hits something, and any two doors in the same gap.
+func _doors_report() -> void:
+	var ds: Array = PhysDoor.doors.filter(func(d): return not d.small)
+	for i in ds.size():
+		var d: PhysDoor = ds[i]
+		var mid: Vector3 = d.global_position.lerp(d.global_transform * Vector3(d.width, 0, 0), 0.5)
+		var twin := ""
+		for j in ds.size():
+			if j != i and (ds[j] as PhysDoor).global_position.distance_to(d.global_position) < 0.6:
+				twin = " TWIN %s" % ds[j].name
+		print("%s hinge %s mid %s w %.2f h %.2f swing %+d open %.2f max %.2f%s" % [d.name, d.global_position, mid, d.width, d.height, int(d.swing), d.angle, d.max_open, twin])
+	# swing every door wide with E and see where each one stops
+	for d in ds:
+		d.angle = 0.0
+		d.quick(null)
+	await _frames(90)
+	for d in ds:
+		if d.angle < 0.7:
+			for a in [0.05, 0.3, 0.8]:
+				var q := PhysicsShapeQueryParameters3D.new()
+				q.shape = d._slice
+				q.collision_mask = 1
+				q.exclude = [d.leaf.get_rid()]
+				var b := Basis(Vector3.UP, d.yaw0 + d.swing * a)
+				q.transform = Transform3D(b, d.global_position + b * Vector3(PhysDoor.SLICE_IN + (d.width - PhysDoor.SLICE_IN - PhysDoor.SLICE_OUT) * 0.5, d.height * 0.5, 0))
+				for r in d.get_world_3d().direct_space_state.intersect_shape(q, 4):
+					var o: Object = r.collider
+					var cs: CollisionShape3D = (o as Node).get_child(r.shape) if (o as Node).get_child_count() > r.shape else null
+					var info := ""
+					if cs and cs.shape is BoxShape3D:
+						info = "box %s at %s" % [cs.shape.size, cs.global_position]
+					elif cs:
+						info = "%s at %s" % [cs.shape, cs.global_position]
+					print("  %s at %.2f hits %s" % [d.name, a, info])
+		print("%s E-open stops at %.2f (wanted %.2f)" % [d.name, d.angle, d.max_open * 0.92])
+	# anything drawn (even without a collider) that an open or start-angle leaf passes through?
+	var meshes: Array = []
+	for m in get_tree().root.find_children("*", "MeshInstance3D", true, false):
+		var bad := false
+		var n: Node = m
+		while n:
+			if n is Grabbable:
+				bad = true
+				break
+			n = n.get_parent()
+		if bad or not (m as MeshInstance3D).is_visible_in_tree():
+			continue
+		var bb: AABB = (m as MeshInstance3D).global_transform * (m as MeshInstance3D).get_aabb()
+		if bb.size.x < 2.5 and bb.size.z < 2.5 and bb.size.y < 2.5 and bb.size.length() > 0.15:
+			meshes.append([m, bb])
+	for d in ds:
+		for ang in [d.angle]:
+			var b := Basis(Vector3.UP, d.yaw0 + d.swing * ang)
+			for m in meshes:
+				var bb: AABB = m[1]
+				var hit := false
+				for i in range(2, 10):
+					for y in [0.3, 0.9, 1.5]:
+						var pt: Vector3 = d.global_position + b * Vector3(d.width * i / 10.0, y, 0)
+						if bb.grow(-0.02).has_point(pt):
+							hit = true
+				if hit:
+					print("  OVERLAP %s at %.2f with %s %s" % [d.name, ang, m[0].get_path(), bb])
+
+
+func _drawer() -> void:
+	await _at(Vector3(-3.4, 0.05, -10.62), Vector3(-3.4, 0.8, -11.28))
+	await _frames(20)
+	h._physics_process(0.0)
+	h.press()
+	await _drag(Vector2(0, 3.0), 40)
+	h.release()
+	await _take_near("the brass crank")
+	await _frames(25)
+	await _take_near("a battery")
+	await _frames(40)
+
+
+func _take_near(label: String) -> void:
+	var best: Pickup = null
+	for g in Grabbable.all:
+		if g is Pickup and g.label == label and g.global_position.distance_to(p.global_position) < 2.0:
+			best = g
+	if best == null:
+		print("no pickup ", label)
+		return
+	var at := best.global_position + Vector3(0, 0.02, 0)
+	await _turn(at, 15)
+	# looking down you bend at the waist, so your eyes move: aim again
+	for k in 24:
+		await _frames(3)
+		var cam0 := p.camera
+		var d := (at - cam0.global_position).normalized()
+		var f := -cam0.global_transform.basis.z
+		# face it from where you stand (bending moves your eyes forward)
+		p.yaw = atan2(-(at.x - p.global_position.x), -(at.z - p.global_position.z))
+		p.pitch = clampf(p.pitch + asin(clampf(d.y, -1, 1)) - asin(clampf(f.y, -1, 1)), -1.35, 1.35)
+	# fine-tune like a hand would: nudge the look until it's on the thing
+	var p0 := p.pitch
+	for dp in [0.0, -0.04, -0.08, -0.12, -0.16, -0.2, 0.04, 0.08, 0.12]:
+		p.pitch = p0 + dp
+		await _frames(2)
+		h._physics_process(0.0)
+		if h.focus is Pickup:
+			break
+	print("take focus ", h.prompt_text())
+	h.press()
+	h.release()
+
+
+func _coat() -> void:
+	await _at(Vector3(0.55, 0.05, -1.25), Vector3(0.75, 1.05, -0.52))
+	await _frames(15)
+	h._physics_process(0.0)
+	print("coat focus ", h.prompt_text())
+	h.press()
+	for i in 80:
+		h.drag_mouse(Vector2(sin(i * 0.7) * 9.0, cos(i * 0.9) * 7.0))
+		await get_tree().physics_frame
+	h.release()
+	await _frames(50)
+
+
+func _jar() -> void:
+	await _at(Vector3(-2.6, 0.05, -10.9), Vector3(-2.6, 0.98, -11.62))
+	await _frames(15)
+	h._physics_process(0.0)
+	h.press()
+	await _frames(10)
+	await _turn(Vector3(-4.0, 1.5, -7.0), 25)
+	await _frames(10)
+	var jar = h.held
+	h.throw()
+	await _frames(60)
+	if jar is Carry:
+		print("jar landed at ", jar.body.global_position)
+
+
+func _slam() -> void:
+	# a hall door: grab it and fling it shut
+	var best: PhysDoor = null
+	var bd := INF
+	for d in PhysDoor.doors:
+		if d.small or d.angle < 0.8:
+			continue
+		var dd: float = d.global_position.distance_to(Vector3(-1.2, 0, -3.0))
+		if dd < bd:
+			bd = dd
+			best = d
+	if best == null:
+		return
+	var tip := best.tip() + Vector3(0, 1.0, 0)
+	var n := (tip - best.global_position)
+	n.y = 0
+	var side := Vector3(n.z, 0, -n.x).normalized() * best.swing
+	var stand := tip - n.normalized() * 0.35 + side * 0.85
+	await _at(Vector3(stand.x, 0.05, stand.z), tip)
+	await _frames(15)
+	best.grab(best.tip() + Vector3(0, 1.0, 0) - n.normalized() * 0.1, p.camera)
+	await _frames(2)
+	# fling it closed: a hard sweep of the hand toward the frame
+	for i in 6:
+		var v := best.hand_point() - best.global_position
+		v.y = 0.0
+		var tangent := best.swing * Vector3(v.z, 0, -v.x)
+		best.drag(-tangent.normalized() * 0.09, p.camera)
+		await get_tree().physics_frame
+	best.release()
+	print("slam w=", best.w, " angle=", best.angle)
+	await _frames(70)
+	print("after angle=", best.angle)

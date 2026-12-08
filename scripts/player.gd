@@ -7,10 +7,16 @@ extends CharacterBody3D
 
 signal burst_requested
 signal interact_requested
+signal made_sound(pos: Vector3, reach: float, kind: String)
 
 const SENS := 0.0022
+# set after the game warps the cursor, so the jump isn't read as a look
+var skip_motion := false
 const WALK := 2.3
 const RUN := 3.6
+const CREEP := 1.1     # crouched (C or Ctrl): slow, low and nearly silent
+const CRAWL := 1.4     # on your belly under the floor (faster than it can follow)
+const SCRAMBLE := 1.8  # crawling with Shift: quicker, and loud on the boards above
 const FOV := 72.0
 const LAYER_PLAYER := 4
 const DRAIN := 1.0 / 95.0     # a full battery gives ~95 s of light
@@ -21,8 +27,15 @@ var camera: Camera3D
 var flashlight: SpotLight3D
 var step_player: AudioStreamPlayer
 var click_player: AudioStreamPlayer
+## What's underfoot: "wood", "grass", "dirt" or "mud" (the level sets it).
+## Each takes recorded steps from res://audio/player/step_<surface>_N.wav.
+var surface := "wood"
+var _steps := {}
+var _fizz: AudioStreamPlayer
 
 var enabled := false
+var recover := RECOVER  # chapter: 0, you need fresh batteries
+var drain := DRAIN        # chapter mode drains slower: it's a long night
 var light_on := true
 var battery := 1.0
 var yaw := 0.0
@@ -35,8 +48,24 @@ var _flicker_t := 0.0
 var _dip := false
 var _flare := 0.0
 var hidden := ""          # id of the hiding place you're in, or ""
+var walk_in := false      # hidden by shutting yourself in (a wardrobe): you still move
 var _hide_yaw := 0.0
 var _eye_h := 1.55
+var crouched := false
+var crouch_on := false    # C / Ctrl toggles crouch (holding it works too)
+## Hiding: hold C / Ctrl to hold your breath and shrink to the back of the
+## spot. About 6 s of air; run out and you gasp, which is loud.
+var holding := false
+var breath := 1.0
+const BREATH_HOLD := 6.0
+const BREATH_BACK := 4.0
+var _crouch := 0.0
+## Your hands (Hands): doors, drawers, pockets, things to carry. While they
+## hold something, the mouse moves the hand instead of your eyes.
+var hands = null
+var crawling := false
+var _shape: CollisionShape3D
+var _scrape: AudioStreamPlayer
 
 
 func _ready() -> void:
@@ -49,6 +78,7 @@ func _ready() -> void:
 	cs.shape = cap
 	cs.position.y = 0.85
 	add_child(cs)
+	_shape = cs
 
 	head = Node3D.new()
 	head.position.y = 1.55
@@ -74,13 +104,25 @@ func _ready() -> void:
 	step_player.stream = Sfx.step()
 	step_player.volume_db = -14.0
 	add_child(step_player)
+	for s in ["wood", "grass", "dirt", "mud"]:
+		_steps[s] = Sfx.recorded("step_" + s, step_player.stream, "player")
+	_scrape = AudioStreamPlayer.new()
+	_scrape.stream = Sfx.recorded("crawl", Sfx.scrape(), "player")
+	_scrape.volume_db = -10.0
+	add_child(_scrape)
 	click_player = AudioStreamPlayer.new()
-	click_player.stream = Sfx.click()
+	click_player.stream = Sfx.recorded("click", Sfx.click(), "player")
 	click_player.volume_db = -8.0
 	add_child(click_player)
+	# the bulb fizzing as it browns out (recorded only: no synth for it)
+	_fizz = AudioStreamPlayer.new()
+	_fizz.stream = Sfx.recorded("fizz", null, "player")
+	_fizz.volume_db = -10.0
+	add_child(_fizz)
 
 
 func reset(pos: Vector3, facing_yaw: float) -> void:
+	set_crawl(false)
 	global_position = pos
 	velocity = Vector3.ZERO
 	yaw = facing_yaw
@@ -91,6 +133,7 @@ func reset(pos: Vector3, facing_yaw: float) -> void:
 	blind = 0.0
 	if hidden != "":
 		unhide(pos)
+	crouch_on = false
 	_flare = 0.0
 	battery = 1.0
 	light_on = true
@@ -111,37 +154,73 @@ func _flashlight_target() -> Transform3D:
 
 
 func _unhandled_input(event: InputEvent) -> void:
-	if not enabled or Input.mouse_mode != Input.MOUSE_MODE_CAPTURED:
+	# CAPTURED normally; CONFINED_HIDDEN is the fallback when a host (the
+	# editor's embedded Game view) won't capture the mouse
+	if not enabled or Input.mouse_mode == Input.MOUSE_MODE_VISIBLE:
 		return
 	if event is InputEventMouseMotion:
-		yaw -= event.screen_relative.x * SENS
-		pitch = clampf(pitch - event.screen_relative.y * SENS, -1.35, 1.35)
-		if hidden != "":
+		if skip_motion:
+			skip_motion = false
+			return
+		var rel: Vector2 = event.screen_relative
+		if rel == Vector2.ZERO:
+			rel = event.relative * 4.0
+		if hands != null and hands.steals_look():
+			hands.drag_mouse(rel)
+			return
+		yaw -= rel.x * SENS
+		pitch = clampf(pitch - rel.y * SENS, -1.35, 1.35)
+		if hidden != "" and not walk_in:
 			# you can only look out the way the gap faces
 			yaw = _hide_yaw + clampf(angle_difference(_hide_yaw, yaw), -0.9, 0.9)
 			pitch = clampf(pitch, -0.5, 0.4)
-	elif event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT:
-		burst_requested.emit()
+	elif event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT:
+		if not event.pressed:
+			if hands != null:
+				hands.release()
+		elif hands == null or not hands.press():
+			burst_requested.emit()
+	elif event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_RIGHT and hands != null and hands.throw():
+		get_viewport().set_input_as_handled()
 	elif event.is_action_pressed("burst"):
 		burst_requested.emit()
+	elif event.is_action_pressed("crouch") and not event.is_echo():
+		if hidden == "" or walk_in:
+			crouch_on = not crouch_on
 	elif event.is_action_pressed("flashlight"):
 		light_on = not light_on
 		click_player.play()
+		made_sound.emit(global_position, 2.2, "click")
 	elif event.is_action_pressed("interact"):
-		interact_requested.emit()
+		if hands == null or not hands.quick():
+			interact_requested.emit()
 
 
 func _physics_process(delta: float) -> void:
 	rotation.y = yaw
 	head.rotation.x = pitch
-	if hidden != "":
+	if walk_in:
+		_breathe(delta)
+	elif hidden != "":
 		velocity = Vector3.ZERO
-		head.position.y = _eye_h
+		_breathe(delta)
+		# shrunk back into the far corner while you hold it
+		head.position = head.position.lerp(Vector3(0, _eye_h - (0.12 if holding else 0.0), 0.18 if holding else 0.0), minf(delta * 6.0, 1.0))
 		return
 	var input := Vector2.ZERO
 	if enabled:
 		input = Input.get_vector("move_left", "move_right", "move_forward", "move_back")
-	var speed := RUN if Input.is_action_pressed("sprint") else WALK
+	# hold Alt: A / D lean round a corner instead of stepping
+	var lean_want := 0.0
+	if enabled and not crawling and Input.is_physical_key_pressed(KEY_ALT):
+		lean_want = input.x
+		input.x = 0.0
+	crouched = enabled and (crouch_on or Input.is_action_pressed("crouch"))
+	var speed := CREEP if crouched else (RUN if Input.is_action_pressed("sprint") else WALK)
+	if crawling:
+		crouched = false
+		crouch_on = false
+		speed = SCRAMBLE if Input.is_action_pressed("sprint") else CRAWL
 	var dir := (transform.basis * Vector3(input.x, 0, input.y)).normalized()
 	var target := dir * speed
 	velocity.x = move_toward(velocity.x, target.x, 20.0 * delta)
@@ -151,6 +230,7 @@ func _physics_process(delta: float) -> void:
 	else:
 		velocity.y = 0.0
 	move_and_slide()
+	_lean_on_doors(target)
 
 	var hspeed := Vector2(velocity.x, velocity.z).length()
 	if hspeed > 0.3:
@@ -158,9 +238,81 @@ func _physics_process(delta: float) -> void:
 		var step_i := int(bob_t / PI)
 		if step_i != _last_step:
 			_last_step = step_i
-			step_player.pitch_scale = randf_range(0.8, 1.1)
-			step_player.play()
-	head.position.y = 1.55 + sin(bob_t * 2.0) * 0.025 * minf(hspeed, 1.0)
+			if crawling:
+				# elbows and knees dragging through dirt and old nails
+				_scrape.pitch_scale = randf_range(0.8, 1.2)
+				_scrape.volume_db = -4.0 if hspeed > CRAWL + 0.2 else -10.0
+				_scrape.play()
+			else:
+				step_player.stream = _steps.get(surface, step_player.stream)
+				step_player.pitch_scale = randf_range(0.8, 1.1)
+				step_player.volume_db = -14.0 if crouched else 0.0
+				step_player.play()
+	_crouch = move_toward(_crouch, 1.0 if crouched else 0.0, delta * 4.0)
+	if crawling:
+		# head low, rolling side to side with each pull forward
+		head.position.y = 0.45 + sin(bob_t) * 0.02 * minf(hspeed, 1.0)
+		head.rotation.z = sin(bob_t) * 0.04 * minf(hspeed, 1.0)
+	else:
+		head.position.y = lerpf(1.55, 0.95, _crouch) + sin(bob_t * 2.0) * 0.025 * minf(hspeed, 1.0)
+	_do_lean(lean_want, delta)
+
+
+## Leaning: the head slides sideways (up to LEAN_DIST, less if a wall is in
+## the way) and tilts. Ease it back when you let go.
+const LEAN_DIST := 0.38
+var lean := 0.0
+
+
+func _do_lean(want: float, delta: float) -> void:
+	lean = move_toward(lean, want, delta * 3.5)
+	var reach := LEAN_DIST
+	if absf(lean) > 0.01:
+		var from := global_position + Vector3(0, head.position.y, 0)
+		var side := global_basis.x * signf(lean)
+		var q := PhysicsRayQueryParameters3D.create(from, from + side * (LEAN_DIST + 0.18), 1)
+		q.exclude = [get_rid()]
+		var hit := get_world_3d().direct_space_state.intersect_ray(q)
+		if not hit.is_empty():
+			reach = clampf(from.distance_to(hit.position) - 0.18, 0.0, LEAN_DIST)
+	head.position.x = lean * reach
+	if not crawling:
+		head.rotation.z = -lean * 0.14
+
+
+## Down on your belly (in the crawlspace) or back up. The body shrinks to
+## 0.6 m so it fits under the joists.
+func set_crawl(on: bool) -> void:
+	if on == crawling or _shape == null:
+		return
+	crawling = on
+	var cap := _shape.shape as CapsuleShape3D
+	cap.height = 0.6 if on else 1.7
+	_shape.position.y = 0.3 if on else 0.85
+	head.position.y = 0.45 if on else 1.55
+
+
+## Hidden: hold C to hold your breath (in a wardrobe C also crouches you
+## down among the coats).
+func _breathe(delta: float) -> void:
+	var want := enabled and Input.is_action_pressed("crouch") and breath > 0.0
+	if want:
+		breath = maxf(breath - delta / BREATH_HOLD, 0.0)
+		if breath <= 0.0:
+			want = false
+			made_sound.emit(global_position, 6.0, "gasp")
+			breath = -0.35  # a beat before you can hold it again
+	else:
+		breath = minf(breath + delta / BREATH_BACK, 1.0)
+	holding = want and breath > 0.0
+
+
+## Shut yourself in somewhere (or step back out): you keep your feet.
+func set_walk_in(id: String) -> void:
+	hidden = id
+	walk_in = id != ""
+	if not walk_in:
+		holding = false
 
 
 ## Squeeze into a hiding place: you stop moving, your light goes off, and you
@@ -182,7 +334,12 @@ func hide_in(id: String, eye: Vector3, facing_yaw: float) -> void:
 
 
 func unhide(at: Vector3) -> void:
+	if walk_in:
+		set_walk_in("")
+		return
 	hidden = ""
+	holding = false
+	head.position = Vector3(0, 1.55, 0)
 	collision_layer = LAYER_PLAYER
 	collision_mask = 1 | 2
 	global_position = Vector3(at.x, 0.05, at.z)
@@ -197,17 +354,22 @@ func noise() -> float:
 	var hs := Vector2(velocity.x, velocity.z).length()
 	if hs < 0.3:
 		return 0.0
+	if crawling:
+		return 1.5 if hs > CRAWL + 0.2 else 0.6
+	if crouched:
+		return 0.5
 	return 2.0 if hs > WALK + 0.4 else 1.0
 
 
 func _process(delta: float) -> void:
 	if enabled:
 		if light_on:
-			battery = maxf(battery - DRAIN * delta, 0.0)
+			battery = maxf(battery - drain * delta, 0.0)
 		else:
-			battery = minf(battery + RECOVER * delta, 1.0)
+			battery = minf(battery + recover * delta, 1.0)
 	# the beam weakens and stutters when the battery is low
 	var e := 3.2
+	var _was_dip := _dip
 	_dip = false
 	if not light_on or battery <= 0.0:
 		e = 0.0
@@ -219,6 +381,8 @@ func _process(delta: float) -> void:
 		e = lerpf(0.9, 3.2, battery / 0.2)
 		if flashlight.get_meta("dip", false):
 			e *= 0.1
+			if not _was_dip and _fizz.stream != null and not _fizz.playing:
+				_fizz.play()
 			_dip = true
 	_flare = maxf(_flare - delta * 2.5, 0.0)
 	flashlight.light_energy = e + _flare * 14.0
@@ -241,3 +405,18 @@ func fire_burst() -> void:
 
 func forward() -> Vector3:
 	return -camera.global_transform.basis.z
+
+
+## You have weight: walk into an unlocked door and it swings away from you,
+## as fast as you're walking (creep and it eases open, run and it bangs).
+## A door in your hand stays under your hand.
+func _lean_on_doors(want: Vector3) -> void:
+	if want.length() < 0.1:
+		return
+	for i in get_slide_collision_count():
+		var c := get_slide_collision(i)
+		var o = c.get_collider()
+		if o is Object and o.has_meta("grab"):
+			var g = o.get_meta("grab")
+			if g is PhysDoor:
+				g.body_push(want, c.get_position())

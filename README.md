@@ -1,6 +1,6 @@
 # Still Life
 
-A small first-person horror demo made in Godot 4.3+ (GL Compatibility renderer).
+A small first-person horror demo made in Godot 4.7 (GL Compatibility renderer).
 
 You're house-sitting for Mrs Penner. She left a list. Something in the house
 is pretending to be furniture. It can't move while you can see it, and every

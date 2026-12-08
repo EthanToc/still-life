@@ -164,24 +164,10 @@ static func _furniture(root: Node3D) -> Dictionary:
 	return things
 
 
-## A tall wardrobe against the bedroom's west wall, with a slatted door you
-## can see out through when you hide inside.
+## A tall wardrobe against the bedroom's west wall. Walk-in: open it, step
+## in among the coats, pull the doors to and watch through the crack.
 static func _wardrobe(root: Node3D) -> void:
-	var w := Node3D.new()
-	w.position = Vector3(1.45, 0, -6.3)
-	root.add_child(w)
-	var m := Props.mat("wood_dark")
-	Props.box(w, Vector3(0.04, 2.1, 1.2), Vector3(-0.33, 1.05, 0), m)       # back
-	Props.box(w, Vector3(0.7, 2.1, 0.04), Vector3(0, 1.05, -0.6), m)        # sides
-	Props.box(w, Vector3(0.7, 2.1, 0.04), Vector3(0, 1.05, 0.6), m)
-	Props.box(w, Vector3(0.7, 0.06, 1.2), Vector3(0, 2.08, 0), m)          # top
-	Props.box(w, Vector3(0.7, 0.06, 1.2), Vector3(0, 0.03, 0), m)
-	var slat := Props.mat("wood")
-	var y := 0.1
-	while y < 2.0:
-		Props.box(w, Vector3(0.02, 0.045, 1.16), Vector3(0.33, y, 0), slat)
-		y += 0.15
-	Props.collider(w, Vector3(0.7, 2.1, 1.2), Vector3(0, 1.05, 0))
+	Hideaway.wardrobe(root, Vector3(2.04, 0, -6.3), Vector3(1, 0, 0), "wardrobe", 1.2, 0.9, 2.1)
 
 
 ## Things you can switch on to make a noise somewhere else.
@@ -208,10 +194,14 @@ static func _usables(root: Node3D) -> Array:
 ## out from; `check` is where it stands to look in.
 static func _hides(root: Node3D) -> Array:
 	return [
-		{"id": "wardrobe", "room": "bedroom", "enter": Vector3(2.15, 0, -6.3), "eye": Vector3(1.42, 1.5, -6.3),
-			"yaw": -PI / 2, "check": Vector3(2.2, 0, -6.3), "prompt": "[E] hide in the wardrobe", "look": "slats"},
+		# walk-in: you hide by shutting yourself in (Hideaway "wardrobe")
+		{"id": "wardrobe", "room": "bedroom", "enter": Vector3(2.5, 0, -6.3), "eye": Vector3(1.5, 1.5, -6.3),
+			"yaw": -PI / 2, "check": Vector3(3.15, 0, -6.3), "prompt": "", "look": "", "walk_in": true,
+			# where it runs a hand over it when it searches (outward normal)
+			"feel": Vector3(2.1, 1.3, -6.3), "feel_n": Vector3(1, 0, 0)},
 		{"id": "bed", "room": "bedroom", "enter": Vector3(6.6, 0, -5.3), "eye": Vector3(6.6, 0.15, -6.0),
-			"yaw": PI, "check": Vector3(6.6, 0, -5.4), "prompt": "[E] crawl under the bed", "look": "bed"},
+			"yaw": PI, "check": Vector3(6.6, 0, -5.4), "prompt": "[E] crawl under the bed", "look": "bed",
+			"feel": Vector3(6.55, 0.6, -5.82), "feel_n": Vector3(0, 0, 1)},
 	]
 
 
@@ -248,6 +238,16 @@ static func _spots() -> Array:
 		[5.6, 2.6, ["laundry", "plant", "lamp"], 1.5, 5.0],
 		[7.4, 7.5, ["plant", "laundry"], 1.5, 5.0],
 		[6.0, 7.6, ["laundry", "lamp"], 2.0, 4.0],
+		# not disguises: just hiding, in its own skin, where you didn't look.
+		# Just inside a doorway, in the corner you only see once you turn.
+		[-1.45, -5.25, ["hide_corner"], -5.0, -5.25],
+		[-1.45, 5.2, ["hide_corner"], -5.0, 5.2],
+		# flat to the wall beside the bedroom and bathroom doors, a hand
+		# round the frame
+		[1.45, -2.05, ["hide_door"], 5.0, -2.05],
+		[1.45, 5.95, ["hide_door"], 5.0, 5.95],
+		# under the bed, fingers out the end
+		[6.6, -6.85, ["hide_under"], 6.6, -3.0],
 	]
 	var out := []
 	for r in raw:

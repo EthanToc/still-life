@@ -14,7 +14,7 @@ extends Node3D
 ## if it sees you. When the hunt is over it goes silent and folds itself into
 ## a new spot, and you have to work out where.
 
-enum State { HIDING, CHARGING, POUNCING, GONE, CRAWLING, CAUGHT_OUT, REFOLDING, CHASING, HUNTING }
+enum State { HIDING, CHARGING, POUNCING, GONE, CRAWLING, CAUGHT_OUT, REFOLDING, CHASING, HUNTING, WATCHING }
 
 const MAX_HOP := 5.5      # it creeps prop by prop, never across the whole house
 const CRAWL_SPEED := 2.0
@@ -33,6 +33,7 @@ var state := State.HIDING
 var mats := {}
 var body: Node3D
 var creature: CreatureBody
+var motion: CreatureMotion   # springs, planted feet, grabbing hands, doorways
 var collider: StaticBody3D
 var tick := 0.0
 var charge_t := 0.0
@@ -51,7 +52,6 @@ var errand_room: Dictionary = {}
 var path: PackedVector3Array = PackedVector3Array()
 var path_i := 0
 var speed := CRAWL_SPEED
-var gait := 0.0
 var act_t := 0.0
 var lost_t := 0.0
 var chase_t := 0.0
@@ -59,13 +59,20 @@ var repath_t := 0.0
 var target_spot := -1
 var refold_kind := ""
 var _from_pose: Dictionary = {}
+var _gather: Dictionary = {}
 var _blend := 1.0
 var _step_acc := 0.0
-var _last_half := 0
+var _landed := 0
+var _unfurled := 0
 var heat := 0.0           # how hard you've been staring at it (never shown)
 var _twitch_cd := 0.0
 var _sag := 0.0
 var _seed := randf() * 100.0
+# it doesn't walk like a machine: now and then it stops dead mid-stride and
+# holds, then goes on. Its head moves in snaps, not sweeps.
+var _hold := 0.0
+var _look := 0.0
+var _look_to := 0.0
 
 # hunting
 var hunt_wind := 0.0      # the groan before a hunt
@@ -77,6 +84,31 @@ var quiet := false        # sneaking back into hiding: no footsteps
 var _last_room = null
 var _refold_yaw := INF
 var _last_seen := Vector3.ZERO
+var _felt := {}           # hiding places it's run a hand over this hunt
+## The touch probe (senses doc): at a hiding place it reaches in and feels
+## for you, slowly enough to watch. Miss, brush (freeze, then it strikes)
+## or found. Holding your breath at the back of the spot gets you through
+## one probe; the next probe of the same spot reaches the back.
+var _probe := {}
+var _probe_t := 0.0
+var _probe_held := 0.0
+var _probe_scrape := 0.0
+var _strike_t := -1.0
+var _probed := {}         # spots probed this hunt
+var probes_on := {}       # spots probed this night (count)
+## Watching (Ethan, 2026-12-07): it slips to a dark doorway near you and
+## just watches, eyes catching your light. Put the beam on it and it bolts,
+## or tries to fold into something right there, in front of you.
+var watch_t := 0.0
+const PROBE_SECS := 3.8
+## The behaviour tree that decides what it does each frame (MimicTree), and
+## what it sensed this frame, for the tree's leaves.
+var brain_tree: BeehaveTree
+var _dt := 0.0
+var _seen := false
+var _dist := 0.0
+var _bail := false
+var _face := INF          # a way it turns to while it stands still
 
 
 func setup(g: Node) -> void:
@@ -99,7 +131,7 @@ func _voice(stream: AudioStream, unit: float) -> AudioStreamPlayer3D:
 
 
 func moving() -> bool:
-	return state in [State.CRAWLING, State.CAUGHT_OUT, State.REFOLDING, State.CHASING, State.HUNTING]
+	return state in [State.CRAWLING, State.CAUGHT_OUT, State.REFOLDING, State.CHASING, State.HUNTING, State.WATCHING]
 
 
 func height() -> float:
@@ -115,11 +147,12 @@ func _set_kind(k: String) -> void:
 		add_child(body)
 		creature = CreatureBody.new()
 		body.add_child(creature)
+		motion = CreatureMotion.new(creature)
 	if collider != null:
 		collider.queue_free()
 	# the same body, refolded and reskinned
 	creature.set_skin(Poses.skin(kind))
-	creature.apply(Poses.get_pose(kind))
+	motion.snap(Poses.get_pose(kind))
 	mats = creature.mats
 	var fp: Array = Poses.FOOTPRINT[kind]
 	collider = Props.collider(body, fp[0], fp[1], Props.LAYER_MIMIC)
@@ -144,12 +177,12 @@ func place_at(i: int, k := "") -> void:
 	_set_kind(k)
 	heat = 0.0
 	_sag = 0.0
-	creature.apply(Poses.get_pose(kind))
 	set_exposed(0.0)
 	global_position = s.pos
 	var d: Vector3 = s.view - s.pos
 	d.y = 0.0
 	rotation.y = atan2(d.x, d.z)
+	motion.snap(Poses.get_pose(kind))
 	for m in mats.values():
 		m.set_shader_parameter("mimic_origin", global_position)
 		m.set_shader_parameter("mimic_face", d.normalized())
@@ -180,83 +213,206 @@ func _process(delta: float) -> void:
 	var seen: bool = game.is_mimic_seen(self)
 	var dist: float = game.flat_dist(global_position, game.player.global_position)
 	# walk right up to it, or bump into it, and it takes you, watched or not
-	if state != State.POUNCING and state != State.GONE and dist < game.touch_range:
+	# (hidden, you're behind a door or under a bed: only its probe finds you)
+	if state != State.POUNCING and state != State.GONE and dist < game.touch_range and game.player.hidden == "":
 		game.on_pounce(self)
 		return
-	match state:
-		State.HIDING:
-			if hunt_wind > 0.0:
-				hunt_wind -= delta
-				if hunt_wind <= 0.0:
-					_start_hunt()
-				return
-			_stare(delta, seen, dist)
-			if state != State.HIDING:
-				return
-			if seen:
-				close_unseen = 0.0
-				return
-			var boost := 1.0
-			if game.brain.has("dark") and (not game.player.beam_on() or game.player.battery < 0.25):
-				boost = 2.0
-			tick -= delta * game.agitation * boost
-			if dist < game.pounce_range:
-				close_unseen += delta
-				if close_unseen > game.close_grace:
-					_start_charge()
-					return
-			else:
-				close_unseen = 0.0
-			if tick <= 0.0:
-				tick = game.move_interval * randf_range(0.75, 1.25)
-				if not _maybe_errand():
-					creep()
-		State.CHARGING:
-			if seen:
-				# caught in the light: it holds still again
-				growl.stop()
-				state = State.HIDING
-				close_unseen = -1.5
-				tick = game.move_interval
-				return
-			charge_t -= delta
-			if charge_t <= 0.0:
-				game.on_pounce(self)
-		State.CRAWLING:
-			if seen and errand != "hide":
-				_caught_out()
-				return
-			_follow_path(delta)
-		State.CAUGHT_OUT:
-			# frozen, half unfolded, eyes on you
-			act_t -= delta
-			if act_t <= 0.0:
-				_after_caught(dist)
-		State.REFOLDING:
-			_blend = minf(_blend + delta / 2.0, 1.0)
-			var s: Dictionary = game.spots[target_spot]
-			global_position = global_position.lerp(s.pos, minf(delta * 1.5, 1.0))
-			if _refold_yaw != INF:
-				rotation.y = lerp_angle(rotation.y, _refold_yaw, minf(delta * 4.0, 1.0))
-			creature.apply(CreatureBody.blend(_from_pose, Poses.get_pose(refold_kind), _blend, CreatureBody.FOLD))
-			set_exposed(1.0 - _blend)
-			if _blend >= 1.0:
-				state = State.HIDING
-				tick = game.move_interval
-				kind = ""  # force a full re-skin and new collider
-				if game.spot_owner.get(target_spot) == self:
-					game.spot_owner.erase(target_spot)
-				place_at(target_spot, refold_kind)
-				target_spot = -1
-				_refold_yaw = INF
-				errand = ""
-				if quiet:
-					quiet = false
-					game.on_hunt_ended()
-		State.CHASING:
-			_chase(delta, dist)
-		State.HUNTING:
-			_hunt(delta)
+	# what it does this frame: the behaviour tree in scripts/ai/mimic_tree.gd,
+	# whose leaves are the bt_* methods below
+	_dt = delta
+	_seen = seen
+	_dist = dist
+	if brain_tree == null:
+		brain_tree = MimicTree.build(self)
+		add_child(brain_tree)
+	_bail = false
+	brain_tree.tick()
+	if _bail:
+		return   # a branch that ends the frame early (no disguise/eyes/body sounds update)
+	# disguised: its shadow is the thing's, not its own (see set_disguise)
+	var dk := ""
+	if state in [State.HIDING, State.CHARGING]:
+		dk = kind
+	elif state == State.REFOLDING and _blend > 0.85:
+		dk = refold_kind
+	creature.set_disguise(dk)
+	creature.eyes_open = state in [State.WATCHING, State.CRAWLING, State.HUNTING, State.CHASING, State.CAUGHT_OUT, State.CHARGING]
+	_hear_body()
+
+
+# ------------------------------------------------------------ the tree's leaves
+# Checks (bt_is_*, bt_seen...) only look. Actions return true when this
+# frame's thinking is done, false to let the tree try the next branch.
+
+func bt_is_hiding() -> bool: return state == State.HIDING
+func bt_is_charging() -> bool: return state == State.CHARGING
+func bt_is_crawling() -> bool: return state == State.CRAWLING
+func bt_is_caught_out() -> bool: return state == State.CAUGHT_OUT
+func bt_is_refolding() -> bool: return state == State.REFOLDING
+func bt_is_chasing() -> bool: return state == State.CHASING
+func bt_is_hunting() -> bool: return state == State.HUNTING
+func bt_is_watching() -> bool: return state == State.WATCHING
+func bt_seen() -> bool: return _seen
+func bt_hunt_winding() -> bool: return hunt_wind > 0.0
+func bt_move_due() -> bool: return tick <= 0.0
+func bt_seen_on_errand() -> bool: return _seen and errand != "hide"
+
+
+## The groan before a hunt; when it's done, the hunt starts.
+func bt_wind_hunt() -> bool:
+	hunt_wind -= _dt
+	if hunt_wind <= 0.0:
+		_start_hunt()
+	_bail = true
+	return true
+
+
+## Being stared at: holds its breath, then may give up the spot. Done if
+## that moved it on.
+func bt_stare_down() -> bool:
+	_stare(_dt, _seen, _dist)
+	_bail = state != State.HIDING
+	return _bail
+
+
+func bt_hold_still() -> bool:
+	close_unseen = 0.0
+	_bail = true
+	return true
+
+
+## Unwatched: the move timer runs (twice as fast in the dark once it has
+## learned that), and close enough for long enough it charges.
+func bt_close_in() -> bool:
+	var boost := 1.0
+	if game.brain.has("dark") and (not game.player.beam_on() or game.player.battery < 0.25):
+		boost = 2.0
+	tick -= _dt * game.agitation * boost
+	if _dist < game.pounce_range:
+		close_unseen += _dt
+		if close_unseen > game.close_grace:
+			_start_charge()
+			_bail = true
+			return true
+	else:
+		close_unseen = 0.0
+	return false
+
+
+func bt_reset_move_timer() -> bool:
+	tick = game.move_interval * randf_range(0.75, 1.25)
+	return true
+
+
+func bt_errand() -> bool: return _maybe_errand()
+func bt_go_watch() -> bool: return _maybe_watch()
+
+
+func bt_creep() -> bool:
+	creep()
+	return true
+
+
+func bt_wait() -> bool: return true
+
+
+## Caught in the light mid-charge: it holds still again.
+func bt_freeze_in_light() -> bool:
+	growl.stop()
+	state = State.HIDING
+	close_unseen = -1.5
+	tick = game.move_interval
+	_bail = true
+	return true
+
+
+func bt_charge_on() -> bool:
+	charge_t -= _dt
+	if charge_t <= 0.0:
+		game.on_pounce(self)
+	return true
+
+
+func bt_caught_out() -> bool:
+	_caught_out()
+	_bail = true
+	return true
+
+
+func bt_follow_path() -> bool:
+	_follow_path(_dt)
+	return true
+
+
+## Frozen, half unfolded, eyes on you.
+func bt_frozen() -> bool:
+	act_t -= _dt
+	if act_t <= 0.0:
+		_after_caught(_dist)
+	return true
+
+
+## Crouch over the spot, curl up, swell, drag the skin over (the same fold
+## as the viewer); the hide changes in blotches at the end.
+func bt_refold() -> bool:
+	var delta := _dt
+	_blend = minf(_blend + delta / (4.5 if not _gather.is_empty() else 4.0), 1.0)
+	var s: Dictionary = game.spots[target_spot]
+	global_position = global_position.lerp(s.pos, minf(delta * 1.5, 1.0))
+	if _refold_yaw != INF:
+		rotation.y = lerp_angle(rotation.y, _refold_yaw, minf(delta * 4.0, 1.0))
+	motion.drive(delta, CreatureBody.fold(_from_pose, Poses.get_pose(refold_kind), _blend, _gather))
+	set_exposed(0.0)
+	creature.set_flesh_mix(1.0 - smoothstep(0.72, 1.0, _blend))
+	if _blend >= 1.0:
+		state = State.HIDING
+		tick = game.move_interval
+		kind = ""  # force a full re-skin and new collider
+		if game.spot_owner.get(target_spot) == self:
+			game.spot_owner.erase(target_spot)
+		place_at(target_spot, refold_kind)
+		target_spot = -1
+		_refold_yaw = INF
+		errand = ""
+		if quiet:
+			quiet = false
+			game.on_hunt_ended()
+	return true
+
+
+func bt_chase() -> bool:
+	_chase(_dt, _dist)
+	return true
+
+
+func bt_hunt() -> bool:
+	_hunt(_dt)
+	return true
+
+
+## Only the middle of the beam counts: the spill just catches its eyes.
+func bt_watch() -> bool:
+	_watch(_dt, game.is_mimic_seen(self, 15.0), _dist)
+	return true
+
+
+## What its body bumped and leaned on this frame (CreatureMotion.events):
+## a lamp rocking on its base, a table knocked, its ribs scraping a door frame.
+func _hear_body() -> void:
+	if motion == null or motion.events.is_empty():
+		return
+	for e in motion.events:
+		var hush := -8.0 if quiet else 0.0
+		match e[0]:
+			"knock":
+				game.play_at(game.snd["creak"], e[1], -3.0 + hush)
+			"touch":
+				game.play_at(game.snd["cloth"], e[1], -6.0 + hush)
+			"squeeze":
+				game.play_at(game.snd["creak"], e[1], -5.0 + hush)
+			"scrape":
+				game.play_at(game.snd["cloth"], e[1], -12.0 + hush)
+	motion.events.clear()
 
 
 # ------------------------------------------------------------ ordinary creeping
@@ -372,6 +528,101 @@ func _maybe_errand() -> bool:
 	return true
 
 
+## Sometimes, instead of moving to a new disguise, it goes to stand in a
+## dark doorway near you and watches. It only picks a doorway it can reach
+## without being seen, in a room with the light off, that can see you.
+## Each time you catch it at it, it watches from further back.
+func _maybe_watch() -> bool:
+	if game.watch_cd > 0.0 or game.player.hidden != "" or randf() > 0.3 \
+			or (game.director != null and not game.director.can_watch()):
+		return false
+	var eye: Vector3 = game.player.camera.global_position
+	var you = game.room_at(eye)
+	var far: float = 4.0 + minf(0.8 * game.brain.uses.get("caught_watching", 0), 3.0)
+	var picks := []
+	for id in game.nav_pos:
+		var q0: Vector3 = game.nav_pos[id]
+		var r = game.room_at(q0)
+		if r == you or game.room_lit(r):
+			continue
+		# from the doorway node, edge toward you until it can just see you
+		# round the frame, staying out of your room
+		var step: Vector3 = Vector3(eye.x - q0.x, 0, eye.z - q0.z).normalized() * 0.25
+		for k in 7:
+			var q: Vector3 = q0 + step * k
+			if game.room_at(q) == you and you != null:
+				break
+			var d: float = game.flat_dist(q, eye)
+			if d < far or d > far + 5.0:
+				break
+			if game.has_line_of_sight(q + Vector3(0, 1.6, 0)):
+				if not game.is_point_seen(q + Vector3(0, 1.0, 0)):
+					picks.append(q)
+				break
+	if picks.is_empty():
+		return false
+	game.watch_cd = randf_range(50.0, 80.0)
+	errand = "watch"
+	_start_path(picks.pick_random(), SNEAK_SPEED)
+	return true
+
+
+## The director wants a breather: break off and go "backstage", into a
+## disguise far from you. A chase isn't broken off.
+func withdraw() -> void:
+	match state:
+		State.HUNTING:
+			hunt_t = 0.0
+		State.WATCHING:
+			watch_t = 0.0
+		State.CRAWLING:
+			if errand == "watch":
+				var s := _hide_spot(global_position, 0.0, true)
+				errand = "hide"
+				target_spot = s
+				_start_path(game.spots[s].pos if s >= 0 else global_position, SNEAK_SPEED)
+
+
+func _watch(delta: float, seen: bool, dist: float) -> void:
+	watch_t -= delta
+	_blend = minf(_blend + delta / 0.8, 1.0)
+	set_exposed(1.0)
+	var to: Vector3 = game.player.global_position - global_position
+	rotation.y = lerp_angle(rotation.y, atan2(to.x, to.z), minf(delta * 3.0, 1.0))
+	# stock still but for the head, now and then cocking to one side
+	var p := Poses.listen(sin(t * 0.37) * 0.15, 0.2 + 0.15 * sin(t * 0.23))
+	motion.drive(delta, CreatureBody.blend(_from_pose, p, _blend) if _blend < 1.0 else p, 1.0)
+	if seen:
+		game.brain.on_trick("caught_watching")
+		game.on_caught_in_act()
+		# near something it could pass for, it tries to become it right
+		# there, in your light. Otherwise (and more, the more you catch it)
+		# it bolts.
+		var near_spot := -1
+		for i in game.spots.size():
+			if game.spot_usable(i) and global_position.distance_to(game.spots[i].pos) < 2.2:
+				near_spot = i
+				break
+		var blend_chance: float = 0.6 - 0.12 * game.brain.uses.get("caught_watching", 0)
+		if near_spot >= 0 and randf() < blend_chance:
+			_begin_refold(near_spot)
+		else:
+			game.play_at(game.snd["hiss"], global_position + Vector3(0, 1.4, 0))
+			var s := _hide_spot(global_position, 0.0, true)
+			errand = "hide"
+			target_spot = s
+			state = State.CRAWLING
+			_start_path(game.spots[s].pos if s >= 0 else global_position, BOLT_SPEED)
+		return
+	if dist < 3.0 or watch_t <= 0.0:
+		# you came too close, or it's seen enough: it slips away
+		var s := _hide_spot(global_position, 0.0, true)
+		errand = "hide"
+		target_spot = s
+		state = State.CRAWLING
+		_start_path(game.spots[s].pos if s >= 0 else global_position, SNEAK_SPEED)
+
+
 func _start_path(target: Vector3, spd: float) -> void:
 	path = game.path_between(global_position, target)
 	path_i = 0
@@ -384,17 +635,25 @@ func _start_path(target: Vector3, spd: float) -> void:
 	set_exposed(1.0)
 	_from_pose = creature.pose
 	_blend = 0.0
-	steps.volume_db = -14.0 if errand == "sneak" else 0.0
 
 
 func _follow_path(delta: float) -> void:
 	_blend = minf(_blend + delta / 0.4, 1.0)
+	if _hold > 0.0:
+		_hold -= delta
+		_animate_gait(delta, 0.0)
+		return
+	if speed < 2.5 and _blend >= 1.0 and randf() < delta * 0.3:
+		_hold = randf_range(0.5, 1.8)
 	if path_i >= path.size():
 		_arrive()
 		return
 	var target := path[path_i]
 	var to := target - global_position
 	to.y = 0.0
+	if to.length() > 0.05 and _door_in_way(to.normalized(), delta):
+		_animate_gait(delta, 0.0)
+		return
 	var step := speed * delta
 	if to.length() <= step:
 		global_position = Vector3(target.x, 0, target.z)
@@ -406,12 +665,62 @@ func _follow_path(delta: float) -> void:
 	_animate_gait(delta, speed)
 
 
+## Doors (Amnesia-style, PhysDoor): a shut or half-shut door in its way
+## stops it. It lays a hand on the leaf and pushes, slowly and quietly
+## when it's sneaking, hard when it's hunting or chasing. If you're holding
+## the door shut it strains against you (thumps, the door shudders in your
+## hands); hunting, it smashes through after a couple of seconds; sneaking,
+## it gives up and goes another way. It never closes a door behind itself:
+## a door left ajar that you shut is a trace that it came through.
+var _door: PhysDoor = null
+var _door_t := 0.0
+var _door_thump := 0.0
+
+
+func _door_in_way(dir: Vector3, delta: float) -> bool:
+	var d := PhysDoor.blocking(global_position + Vector3(0, 0.1, 0), global_position + dir * 0.75)
+	if d == null:
+		_door = null
+		_door_t = 0.0
+		return false
+	if d != _door:
+		_door = d
+		_door_t = 0.0
+		_door_thump = 0.0
+	_door_t += delta
+	var angry := state == State.CHASING or state == State.HUNTING
+	# a hand flat on the door, as it feels for the gap
+	if motion != null and fmod(_door_t, 0.8) < delta:
+		var tip := d.tip()
+		var mid := d.global_position.lerp(tip, 0.75) + Vector3(0, 1.2, 0)
+		var n := global_position - mid
+		n.y = 0.0
+		motion.feel(mid, n.normalized(), 0.8)
+	if d.held or d.barred():
+		_door_thump -= delta
+		if _door_thump <= 0.0:
+			_door_thump = randf_range(0.35, 0.7) if angry else randf_range(0.9, 1.6)
+			d.shove(1.6 if angry else 0.6)
+			HandSfx.play(game, "shove", d.tip() + Vector3(0, 1.0, 0), -2.0 if angry else -10.0, randf_range(0.8, 1.0), 5.0)
+			if game.player != null:
+				game.player.shake = maxf(game.player.shake, 0.35 if angry else 0.15)
+		# furniture across it takes longer to shift than your arms
+		if angry and _door_t > (5.5 if d.barred() else 2.2):
+			d.bash()
+		elif not angry and _door_t > 3.5:
+			# something is holding it. It lets go and goes another way.
+			_door_t = 0.0
+			withdraw()
+		return true
+	# pushing it open: a creak if it hurries
+	d.shove((5.0 if angry else 1.4) * delta)
+	return true
+
+
+## Walking on its own feet (CreatureMotion plants them and keeps the gait
+## clock): slow and stooped when it prowls, bent nearly double when it runs,
+## folding up to get through doorways.
 func _animate_gait(delta: float, spd: float) -> void:
-	# slow and stooped when it prowls, bent nearly double when it runs
-	var stride := 0.3 if spd < 1.8 else (0.4 if spd < 3.0 else 0.46)
-	var lean := clampf((spd - 1.5) * 0.3, 0.0, 0.6)
-	# uneven: it lurches through each step and hangs at the end of it
-	gait += delta * spd / (stride * 4.0) * TAU * Poses.hitch(gait)
 	var l := Poses.life(t, _seed)
 	var look := l.x
 	# when you're in front of it, its head turns to follow you
@@ -419,14 +728,28 @@ func _animate_gait(delta: float, spd: float) -> void:
 	var ang := angle_difference(rotation.y, atan2(to.x, to.z))
 	if to.length() < 9.0 and absf(ang) < 1.6:
 		look = lerpf(look, clampf(ang, -1.0, 1.0), 0.8)
-	var p := Poses.walk(gait, stride, lean, look, l.y)
-	creature.apply(CreatureBody.blend(_from_pose, p, _blend, CreatureBody.UNFOLD) if _blend < 1.0 else p)
-	var half := int(gait / PI)
-	if half != _last_half:
-		_last_half = half
+	# snap: pick a new heading for the head only when it's far off, then get
+	# there in a tenth of a second
+	if absf(look - _look_to) > 0.35 or randf() < delta * 0.5:
+		_look_to = look
+	_look = move_toward(_look, _look_to, delta * 9.0)
+	look = _look
+	var p := motion.walk_pose(spd, look, l.y)
+	var want := CreatureBody.blend(_from_pose, p, _blend, CreatureBody.UNFOLD) if _blend < 1.0 else p
+	motion.drive(delta, want, smoothstep(0.6, 1.0, _blend), CreatureMotion.GAIT)
+	if motion.landed != _landed:
+		_landed = motion.landed
 		if not quiet:
-			steps.pitch_scale = randf_range(0.5, 0.62)
+			# walking, searching, it's careful: soft pads you only catch
+			# close by. Only running, the chase, does it come down heavy.
+			var running := state == State.CHASING or spd >= CHASE_SPEED - 0.1
+			steps.volume_db = 0.0 if running else (-24.0 if errand == "sneak" else -15.0)
+			steps.pitch_scale = randf_range(0.5, 0.62) * (1.0 if running else 1.15)
 			steps.play()
+	if motion.unfurled != _unfurled:
+		# through a doorway: the ribs snap back open behind it
+		_unfurled = motion.unfurled
+		game.play_at(game.snd["shift"], global_position + Vector3(0, 1.6, 0), -6.0 if quiet else 0.0)
 
 
 func _arrive() -> void:
@@ -443,6 +766,13 @@ func _arrive() -> void:
 			target_spot = s
 			_start_path(game.spots[s].pos, CRAWL_SPEED)
 			return
+	if errand == "watch":
+		errand = ""
+		state = State.WATCHING
+		watch_t = randf_range(8.0, 14.0)
+		_from_pose = creature.pose
+		_blend = 0.0
+		return
 	if (errand == "sneak" or errand == "hide") and target_spot >= 0 \
 			and (game.spot_usable(target_spot) or game.spot_owner.get(target_spot) == self):
 		_begin_refold(target_spot)
@@ -460,6 +790,7 @@ func _begin_refold(i: int) -> void:
 	mats = creature.mats
 	set_exposed(1.0)
 	_from_pose = creature.pose
+	_gather = Poses.gather_for(refold_kind)
 	_blend = 0.0
 	var d: Vector3 = game.spots[i].view - game.spots[i].pos
 	_refold_yaw = atan2(d.x, d.z)
@@ -535,6 +866,7 @@ func _after_caught(dist: float) -> void:
 		mats = creature.mats
 		set_exposed(1.0)
 		_from_pose = creature.pose
+		_gather = Poses.gather_for(refold_kind)
 		_blend = 0.0
 	else:
 		var s := _hide_spot(global_position, 0.0, true)
@@ -574,7 +906,9 @@ func _chase(delta: float, dist: float) -> void:
 		var to := target - me
 		to.y = 0.0
 		var step := CHASE_SPEED * delta
-		if to.length() <= step:
+		if to.length() > 0.05 and _door_in_way(to.normalized(), delta):
+			pass
+		elif to.length() <= step:
 			path_i += 1
 		else:
 			global_position += to.normalized() * step
@@ -584,7 +918,7 @@ func _chase(delta: float, dist: float) -> void:
 	if searching:
 		# at the spot it last had you: stops, head swinging, listening
 		var p := Poses.listen(sin(t * 1.6) * 1.0, sin(t * 2.1) * 0.4)
-		creature.apply(p)
+		motion.drive(delta, p, 1.0)
 		_from_pose = p
 		_blend = 0.0
 	else:
@@ -645,7 +979,7 @@ func pounce_at(cam: Camera3D) -> void:
 	look_at(Vector3(cam.global_position.x, 0, cam.global_position.z), Vector3.UP, true)
 	var from := creature.pose
 	var tw := create_tween()
-	tw.tween_method(func(k): creature.apply(CreatureBody.blend(from, Poses.rear(), k)), 0.0, 1.0, 0.22)
+	tw.tween_method(func(k): motion.drive(get_process_delta_time(), CreatureBody.blend(from, Poses.rear(), k), 0.0, CreatureMotion.STRIKE), 0.0, 1.0, 0.22)
 	var end := cam.global_position + fwd * 0.35
 	end.y = 0.0
 	tw.tween_property(self, "global_position", end, 0.14).set_ease(Tween.EASE_IN)
@@ -667,8 +1001,12 @@ func _start_hunt() -> void:
 	errand = ""
 	hunt_t = game.hunt_length()
 	listen_t = 0.8
-	steps.unit_size = 7.0  # heavy, so you can follow it through the walls
+	steps.unit_size = 3.0
 	_last_room = game.room_at(global_position)
+	_felt.clear()
+	_probed.clear()
+	_probe = {}
+	_strike_t = -1.0
 	game.on_hunt_started()
 	_pick_goal()
 
@@ -682,26 +1020,53 @@ func _hunt(delta: float) -> void:
 	if hunt_t <= 0.0:
 		_end_hunt()
 		return
+	if _strike_t >= 0.0:
+		# it touched something that wasn't the house. A beat, then it strikes.
+		_strike_t -= delta
+		if _strike_t < 0.0:
+			game.on_found_hiding(self)
+		return
+	if not _probe.is_empty():
+		_probe_tick(delta)
+		return
+	# breathing: if you're hidden right by it and not holding your breath
+	var hid: String = game.player.hidden
+	if hid != "" and not game.player.holding:
+		var hh = game.hide_by_id(hid)
+		if hh != null and game.flat_dist(global_position, hh.check) < 1.6:
+			game.suspect(hid, delta * 0.4)
 	# something new to go after?
 	if goal_kind != "sound" and game.mimic_hears_player(self):
-		_go(game.player.global_position, "sound")
+		# one wet click, a beat with its head turned, then it goes
+		game.play_at(game.snd["click"], global_position + Vector3(0, 1.7, 0), -8.0)
+		game.suspect_near(game.last_heard, 0.5)
+		_go(game.last_heard, "sound")
+		listen_t = 0.6
+		_face = atan2(game.last_heard.x - global_position.x, game.last_heard.z - global_position.z)
 	var n: Dictionary = game.trusted_noise()
 	if not n.is_empty() and not (goal_kind == "noise" and goal_id == n.id):
 		_go(game.stand_point(n.pos), "noise", n.id)
 	if listen_t > 0.0:
 		# stops and listens, head swaying
 		listen_t -= delta
-		gait += delta * 0.8
+		if _face != INF:
+			rotation.y = lerp_angle(rotation.y, _face, minf(delta * 4.0, 1.0))
 		var p := Poses.listen(sin(t * 0.9) * 0.8, sin(t * 1.3) * 0.35)
-		creature.apply(CreatureBody.blend(_from_pose, p, _blend) if _blend < 1.0 else p)
+		motion.drive(delta, CreatureBody.blend(_from_pose, p, _blend) if _blend < 1.0 else p, 1.0)
 		return
+	_face = INF
 	if path_i >= path.size():
 		_hunt_arrive()
+		return
+	if _feel_hide(false):
 		return
 	var target := path[path_i]
 	var to := target - global_position
 	to.y = 0.0
 	var spd: float = HUNT_SPEED * (1.0 + 0.08 * game.night) * (1.5 if goal_kind == "sound" else 1.0)
+	if to.length() > 0.05 and _door_in_way(to.normalized(), delta):
+		_animate_gait(delta, 0.0)
+		return
 	var step := spd * delta
 	if to.length() <= step:
 		global_position = Vector3(target.x, 0, target.z)
@@ -725,25 +1090,136 @@ func _hunt_arrive() -> void:
 		"noise":
 			game.stop_noise(goal_id, true)  # it switches the thing off
 		"look_in":
-			if game.player.hidden == goal_id:
-				game.on_found_hiding(self)
+			var lh = game.hide_by_id(goal_id)
+			if lh != null and lh.has("feel"):
+				_start_probe(lh)
 				return
+	if _feel_hide(goal_kind == "look_in"):
+		_pick_goal()
+		return
 	listen_t = randf_range(1.0, 2.0)
 	_pick_goal()
 
 
-## Where next: a hiding place it's learned you use, if you're in one nearby;
-## otherwise a room, leaning toward the one you're in.
-func _pick_goal() -> void:
-	var hid: String = game.player.hidden
-	if hid != "":
-		var h = game.hide_by_id(hid)
-		var here = game.room_at(global_position)
-		if h != null and (here == null or here.id == h.room or randf() < 0.35) \
-				and randf() < game.brain.hide_check(hid):
-			_go(h.check, "look_in", hid)
+## Passing a wardrobe or a bed, it sometimes stops and runs a hand over it:
+## the slats of the door, the edge of the mattress, feeling for you. Once
+## a hunt each. `sure`: it came here to look.
+func _feel_hide(sure: bool) -> bool:
+	for h in game.hides:
+		if _felt.has(h.id) or not h.has("feel"):
+			continue
+		if game.flat_dist(global_position, h.check) > 0.7:
+			continue
+		_felt[h.id] = true
+		if not sure and randf() > 0.6:
+			continue
+		var to: Vector3 = h.feel - global_position
+		_face = atan2(to.x, to.z)
+		listen_t = randf_range(2.4, 3.4)
+		motion.feel(h.feel, h.feel_n, listen_t - 0.4)
+		return true
+	return false
+
+
+func _hideaway(id: String) -> Hideaway:
+	for hw in Hideaway.all:
+		if hw.id == id:
+			return hw
+	return null
+
+
+func _start_probe(h: Dictionary) -> void:
+	_probe = h
+	_probed[h.id] = true
+	_probe_t = 0.0
+	_probe_held = 0.0
+	_probe_scrape = 0.0
+	var to: Vector3 = h.feel - global_position
+	_face = atan2(to.x, to.z)
+	motion.feel(h.feel, h.feel_n, PROBE_SECS)
+	# a wardrobe you walk into: it eases a door open and reaches in
+	var hw := _hideaway(h.id)
+	if hw != null:
+		hw.creature_peek(global_position)
+	if game.player.hidden == h.id and probes_on.get(h.id, 0) == 0:
+		game.hud.say("Hold C to hold your breath.", 2.5)
+
+
+func _probe_tick(delta: float) -> void:
+	var h := _probe
+	_probe_t += delta
+	rotation.y = lerp_angle(rotation.y, _face, minf(delta * 4.0, 1.0))
+	var p := Poses.listen(0.0, 0.25)
+	motion.drive(delta, CreatureBody.blend(_from_pose, p, _blend) if _blend < 1.0 else p, 1.0)
+	# nails on wood, every so often, from right where its hand is
+	_probe_scrape -= delta
+	if _probe_scrape <= 0.0:
+		_probe_scrape = randf_range(0.5, 0.9)
+		game.play_at(game.snd["cloth"], h.feel, -2.0)
+	var inside: bool = game.player.hidden == h.id
+	if inside:
+		# you've a hand on the door, holding it to: it feels the pull
+		var hwi := _hideaway(h.id)
+		if hwi != null and hwi.held_shut() and _probe_t > 0.6:
+			_end_probe(true)
 			return
+		if game.player.holding:
+			_probe_held += delta
+		# a gasp or the torch, and it has you
+		var gasped: bool = game.sounds.any(func(e): return e.kind == "gasp")
+		if gasped or game.player.light_on:
+			_end_probe(true)
+			return
+	if _probe_t < PROBE_SECS:
+		return
+	var brushed := false
+	if inside:
+		var saw_you: bool = game.suspicion.get(h.id, 0.0) >= 0.99
+		var again: bool = probes_on.get(h.id, 0) >= 1
+		brushed = saw_you or again or _probe_held < PROBE_SECS * 0.7
+	_end_probe(brushed)
+
+
+func _end_probe(got_you: bool) -> void:
+	var h := _probe
+	_probe = {}
+	probes_on[h.id] = probes_on.get(h.id, 0) + 1
+	if got_you:
+		_strike_t = 1.0
+		return
+	# nothing. It pulls its hand back, slowly, and moves on.
+	var hw := _hideaway(h.id)
+	if hw != null:
+		hw.creature_release()
+	game.suspicion[h.id] = minf(game.suspicion.get(h.id, 0.0), 0.15)
+	listen_t = randf_range(0.8, 1.4)
+	_pick_goal()
+
+
+## Where next: the most suspicious hiding place it hasn't felt this hunt
+## (in a slightly messy order, and sometimes one nobody's in), otherwise a
+## room, leaning toward the one you're in (the director's nudge).
+func _pick_goal() -> void:
 	var you = game.room_at(game.player.global_position)
+	var best := 0.0
+	var scored := []
+	for h in game.hides:
+		if _probed.has(h.id) or not h.has("feel"):
+			continue
+		var sc: float = game.spot_score(h, you)
+		scored.append([sc, h])
+		best = maxf(best, sc)
+	if not scored.is_empty():
+		var pick = null
+		if best >= 0.3 and randf() < best + 0.3:
+			var near := scored.filter(func(e): return e[0] >= best - 0.15)
+			pick = near[randi() % near.size()][1]
+		elif randf() < 0.15:
+			# it feels into places nobody's in too: no spot is ever safe
+			pick = scored[randi() % scored.size()][1]
+		if pick != null:
+			_go(pick.check, "look_in", pick.id)
+			return
 	var total := 0.0
 	var weights := []
 	for r in game.rooms:
@@ -828,7 +1304,7 @@ func _stare(delta: float, seen: bool, dist: float) -> void:
 	var want := clampf((heat - 0.78) / 0.22, 0.0, 1.0) * 0.3
 	if absf(want - _sag) > 0.002:
 		_sag = move_toward(_sag, want, delta * 0.2)
-		creature.apply(CreatureBody.blend(Poses.get_pose(kind), Poses.listen(0.0, 0.2), _sag, CreatureBody.UNFOLD))
+		motion.snap(CreatureBody.blend(Poses.get_pose(kind), Poses.listen(0.0, 0.2), _sag, CreatureBody.UNFOLD))
 	if heat >= 1.0:
 		_break_cover()
 

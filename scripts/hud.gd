@@ -49,6 +49,7 @@ func _ready() -> void:
 	crosshair.color = Color(1, 1, 1, 0.5)
 	crosshair.size = Vector2(1, 1)
 	crosshair.position = Vector2(160, 90)
+	crosshair.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	root.add_child(crosshair)
 
 	white = _rect(root, Color(1, 1, 1, 0))
@@ -113,6 +114,7 @@ func set_hiding(look: String) -> void:
 		var top := ColorRect.new()
 		top.color = Color(0.02, 0.015, 0.01)
 		top.size = Vector2(320, 58)
+		top.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		hide_view.add_child(top)
 
 

@@ -26,17 +26,38 @@ uniform float flesh_mix = 0.0;
 uniform float world_tex = 0.0;
 uniform vec3 tex_offset = vec3(0.0);
 uniform float pulse = 0.0;       // breathing, 0..1
-uniform vec3 flesh_color : source_color = vec3(0.8, 0.76, 0.7);
-uniform vec3 flesh_dark : source_color = vec3(0.36, 0.28, 0.28);
+// 1 on the creature's sculpted, skinned body: its texture is pinned to where
+// each vertex was modelled (UV, UV2: see tools/blender/build_creature.py
+// cavity()), and its creases are darkened (COLOR.r)
+uniform float sculpt = 0.0;
+uniform vec3 flesh_color : source_color = vec3(0.5, 0.43, 0.4);
+uniform vec3 flesh_dark : source_color = vec3(0.17, 0.1, 0.1);
 uniform vec3 hide_grey : source_color = vec3(0.47, 0.45, 0.44);
+// > 0 on the creature's eyes: they throw the torch back like a cat's
+uniform float eyeshine = 0.0;
+uniform vec3 eye_fwd = vec3(0.0, 0.0, 1.0);   // where its head faces (world)
 
 // 0 = your eyes are set for the flashlight (everything else is black),
 // 1 = adjusted to the dark (faint grey moonlight, no colour).
 global uniform float dark_adapt;
+// the torch, in world space (scripts/looks.gd keeps these up to date);
+// light() knows the torch's light because it comes from flash_pos.
+global uniform vec3 flash_pos;
+global uniform vec3 flash_dir;
+global uniform vec3 flash_up;
 
 varying vec3 opos;
 varying vec3 onrm;
+varying vec3 tnrm;   // picks the face the texture is projected from
+varying float crease;
 varying vec3 wpos;
+// texels per screen pixel, rounded up to a power of two. Far away a texel is
+// smaller than a pixel, so the dither and speckle use coarser cells (still
+// pinned to the object, like mipmaps) instead of aliasing into a swimming grid.
+varying float lod;
+// the same for the light dither, but it may also go FINER than a texel up
+// close, so shading never turns into big chunky checker blocks
+varying float dlod;
 
 const float BAYER[16] = float[16](0.0, 8.0, 2.0, 10.0, 12.0, 4.0, 14.0, 6.0,
 	3.0, 11.0, 1.0, 9.0, 15.0, 7.0, 13.0, 5.0);
@@ -58,6 +79,15 @@ vec2 face_uv(vec3 p, vec3 n) {
 	if (a.x >= a.y && a.x >= a.z) return p.zy;
 	if (a.y >= a.z) return p.xz;
 	return p.xy;
+}
+
+// Ordered dither step with the coverage rounded to quarters: between two
+// levels a surface is 0, 25, 50 or 75% the brighter one, never a sparse
+// grid of lone dots (those read as specks and glistened, Ethan 2026-12-07).
+float dstep(float v, float b) {
+	float f = fract(v);
+	f = floor(f * 4.0 + 0.5) / 4.0;
+	return floor(v) + step(b, f - 0.001) * step(0.001, f);
 }
 
 float bayer4(vec2 c) {
@@ -83,37 +113,108 @@ void vertex() {
 	vec3 sc = vec3(length(MODEL_MATRIX[0].xyz), length(MODEL_MATRIX[1].xyz), length(MODEL_MATRIX[2].xyz));
 	opos = VERTEX * sc;
 	onrm = NORMAL;
+	tnrm = NORMAL;
+	crease = 1.0;
+	if (sculpt > 0.5) {
+		opos = vec3(UV.x, 1.0 - UV.y, UV2.x);
+		tnrm = COLOR.g < 0.25 ? vec3(1.0, 0.0, 0.0) : (COLOR.g < 0.75 ? vec3(0.0, 1.0, 0.0) : vec3(0.0, 0.0, 1.0));
+		crease = COLOR.r;
+	}
 	wpos = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
 }
 
 void fragment() {
-	vec2 uv = face_uv(opos, onrm) / texel_size;
+	vec2 uv = face_uv(opos, tnrm) / texel_size;
 	if (world_tex > 0.5) {
 		vec3 wp = wpos - tex_offset;
 		uv = (abs(mimic_face.x) > 0.5 ? wp.zy : wp.xy) / texel_size;
 	}
 	vec2 cell = floor(uv);
-	float h = hash(cell);
+	vec2 d = fwidth(uv);
+	float px = max(max(d.x, d.y), 1e-4);
+	lod = exp2(ceil(log2(max(px, 1.0))));
+	// ceil, not round: a cell must never be smaller than a screen pixel, or
+	// the pattern aliases and glistens as you move (Ethan, 2026-12-07)
+	dlod = exp2(ceil(log2(clamp(px, 0.25, 64.0))));
+	float h = hash(floor(cell / lod));
 	vec3 col = base_color;
+	// big, soft variation every surface gets: age, damp, sun-fading. Low
+	// frequency, so it never aliases and needs no lod.
+	float age = vnoise(cell * 0.035 + 31.0);
+	// fine lines (seams, grout, stripes) fade into their average gradually
+	// as they shrink below a couple of pixels, instead of all switching
+	// off at one distance (Ethan saw a hard "blurry" line on the hall tiles)
+	float far = smoothstep(1.2, 4.5, px);
 	if (pattern == 0) {
 		col = mix(base_color, alt_color, step(0.72, h) * 0.8 + h * 0.15);
+		col *= 0.9 + 0.2 * vnoise(cell * 0.07 + 3.0);
 	} else if (pattern == 1) {
+		// boards: each its own tone, butt joints, grain running along the
+		// board, the odd dark knot
 		float plank = floor(cell.x / 5.0);
 		float seg = floor((cell.y + hash(vec2(plank, 1.0)) * 40.0) / 40.0);
 		col = mix(base_color, alt_color, hash(vec2(plank, seg)) * 0.8);
-		if (mod(cell.x, 5.0) < 1.0) col *= 0.6;
+		if (lod < 2.0) {
+			float grain = vnoise(vec2(cell.x * 1.3 + plank * 17.0, cell.y * 0.07 + seg * 5.0));
+			col *= 0.86 + 0.24 * grain;
+			vec2 kc = vec2(plank, floor(cell.y / 14.0));
+			if (hash(kc + 7.7) > 0.9) {
+				vec2 kp = vec2(plank * 5.0 + 1.0 + floor(hash(kc) * 3.0), kc.y * 14.0 + 3.0 + floor(hash(kc + 1.0) * 8.0));
+				float kd = length((cell - kp) * vec2(1.0, 0.6));
+				col *= kd < 1.0 ? 0.55 : (kd < 2.2 ? 0.82 : 1.0);
+			}
+			// the joint at the end of each length of board
+			if (mod(cell.y + hash(vec2(plank, 1.0)) * 40.0, 40.0) < 1.0) col *= 0.7;
+		}
+		// seams average out once they're thinner than a pixel
+		col *= mix(mod(cell.x, 5.0) < 1.0 ? 0.6 : 1.0, 0.92, far);
 		col *= 0.92 + 0.08 * h;
 	} else if (pattern == 2) {
-		col = mod(cell.x, 8.0) < 3.0 ? alt_color : base_color;
+		// 1950s wallpaper: a broad stripe and, between, a small sprig
+		// motif on a half-drop, printed slightly darker than the ground
+		col = mix(mod(cell.x, 8.0) < 3.0 ? alt_color : base_color, mix(base_color, alt_color, 0.375), far);
+		if (lod < 2.0) {
+			vec2 t = vec2(mod(cell.x, 8.0), mod(cell.y + (mod(floor(cell.x / 8.0), 2.0) * 5.0), 10.0));
+			bool sprig = (t.x == 5.0 && t.y >= 3.0 && t.y <= 6.0) || (t.y == 4.0 && (t.x == 4.0 || t.x == 6.0));
+			bool bud = t.x == 5.0 && t.y == 2.0;
+			if (sprig) col = mix(col, alt_color * 0.8, 0.7);
+			if (bud) col = mix(col, vec3(0.5, 0.26, 0.22), 0.45);
+			// the line between two drops of paper
+			if (mod(cell.x, 24.0) < 1.0) col *= 0.88;
+		}
 		col *= 0.93 + 0.07 * h;
+		// damp: tea-coloured blotches, darker at their edges
+		float damp = smoothstep(0.6, 0.78, age);
+		col = mix(col, col * vec3(0.86, 0.76, 0.58), damp * 0.7);
+		col *= 1.0 - 0.15 * smoothstep(0.02, 0.0, abs(age - 0.64));
 	} else if (pattern == 3) {
 		bool grout = mod(cell.x, 6.0) < 1.0 || mod(cell.y, 6.0) < 1.0;
-		col = grout ? alt_color : base_color * (0.94 + 0.06 * hash(floor(cell / 6.0)));
+		vec2 tile = floor(cell / 6.0);
+		col = grout ? alt_color * (0.75 + 0.3 * age) : base_color * (0.92 + 0.08 * hash(tile));
+		// the odd cracked or chipped tile
+		if (!grout && lod < 2.0 && hash(tile + 4.4) > 0.93) {
+			vec2 lc = mod(cell, 6.0);
+			if (abs(lc.x - lc.y - (hash(tile) * 2.0 - 1.0)) < 0.6) col *= 0.6;
+		}
+		col = mix(col, mix(base_color, alt_color, 0.3) * (0.92 + 0.08 * hash(tile)), far);
 	} else if (pattern == 4) {
 		col = flesh(cell);
 	} else if (pattern == 5) {
-		col = mod(cell.x + cell.y, 2.0) < 1.0 ? base_color : alt_color;
+		col = mix(mod(cell.x + cell.y, 2.0) < 1.0 ? base_color : alt_color, mix(base_color, alt_color, 0.5), smoothstep(0.6, 1.6, px));
 		col *= 0.92 + 0.08 * h;
+		// worn: rubbed pale and faded in patches, a few old stains
+		float wear = smoothstep(0.58, 0.82, vnoise(cell * 0.06 + 9.0));
+		float lum0 = dot(col, vec3(0.3, 0.59, 0.11));
+		col = mix(col, vec3(lum0) * 1.12, wear * 0.45);
+		col *= 1.0 - 0.22 * smoothstep(0.7, 0.8, age);
+	}
+	// grime: walls and furniture darken toward the floor and into the
+	// ceiling corner, like dirt and soot that a box world doesn't have
+	if (abs(onrm.y) < 0.5 && pattern != 4) {
+		float fl = wpos.y >= 5.59 ? 5.6 : (wpos.y >= 2.79 ? 2.8 : (wpos.y >= -0.01 ? 0.0 : -2.6));
+		float up = wpos.y - fl;
+		col *= 1.0 - 0.28 * (1.0 - smoothstep(0.0, 0.32, up));
+		col *= 1.0 - 0.2 * smoothstep(2.25, 2.58, up) * step(up, 2.62);
 	}
 
 	if (is_mimic > 0.5) {
@@ -130,23 +231,84 @@ void fragment() {
 		f = max(f, step(vnoise(cell * 0.11 + 5.0) * 0.9 + 0.05, flesh_mix));
 		col = mix(col, flesh(cell), f);
 	}
+	col *= crease;
 	ALBEDO = col;
 	ROUGHNESS = 1.0;
 	// moonlight your eyes have adjusted to: colourless, a little stronger on
 	// upward faces, dithered like everything else
 	float lum = dot(col, vec3(0.3, 0.59, 0.11));
 	float moon = lum * dark_adapt * (0.22 + 0.1 * clamp(onrm.y, 0.0, 1.0));
-	moon = floor(moon * 12.0 + bayer4(cell)) / 12.0;
+	// adjusted eyes only make out dim shapes a few metres away; beyond that
+	// it's black, so going without the torch feels blind
+	float eye_d = distance(wpos, CAMERA_POSITION_WORLD);
+	moon *= 1.0 - smoothstep(1.5, 5.0, eye_d);
+	// dithered grey night vision (Ethan likes it). Cells are at least a
+	// screen pixel (dlod), so they sit still on the surface instead of
+	// glistening.
+	// The faintest step never goes sparser than one cell in four: lone
+	// dots on black read as specks, a quarter-tone reads as grey.
+	// steps are spaced on a square-root curve, so the ones near black are
+	// tiny: the dither texture shows in the greys, but the last dots before
+	// black are too faint to read as specks
+	float mq = dstep(sqrt(max(moon, 0.0)) * 14.0, bayer4(floor(uv / dlod))) / 14.0;
+	moon = mq * mq;
 	EMISSION = vec3(0.72, 0.78, 0.92) * moon;
+	if (eyeshine > 0.0 && flash_pos.y > -500.0) {
+		// retroreflection: needs the torch's light to reach the eye (inside
+		// the beam or its spill just outside it) and the eye to face you.
+		// Brightest in the spill, where the rest of it is still in the dark:
+		// two or three pale points sitting in a corner.
+		vec3 d = wpos - flash_pos;
+		float dist = length(d);
+		float r = acos(clamp(dot(d / max(dist, 1e-3), flash_dir), -1.0, 1.0)) / radians(27.0);
+		float reach = smoothstep(2.1, 1.05, r);
+		float lit_on = 1.0 - 0.55 * smoothstep(0.95, 0.6, r);
+		vec3 to_cam = normalize(CAMERA_POSITION_WORLD - wpos);
+		float facing = smoothstep(0.35, 0.85, dot(normalize(eye_fwd), to_cam));
+		float range = 1.0 - smoothstep(7.0, 14.0, dist);
+		// it catches for a moment as the angle changes, never a steady lamp
+		float glint = reach * lit_on * facing * range * eyeshine;
+		glint *= 0.75 + 0.25 * sin(TIME * 7.0 + wpos.x * 40.0);
+		EMISSION += vec3(0.85, 0.9, 0.62) * glint * 1.6;
+	}
+}
+
+// The torch's beam pattern, like a cheap reflector torch: a hot centre, a
+// dimmer band, a bright rim ring, uneven streaks from the dented reflector.
+// r: 0 on the beam axis .. 1 at the edge of the cone.
+float torch_cookie(vec3 p) {
+	vec3 d = p - flash_pos;
+	float dist = length(d);
+	vec3 dn = d / max(dist, 1e-4);
+	float ca = clamp(dot(dn, flash_dir), -1.0, 1.0);
+	float r = acos(ca) / radians(27.0);
+	vec3 side = normalize(cross(flash_dir, flash_up));
+	vec3 up = cross(side, flash_dir);
+	float th = atan(dot(dn, up), dot(dn, side));
+	float k = 0.72;
+	k += 0.75 * exp(-r * r / 0.03);                         // hot spot
+	k -= 0.3 * exp(-pow((r - 0.52) / 0.12, 2.0));            // dim band
+	k += 0.45 * exp(-pow((r - 0.84) / 0.06, 2.0));           // rim ring
+	// reflector dents: streaks round the cone, stronger towards the rim
+	float streak = sin(th * 5.0 + 1.3) * 0.5 + sin(th * 11.0 + r * 6.0) * 0.35 + sin(th * 3.0 - 0.7) * 0.4;
+	k *= 1.0 + streak * 0.07 * smoothstep(0.1, 0.8, r);
+	return max(k, 0.0);
 }
 
 void light() {
 	float ndl = clamp(dot(NORMAL, LIGHT), 0.0, 1.0);
 	vec3 c = LIGHT_COLOR * ATTENUATION * ndl / PI;
+	// is this the torch? Its light arrives from exactly where the torch is
+	vec3 to_torch = normalize((VIEW_MATRIX * vec4(flash_pos - wpos, 0.0)).xyz);
+	if (!LIGHT_IS_DIRECTIONAL && dot(to_torch, LIGHT) > 0.9995) {
+		c *= torch_cookie(wpos);
+	}
 	float i = max(c.r, max(c.g, c.b));
-	vec2 uv = face_uv(opos, onrm) / texel_size;
-	float b = bayer4(floor(uv));
-	float q = floor(clamp(i, 0.0, 1.5) * light_levels + b) / light_levels;
+	vec2 uv = face_uv(opos, tnrm) / texel_size;
+	float b = bayer4(floor(uv / dlod));
+	float q = dstep(clamp(i, 0.0, 1.5) * light_levels, b) / light_levels;
+	// the last step to black dithers too (sparser and sparser dots), in
+	// cells about one screen pixel big, pinned to the surface
 	if (i > 0.0001) {
 		DIFFUSE_LIGHT += c / i * q;
 	}

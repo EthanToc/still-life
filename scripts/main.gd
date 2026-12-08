@@ -87,6 +87,8 @@ var loops := {}           # looping sound players by id
 var _ray := PhysicsRayQueryParameters3D.new()
 var brain := Brain.new()
 var rooms: Array = []
+var router: SoundRouter
+var director: Director
 var room_lights := {}     # room id -> OmniLight3D
 var room_on := {}         # room id -> switch position
 var power_on := true      # the breaker
@@ -97,6 +99,7 @@ var _yaw_hist := []       # recent yaw samples, to notice quick look-behinds
 var _turn_cd := 0.0
 var anger := 0.0          # provocation: flares, catching it, missed tasks
 var hunt_cd := 0.0        # time until the next hunt
+var watch_cd := 30.0      # time until it may stand and watch you again
 var since_hunt := 0.0
 var things := {}          # real props you can change (dust sheets, laundry)
 var usables: Array = []
@@ -107,14 +110,24 @@ var noises := {}          # lure id -> {pos, t, trusted, player}
 
 
 func _ready() -> void:
+	if get_viewport() == get_tree().root and not ("--shots" in OS.get_cmdline_user_args()):
+		get_tree().set_meta("boot_scene", "res://main.tscn")
+		get_tree().change_scene_to_file.call_deferred("res://boot.tscn")
+		return
 	randomize()
 	snd = {
-		"growl": Sfx.growl(), "creak": Sfx.creak(), "shift": Sfx.shift(), "shriek": Sfx.shriek(),
-		"scream": Sfx.scream(), "drone": Sfx.drone(), "burst": Sfx.burst(), "pop": Sfx.pop(),
-		"click": Sfx.click(), "ring": Sfx.ring(), "tick": Sfx.tick(), "knock": Sfx.knock(),
-		"step": Sfx.step(), "hiss": Sfx.hiss(), "call": Sfx.hunt_call(), "cloth": Sfx.cloth(),
-		"lure_radio": Sfx.radio(), "lure_kettle": Sfx.kettle(), "lure_alarm": Sfx.alarm(),
-		"lure_phone": Sfx.dial_tone(),
+		# creature sounds take recorded layers from res://audio/creature/ when
+		# there are any (see docs/audio_sources.md), else the synth
+		"growl": Sfx.recorded("growl", Sfx.growl()), "creak": Sfx.recorded("creak", Sfx.creak()),
+		"shift": Sfx.recorded("shift", Sfx.shift()), "shriek": Sfx.recorded("shriek", Sfx.shriek()),
+		"scream": Sfx.scream(), "drone": Sfx.drone(), "burst": Sfx.recorded("flare", Sfx.burst(), "player"), "pop": Sfx.pop(),
+		"click": Sfx.click(), "ring": Sfx.recorded_loop("ring", Sfx.ring()), "tick": Sfx.recorded_loop("tick", Sfx.tick()),
+		"knock": Sfx.recorded_loop("knock", Sfx.knock()), "step": Sfx.recorded("step", Sfx.step()),
+		"hiss": Sfx.recorded("hiss", Sfx.hiss()), "call": Sfx.recorded("call", Sfx.hunt_call()),
+		"cloth": Sfx.recorded("cloth", Sfx.cloth(), "house"),
+		"lure_radio": Sfx.recorded_loop("radio", Sfx.radio()), "lure_kettle": Sfx.recorded_loop("kettle", Sfx.kettle()),
+		"lure_alarm": Sfx.recorded_loop("alarm", Sfx.alarm()), "lure_phone": Sfx.recorded_loop("dial", Sfx.dial_tone()),
+		"gasp": Sfx.recorded("gasp", Sfx.gasp(), "player"),
 	}
 	var env := Environment.new()
 	env.background_mode = Environment.BG_COLOR
@@ -178,15 +191,28 @@ func _ready() -> void:
 
 	player = Player.new()
 	add_child(player)
+	add_child.call_deferred(load("res://scripts/looks.gd").new())
 	player.reset(start_pos, start_yaw)
 	player.burst_requested.connect(burst)
 	player.interact_requested.connect(interact)
+	player.made_sound.connect(make_sound)
+	_hands_setup(world)
 
+	# the house at night under the drone: fridge, room tone, wind on the walls, settling
+	var amb := Ambience.new()
+	add_child(amb)
+	amb.setup(player)
 	var drone := AudioStreamPlayer.new()
 	drone.stream = snd["drone"]
 	drone.volume_db = -12.0
 	drone.autoplay = true
 	add_child(drone)
+	router = SoundRouter.new()
+	add_child(router)
+	router.setup(self, drone)
+	director = Director.new()
+	add_child(director)
+	director.setup(self)
 
 	hud = Hud.new()
 	add_child(hud)
@@ -194,12 +220,16 @@ func _ready() -> void:
 		"You're house-sitting for Mrs Penner. She left a list.\n" +
 		"Something here pretends to be furniture. It can't move\n" +
 		"while you can see it. If a thing is gone, or one too many...\n\n" +
-		"WASD move  Shift run  E use  F light  Tab list\n" +
+		"WASD move  Shift run  C/Ctrl crouch  E use  F light  Tab list\n" +
 		"Click or Q: overcharge the light (last resort)\n\n" +
 		"Click to begin" + ("\n(It remembers you. Backspace to make it forget.)" if not brain.unlocks.is_empty() else ""))
 
 	if "--shots" in OS.get_cmdline_user_args():
 		add_child(preload("res://scripts/dev_shots.gd").new())
+	if "--doordemo" in OS.get_cmdline_user_args():
+		add_child(load("res://scripts/dev_door.gd").new())
+	if "--wardrobedemo" in OS.get_cmdline_user_args():
+		add_child(load("res://scripts/dev_wardrobe.gd").new())
 	for a in OS.get_cmdline_user_args():
 		if a.begins_with("--motion="):
 			add_child(load("res://scripts/dev_motion.gd").new())
@@ -262,6 +292,8 @@ func _process(delta: float) -> void:
 	elapsed += delta
 	_watch_player(delta)
 	_tick_noises(delta)
+	_tick_sounds(delta)
+	_tick_suspicion(delta)
 	_tick_hunts(delta)
 	while not spawn_times.is_empty() and elapsed >= spawn_times[0]:
 		spawn_times.pop_front()
@@ -311,6 +343,8 @@ func _night_done() -> void:
 
 
 func _lose(title: String, text: String, fade := 0.5) -> void:
+	if director != null:
+		director.on_death()
 	state = CAUGHT
 	player.enabled = false
 	player.shake = 1.0
@@ -404,6 +438,7 @@ func burst() -> void:
 		hud.say("No charge left.", 1.5)
 		return
 	bursts -= 1
+	director.add(0.35)
 	brain.on_burst()
 	player.fire_burst()
 	play_at(snd["burst"], player.camera.global_position)
@@ -475,6 +510,7 @@ func _end(id: String) -> void:
 func _complete(id: String) -> void:
 	tasks[id] = "done"
 	brain.on_task_done()
+	director.on_progress()
 	match id:
 		"phone":
 			loops.ring.stop()
@@ -483,6 +519,7 @@ func _complete(id: String) -> void:
 		"porch":
 			_set_porch(true)
 	play_at(snd["click"], player.camera.global_position)
+	make_sound(player.global_position, 3.0, "task")
 	hud.say(DONE_TEXT.get(id, ""), 4.0)
 
 
@@ -530,7 +567,7 @@ func _near_task() -> String:
 func interact() -> void:
 	if state != PLAYING:
 		return
-	if player.hidden != "":
+	if player.hidden != "" and not player.walk_in:
 		_unhide()
 		return
 	var eye := player.camera.global_position
@@ -613,13 +650,50 @@ func _update_hud() -> void:
 			prompt = "[E] reset the breaker"
 		elif _near_switch() != null:
 			prompt = "[E] light switch"
-		elif player.hidden != "":
+		elif player.hidden != "" and not player.walk_in:
 			prompt = "[E] get out"
 		elif _near_hide() != null:
 			prompt = _near_hide().prompt
 		elif _near_usable() != null:
 			prompt = _near_usable().prompt
+		elif hands.prompt_text() != "":
+			prompt = "[hold click] " + hands.prompt_text()
 	hud.prompt.text = prompt
+
+
+## Amnesia-style hands (Hands, PhysDoor, Pocket): real doors on the four
+## room doorways, starting open; real pockets in the real coat racks. A
+## "coat rack" that is the creature has pockets too, and a hand in them
+## is a hand on it.
+var hands: Hands
+
+
+func _hands_setup(world: Node3D) -> void:
+	hands = Hands.new(player)
+	add_child(hands)
+	hands.noise = make_sound
+	hands.hint = func(text: String): hud.say(text, 4.0)
+	hands.touched = func(m): on_pounce(m)
+	var wood := Props.mat("wood")
+	for d in [[-1.0, -4.0, -1.0], [-1.0, 4.0, -1.0], [1.0, -3.0, 1.0], [1.0, 5.0, 1.0]]:
+		var hinge := Vector3(d[0], 0.005, d[1] - House.GAP * 0.5)
+		var door := PhysDoor.make(world, hinge, Vector3(0, 0, 1), House.GAP - 0.04, 2.07, d[2], wood, 1.5)
+		door.noise = make_sound
+	for hw in Hideaway.all:
+		hw.player = player
+		for d in hw.doors:
+			d.noise = make_sound
+		hw.entered.connect(_shut_in.bind(hw.id))
+		hw.left.connect(func(): if player.walk_in and player.hidden == hw.id: player.set_walk_in(""))
+	for n in world.get_children():
+		if n is Node3D and n.get_meta("prop", "") == "coat_rack":
+			var coat: Node3D = null
+			for k in n.get_children():
+				if k is MeshInstance3D and (k as MeshInstance3D).mesh is CapsuleMesh:
+					coat = k
+					break
+			var pk := Pocket.make(world, (n as Node3D).global_position + Vector3(0, 1.05, 0), "the coat's pockets", func(): hud.say("Tissues, and a bus ticket from years ago.", 3.0), coat)
+			pk.noise = make_sound
 
 
 func play_at(stream: AudioStream, pos: Vector3, db := 0.0) -> void:
@@ -628,7 +702,11 @@ func play_at(stream: AudioStream, pos: Vector3, db := 0.0) -> void:
 	p.volume_db = db
 	p.unit_size = 5.0
 	add_child(p)
-	p.global_position = pos
+	# heard from the doorway it leaks through, muffled, if not in view
+	var r: Array = router.route(pos) if router != null else [pos, 5000.0, 1.0]
+	p.global_position = r[0]
+	p.attenuation_filter_cutoff_hz = r[1]
+	p.unit_size *= r[2]
 	p.finished.connect(p.queue_free)
 	p.play()
 
@@ -787,6 +865,7 @@ func _tick_hunts(delta: float) -> void:
 		if m.state == Mimic.State.HUNTING or m.hunt_wind > 0.0:
 			return
 	hunt_cd -= delta * (1.0 + anger * 0.6)
+	watch_cd -= delta
 	if elapsed < 25.0 or since_hunt < 22.0:
 		return
 	if hunt_cd > 0.0 and anger < 1.6:
@@ -799,6 +878,9 @@ func _tick_hunts(delta: float) -> void:
 				if far < 0 or flat_dist(spots[far].pos, player.global_position) < 6.0:
 					return
 				m.place_at(far)
+			if not director.can_hunt():
+				hunt_cd = 10.0  # ask again in a bit
+				return
 			m.begin_hunt()
 			anger = 0.0
 			hunt_cd = HUNT_EVERY[night] * randf_range(0.85, 1.2)
@@ -840,13 +922,116 @@ func mimic_sees_player(m: Mimic) -> bool:
 	return has_line_of_sight(head)
 
 
-## Did it hear you? Running carries, walking only up close.
+## Did it hear you? Every sound has a reach in the open (running 8 m,
+## walking 3.2, creeping 1.1); each wall or shut door between cuts it to
+## 40%. Besides your feet: the torch click, hiding-place creaks, things you
+## use. It goes where the sound came from, not to you (`last_heard`).
+const WALL_CUT := 0.4
+var sounds: Array = []           # [{pos, reach, kind, t}]
+var last_heard := Vector3.ZERO
+var last_heard_kind := ""
+
+
 func mimic_hears_player(m: Mimic) -> bool:
-	var n := player.noise()
-	if n <= 0.0:
+	var ev := heard_by(m)
+	if ev.is_empty():
 		return false
-	var d := flat_dist(m.global_position, player.global_position)
-	return d < (8.0 if n > 1.5 else 3.2)
+	last_heard = ev.pos
+	last_heard_kind = ev.kind
+	return true
+
+
+## The loudest sound it can hear right now, or {}.
+func heard_by(m: Mimic) -> Dictionary:
+	var best := {}
+	var best_k := 0.0
+	var n := player.noise()
+	if n > 0.0:
+		var reach := 8.0 if n > 1.5 else (3.2 if n > 0.75 else 1.1)
+		var k := audible(player.global_position, m.global_position, reach)
+		if k > best_k:
+			best_k = k
+			best = {"pos": player.global_position, "kind": "steps"}
+	for e in sounds:
+		var k := audible(e.pos, m.global_position, e.reach)
+		if k > best_k:
+			best_k = k
+			best = e
+	return best
+
+
+## > 0 if a sound with `reach` (m, in the open) made at `from` gets to `to`
+## through whatever walls and doors are between: how far inside its reach.
+func audible(from: Vector3, to: Vector3, reach: float) -> float:
+	var d := flat_dist(from, to)
+	if d > reach:
+		return 0.0
+	var walls := _walls_between(from + Vector3(0, 1.0, 0), to + Vector3(0, 1.0, 0))
+	var r := reach * pow(WALL_CUT, walls)
+	return 1.0 - d / r if d < r else 0.0
+
+
+func _walls_between(a: Vector3, b: Vector3) -> int:
+	var space := get_world_3d().direct_space_state
+	var q := PhysicsRayQueryParameters3D.create(a, b, 1)
+	var n := 0
+	var ex: Array[RID] = []
+	while n < 3:
+		q.exclude = ex
+		var h := space.intersect_ray(q)
+		if h.is_empty():
+			break
+		n += 1
+		ex.append(h.rid)
+	return n
+
+
+## Something you did made a sound: it can hear it for half a second.
+func make_sound(pos: Vector3, reach: float, kind: String) -> void:
+	sounds.append({"pos": pos, "reach": reach, "kind": kind, "t": 0.5})
+	if reach >= 4.0 and director != null:
+		director.add(0.03 * reach / 4.0)
+	if kind == "gasp":
+		play_at(snd["gasp"], player.camera.global_position, 2.0)
+
+
+# ---------------------------------------------------------------- suspicion
+## How much each hiding place is under suspicion, 0..1, from evidence: it
+## saw you go in (1), heard something by it (+0.5), it's been used on
+## earlier nights (+0.1 a time, up to 0.4), it's in the room it was sent
+## toward (+0.1). Evidence fades over about a minute and a half. It never
+## knows where you are unless one of its senses told it.
+var suspicion := {}
+const SUSPICION_FADE := 1.0 / 90.0
+
+
+func suspect(id: String, amount: float) -> void:
+	suspicion[id] = clampf(suspicion.get(id, 0.0) + amount, 0.0, 1.0)
+
+
+func suspect_near(pos: Vector3, amount: float, within := 3.0) -> void:
+	for h in hides:
+		if flat_dist(pos, h.check) < within:
+			suspect(h.id, amount)
+
+
+func spot_score(h: Dictionary, sent_room) -> float:
+	var s: float = suspicion.get(h.id, 0.0)
+	s += minf(0.1 * brain.uses.get("hide_" + h.id, 0), 0.4)
+	if sent_room != null and sent_room.id == h.room:
+		s += 0.1
+	return s
+
+
+func _tick_suspicion(delta: float) -> void:
+	for id in suspicion.keys():
+		suspicion[id] = maxf(suspicion[id] - SUSPICION_FADE * delta, 0.0)
+
+
+func _tick_sounds(delta: float) -> void:
+	for e in sounds:
+		e.t -= delta
+	sounds = sounds.filter(func(e): return e.t > 0.0)
 
 
 ## Turning a light on in the room it's hunting can scare it out, the first
@@ -990,23 +1175,43 @@ func trusted_noise() -> Dictionary:
 
 func _near_hide():
 	for h in hides:
+		if h.get("walk_in", false):
+			continue
 		if flat_dist(player.global_position, h.enter) < 0.9:
 			return h
 	return null
 
 
 func _hide(h: Dictionary) -> void:
+	# it watched you go in
+	for m in mimics:
+		if m.state in [Mimic.State.HUNTING, Mimic.State.CHASING] and mimic_sees_player(m):
+			suspect(h.id, 1.0)
 	brain.on_trick("hide_" + h.id)
 	player.hide_in(h.id, h.eye, h.yaw)
 	hud.set_hiding(h.look)
 	play_at(snd["creak"], h.eye, -4.0)
+	make_sound(h.eye, 4.0, "creak")
+
+
+## Shut yourself in a wardrobe (walk-in hiding, no teleport).
+func _shut_in(id: String) -> void:
+	for m in mimics:
+		if m.state in [Mimic.State.HUNTING, Mimic.State.CHASING] and mimic_sees_player(m):
+			suspect(id, 1.0)
+	brain.on_trick("hide_" + id)
+	player.set_walk_in(id)
 
 
 func _unhide() -> void:
+	if player.walk_in:
+		player.set_walk_in("")
+		return
 	for h in hides:
 		if h.id == player.hidden:
 			player.unhide(h.enter)
 			play_at(snd["creak"], h.eye, -4.0)
+			make_sound(h.eye, 4.0, "creak")
 	hud.set_hiding("")
 
 
@@ -1022,9 +1227,15 @@ func on_found_hiding(m: Mimic) -> void:
 	if state != PLAYING:
 		return
 	var h = hide_by_id(player.hidden)
-	if h != null:
+	if h != null and player.walk_in:
+		# it tears the doors open on you
+		for hw in Hideaway.all:
+			if hw.id == h.id:
+				hw.burst_open()
+		player.set_walk_in("")
+	elif h != null:
 		player.unhide(h.enter)
 	hud.set_hiding("")
 	caught_by = m.kind
 	m.pounce_at(player.camera)
-	_lose("FOUND", "It looked in. It knew where you'd be.")
+	_lose("FOUND", "Its fingers found you.")

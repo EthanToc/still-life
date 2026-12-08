@@ -24,7 +24,7 @@ const MATS := {
 	"card": [Color(0.6, 0.46, 0.29), Color(0.52, 0.4, 0.25), 0],
 	"white": [Color(0.84, 0.84, 0.8), Color(0.76, 0.76, 0.72), 0],
 	"black": [Color(0.07, 0.07, 0.08), Color(0.11, 0.11, 0.12), 0],
-	"coat": [Color(0.32, 0.27, 0.22), Color(0.26, 0.21, 0.17), 5],
+	"coat": [Color(0.5, 0.42, 0.3), Color(0.42, 0.35, 0.24), 5],
 	"coat2": [Color(0.2, 0.22, 0.28), Color(0.16, 0.18, 0.23), 5],
 	"wicker": [Color(0.6, 0.5, 0.32), Color(0.44, 0.35, 0.21), 5],
 	"dust_sheet": [Color(0.66, 0.64, 0.58), Color(0.58, 0.56, 0.5), 5],
@@ -41,7 +41,28 @@ const MATS := {
 	"ceiling": [Color(0.4, 0.39, 0.36), Color(0.36, 0.35, 0.33), 0],
 	"counter": [Color(0.7, 0.68, 0.62), Color(0.6, 0.58, 0.53), 0],
 	"mouth": [Color(0.16, 0.03, 0.04), Color(0.08, 0.01, 0.02), 0],
-	"flesh": [Color(0.62, 0.42, 0.38), Color(0.3, 0.12, 0.13), 4],
+	"flesh": [Color(0.46, 0.38, 0.36), Color(0.16, 0.09, 0.09), 4],
+	# the farm
+	"grass": [Color(0.2, 0.26, 0.15), Color(0.15, 0.2, 0.11), 0],
+	"hedge": [Color(0.11, 0.19, 0.1), Color(0.07, 0.13, 0.07), 0],
+	"gravel": [Color(0.46, 0.43, 0.38), Color(0.36, 0.34, 0.3), 0],
+	"siding": [Color(0.62, 0.6, 0.54), Color(0.52, 0.5, 0.45), 1],
+	"barn": [Color(0.42, 0.16, 0.12), Color(0.34, 0.12, 0.09), 1],
+	"roof": [Color(0.24, 0.23, 0.24), Color(0.18, 0.17, 0.18), 3],
+	"concrete": [Color(0.42, 0.42, 0.4), Color(0.36, 0.36, 0.34), 0],
+	"steel": [Color(0.38, 0.4, 0.42), Color(0.3, 0.32, 0.34), 0],
+	"glass": [Color(0.5, 0.58, 0.58), Color(0.4, 0.47, 0.47), 3],
+	"straw_floor": [Color(0.42, 0.34, 0.2), Color(0.34, 0.27, 0.15), 5],
+	"hay": [Color(0.7, 0.55, 0.24), Color(0.42, 0.31, 0.12), 5],
+	"burlap": [Color(0.5, 0.42, 0.3), Color(0.42, 0.35, 0.24), 5],
+	"tablecloth": [Color(0.74, 0.7, 0.62), Color(0.6, 0.3, 0.28), 2],
+	"car": [Color(0.3, 0.34, 0.4), Color(0.25, 0.28, 0.33), 0],
+	"paper": [Color(0.82, 0.78, 0.66), Color(0.74, 0.7, 0.58), 0],
+	"wall_casey": [Color(0.4, 0.44, 0.36), Color(0.35, 0.39, 0.32), 2],
+	"wall_attic": [Color(0.4, 0.32, 0.22), Color(0.33, 0.26, 0.17), 1],
+	"soil": [Color(0.22, 0.16, 0.11), Color(0.17, 0.12, 0.08), 0],
+	"tarp": [Color(0.24, 0.3, 0.26), Color(0.19, 0.24, 0.21), 5],
+	"brick": [Color(0.38, 0.22, 0.17), Color(0.3, 0.17, 0.13), 3],
 }
 
 static var _cache := {}
@@ -166,19 +187,20 @@ const FLESH_CUT := {
 	"lamp": -0.12, "plant": -0.2, "armchair": -0.26, "coat_rack": -0.08, "boxes": -0.14, "laundry": -0.2,
 }
 
-# Where a mimic hides its three eyes on each body: the back, away from the front.
+# Where a mimic hides its two eyes on each body: the back, away from the front.
 const EYES := {
-	"lamp": [Vector3(-0.08, 1.6, -0.2), Vector3(0.0, 1.53, -0.24), Vector3(0.08, 1.6, -0.2)],
-	"plant": [Vector3(-0.12, 1.06, -0.39), Vector3(0.0, 0.96, -0.42), Vector3(0.12, 1.06, -0.39)],
-	"armchair": [Vector3(-0.15, 0.82, -0.42), Vector3(0.0, 0.72, -0.42), Vector3(0.15, 0.82, -0.42)],
-	"coat_rack": [Vector3(-0.08, 1.42, -0.17), Vector3(0.0, 1.32, -0.19), Vector3(0.08, 1.42, -0.17)],
-	"boxes": [Vector3(-0.12, 0.3, -0.22), Vector3(0.0, 0.22, -0.22), Vector3(0.12, 0.3, -0.22)],
+	"lamp": [Vector3(-0.08, 1.6, -0.2), Vector3(0.08, 1.6, -0.2)],
+	"plant": [Vector3(-0.12, 1.06, -0.39), Vector3(0.12, 1.06, -0.39)],
+	"armchair": [Vector3(-0.15, 0.82, -0.42), Vector3(0.15, 0.82, -0.42)],
+	"coat_rack": [Vector3(-0.08, 1.42, -0.17), Vector3(0.08, 1.42, -0.17)],
+	"boxes": [Vector3(-0.12, 0.3, -0.22), Vector3(0.12, 0.3, -0.22)],
 }
 
 
 static func build(type: String, ctx = null, layer := LAYER_WORLD) -> Node3D:
 	var n := Node3D.new()
 	n.name = type
+	n.set_meta("prop", type)  # the name gets a number when there are two
 	match type:
 		"lamp":
 			# a tall floor lamp: splayed feet, a thick turned column, a deep shade
@@ -212,9 +234,9 @@ static func build(type: String, ctx = null, layer := LAYER_WORLD) -> Node3D:
 			box(n, Vector3(0.15, 0.24, 0.72), Vector3(0.4, 0.54, 0.02), f)
 			collider(n, Vector3(0.95, 1.0, 0.82), Vector3(0, 0.5, 0), layer)
 		"coat_rack":
-			cyl(n, 0.2, 0.22, 0.05, Vector3(0, 0.025, 0), _m("wood_dark", ctx))
-			cyl(n, 0.03, 0.03, 1.75, Vector3(0, 0.9, 0), _m("wood_dark", ctx), 6)
-			sphere(n, 0.05, Vector3(0, 1.8, 0), _m("wood_dark", ctx))
+			cyl(n, 0.2, 0.22, 0.05, Vector3(0, 0.025, 0), _m("wood", ctx))
+			cyl(n, 0.03, 0.03, 1.75, Vector3(0, 0.9, 0), _m("wood", ctx), 6)
+			sphere(n, 0.05, Vector3(0, 1.8, 0), _m("wood", ctx))
 			capsule(n, 0.16, 0.85, Vector3(-0.1, 1.28, 0.04), _m("coat", ctx))
 			capsule(n, 0.14, 0.7, Vector3(0.12, 1.35, -0.02), _m("coat2", ctx))
 			collider(n, Vector3(0.5, 1.85, 0.4), Vector3(0, 0.92, 0), layer)
@@ -296,7 +318,7 @@ static func build(type: String, ctx = null, layer := LAYER_WORLD) -> Node3D:
 	return n
 
 
-## Three milky eyes on the back of a mimic. Never part of the hide shader.
+## Two milky eyes on the back of a mimic. Never part of the hide shader.
 static func eyes(parent: Node3D, type: String) -> void:
 	for p in EYES.get(type, []):
 		sphere(parent, 0.032, p, mat("eye"))

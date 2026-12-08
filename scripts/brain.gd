@@ -7,6 +7,8 @@ extends RefCounted
 ##
 ## Disguises: every one you walk up and inspect gets used less; every one
 ## that fools you (you light it from a distance and move on) gets used more.
+## Hiding places (corner, behind a door, under the bed) work the same way:
+## find it there and it hides there less; walk past and it hides more.
 ##
 ## Counters it can unlock:
 ##   dark    you keep the light on      -> it gets bold when your battery is low or the light is off
@@ -19,7 +21,10 @@ extends RefCounted
 ## to flush it, it is a little less likely to fall for that one again.
 
 const PATH := "user://still_life_brain.json"
-const KINDS := ["lamp", "plant", "coat_rack", "armchair", "laundry"]
+const KINDS := ["lamp", "plant", "coat_rack", "armchair", "laundry", "hide_corner", "hide_door", "hide_under"]
+## Plain hiding is the rarer trick: it starts at a third of a disguise's
+## weight and earns more only if it keeps getting past you.
+const START_WEIGHT := {"hide_corner": 0.35, "hide_door": 0.35, "hide_under": 0.35}
 const UNLOCK_TEXT := {
 	"dark": "It has learned that your light runs out.",
 	"sides": "It has learned that you check behind you.",
@@ -34,6 +39,8 @@ const TRICK_NAME := {
 	"flush": "the lights",
 }
 
+const HIDE_NAME := {"hide_corner": "the corners", "hide_door": "behind the doors", "hide_under": "under the bed"}
+
 var weights := {}
 var unlocks: Array = []
 var night := {}
@@ -43,7 +50,7 @@ var wise: Array = []   # tricks it has stopped falling for
 
 func _init() -> void:
 	for k in KINDS:
-		weights[k] = 1.0
+		weights[k] = START_WEIGHT.get(k, 1.0)
 	_load()
 	reset_night()
 
@@ -110,10 +117,10 @@ func flush_chance() -> float:
 func pick_kind(kinds: Array) -> String:
 	var total := 0.0
 	for k in kinds:
-		total += weights.get(k, 1.0)
+		total += weights.get(k, START_WEIGHT.get(k, 1.0))
 	var r := randf() * total
 	for k in kinds:
-		r -= weights.get(k, 1.0)
+		r -= weights.get(k, START_WEIGHT.get(k, 1.0))
 		if r <= 0.0:
 			return k
 	return kinds.back()
@@ -134,7 +141,7 @@ func end_night() -> Array:
 			lines.append("It has stopped falling for %s." % TRICK_NAME[id])
 	for k in night.inspected.keys():
 		if night.inspected[k] >= 1:
-			lines.append("It saw you check the %s." % String(k).replace("_", " "))
+			lines.append("It saw you check %s." % HIDE_NAME.get(k, "the " + String(k).replace("_", " ")))
 	save()
 	return lines
 
