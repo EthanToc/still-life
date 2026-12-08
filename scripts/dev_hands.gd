@@ -88,6 +88,8 @@ func _run() -> void:
 		await _door()
 	if part == "glint":
 		await _glint()
+	if part == "use":
+		await _use_and_throw()
 	if part == "tells":
 		await _tells()
 	if part == "click":
@@ -423,6 +425,7 @@ func _puzzles(which: String) -> void:
 	if all or which == "puz_win":
 		# the hammer through the mudroom's west window, and climb out
 		c._give("claw_hammer", "Claw hammer", "item")
+		c.equip("claw_hammer")   # in your hand, not just a pocket (Chapter.equip)
 		for spot in [[Vector3(-5.5, 0.05, -14.6), Vector3(-6.0, 1.45, -14.6)], [Vector3(5.5, 0.05, -7.0), Vector3(6.0, 1.45, -7.0)], [Vector3(3.6, 0.05, -0.8), Vector3(3.6, 1.45, 0.0)]]:
 			await _at(spot[0], spot[1])
 			await _frames(10)
@@ -814,3 +817,77 @@ func _slam() -> void:
 	print("slam w=", best.w, " angle=", best.angle)
 	await _frames(70)
 	print("after angle=", best.angle)
+
+
+func _shot(name: String) -> void:
+	await RenderingServer.frame_post_draw
+	get_viewport().get_texture().get_image().save_png("/tmp/use_%s.png" % name)
+
+
+## --part=use: keys and tools taken out of the pockets and used at the
+## thing (Chapter.equip), the knock-downs, and the throwables settling.
+func _use_and_throw() -> void:
+	# every throwable should have settled on something, not fallen through
+	await _frames(90)
+	var bad := 0
+	for g in Grabbable.all:
+		if g is Carry and not g.held:
+			var dy: float = g.body.global_position.y - g.home.y
+			if dy < -0.6 or g.body.global_position.y < -3.5 or g.body.global_position.y > 2.5:
+				bad += 1
+				print("FAIL  throwable ", g.label, " from ", g.home, " now ", g.body.global_position)
+	print(("PASS" if bad == 0 else "FAIL") + "  throwables settled")
+	# the crank in a pocket: the clock says take it out; in hand: "Use the crank"
+	c.flags.power_cut = true
+	c._give("crank", "Clock crank", "item")
+	await _at(Vector3(0.3, 0.05, -1.2), Vector3(-0.7, 1.5, -1.2))
+	c._find_focus()
+	print("pocket: '", c.ui.prompt.text, "'  hint: ", c._need_hint("clock"))
+	c.equip("crank")
+	await _frames(20)
+	c._find_focus()
+	print(("PASS" if "Use the crank" in c.ui.prompt.text else "FAIL") + "  in hand: '", c.ui.prompt.text, "'")
+	await _frames(20)
+	await _shot("crank")
+	c.equip("claw_hammer") if c.has("claw_hammer") else null
+	c._give("claw_hammer", "Claw hammer", "item")
+	c.equip("claw_hammer")
+	await _frames(20)
+	await _shot("hammer")
+	c.equip("")
+	# the pantry jar: throw a stone up at it
+	# a few throws each, aiming higher each time (a throw drops), like you would
+	for spot in [["pantry_jar", Vector3(4.2, 0.05, -14.3), Vector3(5.65, 2.3, -14.3)],
+			["woodshed_tin", Vector3(11.9, 0.05, -23.4), Vector3(11.9, 2.08, -25.68)]]:
+		var target: Carry = null
+		for g in Grabbable.all:
+			if g is Carry and g.label in ["the button jar", "the coffee tin"] and g.home.distance_to(spot[2]) < 0.3:
+				target = g
+		await _at(spot[1], spot[2])
+		await _frames(10)
+		await _shot(spot[0] + "_before")
+		var tries := 0
+		for up in [0.1, 0.25, 0.4, 0.55, 0.7]:
+			if target.body.global_position.distance_to(target.home) > 0.1 or target.gone:
+				break
+			tries += 1
+			await _at(spot[1], spot[2] + Vector3(0, up, 0))
+			var stone := Carry.make(c.world, p.camera.global_position + Vector3(0, -0.15, -0.4), "a stone", Vector3(0.1, 0.08, 0.09), Props.mat("concrete"), false, "box")
+			await _frames(2)
+			stone.grab(Vector3.ZERO, p.camera)
+			await _frames(4)
+			stone.throw(p.camera)
+			await _frames(100)
+		print("  ", target.label, " after ", tries, " throws: at ", target.body.global_position, " gone ", target.gone, " spilled ", target.spilled)
+		var bat: Pickup = null
+		for g in Grabbable.all:
+			if g is Carry and g.label in ["the button jar", "the coffee tin"]:
+				print("  ", g.label, " at ", g.body.global_position, " gone ", g.gone, " spilled ", g.spilled)
+			if g is Pickup and g.label == "a battery" and is_instance_valid(g) and g.global_position.distance_to(spot[2]) < 3.5:
+				bat = g
+		await _turn(bat.global_position if bat != null else spot[2], 12)
+		await _shot(spot[0] + "_after")
+		var n0: int = c.batteries
+		if bat != null:
+			bat._take()
+		print(("PASS" if c.batteries == n0 + 1 and c.flags.has("bat_" + spot[0]) else "FAIL") + "  knock down the " + spot[0] + ": battery")

@@ -549,7 +549,7 @@ func use(id: String) -> bool:
 				return true
 			if _clock_crank != null and not f.get("wound", false):
 				_clock_crank.spin_out()       # E: wind it in a hurry
-			elif c.has("crank") and not f.get("wound", false):
+			elif c.held("crank") and not f.get("wound", false):
 				# fit the crank; then you turn it by hand (CrankWheel)
 				f.crank_fitted = true
 				c.items = c.items.filter(func(it): return it.id != "crank")
@@ -696,15 +696,17 @@ func _generator() -> void:
 		return
 	var miss := []
 	if not f.get("fueled", false):
-		if c.has("fuel_can"):
+		if c.held("fuel_can"):
 			f.fueled = true
+			c.items = c.items.filter(func(it): return it.id != "fuel_can")
 			c._play(c.snd.cloth, -6.0)
 			c.ui.say("You tip the can in. It glugs for a long time.", 3.0)
 			return
 		miss.append("the fuel gauge reads empty")
 	if not f.get("plugged", false):
-		if c.has("spark_plug"):
+		if c.held("spark_plug"):
 			f.plugged = true
+			c.items = c.items.filter(func(it): return it.id != "spark_plug")
 			c._play(c.snd.click, -4.0)
 			c.ui.say("You thread the spark plug in and push the lead back on.", 3.0)
 			return
@@ -769,8 +771,9 @@ func _flip(i: int) -> void:
 		return
 	# the fifth
 	if not f.get("handle_fitted", false):
-		if c.has("breaker_handle"):
+		if c.held("breaker_handle"):
 			f.handle_fitted = true
+			c.items = c.items.filter(func(it): return it.id != "breaker_handle")
 			tells_sync()
 			c._play(c.snd.click, -2.0)
 			c.ui.say("Casey's handle fits the fifth switch exactly.", 3.0)
@@ -800,8 +803,9 @@ func _panel_use() -> void:
 		c.ui.say("All five over. The generator labours under it.")
 		return
 	if not f.get("handle_fitted", false):
-		if c.has("breaker_handle"):
+		if c.held("breaker_handle"):
 			f.handle_fitted = true
+			c.items = c.items.filter(func(it): return it.id != "breaker_handle")
 			tells_sync()
 			c._play(c.snd.click, -2.0)
 			c.ui.say("Four switches marked for the house. The fifth, unmarked, has no handle. Casey's fits it exactly.", 4.5)

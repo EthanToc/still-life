@@ -234,7 +234,8 @@ func refresh_inventory(items: Array) -> void:
 	# keep the chosen one in view: at most 7 lines
 	var first := clampi(inv_sel - 6, 0, maxi(items.size() - 7, 0))
 	for i in range(first, mini(first + 7, items.size())):
-		lines.append(("> " if i == inv_sel else "  ") + String(items[i].name))
+		var in_hand: bool = chapter != null and chapter.get("equipped") == items[i].id
+		lines.append(("> " if i == inv_sel else "  ") + String(items[i].name) + ("  (in hand)" if in_hand else ""))
 	if items.is_empty():
 		lines.append("   (nothing)")
 	inv_lines.text = "\n".join(lines)
@@ -262,6 +263,9 @@ func refresh_inventory(items: Array) -> void:
 				if what == "":
 					what = String(it.name)
 				verb = "look"
+				# keys and tools: take it out, then go and use it on the thing
+				if chapter != null and chapter.TOOL_NAMES.has(it.id):
+					verb = "put away" if chapter.equipped == it.id else "take out"
 	inv_desc.text = what
 	inv_foot.text = "%s/%s choose   %s %s   %s close" % [GameSettings.key_text("move_forward"),
 		GameSettings.key_text("move_back"), use, verb if verb != "" else "use", GameSettings.key_text("inventory")]

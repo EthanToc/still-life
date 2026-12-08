@@ -108,6 +108,8 @@ func load_state(d: Dictionary) -> void:
 func prompt() -> String:
 	if held:
 		return ""
+	if not broken and has_tool.is_valid() and has_tool.call():
+		return "Smash it with the hammer"
 	return "Climb through the window" if broken else "Smash the window"
 
 

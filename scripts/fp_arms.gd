@@ -40,6 +40,9 @@ var _last_basis := Basis()
 var _sway := Vector3.ZERO
 var _throw := 0.0
 var _carried: Carry = null
+var _tool: Node3D = null       # the model of what's in the left hand (Hands.tool)
+var _tool_id := ""
+var _tool_kind := ""
 var _fresh := true
 ## Dev: hold the left hand in one state ("ready", "door", "pocket", "carry",
 ## "throw", "grabbed", "rest") with what it holds at `demo_at` (camera space).
@@ -137,8 +140,11 @@ func _want(s: int) -> Array:
 			_carried = held
 		elif held != null:
 			kind = "door"
+		elif hands != null and hands.tool != "":
+			kind = "tool"
 		elif hands != null and (hands.focus != null or hands.focus_mimic != null):
 			kind = "ready"
+	_tool_kind = kind
 	var to: Vector3 = demo_at if demo != "" else (to_local(held.hand_point()) if held != null else Vector3.ZERO)
 	var n := Vector3.BACK   # the face it's on, toward you (camera space)
 	if kind in ["door", "pocket", "carry"]:
@@ -172,6 +178,11 @@ func _want(s: int) -> Array:
 			var along := (Vector3.UP * 0.7 + fwd * 0.3)
 			along = (along - n * along.dot(n)).normalized()
 			return [to + n * 0.028 - along * 0.07, along, n, [0.35, 0.4, 0.45, 0.5, 0.55], 40.0, true]
+		"tool":
+			# a key or a tool out of your pocket (Chapter.equip), gripped in
+			# the fist the way the other hand grips the torch
+			return [Vector3(-0.15, -0.21, -0.27), Vector3(0.1, 0.12, -1), Vector3(-0.95, 0.35, 0.1),
+				[0.55, 0.9, 1.0, 1.0, 1.0], 9.0]
 		"ready":
 			# something you could take hold of: the hand comes up, ready
 			return [Vector3(-0.13, -0.24, -0.33), Vector3(0.12, 0.15, -1), Vector3(0.15, 1, 0.2), [0.15, 0.1, 0.15, 0.2, 0.25], 7.0]
@@ -213,6 +224,7 @@ func _process(delta: float) -> void:
 	_fresh = false
 	_pose()
 	_place_torch()
+	_place_tool()
 
 
 ## The surface at camera-space point `p`: [point, normal toward you], both
@@ -300,3 +312,30 @@ func _place_torch() -> void:
 	_torch.transform = Transform3D(Basis.looking_at(beam.normalized(), Vector3.UP), grip)
 	_spill.position = grip + beam.normalized() * 0.13
 	_spill.visible = player.beam_on()
+
+
+## What you took out of your pockets, in the left fist (ItemModels, the
+## same little models as the pockets view). Put away while that hand is busy
+## with a door, a pocket, a jar.
+func _place_tool() -> void:
+	var id: String = hands.tool if hands != null else ""
+	if id != _tool_id:
+		_tool_id = id
+		if _tool != null:
+			_tool.queue_free()
+			_tool = null
+		if id != "":
+			_tool = Node3D.new()
+			var m := ItemModels.build(id)
+			_tool.add_child(m)
+			for mi in m.find_children("*", "MeshInstance3D", true, false):
+				(mi as MeshInstance3D).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			add_child(_tool)
+	if _tool == null:
+		return
+	_tool.visible = _tool_kind == "tool"
+	var hb := _frame(_f[0], _u[0])
+	var grip: Vector3 = (_w[0] as Vector3) + (_f[0] as Vector3) * 0.06 - hb.z * 0.03
+	# the models stand upright in the pockets view: tip them so they point
+	# out past the knuckles, toward what you're going to use them on
+	_tool.transform = Transform3D(Basis.looking_at((_f[0] as Vector3) + Vector3(0, 0.35, 0), Vector3.UP), grip)

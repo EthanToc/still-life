@@ -7,6 +7,19 @@ extends Grabbable
 
 var body: RigidBody3D
 var glass := false
+## (Ethan, 2026-12-08) Glass smashes when it's thrown into something, or
+## falls far (off a high shelf); then it's gone, and whatever was in it lies
+## in the glass. A tin with something in it pops its lid instead.
+## `contents` () -> Node3D (a Pickup) or null when there's nothing (left).
+var contents := Callable()
+var gone := false
+var spilled := false
+var _thrown := false
+var _knock_cd := 0.0
+## Things up out of reach that a throw knocks down (FarmPuzzles._knock_downs).
+static var knockables: Array = []
+var _fell := false     # knocked off something high: the landing breaks it
+var knock_r := 0.0     # > 0: a thrown thing passing this close knocks it off
 var _last_v := Vector3.ZERO
 var _land_cd := 0.0
 var _cam: Camera3D
@@ -65,7 +78,7 @@ func _note_key() -> void:
 
 
 func save_state() -> Dictionary:
-	return {"pos": body.global_position, "rot": body.global_rotation}
+	return {"pos": body.global_position, "rot": body.global_rotation, "gone": gone, "spilled": spilled}
 
 
 func load_state(d: Dictionary) -> void:
@@ -74,6 +87,10 @@ func load_state(d: Dictionary) -> void:
 	body.linear_velocity = Vector3.ZERO
 	body.angular_velocity = Vector3.ZERO
 	body.sleeping = true
+	if bool(d.get("gone", false)):
+		_smash(false)
+	elif bool(d.get("spilled", false)) and not spilled:
+		_spill(false)
 
 
 func hand_point() -> Vector3:
@@ -82,6 +99,8 @@ func hand_point() -> Vector3:
 
 func grab(_at: Vector3, cam: Camera3D) -> void:
 	held = true
+	_thrown = false
+	_fell = false
 	_cam = cam
 	body.sleeping = false
 	body.gravity_scale = 0.0
@@ -103,6 +122,7 @@ func throw(cam: Camera3D) -> void:
 	release()
 	body.linear_velocity = -cam.global_transform.basis.z * 7.5 + Vector3.UP * 1.2
 	body.angular_velocity = Vector3(randf_range(-6, 6), randf_range(-6, 6), randf_range(-6, 6))
+	_thrown = true
 	make_noise(cam.global_position, 1.5, "throw")
 
 
@@ -112,10 +132,18 @@ func quick(cam: Camera3D) -> void:
 
 func _physics_process(delta: float) -> void:
 	_land_cd = maxf(_land_cd - delta, 0.0)
+	_knock_cd = maxf(_knock_cd - delta, 0.0)
 	if held and _cam != null:
 		var want := _cam.global_position - _cam.global_transform.basis.z * _hold_d + Vector3(0, -0.12, 0)
 		body.linear_velocity = (want - body.global_position) * 14.0
 	_last_v = body.linear_velocity
+	# a throw passing close by a knockable thing knocks it off: contacts
+	# alone miss small fast things
+	if _thrown and not held and not gone and _last_v.length() > 2.5:
+		for k in knockables:
+			if k != self and is_instance_valid(k) and not k.gone and not k.held \
+					and k.body.global_position.distance_to(body.global_position) < k.knock_r:
+				k.knocked(_last_v)
 
 
 func _on_hit(other: Node) -> void:
@@ -125,9 +153,89 @@ func _on_hit(other: Node) -> void:
 		var h = other.get_meta("hit")
 		if is_instance_valid(h):
 			h.hit_by(self, speed)
+	if gone:
+		return
+	# a thrown thing hitting something else loose (a jar on a high shelf, a
+	# tin on a ledge): it's knocked off, toward you, and falls
+	if other != null and other.has_meta("grab"):
+		var k = other.get_meta("grab")
+		if k is Carry and k != self and is_instance_valid(k) and not k.gone:
+			if _thrown and not held and speed > 2.5 and not k.held:
+				k.knocked(_last_v)
+			elif k._thrown and not k.held and not held and k._last_v.length() > 2.5 and _last_v.length() < 1.0:
+				knocked(k._last_v)   # (whichever of the two hears the contact first)
+	# glass: thrown into something, or dropped from high up (not just let go of)
+	if glass and not held and ((_thrown and speed > 3.5) or (_fell and speed > 2.5) or speed > 6.0):
+		_smash(true)
+		return
+	if not held and not spilled and not glass and contents.is_valid() and (speed > 3.0 or (_fell and speed > 2.0)):
+		_spill(true)
+	if speed > 0.9 and speed < 2.0:
+		_thrown = false
 	if held or _land_cd > 0.0 or speed < 0.9:
 		return
 	_land_cd = 0.25
 	var db := -16.0 + minf(speed, 8.0) * 2.6
 	HandSfx.play(self, "clink" if glass else "thud", body.global_position, db, randf_range(0.85, 1.2), 4.0)
 	make_noise(body.global_position, 1.5 + speed * 1.3, "thud")
+
+
+## Hit by something thrown: off it goes, back the way the throw came (off
+## the shelf rather than into the wall behind it), and it lands hard.
+func knocked(by: Vector3) -> void:
+	if _knock_cd > 0.0:
+		return
+	_knock_cd = 0.5
+	_fell = true
+	var back := Vector3(-by.x, 0.0, -by.z)
+	if back.length() < 0.01:
+		back = Vector3.FORWARD
+	body.sleeping = false
+	body.linear_velocity = back.normalized() * 1.3 + Vector3.UP * 1.4
+	body.angular_velocity = Vector3(randf_range(-5, 5), randf_range(-5, 5), randf_range(-5, 5))
+	_thrown = true
+	HandSfx.play(self, "clink" if glass else "thud", body.global_position, -8.0, 1.1, 4.0)
+
+
+## Where it's lying (or would land): the floor under it.
+func _floor_at(p: Vector3) -> Vector3:
+	var q := PhysicsRayQueryParameters3D.create(p + Vector3.UP * 0.1, p + Vector3.DOWN * 4.0, 1)
+	q.exclude = [body.get_rid()]
+	var h := body.get_world_3d().direct_space_state.intersect_ray(q)
+	return h.position if not h.is_empty() else p
+
+
+## Glass breaking: a crash the creature hears across the house, glass on
+## the floor, and what was inside lying in it.
+func _smash(fresh: bool) -> void:
+	if gone and fresh:
+		return
+	gone = true
+	var at := _floor_at(body.global_position)
+	if fresh:
+		HandSfx.play(self, "shatter", body.global_position, 0.0, randf_range(1.25, 1.45), 7.0)
+		make_noise(body.global_position, 16.0, "smash")
+	var g := Props.mat("glass")
+	for k in 7:
+		var sh := Props.box(self, Vector3(randf_range(0.015, 0.05), 0.004, randf_range(0.015, 0.04)), Vector3.ZERO, g)
+		sh.global_position = at + Vector3(randf_range(-0.22, 0.22), 0.003, randf_range(-0.22, 0.22))
+		sh.global_rotation.y = randf() * TAU
+	body.freeze = true
+	body.collision_layer = 0
+	body.collision_mask = 0
+	body.visible = false
+	_spill(fresh, at)
+
+
+func _spill(fresh: bool, at = null) -> void:
+	spilled = true
+	if not contents.is_valid():
+		return
+	var p: Node3D = contents.call()
+	if p == null:
+		return
+	get_parent().add_child(p)
+	var floor_p: Vector3 = at if at != null else _floor_at(body.global_position)
+	p.global_position = floor_p + Vector3(0.12, 0.0, 0.05)
+	if fresh and not glass:
+		HandSfx.play(self, "clink", floor_p, -6.0, 0.8, 4.0)

@@ -381,6 +381,8 @@ func _set_surface() -> void:
 
 func _find_focus() -> void:
 	focus = null
+	if equipped != "" and not has(equipped):
+		equip("")   # used up, fitted, poured in
 	if ui.reading or ui.inv_open:
 		ui.set_prompt("")
 		return
@@ -406,6 +408,8 @@ func _find_focus() -> void:
 			best = dot
 			focus = it
 	ui.set_prompt(focus.prompt if focus != null else "")
+	if focus != null and equipped != "" and NEEDS.get(focus.id, []).has(equipped) and _wants(focus.id, equipped):
+		ui.set_prompt("Use " + String(TOOL_NAMES[equipped]))
 	if focus == null and hands.notice != "":
 		ui.set_notice(hands.notice)
 	if player.enabled and Input.mouse_mode == Input.MOUSE_MODE_VISIBLE:
@@ -512,6 +516,14 @@ func _use_item() -> void:
 			ui.hold_photo(it.id, photos[it.id].tex, photos[it.id].caption)
 			player.enabled = true
 			ui.say("Hold it up against the room. Right click to lower it.", 3.0)
+		"item" when TOOL_NAMES.has(it.id):
+			player.enabled = true
+			if equipped == it.id:
+				equip("")
+				ui.say("You put " + String(TOOL_NAMES[it.id]) + " away.", 2.0)
+			else:
+				equip(it.id)
+				ui.say("You take out " + String(TOOL_NAMES[it.id]) + ". Go up to what it's for.", 3.0)
 		_:
 			player.enabled = true
 			ui.say(it.get("desc", it.name), 3.0)
@@ -570,6 +582,70 @@ func has(id: String) -> bool:
 	return false
 
 
+# ------------------------------------------------------------ in your hand
+# (Ethan, 2026-12-08) Keys and tools aren't used straight out of your
+# pockets: take one out (Tab, pick it, E), walk up to what it's for, and the
+# prompt there says "Use the crank". Only one thing in hand at a time; the
+# torch keeps the other.
+
+## What each tool is called in a prompt.
+const TOOL_NAMES := {"crank": "the crank", "cellar_key": "the cellar key", "attic_key": "the attic key",
+	"glovebox_key": "the little key", "claw_hammer": "the hammer", "bolt_cutters": "the bolt cutters",
+	"fuel_can": "the fuel can", "spark_plug": "the spark plug", "breaker_handle": "the switch handle"}
+## What each thing in the world needs in your hand.
+const NEEDS := {"clock": ["crank"], "cellar_door": ["cellar_key"], "attic_hatch": ["attic_key"],
+	"truck": ["glovebox_key"], "back_door": ["claw_hammer"], "storm_doors": ["bolt_cutters"],
+	"generator": ["fuel_can", "spark_plug"], "panel": ["breaker_handle"]}
+
+var equipped := ""
+
+
+## Take a tool out of your pockets ("" puts it away).
+func equip(id: String) -> void:
+	equipped = id if (id == "" or has(id)) else ""
+	if hands != null:
+		hands.tool = equipped
+	if equipped != "":
+		_play(snd.cloth, -14.0)
+
+
+## In your hand right now (not just somewhere in a pocket).
+func held(id: String) -> bool:
+	return equipped == id and has(id)
+
+
+## Would `item` do something at `target` now?
+func _wants(target: String, item: String) -> bool:
+	match target:
+		"clock":
+			return flags.get("power_cut", false) and not flags.get("wound", false) and not flags.get("crank_fitted", false)
+		"generator":
+			return not flags.get("fueled", false) if item == "fuel_can" else not flags.get("plugged", false)
+		"panel":
+			return not flags.get("handle_fitted", false)
+		"truck":
+			return not flags.get("glovebox_open", false)
+		"back_door":
+			return player.global_position.z >= Farm.REAR and not flags.get("open_back", false)
+		"storm_doors":
+			return player.global_position.y >= -0.4 and not flags.get("open_storm", false)
+	return true
+
+
+## Using something that needs a tool you have but left in your pocket: say so
+## after whatever it says by itself.
+func _need_hint(id: String) -> String:
+	if not NEEDS.has(id):
+		return ""
+	for item in NEEDS[id]:
+		if held(item):
+			return ""
+	for item in NEEDS[id]:
+		if has(item) and _wants(id, item):
+			return "You have %s in a pocket: take it out (%s)." % [TOOL_NAMES[item], GameSettings.key_text("inventory")]
+	return ""
+
+
 func _read(id: String) -> void:
 	var n: Array = NOTES[id] if NOTES.has(id) else Ch1Story.NOTES[id]
 	ui.read(n[0], n[1], id)
@@ -620,6 +696,12 @@ func _use(id: String) -> void:
 	if id.begins_with("journal_"):
 		save_points.use(id)
 		return
+	var hint := _need_hint(id)
+	if hint != "":
+		var t := get_tree().create_timer(0.0)
+		t.timeout.connect(func():
+			if not ui.reading:
+				ui.say((ui.message.text + "\n" if ui.message.text != "" and ui._msg_t > 0.0 else "") + hint, 5.0))
 	if story.use(id):
 		return
 	var cut: bool = flags.get("power_cut", false)
@@ -668,7 +750,7 @@ func _use(id: String) -> void:
 			_give("polaroid_1", "Casey's Polaroid: day 1", "photo")
 			_read("polaroid_1")
 		"clock":
-			if has("crank") and not flags.get("wound", false):
+			if held("crank") and not flags.get("wound", false):
 				flags.wound = true
 				_play(snd.ring, 4.0, Vector3(-0.8, 1.5, -1.2))
 				ui.say("You wind it. It strikes, far too loud. Something drops inside the case: a key.", 5.0)
@@ -694,7 +776,7 @@ func _use(id: String) -> void:
 			_read("stubs")
 			flags.after_read = func(): _read("sketch")
 		"cellar_door":
-			if has("cellar_key") or flags.get("open", false):
+			if held("cellar_key") or flags.get("open", false):
 				_open_door("cellar")
 				ui.say("The key turns. Cold air comes up the stairs.")
 			else:
@@ -713,7 +795,7 @@ func _use(id: String) -> void:
 		"landing_window":
 			ui.say("Out past the yard, a light is burning in the barn.", 4.0)
 		"attic_hatch":
-			if flags.get("open", false) or flags.get("open_attic", false) or has("attic_key"):
+			if flags.get("open", false) or flags.get("open_attic", false) or held("attic_key"):
 				_fade_to(info.attic_up)
 			else:
 				ui.say("A hatch in the ceiling. It won't give: bolted from above. There must be another way up into the roof, from the back of the house.", 5.0)
@@ -745,7 +827,7 @@ func _use(id: String) -> void:
 		"truck":
 			if flags.get("glovebox_open", false):
 				ui.say("Walt's truck, up on blocks. The glovebox hangs open, empty now.")
-			elif has("glovebox_key"):
+			elif held("glovebox_key"):
 				flags.glovebox_open = true
 				ui.say("The little brass key fits the glovebox.", 3.0)
 				_find_battery("glovebox")
@@ -770,7 +852,7 @@ func _use(id: String) -> void:
 		"back_door":
 			if player.global_position.z < Farm.REAR:
 				ui.say("The back door. It doesn't give at all, as if it's held from inside.")
-			elif has("claw_hammer"):
+			elif held("claw_hammer"):
 				ui.say("You get the claw under each board and lean. The nails shriek coming out. The door opens on the dark behind the house.", 5.0)
 				_open_back()
 			else:
@@ -778,7 +860,7 @@ func _use(id: String) -> void:
 		"storm_doors":
 			if player.global_position.y < -0.4:
 				ui.say("Storm doors, overhead. You push. A chain rattles on the other side.")
-			elif has("bolt_cutters"):
+			elif held("bolt_cutters"):
 				ui.say("The cutters bite through the chain. You haul the doors open on steps going down under the house.", 4.5)
 				_open_storm()
 			else:
@@ -914,6 +996,10 @@ func _take(id: String) -> void:
 		match id:
 			"bat:nightstand":
 				ui.say("The battery out of her alarm clock. The clock stopped at 3:12.", 4.0)
+			"bat:pantry_jar":
+				ui.say("A battery, in the broken glass among Orla's buttons.", 3.5)
+			"bat:woodshed_tin":
+				ui.say("A battery, rolled out of the tin with a handful of nails.", 3.5)
 			"bat:bath_cabinet", "bat:bath_cabinet_2":
 				ui.say("A battery, rolling loose behind the aspirin.", 3.0)
 			_:

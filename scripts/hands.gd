@@ -23,6 +23,7 @@ var player: Player
 var focus: Grabbable = null
 var focus_mimic: Node = null     # a "coat" that is not a coat
 var held: Grabbable = null
+var tool := ""                  # what Chapter.equipped has in your hand (FPArms shows it)
 var noise := Callable()
 ## (mimic): you put your hand on it. The game decides what happens.
 var touched := Callable()

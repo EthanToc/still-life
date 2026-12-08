@@ -64,6 +64,11 @@ func _put_down() -> void:
 
 
 func _use(id: String) -> void:
+	# what the player would do: take the right thing out of a pocket first
+	for it in c.NEEDS.get(id, []):
+		if c.has(it) and c._wants(id, it):
+			c.equip(it)
+			break
 	c._use(id)
 	await get_tree().process_frame
 	await _put_down()
@@ -124,6 +129,13 @@ func _chain() -> void:
 	await _use("clock")
 	ok(not f.get("wound", false), "no winding without the crank")
 	c._take("crank")
+	# (Ethan, 2026-12-08) in a pocket isn't in your hand: nothing happens
+	# till you take it out
+	c.equip("")
+	c._use("clock")
+	await _put_down()
+	ok(s._clock_crank == null and c.has("crank"), "crank still in a pocket: the clock doesn't take it")
+	ok(c._need_hint("clock") != "", "the clock tells you to take the crank out")
 	await _use("clock")
 	ok(s._clock_crank != null and not c.has("crank"), "the crank fits the clock's keyhole")
 	# turn it by hand: circle the mouse (as Hands feeds it), either way round
