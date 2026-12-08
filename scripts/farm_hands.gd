@@ -13,9 +13,19 @@ const CORRIDORS := ["hall", "landing", "back_stair", "back_stair_up", "stair_foo
 const START := [1.45, 0.0, 0.35, 1.5, 0.0, 1.3, 0.0, 0.6, 1.45, 0.4]
 
 
+## Stop every door short of the pictures and lamps it would swing through
+## (dressing has no colliders), once everything is built.
+static func _fit_doors(world: Node3D) -> void:
+	await world.get_tree().physics_frame
+	await world.get_tree().physics_frame
+	await world.get_tree().physics_frame
+	PhysDoor.fit_to_dressing(world)
+
+
 static func build(c: Node, world: Node3D, info: Dictionary, all_open := false) -> void:
 	var noise := func(pos: Vector3, reach: float, kind: String): c.player.made_sound.emit(pos, reach, kind)
 	_doors(world, info, all_open)
+	_fit_doors(world)
 	_storage(c, world)
 	_pockets(c, world)
 	_carry(world)

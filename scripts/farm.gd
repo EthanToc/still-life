@@ -597,8 +597,9 @@ func _ground_furniture() -> void:
 		var ch := _chair(p, atan2(-3.6 - p.x, -3.0 - p.z))
 		chairs.append(ch)
 	inter("chairs", Vector3(-3.6, 0.9, -3.0), "Count the chairs", 2.4)
-	_frame(Vector3(-3.6, 1.6, -5.88), 0.0, 0.5, 0.4)
-	inter("likeness_dining", Vector3(-3.6, 1.6, -5.8), "The likeness on the wall")
+	# (beside the hall doorway, not over it: Ethan saw the door swing through it)
+	_frame(Vector3(-4.9, 1.6, -5.88), 0.0, 0.5, 0.4)
+	inter("likeness_dining", Vector3(-4.9, 1.6, -5.8), "The likeness on the wall")
 	inter("polaroid_1", Vector3(-3.2, 0.82, -3.0), "A Polaroid on the table")
 	Props.box(root, Vector3(0.1, 0.005, 0.12), Vector3(-3.2, 0.785, -3.0), m("white"))
 	info.likeness["dining_1989"] = {"eye": Vector3(-3.6, 1.55, -0.6), "look": Vector3(-3.6, 0.7, -4.5), "hide": [chairs[6]]}
@@ -888,7 +889,7 @@ func _upstairs() -> void:
 	# Orla's room: a wardrobe and her chair by the window
 	boxc(Vector3(1.2, 2.0, 0.6), Vector3(-5.6, y + 1.0, -7.0), "wood_dark")
 	prop("armchair", Vector3(-5.2, y, -9.0), PI * 0.5)
-	prop("plant", Vector3(-1.8, y, -11.4))
+	prop("plant", Vector3(-5.3, y, -11.3))   # far corner: by the doorways both doors swung through it
 	# a chair on the landing that shouldn't be there
 	# (in the corner by the window, clear of the walkway beside the stairwell)
 	info["landing_chair"] = _chair(Vector3(-0.8, y, -11.3), 0.0)

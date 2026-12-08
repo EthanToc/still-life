@@ -92,6 +92,8 @@ func _run() -> void:
 		await _tells()
 	if part == "click":
 		await _click()
+	if part == "doordress":
+		_door_dressing()
 	if part.begins_with("puz"):
 		await _puzzles(part)
 	if part == "lean":
@@ -183,6 +185,20 @@ func _click() -> void:
 	h.click_up()
 	await _frames(5)
 	print("clicked again: held ", h.held)
+
+
+## Every door's swing, as far as the world lets it, against the meshes that
+## have no collider (photos, frames, trim, clutter): what does a leaf pass
+## through?
+func _door_dressing() -> void:
+	# FarmHands already fitted them at build; a fresh pass finds what's left
+	for d in PhysDoor.doors:
+		if d.max_open < 1.65:
+			print("fitted: door at ", d.global_position, " max_open %.2f" % d.max_open)
+	var found := PhysDoor.fit_to_dressing(get_tree().root)
+	for f in found:
+		print("DOOR at ", f[0].global_position, " meets ", f[2].get_path(), " at %.2f rad -> max_open %.2f" % [f[1], f[0].max_open])
+	print("door/dressing hits: ", found.size())
 
 
 ## The world tells on each puzzle object (Tells): a still of each.

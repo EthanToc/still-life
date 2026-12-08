@@ -342,6 +342,76 @@ func _hits_world(next: float) -> bool:
 	return not get_world_3d().direct_space_state.intersect_shape(q, 1).is_empty()
 
 
+## Set dressing has no colliders (pictures, wall lamps, trim, clutter), so
+## _hits_world can't see it and a leaf would swing straight through. Once
+## the house is built, sweep every door as far as the world lets it and stop
+## it short of the first mesh it would pass through. Returns
+## [[door, angle, mesh], ...] for what it found (for the dev audit).
+## A hit early in the swing (< MIN_FIT) is a misplaced prop: it's reported,
+## not fitted, so the door still opens enough to walk through.
+const MIN_FIT := 0.9
+
+
+static func fit_to_dressing(root: Node) -> Array:
+	var meshes := []
+	for mi in root.find_children("*", "MeshInstance3D", true, false):
+		var m := mi as MeshInstance3D
+		if not m.is_visible_in_tree():
+			continue
+		var bb := (m.global_transform * m.get_aabb()).abs()
+		if bb.size.x > 1.6 or bb.size.z > 1.6 or bb.size.y > 2.4:
+			continue
+		var skip := false
+		var n: Node = m
+		while n != null:
+			if n is PhysDoor or n is Player or n is Glint or n is Mimic or n is CreatureBody:
+				skip = true
+				break
+			n = n.get_parent()
+		if not skip:
+			meshes.append([m, bb])
+	var found := []
+	for d in doors:
+		var door: PhysDoor = d
+		if not is_instance_valid(door) or not door.is_inside_tree() or door.small:
+			continue   # (cupboard doors: their own shelves sit right behind them)
+		var near := []
+		for e in meshes:
+			var bb: AABB = e[1]
+			var c := bb.get_center()
+			if Vector2(c.x - door.global_position.x, c.z - door.global_position.z).length() < door.width + 0.2 + bb.size.length() * 0.5 \
+					and bb.position.y < door.global_position.y + door.height and bb.end.y > door.global_position.y + 0.02:
+				near.append(e)
+		if near.is_empty():
+			continue
+		var a := 0.04
+		var hit_at := -1.0
+		var hit_m: Node = null
+		while a <= door.max_open + 0.001 and hit_at < 0.0:
+			if door._hits_world(a):
+				break
+			var b := Basis(Vector3.UP, door.yaw0 + door.swing * a)
+			for e in near:
+				var bb: AABB = e[1]
+				for xi in range(1, 11):
+					for yi in range(1, 12):
+						for z in [-0.025, 0.025]:
+							if hit_at < 0.0 and bb.has_point(door.global_position + b * Vector3(door.width * xi / 10.0, door.height * yi / 12.0, z)):
+								hit_at = a
+								hit_m = e[0]
+			a += 0.03
+		if hit_at > 0.0:
+			found.append([door, hit_at, hit_m])
+			if hit_at >= MIN_FIT:
+				door.max_open = minf(door.max_open, hit_at - 0.06)
+				if door.angle > door.max_open:
+					door.angle = door.max_open
+					door._apply()
+			elif OS.is_debug_build():
+				push_warning("PhysDoor at %s swings through %s at %.2f rad: move it" % [door.global_position, hit_m.get_path(), hit_at])
+	return found
+
+
 ## Hung ajar or open into something: ease it back until it's clear.
 func _settle_start() -> void:
 	await get_tree().physics_frame
