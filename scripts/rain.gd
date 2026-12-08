@@ -27,6 +27,7 @@ var _thunder_at := -1.0
 var _thunder: AudioStreamPlayer
 var _base_fog := 0.035
 var _torch_range := -1.0
+var blind := 0.0              # 0..1: how much of the moon / night vision the storm takes outside
 var _flesh := {}              # material -> [flesh_color, flesh_dark, hide_grey] as they were
 
 
@@ -88,6 +89,9 @@ func _process(delta: float) -> void:
 		start()
 	wet = move_toward(wet, 1.0 if on else 0.0, delta / 5.0)
 	var outside: bool = not c._indoors()
+	# no moon in the storm and no adapting to it: outside, only the torch and
+	# the lightning show you anything (indoors the house keeps its moon)
+	blind = move_toward(blind, wet if outside else 0.0, delta * 1.5)
 	_drops.visible = wet > 0.3 and outside
 	_drops.emitting = _drops.visible
 	_drops.global_position = c.player.global_position + Vector3(0, 8.5, 0) + c.player.velocity * 0.6

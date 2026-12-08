@@ -319,7 +319,7 @@ func _adapt_eyes(delta: float) -> void:
 		dark_adapt = maxf(dark_adapt - delta * 3.0, 0.0)
 	else:
 		dark_adapt = minf(dark_adapt + delta / 4.5, 1.0)
-	RenderingServer.global_shader_parameter_set("dark_adapt", dark_adapt * dark_adapt)
+	RenderingServer.global_shader_parameter_set("dark_adapt", dark_adapt * dark_adapt * (1.0 - (rain.blind if rain else 0.0)))
 
 
 ## Standing in any lamp's pool (room lights, porch, yard lamp, the barn's

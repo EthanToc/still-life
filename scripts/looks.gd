@@ -45,7 +45,7 @@ func _process(_delta: float) -> void:
 	var p := get_parent()
 	var night: float = p.night if "night" in p else 1.0
 	_moon_level = smoothstep(0.35, 0.95, night)
-	RenderingServer.global_shader_parameter_set("moon", _moon_level)
+	RenderingServer.global_shader_parameter_set("moon", _moon_level * (1.0 - (p.rain.blind if "rain" in p and p.rain else 0.0)))
 	_eyeshine(on)
 	_shadow_t -= _delta
 	if _shadow_t <= 0.0:
