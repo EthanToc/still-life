@@ -41,12 +41,11 @@ func _key(code: int) -> void:
 func _run() -> void:
 	var m: Menus = s.menus
 	GameSettings.calibrated = true
-	m.show_title()
+	s._show_title()
+	await get_tree().create_timer(3.0).timeout
 	await _snap("01_title")
 	m._open_settings("title")
 	await _snap("02_settings")
-	m.settings._scroll.scroll_vertical = 140
-	await _snap("03_settings_keys")
 	# rebind Use to F (the torch's key): the torch should get E
 	m.settings._wait_for("interact")
 	await _snap("04_waiting")
@@ -66,12 +65,16 @@ func _run() -> void:
 	c._give("glovebox", "Walt's card (glovebox)", "note")
 	c._give("casey_brick", "Casey's note (behind the brick)", "note")
 	c._give("journal", "Casey's journal", "item", "Casey's journal, half full. Sit somewhere quiet to write in it (that saves).")
+	c._give("claw_hammer", "Claw hammer", "item", "Walt's claw hammer. Good for pulling nails.")
+	c._give("spark_plug", "Spark plug", "item", "A spark plug, still in its paper.")
+	c._give("polaroid_1", "Casey's Polaroid: day 1", "photo")
 	c.batteries = 2
 	c._battery_item()
 	await _key(KEY_TAB)
 	await _snap("07_pockets")
-	await _key(KEY_S)
-	await _snap("08_pockets_sel")
+	for k in 5:
+		await _key(KEY_S)
+		await _snap("08_pockets_%d" % k)
 	await _key(KEY_ESCAPE)
 	print("UITEST pockets closed=", not c.ui.inv_open, " paused=", get_tree().paused)
 	await _key(KEY_J)
@@ -87,4 +90,11 @@ func _run() -> void:
 	await _snap("11_pause")
 	await _key(KEY_ESCAPE)
 	print("UITEST resumed=", not get_tree().paused)
+	# every paper, as the real thing
+	for id in ["postcard", "fridge", "polaroid_1", "envelopes", "stubs", "sketch", "casey_bag",
+			"casey_brick", "glovebox", "inventory", "casey_notes", "sitter_1987", "album_1966",
+			"wiring", "carbon", "casey_tin"]:
+		c._read(id)
+		await _snap("p_" + id)
+		c._interact()
 	get_tree().quit()

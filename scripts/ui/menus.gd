@@ -22,6 +22,7 @@ var _title_buttons: VBoxContainer
 var _confirm: VBoxContainer
 var _pause_buttons: VBoxContainer
 var _load_button: Button
+var _entries: Label
 var _from := ""                # what settings / brightness go back to
 
 
@@ -43,6 +44,9 @@ func _ready() -> void:
 	bright.on_change = func(g): set_gamma.call(g)
 	bright.done.connect(func(): _back())
 	notes = NotesArchive.new()
+	notes.photo_for = func(id):
+		var ph = game.get("photos") if game != null else null
+		return ph[id].tex if ph != null and ph.has(id) else null
 	add_child(notes)
 	notes.closed.connect(func(): _back())
 
@@ -72,22 +76,37 @@ func _open_title() -> void:
 
 
 func _build_title() -> void:
+	# over the farm at dusk (TitleScene): typed, like the card at the start
+	# of an old film
 	title = Control.new()
-	title.set_anchors_preset(Control.PRESET_FULL_RECT)
-	title.theme = UIKit.dark()
+	title.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	title.theme = UIKit.typed()
 	title.mouse_filter = Control.MOUSE_FILTER_STOP
 	add_child(title)
-	UIKit.full_rect(title, Color.BLACK)
-	var t := UIKit.label(title, "STILL LIFE", Vector2(0, 44), 16)
-	t.size = Vector2(320, 20)
-	t.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	var s := UIKit.label(title, "Chapter one:  the Penner farm", Vector2(0, 66))
-	s.size = Vector2(320, 10)
-	s.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	# darker behind the words, fading out to the right
+	var grad := Gradient.new()
+	grad.set_color(0, Color(0, 0, 0, 0.6))
+	grad.set_color(1, Color(0, 0, 0, 0.0))
+	var gt := GradientTexture2D.new()
+	gt.gradient = grad
+	gt.fill_to = Vector2(1, 0)
+	gt.width = 64
+	gt.height = 4
+	var shade := TextureRect.new()
+	shade.texture = gt
+	shade.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	shade.stretch_mode = TextureRect.STRETCH_SCALE
+	shade.size = Vector2(170, 180)
+	shade.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	title.add_child(shade)
+	var t := UIKit.label(title, "STILL LIFE", Vector2(18, 54), 20)
+	t.add_theme_color_override("font_color", Color(0.93, 0.89, 0.78))
+	var s := UIKit.label(title, "Harlow County.  December.", Vector2(20, 78))
+	s.add_theme_font_size_override("font_size", 7)
 	s.add_theme_color_override("font_color", UIKit.DIM)
 	_title_buttons = VBoxContainer.new()
-	_title_buttons.position = Vector2(132, 96)
-	_title_buttons.custom_minimum_size.x = 56
+	_title_buttons.position = Vector2(18, 100)
+	_title_buttons.custom_minimum_size.x = 80
 	_title_buttons.add_theme_constant_override("separation", 1)
 	title.add_child(_title_buttons)
 	UIKit.button(_title_buttons, "Continue", func(): _start(true)).name = "Continue"
@@ -100,25 +119,19 @@ func _build_title() -> void:
 			_start(false))
 	UIKit.button(_title_buttons, "Settings", func(): _open_settings("title"))
 	UIKit.button(_title_buttons, "Quit", func(): get_tree().quit())
-	for b in _title_buttons.get_children():
-		(b as Button).alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_confirm = VBoxContainer.new()
-	_confirm.position = Vector2(40, 92)
-	_confirm.custom_minimum_size.x = 240
+	_confirm.position = Vector2(16, 96)
+	_confirm.custom_minimum_size.x = 110
 	_confirm.add_theme_constant_override("separation", 1)
 	_confirm.visible = false
 	title.add_child(_confirm)
 	var q := Label.new()
-	q.text = "Start again from the gate? Your old save is\nwritten over the next time the game saves."
-	q.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	q.text = "Start again from the gate?\nYour old save is written\nover the next time you save."
+	q.add_theme_font_size_override("font_size", 7)
 	q.add_theme_color_override("font_color", UIKit.DIM)
 	_confirm.add_child(q)
 	UIKit.button(_confirm, "Start again", func(): _start(false))
 	UIKit.button(_confirm, "Back", _open_title)
-	for i in [1, 2]:
-		var b: Button = _confirm.get_child(i)
-		b.alignment = HORIZONTAL_ALIGNMENT_CENTER
-		b.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 
 
 func _start(from_save: bool) -> void:
@@ -129,39 +142,59 @@ func _start(from_save: bool) -> void:
 # ------------------------------------------------------------ pause
 
 func _build_pause() -> void:
+	# Casey's journal, open: what's been written so far on the left, what to
+	# do on the right
 	pause = Control.new()
-	pause.set_anchors_preset(Control.PRESET_FULL_RECT)
-	pause.theme = UIKit.dark()
+	pause.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	pause.theme = UIKit.journal()
 	pause.mouse_filter = Control.MOUSE_FILTER_STOP
 	pause.visible = false
 	add_child(pause)
-	UIKit.full_rect(pause, Color(0, 0, 0, 0.72))
-	var t := UIKit.label(pause, "PAUSED", Vector2(0, 40))
-	t.size = Vector2(320, 12)
-	t.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	t.add_theme_color_override("font_color", UIKit.DIM)
+	UIKit.full_rect(pause, Color(0, 0, 0, 0.6))
+	var pages := PaperArt.journal(pause)
+	_entries = Label.new()
+	_entries.position = Vector2(14, 6)
+	_entries.size = Vector2(122, 146)
+	_entries.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_entries.add_theme_font_size_override("font_size", 10)
+	_entries.add_theme_constant_override("line_spacing", -3)
+	_entries.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	pages[0].add_child(_entries)
 	_pause_buttons = VBoxContainer.new()
-	_pause_buttons.position = Vector2(110, 60)
-	_pause_buttons.custom_minimum_size.x = 100
-	_pause_buttons.add_theme_constant_override("separation", 1)
-	pause.add_child(_pause_buttons)
+	_pause_buttons.position = Vector2(20, 30)
+	_pause_buttons.custom_minimum_size.x = 104
+	_pause_buttons.add_theme_constant_override("separation", 2)
+	pages[1].add_child(_pause_buttons)
 	UIKit.button(_pause_buttons, "Carry on", resume)
-	UIKit.button(_pause_buttons, "Papers", func():
+	UIKit.button(_pause_buttons, "Papers I've found", func():
 		pause.visible = false
 		_from = "pause"
 		notes.open(_papers()))
 	UIKit.button(_pause_buttons, "Settings", func(): _open_settings("pause"))
-	_load_button = UIKit.button(_pause_buttons, "Go back to your last save", func():
+	_load_button = UIKit.button(_pause_buttons, "Go back to my last save", func():
 		get_tree().paused = false
 		pause.visible = false
 		game.load_game())
-	UIKit.button(_pause_buttons, "Quit to the title", func():
+	UIKit.button(_pause_buttons, "Back to the title", func():
 		get_tree().paused = false
 		get_tree().set_meta("show_menu", true)
 		get_tree().change_scene_to_file("res://boot.tscn"))
 	UIKit.button(_pause_buttons, "Quit the game", func(): get_tree().quit())
 	for b in _pause_buttons.get_children():
-		(b as Button).alignment = HORIZONTAL_ALIGNMENT_CENTER
+		b.add_theme_font_size_override("font_size", 12)
+
+
+## What's written in the journal so far (SavePoints.LINES, one per save).
+func _journal_text() -> String:
+	var sp = game.get("save_points") if game != null else null
+	if sp == null or not is_instance_valid(sp):
+		return ""
+	var out := []
+	for i in mini(int(sp.get("_lines")), SavePoints.LINES.size()):
+		out.append(SavePoints.LINES[i])
+	if out.is_empty():
+		return "Casey's journal. Half full, in her hand.\n\nNothing of mine in it yet."
+	return "\n\n".join(out)
 
 
 func can_pause() -> bool:
@@ -173,6 +206,7 @@ func open_pause() -> void:
 	get_tree().paused = true
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 	pause.visible = true
+	_entries.text = _journal_text()
 	_load_button.visible = SaveGame.exists()
 	_pause_buttons.get_child(0).grab_focus()
 
@@ -230,7 +264,8 @@ func _input(event: InputEvent) -> void:
 		resume()
 
 
-func _unhandled_input(event: InputEvent) -> void:
+## screen.gd: an event neither layer used (Esc pauses).
+func unhandled(event: InputEvent) -> void:
 	if event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_ESCAPE and can_pause():
 		get_viewport().set_input_as_handled()
 		open_pause()

@@ -11,6 +11,7 @@ const INK_DIM := Color(0.13, 0.11, 0.09, 0.55)
 
 static var _dark: Theme
 static var _paper: Theme
+static var _journal: Theme
 
 
 ## Menus on black (title, pause): cream words.
@@ -27,9 +28,26 @@ static func paper() -> Theme:
 	return _paper
 
 
-static func _make(text: Color, idle: Color, hot: Color, hot_bg: Color) -> Theme:
+## Written in Casey's journal: handwriting in blue-black ink; the one you're
+## on is pressed darker with a pencil line under it.
+static func journal() -> Theme:
+	if _journal == null:
+		_journal = _make(PaperArt.BLUE_INK, Color(0.16, 0.19, 0.38, 0.85), Color(0.05, 0.05, 0.14),
+			Color(0, 0, 0, 0.0), PaperArt.font("hand"), 11)
+	return _journal
+
+
+## Typed, cream on black (the title).
+static func typed() -> Theme:
+	var t := _make(CREAM, DIM, Color(1, 0.97, 0.88), Color(0.9, 0.86, 0.74, 0.08), PaperArt.font("typed"), 8)
+	return t
+
+
+static func _make(text: Color, idle: Color, hot: Color, hot_bg: Color, font: Font = null, font_size := 8) -> Theme:
 	var t := Theme.new()
-	t.default_font_size = 8
+	t.default_font_size = font_size
+	if font != null:
+		t.default_font = font
 	var empty := StyleBoxEmpty.new()
 	empty.content_margin_left = 2
 	empty.content_margin_right = 2
@@ -37,7 +55,7 @@ static func _make(text: Color, idle: Color, hot: Color, hot_bg: Color) -> Theme:
 	empty.content_margin_bottom = 1
 	var hot_box := StyleBoxFlat.new()
 	hot_box.bg_color = hot_bg
-	hot_box.border_color = Color(hot.r, hot.g, hot.b, 0.6)
+	hot_box.border_color = Color(hot.r, hot.g, hot.b, 0.6) if font == null or font_size < 10 else Color(0.3, 0.3, 0.3, 0.7)
 	hot_box.border_width_bottom = 1
 	hot_box.content_margin_left = 2
 	hot_box.content_margin_right = 2

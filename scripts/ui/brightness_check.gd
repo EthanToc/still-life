@@ -23,7 +23,7 @@ var _mark_r: Control
 
 func _ready() -> void:
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	theme = UIKit.dark()
+	theme = UIKit.typed()
 	mouse_filter = Control.MOUSE_FILTER_STOP
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	UIKit.full_rect(self, Color.BLACK)

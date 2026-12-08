@@ -11,15 +11,14 @@ var fade: ColorRect
 var card: ColorRect
 var card_title: Label
 var card_sub: Label
-var paper: ColorRect
-var paper_title: Label
-var paper_text: Label
-var paper_foot: Label
+var paper: PaperView          # the note you're reading, as the real thing (scripts/ui/paper_view.gd)
 var inv: ColorRect
+var inv_stage: ItemStage
 var inv_lines: Label
 var inv_desc: Label
 var inv_papers: Label
 var inv_foot: Label
+var chapter: Node             # the chapter this belongs to
 var archive: NotesArchive      # every paper found (J), scripts/ui/notes_archive.gd
 var photo: TextureRect
 var photo_frame: ColorRect
@@ -69,62 +68,77 @@ func _ready() -> void:
 	prompt.size = Vector2(320, 12)
 	prompt.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	prompt.modulate = Color(0.9, 0.86, 0.74)
+	prompt.add_theme_font_override("font", PaperArt.font("typed"))
 	message = _label(root, 8, Vector2(10, 136))
+	message.add_theme_font_override("font", PaperArt.font("typed"))
 	message.size = Vector2(300, 26)
 	message.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	message.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 
-	paper = ColorRect.new()
-	paper.color = Color(0.83, 0.79, 0.68)
-	paper.position = Vector2(36, 8)
-	paper.size = Vector2(248, 164)
+	paper = PaperView.new()
 	paper.visible = false
 	root.add_child(paper)
-	paper_title = _ink(paper, Vector2(10, 6), Vector2(228, 12))
-	paper_text = _ink(paper, Vector2(10, 20), Vector2(228, 130))
-	paper_text.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	paper_foot = _ink(paper, Vector2(10, 151), Vector2(228, 10))
-	paper_foot.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-	paper_foot.modulate = Color(1, 1, 1, 0.55)
 
+	# your pockets: the coat's dark lining spread out, the list on the left,
+	# the thing you've picked turning in your hand under the torch on the right
 	inv = ColorRect.new()
-	inv.color = Color(0.05, 0.045, 0.04, 0.92)
-	inv.position = Vector2(50, 8)
-	inv.size = Vector2(220, 158)
+	inv.color = Color(0, 0, 0, 0.55)
+	inv.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	inv.visible = false
 	root.add_child(inv)
-	var it := _label(inv, 8, Vector2(8, 4))
+	var lining := PaperArt.sheet(inv, "bond", Vector2(240, 156), Vector2(160, 90), -0.4, false, 21.0)
+	var lm: ShaderMaterial = lining.material
+	lm.set_shader_parameter("base", Color(0.13, 0.11, 0.1))
+	lm.set_shader_parameter("fibre", 3.0)
+	lm.set_shader_parameter("age", 0.2)
+	lm.set_shader_parameter("foxing", 0.0)
+	var typed := PaperArt.font("typed")
+	var it := _label(lining, 8, Vector2(10, 6))
 	it.text = "POCKETS"
+	it.add_theme_font_override("font", typed)
 	it.modulate = Color(0.85, 0.8, 0.65)
-	inv_papers = _label(inv, 8, Vector2(110, 4))
-	inv_papers.size = Vector2(102, 10)
+	inv_papers = _label(lining, 7, Vector2(120, 7))
+	inv_papers.size = Vector2(110, 10)
 	inv_papers.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	inv_papers.add_theme_font_override("font", typed)
 	inv_papers.modulate = Color(1, 1, 1, 0.5)
-	inv_lines = _label(inv, 8, Vector2(8, 17))
-	inv_lines.size = Vector2(204, 64)
+	inv_lines = _label(lining, 8, Vector2(10, 20))
+	inv_lines.size = Vector2(108, 76)
 	inv_lines.clip_text = true
-	var rule := ColorRect.new()
-	rule.color = Color(0.85, 0.8, 0.65, 0.25)
-	rule.position = Vector2(8, 83)
-	rule.size = Vector2(204, 1)
-	inv.add_child(rule)
+	inv_lines.add_theme_font_override("font", typed)
+	inv_lines.add_theme_constant_override("line_spacing", 1)
+	inv_stage = ItemStage.new()
+	inv_stage.position = Vector2(124, 16)
+	inv_stage.size = Vector2(108, 90)
+	lining.add_child(inv_stage)
 	# a line about the chosen thing
-	inv_desc = _label(inv, 8, Vector2(8, 86))
-	inv_desc.size = Vector2(204, 26)
+	inv_desc = _label(lining, 7, Vector2(126, 104))
+	inv_desc.size = Vector2(106, 28)
 	inv_desc.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	inv_desc.add_theme_font_override("font", typed)
 	inv_desc.modulate = Color(0.85, 0.8, 0.7)
 	# what you'd be thinking about now (Ch1Story.goal), so nobody is stuck
-	inv_goal = _label(inv, 8, Vector2(8, 114))
-	inv_goal.size = Vector2(204, 26)
+	inv_goal = _label(lining, 11, Vector2(10, 100))
+	inv_goal.size = Vector2(108, 36)
 	inv_goal.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	inv_goal.modulate = Color(0.85, 0.8, 0.65, 0.6)
-	inv_foot = _label(inv, 8, Vector2(8, 143))
+	inv_goal.add_theme_font_override("font", PaperArt.font("hand"))
+	inv_goal.add_theme_constant_override("line_spacing", -4)
+	inv_goal.modulate = Color(0.85, 0.8, 0.65, 0.75)
+	inv_foot = _label(lining, 6, Vector2(0, 142))
+	inv_foot.size = Vector2(240, 10)
+	inv_foot.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	inv_foot.add_theme_font_override("font", typed)
 	inv_foot.modulate = Color(1, 1, 1, 0.5)
+	for l in [it, inv_papers, inv_lines, inv_desc, inv_goal, inv_foot]:
+		l.add_theme_color_override("font_shadow_color", Color(0, 0, 0, 0.5))
+		l.add_theme_constant_override("shadow_offset_x", 0)
 
 	archive = NotesArchive.new()
+	archive.photo_for = func(id):
+		return chapter.photos[id].tex if chapter != null and chapter.photos.has(id) else null
 	add_child(archive)
 	archive.closed.connect(func():
-		var c := get_parent()
+		var c := chapter
 		if c != null and c.get("player") != null:
 			c.player.enabled = true)
 
@@ -191,10 +205,11 @@ func set_notice(text: String) -> void:
 	prompt.modulate = Color(0.75, 0.72, 0.64, 0.8)
 
 
-func read(title: String, text: String) -> void:
-	paper_title.text = title
-	paper_text.text = text
-	paper_foot.text = GameSettings.key_text("interact") + "  put it down"
+func read(title: String, text: String, id := "") -> void:
+	var tex: Texture2D = null
+	if chapter != null and chapter.get("photos") != null and chapter.photos.has(id):
+		tex = chapter.photos[id].tex
+	paper.show_note(id, title, text, GameSettings.key_text("interact") + "  put it down", tex)
 	paper.visible = true
 	reading = true
 	prompt.text = ""
@@ -215,21 +230,25 @@ func show_inventory(items: Array) -> void:
 func refresh_inventory(items: Array) -> void:
 	inv_goal.text = goal
 	var lines := []
-	# keep the chosen one in view: at most 6 lines
-	var first := clampi(inv_sel - 5, 0, maxi(items.size() - 6, 0))
-	for i in range(first, mini(first + 6, items.size())):
-		lines.append(("> " if i == inv_sel else "   ") + String(items[i].name))
+	# keep the chosen one in view: at most 7 lines
+	var first := clampi(inv_sel - 6, 0, maxi(items.size() - 7, 0))
+	for i in range(first, mini(first + 7, items.size())):
+		lines.append(("> " if i == inv_sel else "  ") + String(items[i].name))
 	if items.is_empty():
 		lines.append("   (nothing)")
 	inv_lines.text = "\n".join(lines)
-	var c := get_parent()
+	var c := chapter
 	var n: int = c.papers().size() if c != null and c.has_method("papers") else 0
 	inv_papers.text = ("%d paper%s  (%s)" % [n, "" if n == 1 else "s", GameSettings.key_text("notes")]) if n > 0 else ""
 	var use := GameSettings.key_text("interact")
 	var what := ""
 	var verb := ""
-	if not items.is_empty():
+	if items.is_empty():
+		inv_stage.show_item("")
+	else:
 		var it: Dictionary = items[clampi(inv_sel, 0, items.size() - 1)]
+		var tex: Texture2D = chapter.photos[it.id].tex if chapter != null and chapter.photos.has(it.id) else null
+		inv_stage.show_item(String(it.id), tex)
 		match String(it.kind):
 			"photo":
 				what = "A photograph. Hold it up and line it up with the room it was taken in."
