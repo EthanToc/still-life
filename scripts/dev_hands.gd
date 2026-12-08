@@ -88,6 +88,8 @@ func _run() -> void:
 		await _door()
 	if part == "glint":
 		await _glint()
+	if part == "tells":
+		await _tells()
 	if part.begins_with("puz"):
 		await _puzzles(part)
 	if part == "lean":
@@ -145,6 +147,36 @@ func _door() -> void:
 	await _walk(Vector3(0.3, 0, -1.8), 70)
 	print("walked to ", p.global_position)
 	await _frames(10)
+
+
+## The world tells on each puzzle object (Tells): a still of each.
+func _tells() -> void:
+	var y: float = Farm.CELLAR
+	var views := [
+		["brick", Vector3(4.3, y + 0.05, -14.7), Vector3(5.9, y + 1.25, -14.9)],
+		["brick_far", Vector3(3.2, y + 0.05, -14.0), Vector3(5.9, y + 0.9, -14.9)],
+		["bin", Vector3(4.8, 0.05, -21.0), Vector3(3.2, 0.0, -23.0)],
+		["bin_track", Vector3(1.0, 0.05, -23.9), Vector3(3.6, 0.0, -23.2)],
+		["nest_floor", Vector3(-1.2, 0.05, -23.2), Vector3(-1.4, 0.0, -25.3)],
+		["nest_up", Vector3(-1.4, 0.05, -23.6), Vector3(-1.5, 4.2, -25.5)],
+	]
+	for sw in Grabbable.all:
+		if sw is SmashWindow:
+			var inside: Vector3 = sw._centre - sw._normal * 1.4
+			views.append(["win_%d_%d" % [int(sw._centre.x), int(sw._centre.z)], Vector3(inside.x, 0.05, inside.z), sw._centre])
+			views.append(["win_%d_%d_b" % [int(sw._centre.x), int(sw._centre.z)], Vector3((sw._centre + sw._normal * 1.4).x, 0.05, (sw._centre + sw._normal * 1.4).z), sw._centre])
+	for v in views:
+		await _at(v[1], v[2])
+		await _frames(12)
+		h._physics_process(0.0)
+		c._find_focus()
+		print(v[0], ": '", c.ui.prompt.text, "'")
+		get_viewport().get_texture().get_image().save_png("/tmp/tells_%s.png" % v[0])
+		if v[0] == "bin_track":
+			c.info.feed_bin.visible = false
+			await _frames(3)
+			get_viewport().get_texture().get_image().save_png("/tmp/tells_bin_hidden.png")
+			c.info.feed_bin.visible = true
 
 
 ## No hands: walk into the shut front door and lean it open with your body.

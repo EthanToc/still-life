@@ -41,6 +41,19 @@ func _build() -> void:
 		var a := TAU * k / 7.0
 		var st := Props.box(nest, Vector3(0.3, 0.015, 0.015), Vector3(cos(a) * 0.16, 0.08, sin(a) * 0.16), dark)
 		st.rotation = Vector3(randf_range(-0.4, 0.4), -a + randf_range(-0.6, 0.6), randf_range(-0.3, 0.3))
+	# the tells, for anyone who looks down before they look up: white lime
+	# down the beam's face and splashed on the floor, twigs and straw dropped
+	# under it, a wisp hanging off the beam
+	var drop := floor_y + 0.02 - global_position.y   # on top of the barn's straw layer
+	Tells.splats(self, Vector3(0, drop, 0.1), 0.5, 14, 21)
+	Tells.crumbs(self, Vector3(0.1, drop, 0.2), 0.45, 10, twig, 22)
+	Tells.splats(self, Vector3(0.2, -0.005, 0.0), 0.12, 4, 23)
+	for k in 3:
+		var lime := Props.box(self, Vector3(0.025, randf_range(0.06, 0.14), 0.003), Vector3(-0.15 + k * 0.17, -0.1, 0.103), Tells.white())
+		lime.rotation.z = randf_range(-0.2, 0.2)
+	for k in 3:
+		var wisp := Props.box(nest, Vector3(0.012, 0.012, randf_range(0.18, 0.3)), Vector3(0.05 * k - 0.05, -0.02, 0.2), twig)
+		wisp.rotation = Vector3(-1.1 + k * 0.2, randf_range(-0.4, 0.4), 0)
 	# the glint on the rim: a little brass key
 	key_mesh = Props.box(nest, Vector3(0.06, 0.012, 0.022), Vector3(0.14, 0.15, 0.06), Props.mat("brass"))
 	key_mesh.rotation.y = 0.7

@@ -56,6 +56,8 @@ func hook_up() -> void:
 	if glass_body != null:
 		tag(glass_body)
 		glass_body.set_meta("hit", self)
+		glass_body.set_meta("notice", self)
+	_dress(best if best < 1.0 else 0.01)
 	for n in get_tree().root.find_children("Moonlight", "Node3D", true, false):
 		for m in n.get_children():
 			if m is MeshInstance3D and (m as Node3D).global_position.distance_to(_centre) < 0.05:
@@ -63,6 +65,35 @@ func hook_up() -> void:
 					pane = m
 				else:
 					_bars.append(m)
+
+
+## The tell: these panes are already cracked (a spider of cracks off one
+## corner, a strip of old tape across it) and the putty has fallen out, so
+## they read as the weak ones before you've tried them.
+var _cracks: Node3D
+
+
+func _dress(thick: float) -> void:
+	_cracks = Node3D.new()
+	add_child(_cracks)
+	var along := Vector3.RIGHT if win.axis == "x" else Vector3.BACK
+	var wid: float = win.b - win.a
+	var hgt: float = win.y1 - win.y0
+	var hit := _centre + along * wid * 0.2 - Vector3.UP * hgt * 0.18
+	for side in [-1.0, 1.0]:
+		var face: Vector3 = _normal * side * (thick * 0.5 + 0.004)
+		Tells.glass_cracks(_cracks, hit + face, _normal * side, minf(wid, hgt) * 0.45, 8, 40)
+		var tape := Props.box(_cracks, Vector3(0.05, minf(hgt, 0.5) * 0.7, 0.002), Vector3.ZERO, Props.mat("card"))
+		tape.global_position = hit + face * 1.4 + along * 0.05
+		tape.global_rotation = Vector3(0, 0 if win.axis == "x" else PI * 0.5, 0.5)
+	# bare frame where the putty's gone: pale wood along the bottom edge
+	var strip := Props.box(_cracks, Vector3(wid * 0.8, 0.02, thick + 0.03), Vector3.ZERO, Tells.pale())
+	strip.global_position = _centre - Vector3.UP * (hgt * 0.5 - 0.012)
+	strip.global_rotation.y = 0.0 if win.axis == "x" else PI * 0.5
+
+
+func notice() -> String:
+	return "" if broken else "The glass is cracked, and loose in its frame."
 
 
 func save_state() -> Dictionary:
@@ -109,6 +140,8 @@ func hit_by(_thing: Node, speed: float) -> void:
 
 func _break(fresh: bool) -> void:
 	broken = true
+	if _cracks != null:
+		_cracks.visible = false
 	if pane != null:
 		pane.visible = false
 	if glass_body != null:

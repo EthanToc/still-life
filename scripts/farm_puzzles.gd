@@ -46,6 +46,11 @@ static func _feed_bin(c: Node, world: Node3D, info: Dictionary) -> void:
 	bin.speed = 0.22            # full of feed: inch by inch
 	bin.loud = 1.6              # steel on boards: it carries across the yard
 	bin.t = 1.0
+	# (the barn floor's straw layer tops out at 0.02)
+	# the tell: it's been dragged before. Pale scrapes in the boards along
+	# its track, and spilled feed where it sits now
+	Tells.scrapes(world, Vector3(1.9, 0, -23.0), Vector3(4.2, 0, -23.0), 0.02, [-0.36, -0.3, 0.3, 0.37], 11)
+	Tells.crumbs(world, Vector3(2.4, 0.02, -22.45), 0.4, 18, Props.mat("hay"), 12)
 	bin.global_position = bin.b
 	info["feed_bin"] = bin
 
@@ -54,6 +59,11 @@ static func _brick(c: Node, world: Node3D) -> void:
 	var y: float = Farm.CELLAR
 	var face := Vector3(6.0 - Farm.T * 0.5, y + 1.25, -14.9)
 	var lb := LooseBrick.make(world, face, Vector3(-1, 0, 0))
+	# grit under it where someone has worked it before (Casey), and a pale
+	# scratch either side where the edge of a knife went in
+	Tells.crumbs(world, Vector3(face.x - 0.16, y, -14.9), 0.14, 14)
+	for dz in [-0.13, 0.13]:
+		Props.box(world, Vector3(0.004, 0.06, 0.012), Vector3(face.x - 0.014, y + 1.25, -14.9 + dz), Tells.crumb())
 	lb.behind = func() -> Node3D:
 		var p := Pickup.make(null, "a folded note", Vector3(0.09, 0.012, 0.06), Props.mat("paper"), func(): c._take("casey_brick"))
 		return p

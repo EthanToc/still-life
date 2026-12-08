@@ -50,8 +50,8 @@ func _build() -> void:
 	# the dark behind it (only shows once it's out)
 	hole = Props.box(self, Vector3(SIZE.x - 0.01, SIZE.y - 0.01, 0.005), Vector3(0, 0, -0.011), Props.mat("black"))
 	hole.visible = false
-	brick = Props.box(self, SIZE, Vector3(0, 0, -0.03 + SIZE.z * 0.5 - 0.02), bm)
-	brick.position.z = -0.03
+	brick = Props.box(self, SIZE, Vector3(0, 0, -0.03 + SIZE.z * 0.5 - 0.02), Tells.mat("brick_odd", Color(0.74, 0.52, 0.32), Color(0.64, 0.44, 0.27), 3))
+	brick.position.z = -0.045
 	_body = StaticBody3D.new()
 	_body.collision_layer = LAYER_GRAB
 	_body.collision_mask = 0
@@ -116,7 +116,7 @@ func _work(px: float, loud: float) -> void:
 
 
 func _show() -> void:
-	brick.position.z = -0.03 - clampf(progress, 0.0, 1.0) * 0.07
+	brick.position.z = -0.045 - clampf(progress, 0.0, 1.0) * 0.06
 	brick.position.x = sin(progress * 60.0) * 0.006
 
 
