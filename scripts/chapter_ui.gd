@@ -4,6 +4,8 @@ extends CanvasLayer
 ## card, the paper reader, the inventory and a held-up photograph.
 
 var prompt: Label
+var inv_goal: Label
+var goal := ""
 var message: Label
 var fade: ColorRect
 var card: ColorRect
@@ -87,8 +89,8 @@ func _ready() -> void:
 
 	inv = ColorRect.new()
 	inv.color = Color(0.05, 0.045, 0.04, 0.92)
-	inv.position = Vector2(50, 18)
-	inv.size = Vector2(220, 144)
+	inv.position = Vector2(50, 8)
+	inv.size = Vector2(220, 158)
 	inv.visible = false
 	root.add_child(inv)
 	var it := _label(inv, 8, Vector2(8, 4))
@@ -99,18 +101,24 @@ func _ready() -> void:
 	inv_papers.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	inv_papers.modulate = Color(1, 1, 1, 0.5)
 	inv_lines = _label(inv, 8, Vector2(8, 17))
-	inv_lines.size = Vector2(204, 80)
+	inv_lines.size = Vector2(204, 64)
 	inv_lines.clip_text = true
 	var rule := ColorRect.new()
 	rule.color = Color(0.85, 0.8, 0.65, 0.25)
-	rule.position = Vector2(8, 99)
+	rule.position = Vector2(8, 83)
 	rule.size = Vector2(204, 1)
 	inv.add_child(rule)
-	inv_desc = _label(inv, 8, Vector2(8, 102))
-	inv_desc.size = Vector2(204, 28)
+	# a line about the chosen thing
+	inv_desc = _label(inv, 8, Vector2(8, 86))
+	inv_desc.size = Vector2(204, 26)
 	inv_desc.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	inv_desc.modulate = Color(0.85, 0.8, 0.7)
-	inv_foot = _label(inv, 8, Vector2(8, 131))
+	# what you'd be thinking about now (Ch1Story.goal), so nobody is stuck
+	inv_goal = _label(inv, 8, Vector2(8, 114))
+	inv_goal.size = Vector2(204, 26)
+	inv_goal.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	inv_goal.modulate = Color(0.85, 0.8, 0.65, 0.6)
+	inv_foot = _label(inv, 8, Vector2(8, 143))
 	inv_foot.modulate = Color(1, 1, 1, 0.5)
 
 	archive = NotesArchive.new()
@@ -198,10 +206,11 @@ func show_inventory(items: Array) -> void:
 
 
 func refresh_inventory(items: Array) -> void:
+	inv_goal.text = goal
 	var lines := []
-	# keep the chosen one in view: at most 8 lines
-	var first := clampi(inv_sel - 7, 0, maxi(items.size() - 8, 0))
-	for i in range(first, mini(first + 8, items.size())):
+	# keep the chosen one in view: at most 6 lines
+	var first := clampi(inv_sel - 5, 0, maxi(items.size() - 6, 0))
+	for i in range(first, mini(first + 6, items.size())):
 		lines.append(("> " if i == inv_sel else "   ") + String(items[i].name))
 	if items.is_empty():
 		lines.append("   (nothing)")

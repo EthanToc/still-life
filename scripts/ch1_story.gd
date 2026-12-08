@@ -1,0 +1,829 @@
+class_name Ch1Story
+extends Node
+## Chapter 1's story beats and the whole puzzle chain, from the dead gate to
+## the steel door. Added by chapter.gd; chapter._use / _take ask this first
+## (`use(id)` / `take(id)` return true when they handled it). Everything it
+## remembers lives in chapter.flags, so it saves with the chapter; restore()
+## puts the world back on load.
+##
+## The chain (milestone 2 of the build plan):
+##   power dies at the bureau  ->  the dead phone rings: ticking down the line
+##   crank (kitchen drawer) -> wind the hall clock -> chime, the cellar key
+##     drops out, and the lamp in the hall unfolds behind you (the reveal)
+##   the cellar shows four problems:
+##     generator dry        -> barn: winch the loft ladder down (loud), fuel can
+##     spark plug gone      -> garage: the drill hangs in the saw's outline on
+##                             the pegboard; the drawer painted with a drill
+##     fifth switch handle  -> greenhouse: line up Casey's Polaroid (from her
+##                             desk), one big pot has moved, her tin is under it
+##     labels lie           -> attic: Walt's trunk, wheels set to 1966's counts
+##                             (likeness album); his real wiring map, and a
+##                             carbon from 1958 nobody was meant to keep
+##   generator on (three loud pulls) -> house lights back, gate still dead
+##   panel: the genny carries two circuits and the fifth, and the fifth needs
+##     the cellar live -> steel door opens -> Casey's last Polaroid -> descend
+##
+## Doubt beats before the reveal: a second coat rack in the hall, an eighth
+## dining chair, a second tall lamp by the hall door (that's it), the landing
+## chair (chapter.gd), Casey's notebook and the 1987 sitter's letter.
+
+const NOTES := {
+	"casey_notes": ["Casey's notebook, loose pages",
+		"Day 2. The tall lamp was by the hall door this morning. I didn't move it. Mrs P says there's only ever been the one.\n\nDay 4. Taking a photo of every room so I can check them. Don't laugh.\n\nDay 6. Seven chairs again. The man from the Trust rang. He wants Walt's papers and the thing off the panel. He said she can't know.\n\nDay 7. The furniture keeps changing. Not much. Enough. Put the thing where nobody would look. Photographed the greenhouse so I'll know if anyone's been at it."],
+	"sitter_1987": ["A letter, never sent",
+		"To whoever sits next winter,\n\nthere's a coat rack in the hall that isn't on her inventory. I asked her. She said there's always been one.\n\nThere hasn't. I've been here three weeks and I hang my coat on the newel post because it wasn't there.\n\nCount the chairs like she says. Don't sit down if it's wrong.\n\n- M., Jan '87"],
+	"album_1966": ["Likeness album, 1966",
+		"Orla's captions, one under each photograph:\n\nDining room. The table and its six.\nHall. Clock, bureau. No stand yet, Walt hangs his coat on the post.\nSitting room. Sofa, the standard lamp, both armchairs, the fern.\nKitchen. As it was.\n\nInside the back cover, in pencil: \"From here on, one every year. They want them by the 1st.\""],
+	"wiring": ["Walt's wiring map, folded in four",
+		"HOUSE PANEL. The labels on it are WRONG. I changed them myself after the man from the Trust came round, so no one throws the fifth by mistake.\n\n1 = UPSTAIRS\n2 = CELLAR\n3 = YARD\n4 = DOWNSTAIRS\n5 = THEIRS\n\nThe genny carries TWO and the fifth. No more.\nThe fifth won't hold unless the cellar's live. Their door lock runs off it.\n\n- W.P."],
+	"carbon": ["A carbon copy, typed, under the map",
+		"HARLOW FIELD STATION. 14 May 1958.\nConcealment trials, series C. Subject 4.\n\nFurnished room (parlour, 11 items). Observers admitted 0900, told the room held one subject.\nIdentified by observers: 0 of 6.\nInventory at 0930 counts 12 items.\n\nSubject does not imitate items it has not been shown. Subject does not take the form of items much smaller than itself.\n\nRecommend each room be photographed daily from a fixed mark, so the count can be checked against the likeness.\n\nSeries A and B disposed of. Subject 4 retained."],
+	"casey_tin": ["Casey's tin",
+		"A flat tobacco tin, buried a hand deep where the pot stood. Inside, wrapped in a rag: a black bakelite switch handle.\n\nScratched inside the lid, in Casey's capitals:\nNOT YET. - C"],
+}
+
+## The breaker panel. Each switch's label, as rewritten on the panel, and the
+## circuit it really feeds (Walt's map).
+const LABELS := ["CELLAR", "YARD", "DOWNSTAIRS", "UPSTAIRS"]
+const REAL := ["upstairs", "cellar", "yard", "ground"]
+const CODE := [6, 0, 1, 2]   # 1966: six chairs, no stand, one lamp, two armchairs
+const WHEELS := ["CHAIRS", "STANDS", "LAMPS", "ARMCHAIRS"]
+
+var c: Node
+var info: Dictionary
+var world: Node3D
+var f: Dictionary:
+	get: return c.flags
+
+var _ring: AudioStreamPlayer3D
+var _gen: AudioStreamPlayer3D
+var _ring_t := -1.0       # seconds until the phone rings (counting down), -1 not yet
+var _ringing := 0.0       # seconds it has been ringing
+var _down_t := 0.0        # seconds back on the ground floor after the power cut
+var _panel: ColorRect     # the breaker panel / trunk wheels, close up
+var _panel_text: Label
+var _mode := ""           # "panel", "trunk" while one is up close
+var _ladder: Node3D
+var _fuel_box: Node3D
+var _moved_plant: Node3D
+var _ghost_plant: Node3D
+var _tin: Node3D
+var _rack2: Node3D
+var _chair8: Node3D
+var _steel: Node3D
+var _last_photo: Node3D
+var reveal: Node          # Ch1Reveal while the lamp in the hall is there
+var _since_lamp := 0.0
+var _doubt_t := 0.0
+var _cut_t := 0.0
+
+
+func setup(chapter: Node) -> void:
+	c = chapter
+	info = c.info
+	world = c.world
+	_build()
+
+
+# ------------------------------------------------------------ building
+
+func _build() -> void:
+	var m := func(n: String): return Props.mat(n)
+	# the phone rings from the hall table; the generator runs in the cellar
+	_ring = AudioStreamPlayer3D.new()
+	_ring.unit_size = 5.0
+	_ring.stream = c.snd.ring
+	add_child(_ring)
+	_ring.global_position = Vector3(0.8, 0.9, -10.0)
+	_gen = AudioStreamPlayer3D.new()
+	_gen.unit_size = 4.0
+	_gen.stream = _engine()
+	add_child(_gen)
+	_gen.global_position = Vector3(2.0, Farm.CELLAR + 0.6, -10.6)
+	# --- cellar: the panel is close up now (one switch at a time is too
+	# fiddly to aim at), the steel door is something that can open
+	_drop("breaker")
+	_inter("panel", Vector3(4.4, Farm.CELLAR + 1.5, -11.6), "The breaker panel")
+	_steel = _node_at(Vector3(2.4, Farm.CELLAR + 1.1, -0.13))
+	# --- Casey's room: her desk, the greenhouse Polaroid and her notebook
+	var up: float = Farm.UP
+	Props.box(world, Vector3(0.1, 0.005, 0.12), Vector3(-2.7, up + 0.753, -0.5), m.call("white"), Vector3(0, 0.3, 0))
+	Props.box(world, Vector3(0.2, 0.02, 0.26), Vector3(-3.3, up + 0.76, -0.45), m.call("card"), Vector3(0, -0.15, 0))
+	_inter("casey_desk", Vector3(-3.0, up + 0.85, -0.5), "Casey's desk")
+	# --- sewing room: the letter from the winter of '87
+	Props.box(world, Vector3(0.21, 0.004, 0.28), Vector3(4.3, up + 0.752, -0.55), m.call("paper"), Vector3(0, 0.4, 0))
+	_inter("sitter_letter", Vector3(4.3, up + 0.85, -0.6), "A letter on the sewing table")
+	# --- barn: the loft ladder, hauled up on its winch; the fuel can up there
+	_drop("winch")
+	_inter("winch", Vector3(2.0, 0.8, -27.4), "The winch")
+	_ladder = Node3D.new()
+	world.add_child(_ladder)
+	for x in [-0.22, 0.22]:
+		Props.box(_ladder, Vector3(0.06, 3.3, 0.06), Vector3(x, 1.65, 0), m.call("wood"))
+	for k in 10:
+		Props.box(_ladder, Vector3(0.44, 0.04, 0.05), Vector3(0, 0.25 + k * 0.32, 0), m.call("wood"))
+	_ladder.position = Vector3(2.9, 2.75, -27.85)
+	_fuel_box = _node_at(Vector3(3.5, 3.3, -29.0))
+	# --- garage: paint each drawer with its tool, the plug in the drill's
+	if info.has("garage_drawers"):
+		var tools := ["a saw", "a hand drill", "a wrench", "a plane"]
+		var gd: Array = info.garage_drawers
+		for i in gd.size():
+			gd[i].label = "the drawer painted with " + tools[i]
+			_outline(gd[i], i)
+		FarmHands._thing(c, gd[1], Vector3(0.0, 0, -0.2), "a spark plug", Vector3(0.03, 0.08, 0.0), "steel", "spark_plug", "cyl")
+	# --- greenhouse: one of the big pots has been moved since Casey's photo.
+	# In the photo it stands by the bench; now it's out in the row.
+	_moved_plant = _prop_near("plant", Vector3(-10.5, 0, -6.0))
+	_ghost_plant = Props.build("plant")
+	world.add_child(_ghost_plant)
+	_ghost_plant.position = Vector3(-11.6, 0, -9.2)
+	_ghost_plant.visible = false
+	for k in _ghost_plant.get_children():
+		if k is CollisionObject3D:
+			k.queue_free()
+	_tin = Props.cyl(world, 0.34, 0.36, 0.015, Vector3(-11.6, 0.012, -9.2), m.call("black"), 14)  # the dry ring the pot left
+	_inter("gh_ring", Vector3(-11.6, 0.3, -9.2), "A ring in the soil", 1.7)
+	# --- attic: the trunk's wheels
+	_drop("trunk")
+	_drop("albums")
+	_inter("trunk", Vector3(2.0, Farm.ATTIC + 0.6, -9.6), "Walt's trunk")
+	_inter("albums", Vector3(-2.0, Farm.ATTIC + 1.0, -11.3), "Likeness albums")
+	# --- doubt: the second coat rack and the eighth chair wait out of the way
+	_rack2 = Props.build("coat_rack")
+	world.add_child(_rack2)
+	_rack2.position = Vector3(0.88, 0, -8.3)
+	_set_there(_rack2, false)
+	_chair8 = _chair(Vector3(-2.0, 0, -1.2), -2.3)
+	_set_there(_chair8, false)
+	# --- the steel door: opening it shows the top of the stairs down, and
+	# Casey's last Polaroid on the first step
+	_last_photo = Props.box(world, Vector3(0.1, 0.005, 0.12), Vector3(2.4, Farm.CELLAR + 0.02, 0.35), m.call("white"), Vector3(0, 0.5, 0))
+	_last_photo.visible = false
+	_drop("steel_door")
+	_inter("steel_door", Vector3(2.4, Farm.CELLAR + 1.2, -0.4), "A steel door")
+	_panel_ui()
+
+
+func _inter(id: String, pos: Vector3, prompt: String, r := 1.8) -> void:
+	info.inter.append({"id": id, "pos": pos, "r": r, "prompt": prompt})
+
+
+func _drop(id: String) -> void:
+	info.inter = info.inter.filter(func(it): return it.id != id)
+
+
+## The farm's greybox piece at `pos` (it never kept a name for it).
+func _node_at(pos: Vector3) -> Node3D:
+	for n in world.get_children():
+		if n is Node3D and (n as Node3D).global_position.distance_to(pos) < 0.05:
+			return n
+	return null
+
+
+func _prop_near(kind: String, pos: Vector3) -> Node3D:
+	for n in world.get_children():
+		if n is Node3D and n.get_meta("prop", "") == kind and (n as Node3D).global_position.distance_to(pos) < 0.3:
+			return n
+	return null
+
+
+func _chair(p: Vector3, yaw: float) -> Node3D:
+	var n := Node3D.new()
+	world.add_child(n)
+	n.position = p
+	n.rotation.y = yaw
+	var w: Material = Props.mat("wood")
+	Props.box(n, Vector3(0.42, 0.05, 0.42), Vector3(0, 0.45, 0), w)
+	Props.box(n, Vector3(0.42, 0.5, 0.05), Vector3(0, 0.72, -0.19), w)
+	for lx in [-0.18, 0.18]:
+		for lz in [-0.18, 0.18]:
+			Props.box(n, Vector3(0.04, 0.45, 0.04), Vector3(lx, 0.225, lz), w)
+	Props.collider(n, Vector3(0.44, 0.9, 0.44), Vector3(0, 0.45, 0))
+	return n
+
+
+## Show or hide a piece of furniture, collision and all.
+func _set_there(n: Node3D, on: bool) -> void:
+	n.visible = on
+	var stack: Array = [n]
+	while not stack.is_empty():
+		var k: Node = stack.pop_back()
+		if k is CollisionObject3D:
+			(k as CollisionObject3D).process_mode = Node.PROCESS_MODE_INHERIT if on else Node.PROCESS_MODE_DISABLED
+			for s in k.get_children():
+				if s is CollisionShape3D:
+					(s as CollisionShape3D).disabled = not on
+		stack.append_array(k.get_children())
+
+
+## A tool's painted outline on a drawer front (white paint, roughly the shape).
+func _outline(d: Node3D, i: int) -> void:
+	var paint: Material = Props.mat("white")
+	var holder := Node3D.new()
+	d.add_child(holder)
+	# the drawer's front faces -x; its local front is at -z (PhysDrawer)
+	holder.position = Vector3(0, 0, 0.012)
+	match i:
+		0:  # saw: a long blade and a handle
+			Props.box(holder, Vector3(0.36, 0.06, 0.004), Vector3(0.05, 0, 0), paint, Vector3(0, 0, 0.12))
+			Props.box(holder, Vector3(0.1, 0.09, 0.004), Vector3(-0.18, -0.02, 0), paint)
+		1:  # hand drill: a crank wheel and a long shank
+			Props.cyl(holder, 0.05, 0.05, 0.004, Vector3(0.0, 0.02, 0), paint, 12).rotation.x = PI * 0.5
+			Props.box(holder, Vector3(0.3, 0.025, 0.004), Vector3(0.0, -0.02, 0), paint)
+		2:  # wrench
+			Props.box(holder, Vector3(0.3, 0.035, 0.004), Vector3(0, 0, 0), paint, Vector3(0, 0, 0.3))
+			Props.cyl(holder, 0.045, 0.045, 0.004, Vector3(0.15, 0.045, 0), paint, 8).rotation.x = PI * 0.5
+		3:  # plane: a block with a knob
+			Props.box(holder, Vector3(0.26, 0.07, 0.004), Vector3(0, -0.01, 0), paint)
+			Props.cyl(holder, 0.025, 0.025, 0.004, Vector3(-0.08, 0.05, 0), paint, 8).rotation.x = PI * 0.5
+
+
+## Photographs this file adds to the chapter's bake.
+func shots() -> Array:
+	return [
+		{"id": "polaroid_gh", "caption": "\"Greenhouse. Day 7.\"", "eye": Vector3(-8.0, 1.5, -7.6),
+			"look": Vector3(-12.5, 0.6, -8.0), "hide": [_moved_plant] if _moved_plant else [], "show": [_ghost_plant], "sepia": false,
+			"daylight": Vector3(-12.0, 3.2, -6.5)},
+		{"id": "polaroid_last", "caption": "(nothing written)", "eye": Vector3(-1.9, 0.75, -1.3),
+			"look": Vector3(-3.6, 0.6, -3.0), "hide": [], "show": [], "sepia": false},
+	]
+
+
+# ------------------------------------------------------------ the loop
+
+func _process(delta: float) -> void:
+	if c == null or c.player == null:
+		return
+	var p: Vector3 = c.player.global_position
+	_tick_phone(delta, p)
+	_tick_doubt(delta, p)
+	# Casey's greenhouse Polaroid, held up from where she stood: the pot
+	if c.ui.holding == "polaroid_gh" and not f.get("lined_up_gh", false):
+		if c.player.camera.global_position.distance_to(c.photos.polaroid_gh.eye) < 0.9:
+			f.lined_up_gh = true
+			c.ui.say("Lined up, it's the same room. Except the big pot by the bench: in the photo it stands on the bare ring in the soil.", 6.0)
+
+
+func _ground(p: Vector3) -> bool:
+	return p.y > -0.5 and p.y < 2.0 and p.x > -6.0 and p.x < 6.0 and p.z > -17.2 and p.z < 0.0
+
+
+## The phone: dead since the power went, it rings once you're back
+## downstairs. Answered, it's only ticking, and the receiver stays off the
+## hook ticking until the clock's wound; then the ticking stops mid-tick and
+## the line gives the off-hook tone.
+func _tick_phone(delta: float, p: Vector3) -> void:
+	if not f.get("power_cut", false) or f.get("phone_answered", false):
+		return
+	if _ring_t < 0.0:
+		# wait until you've been somewhere else and come back down
+		if _ground(p):
+			_down_t += delta
+		if (f.get("went_up", false) and _down_t > 4.0) or _down_t > 75.0:
+			_ring_t = 1.5
+		if p.y > 2.0:
+			f.went_up = true
+		return
+	if not _ring.playing:
+		_ring_t -= delta
+		if _ring_t <= 0.0:
+			_ring.play()
+			_ringing = 0.0
+			if not f.get("rang", false):
+				f.rang = true
+				c.ui.say("The telephone is ringing. The line was dead.", 4.0)
+		return
+	_ringing += delta
+	if _ringing > 30.0:
+		_ring.stop()
+		_ring_t = 40.0
+
+
+func _tick_doubt(delta: float, p: Vector3) -> void:
+	_doubt_t += delta
+	var room: String = c._room_id()
+	# a second coat rack in the hall: a few minutes in, while you're not in
+	# the hall to see it arrive
+	if not f.get("rack2", false) and f.get("gate_closed", false) and _doubt_t > 150.0 and room != "hall" and room != "":
+		f.rack2 = true
+		_set_there(_rack2, true)
+	# the eighth chair: after the power cut, while you're out of the room
+	if not f.get("chair8", false) and f.get("power_cut", false) and room != "dining" and not f.get("reveal_done", false):
+		f.chair8 = true
+		_set_there(_chair8, true)
+	# ... and gone again once it has shown itself
+	if f.get("chair8", false) and f.get("reveal_done", false) and not f.get("chair8_gone", false) and room != "dining":
+		f.chair8_gone = true
+		_set_there(_chair8, false)
+	# the second tall lamp, by the living room door: once you've gone up
+	# after the power cut. That's it.
+	if f.get("power_cut", false):
+		_cut_t += delta
+	if not f.get("lamp_placed", false) and f.get("power_cut", false) and (p.y > 2.0 or (_cut_t > 100.0 and room != "hall")):
+		f.lamp_placed = true
+		_place_lamp()
+	if reveal != null and not f.get("reveal_done", false):
+		_since_lamp += delta
+		# no chime yet: it doesn't wait for ever. Once you've passed it a few
+		# times it goes when you turn your back on it in the hall.
+		if _since_lamp > (90.0 if f.get("wound", false) else 240.0) and room == "hall" and not reveal.started():
+			var to: Vector3 = reveal.body.global_position - p
+			if to.length() < 6.0 and c.player.forward().dot(to.normalized()) < -0.3:
+				reveal.start()
+
+
+func _place_lamp() -> void:
+	var r = load("res://scripts/ch1_reveal.gd").new()
+	add_child(r)
+	r.setup(c, Vector3(-0.82, 0.0, -3.95))
+	r.done.connect(func(): f.reveal_done = true; reveal = null)
+	reveal = r
+
+
+# ------------------------------------------------------------ using things
+
+## Chapter._use asks this first; true when it was ours.
+func use(id: String) -> bool:
+	var cut: bool = f.get("power_cut", false)
+	match id:
+		"phone":
+			if _ring.playing:
+				_ring.stop()
+				f.phone_answered = true
+				c._play(c.snd.tick, -4.0)
+				c.ui.say("You lift the receiver. No voice. Only ticking, slow and close, as if someone's holding a clock to the mouthpiece.", 6.0)
+				c.player.made_sound.emit(c.player.global_position, 4.0, "voice")
+			elif f.get("phone_answered", false):
+				if f.get("wound", false):
+					c._play(c.snd.dial, -10.0)
+					c.ui.say("The receiver's still off the hook. The ticking's stopped. Only the tone now, doot, doot.", 4.5)
+				else:
+					c._play(c.snd.tick, -6.0)
+					c.ui.say("Still ticking down the line. Out in the hall, the clock is silent.", 4.0)
+			elif cut:
+				c.ui.say("Dead. Not even a hum.")
+			else:
+				c._play(c.snd.dial, -8.0)
+				c.ui.say("A dial tone. You don't know who you'd call.")
+			return true
+		"clock":
+			if c.has("crank") and not f.get("wound", false):
+				f.wound = true
+				c._play(c.snd.ring, 4.0, Vector3(-0.8, 1.5, -1.2))
+				c.player.made_sound.emit(Vector3(-0.8, 1.5, -1.2), 30.0, "bang")
+				c.ui.say("You wind it. It strikes, far too loud. Something drops inside the case: a key.", 5.0)
+				c._give("cellar_key", "Cellar key", "item", "A heavy key, newer than the house.")
+				if reveal != null and not reveal.started():
+					reveal.start(0.6)
+			elif f.get("wound", false):
+				c.ui.say("Ticking now. Ten past two, it says. It isn't.")
+			elif f.get("phone_answered", false):
+				c.ui.say("Stopped at ten past two. Silent. The winding crank isn't in the case; she'd keep it somewhere handy.", 4.5)
+			else:
+				c.ui.say("Stopped at ten past two. The winding crank isn't in the case.")
+			return true
+		"chairs":
+			f.counted = f.get("counted", 0) + 1
+			var n := 8 if (f.get("chair8", false) and not f.get("chair8_gone", false)) else 7
+			if n == 8:
+				c.ui.say("You count them. Eight. You count again. Eight. One is pulled out, as if someone got up.", 4.5)
+			elif f.get("chair8_gone", false):
+				c.ui.say("Seven. You count twice. Seven.")
+			else:
+				c.ui.say("You count them. Seven." if f.counted == 1 else "Seven. You count again. Seven.")
+			return true
+		"casey_desk":
+			if not c.has("polaroid_gh"):
+				c._give("polaroid_gh", "Casey's Polaroid: the greenhouse", "photo")
+				c._give("casey_notes", "Casey's notebook pages", "note")
+				f.after_read = func(): c.ui.say("Tucked in the pages, a Polaroid of the greenhouse. Tab to hold it up.", 4.0)
+				c._read("casey_notes")
+			else:
+				c._read("casey_notes")
+			return true
+		"sitter_letter":
+			c._give("sitter_1987", "Letter, Jan '87", "note")
+			c._read("sitter_1987")
+			return true
+		"winch":
+			if f.get("ladder_down", false):
+				c.ui.say("The ladder's down. The winch handle hangs loose.")
+			else:
+				_lower_ladder()
+			return true
+		"loft_ladder":
+			c.ui.say("You climb into the loft. Hay dust, and the smell of petrol.", 3.0)
+			c._fade_to(Vector3(2.6, 3.05, -28.7))
+			return true
+		"loft_down":
+			c._fade_to(Vector3(2.6, 0.05, -27.0))
+			return true
+		"fuel_can":
+			c._give("fuel_can", "Fuel can", "item", "A heavy can of petrol, sloshing.")
+			f.fuel_taken = true
+			_drop("fuel_can")
+			if _fuel_box:
+				_fuel_box.visible = false
+			c.ui.say("A jerry can, heavy, sloshing. Enough for the generator.", 3.5)
+			return true
+		"pegboard":
+			if not c.has("bolt_cutters"):
+				c._give("bolt_cutters", "Bolt cutters", "item", "Long-handled bolt cutters off Walt's pegboard.")
+				f.rain_due = true   # by the time you're back out, it's pouring (rain.gd)
+				c.ui.say("Every tool hangs in its own painted outline. Except the hand drill: it's hung in the saw's. You lift the bolt cutters off theirs.", 6.0)
+			else:
+				c.ui.say("Every tool in its painted outline. The hand drill hangs in the saw's, and the drill's own outline isn't on the board at all.", 6.0)
+			f.saw_pegboard = true
+			return true
+		"gh_ring":
+			if f.get("tin", false):
+				c.ui.say("The hole where Casey's tin was.")
+			elif c.has("polaroid_gh") and (f.get("lined_up_gh", false) or c.ui.holding == "polaroid_gh"):
+				f.tin = true
+				c._give("breaker_handle", "Switch handle (Casey's tin)", "item", "A black bakelite switch handle.")
+				c._give("casey_tin", "Casey's tin", "note")
+				c._read("casey_tin")
+			else:
+				c.ui.say("A dry ring in the soil, the size of a big pot's base. Nothing stands on it.", 3.5)
+			return true
+		"albums":
+			c._give("album_1966", "Likeness album, 1966", "note")
+			c.ui.say("Likeness albums, one for every year from 1966. You take down the first.", 3.0)
+			f.after_read = null
+			c._read("album_1966")
+			return true
+		"trunk":
+			if f.get("trunk_open", false):
+				c._give("wiring", "Walt's wiring map", "note")
+				c._give("carbon", "Carbon copy, 1958", "note")
+				f.after_read = func(): c._read("carbon")
+				c._read("wiring")
+			else:
+				_open_mode("trunk")
+			return true
+		"generator":
+			_generator()
+			return true
+		"panel":
+			_open_mode("panel")
+			return true
+		"steel_door":
+			if f.get("steel_open", false):
+				_descend()
+			else:
+				c.ui.say("Steel, newer than anything else down here. No handle on this side. Something heavy is bolted behind it.", 4.0)
+			return true
+	return false
+
+
+## Something taken by hand (a Pickup in a drawer). True when it was ours.
+func take(id: String) -> bool:
+	match id:
+		"spark_plug":
+			c._give("spark_plug", "Spark plug", "item", "A spark plug, cleaned and wrapped in oilcloth.")
+			c.ui.say("Wrapped in oilcloth under a rag: a spark plug, clean, as if kept ready.", 4.0)
+			return true
+	return false
+
+
+# ------------------------------------------------------------ the barn
+
+func _lower_ladder() -> void:
+	f.ladder_down = true
+	c.ui.say("You crank. The ratchet clacks like a gun going off, over and over, and the ladder comes down out of the dark.", 5.0)
+	var tw := create_tween()
+	for i in 8:
+		tw.tween_callback(func():
+			c._play(c.snd.knock, -2.0, Vector3(2.0, 0.6, -27.6))
+			c.player.made_sound.emit(Vector3(2.0, 0.6, -27.6), 28.0, "bang"))
+		tw.tween_interval(0.55)
+	_ladder_down(true)
+
+
+func _ladder_down(slow := false) -> void:
+	if slow:
+		create_tween().tween_property(_ladder, "position:y", 0.0, 4.4).set_trans(Tween.TRANS_SINE)
+	else:
+		_ladder.position.y = 0.0
+	_inter("loft_ladder", Vector3(2.9, 1.3, -27.85), "Climb the ladder", 1.7)
+	_inter("loft_down", Vector3(2.75, 3.4, -28.25), "Climb down", 1.5)
+	if not f.get("fuel_taken", false) and not c.has("fuel_can"):
+		_inter("fuel_can", Vector3(3.5, 3.4, -29.0), "A fuel can", 1.8)
+
+
+# ------------------------------------------------------------ the cellar
+
+func _generator() -> void:
+	if f.get("gen_on", false):
+		c.ui.say("It hammers away. The whole cellar shakes with it.")
+		return
+	var miss := []
+	if not f.get("fueled", false):
+		if c.has("fuel_can"):
+			f.fueled = true
+			c._play(c.snd.cloth, -6.0)
+			c.ui.say("You tip the can in. It glugs for a long time.", 3.0)
+			return
+		miss.append("the fuel gauge reads empty")
+	if not f.get("plugged", false):
+		if c.has("spark_plug"):
+			f.plugged = true
+			c._play(c.snd.click, -4.0)
+			c.ui.say("You thread the spark plug in and push the lead back on.", 3.0)
+			return
+		miss.append("the spark plug's been taken out, the lead hangs loose")
+	if not miss.is_empty():
+		f.saw_gen = true
+		var what := " and ".join(miss)
+		c.ui.say("A generator. " + what.left(1).to_upper() + what.substr(1) + ".", 4.5)
+		return
+	# three pulls: the first two cough, the third catches. All of them loud.
+	f.pulls = f.get("pulls", 0) + 1
+	c._play(c.snd.knock, 0.0, _gen.global_position)
+	c.player.made_sound.emit(_gen.global_position, 22.0, "bang")
+	if f.pulls < 3:
+		c.ui.say("You haul on the cord. It coughs, and dies." if f.pulls == 1 else "Again. It coughs twice, nearly catches, dies.", 3.0)
+		return
+	f.gen_on = true
+	f.pulls = 0
+	_gen.play()
+	c.ui.say("It catches with a roar. Overhead, all through the house, the lights stutter back on.", 4.5)
+	apply_power(true)
+
+
+## Lights by circuit, as the panel and the generator say. `flicker` is the
+## stutter when the generator first catches.
+func apply_power(flicker := false) -> void:
+	var sw: Array = f.get("sw", [true, true, true, true, false])
+	var on := func(circuit: String) -> bool:
+		return f.get("gen_on", false) and bool(sw[REAL.find(circuit)])
+	var lights: Array = []
+	for l in info.lights:
+		var y: float = l.node.global_position.y
+		var circ := "upstairs" if y > Farm.UP else ("cellar" if y < -0.3 else "ground")
+		lights.append([l.node, on.call(circ)])
+	for l in info.yard_lights:
+		lights.append([l.node, on.call("yard")])
+	if flicker:
+		var tw := create_tween()
+		for i in 3:
+			tw.tween_callback(func(): for x in lights: x[0].visible = x[1])
+			tw.tween_interval(0.12 + i * 0.05)
+			tw.tween_callback(func(): for x in lights: x[0].visible = false)
+			tw.tween_interval(0.1)
+		tw.tween_callback(func(): for x in lights: x[0].visible = x[1])
+	else:
+		for x in lights:
+			x[0].visible = x[1]
+	(info.crack_mat as StandardMaterial3D).albedo_color = Color(0.8, 0.58, 0.32) if on.call("ground") else Color(0.16, 0.18, 0.24)
+	# the keypad is on the gate's own feed: it stays dead
+	info.keypad_led.visible = false
+
+
+func _flip(i: int) -> void:
+	var sw: Array = f.get("sw", [true, true, true, true, false]).duplicate()
+	if i < 4:
+		sw[i] = not sw[i]
+		f.sw = sw
+		c._play(c.snd.click, 0.0)
+		c.player.made_sound.emit(c.player.global_position, 8.0, "click")
+		apply_power()
+		_panel_refresh()
+		return
+	# the fifth
+	if not f.get("handle_fitted", false):
+		if c.has("breaker_handle"):
+			f.handle_fitted = true
+			c._play(c.snd.click, -2.0)
+			c.ui.say("Casey's handle fits the fifth switch exactly.", 3.0)
+		else:
+			c.ui.say("The fifth switch has no handle. Just a square stub.", 3.0)
+		_panel_refresh()
+		return
+	c._play(c.snd.knock, 2.0)
+	c.player.made_sound.emit(c.player.global_position, 16.0, "bang")
+	if not f.get("gen_on", false):
+		c.ui.say("It goes over with a clunk. Nothing. There's no power to the panel.", 3.5)
+		_panel_refresh()
+		return
+	var load_n := 0
+	for k in 4:
+		if sw[k]:
+			load_n += 1
+	if load_n > 2:
+		# too much on it: everything trips and the generator stalls
+		f.gen_on = false
+		f.overloads = f.get("overloads", 0) + 1
+		_gen.stop()
+		c._play(c.snd.pop, 6.0)
+		c.player.made_sound.emit(c.player.global_position, 30.0, "bang")
+		apply_power()
+		c.ui.say("A bang like a gunshot from the panel. Every light dies, and the generator coughs and stops. Too much on it.", 5.0)
+	elif not sw[1]:
+		c.ui.say("A heavy clunk. Somewhere behind the steel door a relay clicks, and clicks, and gives up. The switch drops back.", 5.0)
+	else:
+		f.steel_open = true
+		c.ui.say("The fifth goes over with a clunk you feel in your teeth. The lights sag. Behind the coal bin, something heavy draws back.", 5.5)
+		_open_steel()
+	_panel_refresh()
+
+
+func _open_steel(quiet := false) -> void:
+	_last_photo.visible = true
+	if _steel == null:
+		return
+	if quiet:
+		_steel.position.x += 1.15
+		return
+	var tw := create_tween()
+	tw.tween_interval(1.5)
+	tw.tween_callback(func(): c._play(c.snd.knock, 4.0, _steel.global_position))
+	tw.tween_property(_steel, "position:x", _steel.position.x + 1.15, 2.5).set_trans(Tween.TRANS_SINE)
+
+
+func _descend() -> void:
+	if not c.has("polaroid_last"):
+		c._give("polaroid_last", "Casey's last Polaroid", "photo")
+		c.ui.hold_photo("polaroid_last", c.photos["polaroid_last"].tex, c.photos["polaroid_last"].caption)
+		c.ui.say("On the top step, a Polaroid. The dining room, from low down, at the height of a seat. Nothing written on it.", 6.0)
+		return
+	c.ui.lower_photo()
+	c.player.enabled = false
+	var tw := create_tween()
+	tw.tween_property(c.ui.fade, "color:a", 1.0, 2.0)
+	tw.tween_callback(func(): c.ui.title_card("End of chapter one", "The gate's power runs on down, under the farm.\nCasey went this way.", 8.0))
+	tw.tween_interval(9.0)
+	tw.tween_callback(func():
+		get_tree().set_meta("boot_scene", "res://chapter1.tscn")
+		get_tree().change_scene_to_file("res://boot.tscn"))
+
+
+# ------------------------------------------------------------ up close: panel, trunk
+
+func _panel_ui() -> void:
+	var cl := CanvasLayer.new()
+	cl.layer = 5
+	add_child(cl)
+	_panel = ColorRect.new()
+	_panel.color = Color(0.07, 0.07, 0.065, 0.9)
+	_panel.position = Vector2(196, 14)
+	_panel.size = Vector2(118, 112)
+	_panel.visible = false
+	_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	cl.add_child(_panel)
+	_panel_text = c.ui._label(_panel, 8, Vector2(5, 3))
+	_panel_text.size = Vector2(110, 106)
+	_panel_text.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+
+
+func _open_mode(which: String) -> void:
+	_mode = which
+	_panel.visible = true
+	c.player.enabled = false
+	_panel_refresh()
+
+
+func _close_mode() -> void:
+	_mode = ""
+	_panel.visible = false
+	c.player.enabled = true
+
+
+func _panel_refresh() -> void:
+	var lines := []
+	if _mode == "panel":
+		var sw: Array = f.get("sw", [true, true, true, true, false])
+		lines.append("Breaker panel")
+		for i in 4:
+			lines.append("%d  [%s]  %s" % [i + 1, "ON " if sw[i] else "off", LABELS[i]])
+		var h := "handle" if f.get("handle_fitted", false) else "no handle"
+		lines.append("5  [%s]  (%s)" % ["off", h])
+		lines.append("")
+		lines.append("Labels crossed out and rewritten." if not c.has("wiring") else "Walt: 1 UP 2 CELLAR 3 YARD 4 DOWN")
+		lines.append("1-5 throw   E step back")
+	elif _mode == "trunk":
+		var w: Array = f.get("wheels", [0, 0, 0, 0])
+		lines.append("Walt's trunk")
+		lines.append("Painted on the lid: AS IT WAS. '66.")
+		lines.append("")
+		for i in 4:
+			lines.append("%d  [ %d ]  %s" % [i + 1, w[i], WHEELS[i]])
+		lines.append("")
+		lines.append("1-4 turn   E step back")
+	_panel_text.text = "\n".join(lines)
+
+
+func _unhandled_input(event: InputEvent) -> void:
+	if _mode == "" or not (event is InputEventKey) or not event.pressed or event.echo:
+		return
+	var k: int = event.keycode
+	if k == KEY_ESCAPE or event.is_action("interact") or event.is_action("inventory"):
+		_close_mode()
+		get_viewport().set_input_as_handled()
+		return
+	var n := k - KEY_1
+	if _mode == "panel" and n >= 0 and n <= 4:
+		_flip(n)
+		get_viewport().set_input_as_handled()
+	elif _mode == "trunk" and n >= 0 and n <= 3:
+		var w: Array = f.get("wheels", [0, 0, 0, 0]).duplicate()
+		w[n] = (int(w[n]) + 1) % 10
+		f.wheels = w
+		c._play(c.snd.click, -10.0)
+		if w == CODE:
+			f.trunk_open = true
+			c._play(c.snd.creak, -2.0, Vector3(2.0, Farm.ATTIC + 0.5, -10.0))
+			_close_mode()
+			c.ui.say("The last wheel clicks home and the hasp drops open.", 3.0)
+			use("trunk")
+		else:
+			_panel_refresh()
+		get_viewport().set_input_as_handled()
+
+
+## Used from a test or a dev mode: throw a switch as if the panel were up.
+func flip(i: int) -> void:
+	_flip(i)
+
+
+func set_wheels(w: Array) -> void:
+	f.wheels = w.duplicate()
+	if w == CODE:
+		f.trunk_open = true
+
+
+# ------------------------------------------------------------ hints
+
+## What you'd be thinking about now, shown at the top of your pockets.
+func goal() -> String:
+	if not f.get("gate_closed", false):
+		return "Casey's last postcard came from here. Find her."
+	if not f.get("power_cut", false):
+		return "The gate shut behind me. Look round the house: for Casey, and a way to open it."
+	if f.get("steel_open", false):
+		return "The steel door's open. The gate's power goes down there."
+	if not c.has("cellar_key") and not f.get("open", false):
+		if _ring.playing:
+			return "The phone is ringing."
+		if f.get("phone_answered", false):
+			return "Ticking down the line. The hall clock's stopped."
+		if not c.has("sketch"):
+			return "The power's gone, and the gate with it. How is this place wired?"
+		return "Walt's sketch: the gate's feed comes up from under the cellar. The cellar door's locked."
+	if not f.get("saw_gen", false) and not f.get("gen_on", false):
+		return "The clock gave me a key. The low door behind the stairs."
+	var need := []
+	if not f.get("fueled", false) and not c.has("fuel_can"):
+		need.append("fuel (the barn?)")
+	if not f.get("plugged", false) and not c.has("spark_plug"):
+		need.append("a spark plug (Walt's garage?)")
+	if not f.get("handle_fitted", false) and not c.has("breaker_handle"):
+		need.append("a handle for the fifth switch (Casey hid something)")
+	if not c.has("wiring"):
+		need.append("the truth about the panel's labels (Walt's things, up top?)")
+	if f.get("gen_on", false) and need.size() <= 1:
+		return "The house has power again. Not the gate. The fifth switch is theirs."
+	if need.is_empty():
+		return "Everything the generator and the panel need. Back to the cellar."
+	return "For the cellar: " + "; ".join(need) + "."
+
+
+# ------------------------------------------------------------ saving
+
+## After chapter.load_state has set the flags: put the world back.
+func restore() -> void:
+	if f.get("ladder_down", false):
+		_ladder_down()
+	if f.get("fuel_taken", false) or c.has("fuel_can") or f.get("fueled", false):
+		_drop("fuel_can")
+		if _fuel_box:
+			_fuel_box.visible = false
+	if f.get("rack2", false):
+		_set_there(_rack2, true)
+	if f.get("chair8", false) and not f.get("chair8_gone", false):
+		_set_there(_chair8, true)
+	if f.get("lamp_placed", false) and not f.get("reveal_done", false):
+		_place_lamp()
+	if f.get("gen_on", false):
+		_gen.play()
+	if f.get("power_cut", false):
+		apply_power()
+	if f.get("steel_open", false):
+		_open_steel(true)
+
+
+## A rough sound for the generator: a chugging low loop.
+func _engine() -> AudioStreamWAV:
+	var rate: int = Sfx.RATE
+	var n := rate * 2
+	var s := PackedFloat32Array()
+	s.resize(n)
+	var ph := 0.0
+	for i in n:
+		var t := float(i) / rate
+		ph += TAU * 31.0 / rate
+		var chug := 0.5 + 0.5 * sin(TAU * 12.0 * t)
+		s[i] = (sin(ph) * 0.5 + sin(ph * 2.03) * 0.25 + (randf() - 0.5) * 0.25) * (0.45 + 0.55 * chug) * 0.6
+	var w := Sfx._wav(s, true)
+	return w

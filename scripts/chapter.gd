@@ -57,6 +57,7 @@ var rain: Rain
 var _over_t := 8.0            # crawlspace: seconds until the next steps cross overhead
 var _over := {}               # the steps crossing now: {pos, dir, n, t}
 var _dimmed := {}             # crack mesh -> seconds left in shadow
+var story: Ch1Story            # the puzzle chain and story beats (ch1_story.gd)
 
 
 func _ready() -> void:
@@ -120,6 +121,9 @@ func _ready() -> void:
 	ambience = Ambience.new()
 	add_child(ambience)
 	ambience.setup(player, func() -> bool: return not _indoors(), _room_lit)
+	story = Ch1Story.new()
+	add_child(story)
+	story.setup(self)
 	_gate_audio = AudioStreamPlayer3D.new()
 	_gate_audio.unit_size = 8.0
 	add_child(_gate_audio)
@@ -167,6 +171,8 @@ func _ready() -> void:
 		add_child(load("res://scripts/dev_hunt.gd").new())
 	if "--savetest" in args:
 		add_child(load("res://scripts/dev_save.gd").new())
+	if "--ch1chain" in args or "--ch1reveal" in args:
+		add_child(load("res://scripts/dev_chain.gd").new())
 	if "--ch1walk" in args:
 		add_child(load("res://scripts/dev_walk.gd").new())
 	if "--ch1tour" in args:
@@ -185,9 +191,21 @@ func _bake_photos() -> void:
 		{"id": "polaroid_1", "caption": "\"Day 1. Seven chairs.\"", "eye": Vector3(-1.7, 1.45, -1.2),
 			"look": Vector3(-4.0, 0.6, -3.4), "hide": [], "sepia": false},
 	]
+	shots.append_array(story.shots())
 	for s in shots:
 		for n in s.hide:
 			n.visible = false
+		for n in s.get("show", []):
+			n.visible = true
+		# a photo taken by daylight: light it like day while it bakes
+		var day: OmniLight3D = null
+		if s.has("daylight"):
+			day = OmniLight3D.new()
+			day.light_color = Color(1.0, 0.95, 0.85)
+			day.light_energy = 2.2
+			day.omni_range = 16.0
+			add_child(day)
+			day.global_position = s.daylight
 		var vp := SubViewport.new()
 		vp.size = Vector2i(160, 120)
 		vp.render_target_update_mode = SubViewport.UPDATE_ONCE
@@ -204,8 +222,12 @@ func _bake_photos() -> void:
 		_age(img, s.sepia)
 		photos[s.id] = {"tex": ImageTexture.create_from_image(img), "caption": s.caption, "eye": s.eye}
 		vp.queue_free()
+		if day != null:
+			day.queue_free()
 		for n in s.hide:
 			n.visible = true
+		for n in s.get("show", []):
+			n.visible = false
 
 
 func _age(img: Image, sepia: bool) -> void:
@@ -380,6 +402,7 @@ func _unhandled_input(event: InputEvent) -> void:
 				player.enabled = true
 			else:
 				ui.lower_photo()
+				ui.goal = story.goal()
 				ui.show_inventory(pocket_items())
 				player.enabled = false
 		elif event.is_action("notes") and not ui.reading and save_points.writing == "":
@@ -438,8 +461,11 @@ func pocket_items() -> Array:
 func papers() -> Array:
 	var out := []
 	for it in items:
-		if it.kind == "note" and NOTES.has(it.id):
-			out.append({"id": it.id, "title": NOTES[it.id][0], "text": NOTES[it.id][1]})
+		if it.kind != "note":
+			continue
+		var n: Array = NOTES[it.id] if NOTES.has(it.id) else Ch1Story.NOTES.get(it.id, [])
+		if n.size() >= 2:
+			out.append({"id": it.id, "title": n[0], "text": n[1]})
 	return out
 
 
@@ -516,7 +542,7 @@ func has(id: String) -> bool:
 
 
 func _read(id: String) -> void:
-	var n: Array = NOTES[id]
+	var n: Array = NOTES[id] if NOTES.has(id) else Ch1Story.NOTES[id]
 	ui.read(n[0], n[1])
 	player.enabled = false
 	_play(snd.cloth, -10.0)
@@ -564,6 +590,8 @@ func _interact() -> void:
 func _use(id: String) -> void:
 	if id.begins_with("journal_"):
 		save_points.use(id)
+		return
+	if story.use(id):
 		return
 	var cut: bool = flags.get("power_cut", false)
 	match id:
@@ -850,6 +878,8 @@ func _to_phys_door(d: Dictionary) -> PhysDoor:
 
 ## Something you took out of a drawer, a cupboard or a pocket by hand.
 func _take(id: String) -> void:
+	if story.take(id):
+		return
 	if id.begins_with("bat:"):
 		_find_battery(id.substr(4))
 		match id:
@@ -1159,6 +1189,7 @@ func load_state(d: Dictionary) -> void:
 	player.velocity = Vector3.ZERO
 	player.yaw = float(d.get("yaw", player.yaw))
 	player.pitch = float(d.get("pitch", player.pitch))
+	story.restore()
 	_loading = false
 
 
