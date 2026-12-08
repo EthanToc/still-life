@@ -985,22 +985,23 @@ func goal() -> String:
 		if f.get("phone_answered", false):
 			return "Only ticking on the line. The hall clock has stopped."
 		if not c.has("sketch"):
-			return "The lights are out, and the gate with them. Someone here knows how this place is wired."
+			return "The lights are out, and the gate with them. There has to be a way to bring them back."
 		return "Walt's sketch puts the gate's feed under the cellar. The door's locked."
 	if not f.get("saw_gen", false) and not f.get("gen_on", false):
-		return "The clock gave up a key. The low door behind the stairs."
+		return "I have the cellar key. There's a door that wants it."
+	# only what I've already seen the generator ask for, as reminders
 	var need := []
 	if not f.get("fueled", false) and not c.has("fuel_can"):
-		need.append("petrol, somewhere in the barn")
+		need.append("It wants petrol.")
 	if not f.get("plugged", false) and not c.has("spark_plug"):
-		need.append("a spark plug: the garage, the drill on the wall")
-	if not f.get("handle_fitted", false) and not c.has("breaker_handle"):
-		need.append("the fifth switch's handle: Casey hid it near the greenhouse")
-	if f.get("gen_on", false) and need.size() <= 1:
-		return "The house has power again. Not the gate. That fifth switch is dead."
+		need.append("The plug's missing." + (" Chalk on the pegboard: plugs, drill drawer." if f.get("saw_pegboard", false) else ""))
+	if f.get("gen_on", false):
+		if not f.get("handle_fitted", false) and not c.has("breaker_handle"):
+			return "The house has power again. Not the gate. The fifth switch has no handle." + (" Casey took it off and hid it." if c.has("casey_notes") else "")
+		return "That's everything the panel needs."
 	if need.is_empty():
-		return "That's everything. Back down to the cellar."
-	return "The cellar needs: " + "; ".join(need) + "."
+		return "I've got what the generator needs."
+	return "The generator: " + " ".join(need)
 
 
 # ------------------------------------------------------------ saving
