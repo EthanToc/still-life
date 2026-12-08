@@ -175,7 +175,10 @@ func _process(delta: float) -> void:
 		return
 	flash = maxf(flash - delta, 0.0)
 	if not _armed:
+		# one creature: while it's still the second lamp in the hall
+		# (Ch1Story's reveal) it isn't out here yet
 		if (c.flags.get("power_cut", false) or "--hunt" in OS.get_cmdline_user_args()) and not player_in_house() \
+				and (c.flags.get("reveal_done", false) or "--hunt" in OS.get_cmdline_user_args()) \
 				and player.global_position.y > -0.5 and c.t > 3.0:
 			_arrive()
 		return

@@ -4,6 +4,8 @@ extends CanvasLayer
 ## card, the paper reader, the inventory and a held-up photograph.
 
 var prompt: Label
+var inv_goal: Label
+var goal := ""
 var message: Label
 var fade: ColorRect
 var card: ColorRect
@@ -92,7 +94,13 @@ func _ready() -> void:
 	it.text = "Pockets"
 	it.modulate = Color(0.85, 0.8, 0.65)
 	inv_lines = _label(inv, 8, Vector2(8, 18))
-	inv_lines.size = Vector2(184, 100)
+	inv_lines.size = Vector2(184, 72)
+	inv_lines.clip_text = true
+	# what you'd be thinking about now (Ch1Story.goal), so nobody is stuck
+	inv_goal = _label(inv, 8, Vector2(8, 92))
+	inv_goal.size = Vector2(184, 26)
+	inv_goal.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	inv_goal.modulate = Color(0.85, 0.8, 0.65, 0.85)
 	inv_foot = _label(inv, 8, Vector2(8, 118))
 	inv_foot.modulate = Color(1, 1, 1, 0.5)
 	inv_foot.text = "W/S choose   E read / hold up   Tab close"
@@ -175,8 +183,11 @@ func show_inventory(items: Array) -> void:
 
 
 func refresh_inventory(items: Array) -> void:
+	inv_goal.text = goal
 	var lines := []
-	for i in items.size():
+	# keep the chosen line in view when the list is long
+	var first := clampi(inv_sel - 5, 0, maxi(items.size() - 7, 0))
+	for i in range(first, mini(first + 7, items.size())):
 		lines.append(("> " if i == inv_sel else "  ") + String(items[i].name))
 	if items.is_empty():
 		lines.append("  (nothing)")

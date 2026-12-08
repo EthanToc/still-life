@@ -135,6 +135,7 @@ static func _storage(c: Node, world: Node3D) -> void:
 	_junk(gd[0], Vector3(-0.2, 0, -0.3), Vector3(0.3, 0.005, 0.05), "white")
 	_junk(gd[1], Vector3(0.0, 0, -0.3), Vector3(0.12, 0.05, 0.12), "metal")     # a tin of nails
 	_junk(gd[2], Vector3(0.1, 0, -0.25), Vector3(0.35, 0.005, 0.08), "white")
+	c.info.garage_drawers = gd   # Ch1Story paints the tools on them, puts the spark plug in the drill's
 	# the downstairs bathroom: a medicine cabinet with a door, over the sink
 	var cab := Node3D.new()
 	world.add_child(cab)
