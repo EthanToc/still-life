@@ -233,6 +233,8 @@ func _process(delta: float) -> void:
 	if state != State.POUNCING and state != State.GONE and dist < game.touch_range and game.player.hidden == "":
 		game.on_pounce(self)
 		return
+	if _check_stuck(delta, seen):
+		return
 	# what it does this frame: the behaviour tree in scripts/ai/mimic_tree.gd,
 	# whose leaves are the bt_* methods below
 	_dt = delta
@@ -254,6 +256,77 @@ func _process(delta: float) -> void:
 	creature.set_disguise(dk)
 	creature.eyes_open = state in [State.WATCHING, State.CRAWLING, State.HUNTING, State.CHASING, State.CAUGHT_OUT, State.CHARGING]
 	_hear_body()
+
+
+# ------------------------------------------------------------ never wedged
+
+const STUCK_BASH := 4.0     # no progress this long: it bursts whatever's in the way
+const STUCK_RESET := 8.0    # still no progress: it gives up and re-hides somewhere unseen
+var _stuck_pos := Vector3.INF
+var _stuck_t := 0.0
+
+
+## It walks a route on its own feet: a door that won't give, a doorway it
+## can't fit, a bad link. If it makes no headway for a few seconds, it breaks
+## the door down, and failing that it quietly turns up folded into another
+## spot out of your sight. Returns true when it has taken the frame.
+func _check_stuck(delta: float, seen: bool) -> bool:
+	var walking: bool = state in [State.CRAWLING, State.HUNTING, State.CHASING] \
+		and path_i < path.size() and listen_t <= 0.0 and _hold <= 0.0 \
+		and _probe.is_empty() and _strike_t < 0.0 and hunt_wind <= 0.0
+	if not walking:
+		_stuck_t = 0.0
+		_stuck_pos = Vector3.INF
+		return false
+	if _stuck_pos == Vector3.INF or global_position.distance_to(_stuck_pos) > 0.5:
+		_stuck_pos = global_position
+		_stuck_t = 0.0
+		return false
+	_stuck_t += delta
+	if _stuck_t > STUCK_BASH and _stuck_t - delta <= STUCK_BASH:
+		if game.has_method("_note"):
+			game._note("STUCK at %s (door %s): bursting through" % [global_position.snapped(Vector3.ONE * 0.1), _door != null])
+		if _door != null and is_instance_valid(_door):
+			_door.bash()
+		# and step on past the waypoint it's wedged on
+		if path_i < path.size() - 1:
+			path_i += 1
+	if _stuck_t > STUCK_RESET and (not seen or _stuck_t > STUCK_RESET + 12.0):
+		_stuck_t = 0.0
+		_stuck_pos = Vector3.INF
+		_unstick()
+		return true
+	return false
+
+
+## Out of your sight, away from you: folds into a spot that isn't in view.
+func _unstick() -> void:
+	var you: Vector3 = game.player.global_position
+	var cands := []
+	for i in game.spots.size():
+		if not game.spot_usable(i):
+			continue
+		var p: Vector3 = game.spots[i].pos
+		if p.distance_to(you) < 7.0 or game.is_spot_seen(p):
+			continue
+		cands.append([p.distance_to(global_position) + randf() * 4.0, i])
+	if cands.is_empty():
+		return
+	cands.sort_custom(func(a, b): return a[0] < b[0])
+	if game.has_method("_note"):
+		game._note("STUCK for good: re-hiding at spot %d" % cands[0][1])
+	if state == State.CHASING:
+		game.on_chase_ended()
+	elif state == State.HUNTING:
+		game.on_hunt_ended()
+	growl.stop()
+	_door = null
+	place_at(cands[0][1])
+	state = State.HIDING
+	errand = ""
+	path = PackedVector3Array()
+	path_i = 0
+	tick = game.move_interval
 
 
 # ------------------------------------------------------------ the tree's leaves
