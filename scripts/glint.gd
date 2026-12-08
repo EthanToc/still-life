@@ -65,6 +65,9 @@ func _ready() -> void:
 	_mat = StandardMaterial3D.new()
 	_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	_mat.billboard_mode = BaseMaterial3D.BILLBOARD_ENABLED
+	# without this a billboard ignores its scale and every glint was a 30 cm
+	# square (Ethan: "way too bright", and it poked out past drawer fronts)
+	_mat.billboard_keep_scale = true
 	_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	_mat.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
 	_mat.albedo_texture = _star()
@@ -95,7 +98,7 @@ func _process(delta: float) -> void:
 			var flare := pow(maxf(sin(_phase), 0.0), 6.0)
 			var centre := clampf((cosang - cone) / (1.0 - cone), 0.0, 1.0)
 			var near := clampf(1.3 - d / RANGE, 0.3, 1.0)
-			a = (0.35 + 0.65 * flare) * (0.5 + 0.5 * centre) * near * clampf(player.battery * 2.0, 0.3, 1.0)
+			a = (0.2 + 0.4 * flare) * (0.5 + 0.5 * centre) * near * clampf(player.battery * 2.0, 0.3, 1.0)
 			# a few screen pixels at any distance: small right up close so you
 			# can still see the thing (Ethan), never a blob
 			var size := clampf(d * 0.045, 0.012, 0.3) * (0.7 + flare * 0.7)

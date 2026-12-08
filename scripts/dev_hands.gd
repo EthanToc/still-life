@@ -92,6 +92,8 @@ func _run() -> void:
 		await _tells()
 	if part == "click":
 		await _click()
+	if part == "drawerlook":
+		await _drawerlook()
 	if part == "doordress":
 		_door_dressing()
 	if part.begins_with("puz"):
@@ -151,6 +153,27 @@ func _door() -> void:
 	await _walk(Vector3(0.3, 0, -1.8), 70)
 	print("walked to ", p.global_position)
 	await _frames(10)
+
+
+## Looking down into an opened drawer up close, with and without glints.
+func _drawerlook() -> void:
+	for g in Grabbable.all:
+		if g is PhysDrawer and g.label == "the kitchen drawer":
+			g.quick(p.camera)
+			await _frames(40)
+			for d in [0.45, 0.75]:
+				await _at(g.hand_point() + Vector3(0.0, -g.hand_point().y + 0.05, d), g.global_position + Vector3(0, -0.1, 0.0))
+				await _frames(20)
+				get_viewport().get_texture().get_image().save_png("/tmp/dl_%d.png" % int(d * 100))
+				for gl in Glint.all:
+					if gl._mat.albedo_color.a > 0.01:
+						print("glint ", gl.get_parent().name, " a %.2f" % gl._mat.albedo_color.a, " scale ", gl._m.global_basis.get_scale(), " dist %.2f" % gl.global_position.distance_to(p.camera.global_position))
+				for gl in Glint.all:
+					gl.visible = false
+				await _frames(3)
+				get_viewport().get_texture().get_image().save_png("/tmp/dl_%d_noglint.png" % int(d * 100))
+				for gl in Glint.all:
+					gl.visible = true
 
 
 ## A quick click does what E does; a click on a carryable keeps it in hand.
