@@ -6,7 +6,7 @@ extends Node
 ## drive. The engine dies, the lights go off, you look round at the house,
 ## open the door and climb out, and the game is yours, standing by the car.
 ## No cut away from your eyes. E, Space, Escape or a click skips it.
-## The car is Car (scripts/car.gd) until the modelled one replaces it.
+## The car is Car (scripts/car.gd): the modelled sedan.
 ## Played on a new game only. Dev: `-- --intro` forces it, `--introfilm
 ## --out=DIR` saves its frames.
 
