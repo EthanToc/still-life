@@ -258,7 +258,7 @@ func _puzzles(which: String) -> void:
 			h._physics_process(0.0)
 			print("then: ", h.prompt_text(), " ", h.press())
 			h.release()
-			await _frames(40)
+			await _frames(130)
 			print("climbed from ", spot[0], " to ", p.global_position)
 			p.enabled = true
 		# a thrown tin through the mudroom's north window
