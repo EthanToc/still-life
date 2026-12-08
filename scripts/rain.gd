@@ -12,7 +12,8 @@ extends Node3D
 ##
 ## Dev: `-- --rain` starts it at once.
 
-const FOG := 0.075            # the dry night's is 0.035
+const FOG := 0.17             # the dry night's is 0.035; ~12 m to a dim shape, ~25 m to nothing
+const TORCH_RANGE := 8.0      # the beam dies in the rain (dry: 13)
 const DARK_FLESH := Color(0.05, 0.045, 0.05)
 const DARK_HIDE := Color(0.08, 0.08, 0.09)
 
@@ -25,6 +26,7 @@ var _next := 8.0
 var _thunder_at := -1.0
 var _thunder: AudioStreamPlayer
 var _base_fog := 0.035
+var _torch_range := -1.0
 var _flesh := {}              # material -> [flesh_color, flesh_dark, hide_grey] as they were
 
 
@@ -90,6 +92,9 @@ func _process(delta: float) -> void:
 	_drops.emitting = _drops.visible
 	_drops.global_position = c.player.global_position + Vector3(0, 8.5, 0) + c.player.velocity * 0.6
 	c.env.fog_density = lerpf(_base_fog, FOG, wet)
+	if _torch_range < 0.0:
+		_torch_range = c.player.flashlight.spot_range
+	c.player.flashlight.spot_range = lerpf(_torch_range, TORCH_RANGE, wet)
 	var hunt = c.get("hunt")
 	if hunt != null:
 		hunt.raining = wet > 0.5
