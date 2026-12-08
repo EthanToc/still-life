@@ -69,9 +69,9 @@ func _ready() -> void:
 	_mat.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
 	_mat.albedo_texture = _star()
 	_mat.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR
-	# drawn over what it sits in (a drawer bottom, the nest twigs): whether
-	# you can see it at all is the line-of-sight check below
-	_mat.no_depth_test = true
+	# depth-tested (Ethan saw them through walls and shut drawers): the quad
+	# is pulled a few cm toward your eye so the thing it sits on doesn't hide
+	# it, but a wall, a drawer front or a lid does
 	_mat.render_priority = 10
 	_mat.albedo_color = Color(1.0, 0.95, 0.8, 0.0)
 	_m.material_override = _mat
@@ -89,21 +89,48 @@ func _process(delta: float) -> void:
 		var f: Vector3 = -player.flashlight.global_basis.z
 		var cosang: float = f.dot(to / maxf(d, 0.001))
 		var cone: float = cos(deg_to_rad(player.flashlight.spot_angle))
-		if d < RANGE and cosang > cone and _clear(cam.global_position):
+		if d < RANGE and cosang > cone and not _shut_away() and _clear(cam.global_position):
 			# a steady little shimmer while the beam is on it, and a bright
 			# flare every second or so
 			var flare := pow(maxf(sin(_phase), 0.0), 6.0)
 			var centre := clampf((cosang - cone) / (1.0 - cone), 0.0, 1.0)
 			var near := clampf(1.3 - d / RANGE, 0.3, 1.0)
 			a = (0.35 + 0.65 * flare) * (0.5 + 0.5 * centre) * near * clampf(player.battery * 2.0, 0.3, 1.0)
-			# keep it a few pixels wide however far away it is
-			_m.scale = Vector3.ONE * (0.5 + flare * 0.8) * (0.6 + d * 0.45)
+			# a few screen pixels at any distance: small right up close so you
+			# can still see the thing (Ethan), never a blob
+			var size := clampf(d * 0.045, 0.012, 0.3) * (0.7 + flare * 0.7)
+			_m.scale = Vector3.ONE * size / 0.3
 			_m.rotation.z = _phase * 0.05
+			_m.global_position = global_position - to / maxf(d, 0.001) * minf(0.05, d * 0.3)
 	_mat.albedo_color.a = a
 
 
+## In a drawer that's shut (or nearly), or behind a door that's shut: nothing
+## to see, whatever the depth buffer thinks.
+func _shut_away() -> bool:
+	var n := get_parent()
+	while n != null:
+		if n is PhysDrawer:
+			return (n as PhysDrawer).x < 0.08
+		n = n.get_parent()
+	return false
+
+
 func _clear(from: Vector3) -> bool:
-	var q := PhysicsRayQueryParameters3D.create(from, global_position, 1)
-	q.exclude = [player.get_rid()]
+	# walls and anything solid, and the hand-only things (drawer fronts,
+	# cupboard doors): what it sits on, or is part of, doesn't count
+	var q := PhysicsRayQueryParameters3D.create(from, global_position, 1 | Grabbable.LAYER_GRAB)
+	var ex := [player.get_rid()]
+	var n := get_parent()
+	while n != null and ex.size() < 8:
+		if n is CollisionObject3D:
+			ex.append((n as CollisionObject3D).get_rid())
+		for ch in n.get_children():
+			if ch is CollisionObject3D and ch != n:
+				ex.append((ch as CollisionObject3D).get_rid())
+		if n is Grabbable:
+			break
+		n = n.get_parent()
+	q.exclude = ex
 	var hit := get_world_3d().direct_space_state.intersect_ray(q)
-	return hit.is_empty() or (hit.position as Vector3).distance_to(global_position) < 0.12
+	return hit.is_empty() or (hit.position as Vector3).distance_to(global_position) < 0.05

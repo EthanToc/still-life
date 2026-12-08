@@ -473,7 +473,8 @@ func _creep(max_hop: float, min_gain: float, min_dist := 1.4) -> bool:
 		var ld: float = game.flat_dist(s.pos, lure)
 		if pd < min_dist or s.pos.distance_to(me) > max_hop:
 			continue
-		if pd >= here_you - min_gain and ld >= here_lure - min_gain:
+		var amb: float = game.ambush_bonus(s.pos) if game.has_method("ambush_bonus") else 0.0
+		if amb < 0.25 and pd >= here_you - min_gain and ld >= here_lure - min_gain:
 			continue
 		if game.is_spot_seen(s.pos):
 			continue
@@ -487,6 +488,7 @@ func _creep(max_hop: float, min_gain: float, min_dist := 1.4) -> bool:
 				cost -= 1.5  # it learned you check behind you: comes in from the side
 		elif dot < 0.0:
 			cost -= 1.5
+		cost -= amb * 5.0  # waits where you tend to go next
 		cands.append([cost, i])
 	cands.sort_custom(func(a, b): return a[0] < b[0])
 	# it walks there for real, so it only picks a spot it can reach by a
@@ -1138,6 +1140,8 @@ func _go(target: Vector3, kind_: String, id := "") -> void:
 
 
 func _hunt_arrive() -> void:
+	if game.has_method("note_searched") and goal_kind in ["search", "look_in"]:
+		game.note_searched(game.room_at(global_position))
 	match goal_kind:
 		"noise":
 			game.stop_noise(goal_id, true)  # it switches the thing off
@@ -1276,7 +1280,10 @@ func _pick_goal() -> void:
 	var weights := []
 	for r in game.rooms:
 		var w := 1.0
-		if r == you:
+		if game.has_method("room_weight"):
+			# it only knows what it has learned and heard: no peeking at your room
+			w = game.room_weight(r)
+		elif r == you:
 			w = 3.0
 		if r == _last_room:
 			w *= 0.3
@@ -1336,7 +1343,10 @@ func _away_spot() -> int:
 			continue
 		# not the far end of the map every time: somewhere it can come back
 		# from, 10-14 m off, give or take
-		cands.append([absf(p.distance_to(you) - 12.0) + randf() * 3.0, i])
+		var sc := absf(p.distance_to(you) - 12.0) + randf() * 3.0
+		if game.has_method("ambush_bonus"):
+			sc -= game.ambush_bonus(p) * 8.0  # it re-hides where you'll have to pass
+		cands.append([sc, i])
 	cands.sort_custom(func(a, b): return a[0] < b[0])
 	for c in cands.slice(0, 8):
 		var route: PackedVector3Array = game.path_between(global_position, game.spots[c[1]].pos)

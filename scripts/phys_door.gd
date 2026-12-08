@@ -154,8 +154,13 @@ func grab(at: Vector3, cam: Camera3D) -> void:
 	held = true
 	_auto = -1.0
 	_grab_local = leaf.global_transform.affine_inverse() * at
-	# never right at the hinge: there's no leverage there
-	_grab_local.x = maxf(_grab_local.x, width * 0.45)
+	# Ethan: the whole leaf is one thing to take hold of, anywhere you look
+	# at it. Your hand lands where you looked, kept off the hinge (no
+	# leverage there) and at a height a hand can be (not the top edge or the
+	# floor), so wherever you grabbed it, it comes with you.
+	_grab_local.x = clampf(_grab_local.x, width * 0.45, width - 0.04)
+	if not small:
+		_grab_local.y = clampf(_grab_local.y, 0.75, 1.45)
 
 
 func release() -> void:
