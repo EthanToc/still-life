@@ -19,6 +19,10 @@ const NOTES := {
 		"HOUSE: mains from the pole. Panel in cellar. 4 circuits.\n\nGATE: NOT on house. Own feed. Comes UP from under the cellar.\n\nDo not trace it.\n5th circuit is theirs.\n\n- W.P. '71"],
 	"casey_bag": ["Casey's bag",
 		"Half packed. A jumper, a phone charger, a torch with no batteries.\n\nA work order, folded small, the top half torn away. All that's left:\n\"...retrieval of field records, Harlow site. Discretion assumed.\"\n\nCasey's name is typed at the bottom. The signature isn't theirs."],
+	"casey_brick": ["A note, folded small, in Casey's writing",
+		"Walt kept them here. 1966 to '71, the flat folder.\nTook it. Didn't read it. (Read it.)\n\nThey say the rest is past the fifth switch.\nThey say it's asleep down there.\n\nI counted the chairs again tonight.\n\nIf I'm not back by the 12th, burn this."],
+	"glovebox": ["Walt's glovebox",
+		"A torch, dead. Two batteries in a sandwich bag.\nThe truck's papers, and under them a card in Walt's capitals:\n\nIF THE GATE SHUTS, DON'T WAIT FOR IT TO OPEN.\nIT OPENS FOR THEM, NOT FOR US."],
 	"inventory": ["Orla's ledger: sitting room",
 		"1986  Sofa. Armchairs, 2. Standard lamp. Fern (large). Coat stand.\n1987  Sofa. Armchairs, 2. Standard lamp. Fern. Coat stand.\n1988  Armchairs, 2. The second one is warmer.\n1989  Armchairs, 2. Walt says leave it be.\n1990  Armchair, 1."],
 }
@@ -639,7 +643,17 @@ func _use(id: String) -> void:
 		"winch":
 			ui.say("A winch for the loft ladder. The ladder's been hauled up. It'll be loud.")
 		"truck":
-			ui.say("Walt's truck, up on blocks. The glovebox is locked.")
+			if flags.get("glovebox_open", false):
+				ui.say("Walt's truck, up on blocks. The glovebox hangs open, empty now.")
+			elif has("glovebox_key"):
+				flags.glovebox_open = true
+				ui.say("The little brass key fits the glovebox.", 3.0)
+				_find_battery("glovebox")
+				_find_battery("glovebox_2")
+				_give("glovebox", "Walt's card (glovebox)", "note")
+				_read("glovebox")
+			else:
+				ui.say("Walt's truck, up on blocks. The glovebox is locked: a little brass lock, the key long gone.")
 		"pegboard":
 			if not has("bolt_cutters"):
 				_give("bolt_cutters", "Bolt cutters", "item", "Long-handled bolt cutters off Walt's pegboard.")
@@ -693,11 +707,18 @@ func _use(id: String) -> void:
 		"crawl_back":
 			_fade_to(info.eaves_in)
 		"tunnel_ladder":
-			ui.say("You climb. The trapdoor lifts on straw and lamplight: the barn.", 3.5)
-			_fade_to(info.tunnel_top)
+			if _bin_on_trap():
+				ui.say("You climb and push. The trapdoor lifts a finger's width and drops back: something heavy is sitting on it.", 4.0)
+				_play(snd.get("thud", snd.cloth), -6.0)
+			else:
+				ui.say("You climb. The trapdoor lifts on straw and lamplight: the barn.", 3.5)
+				_fade_to(info.tunnel_top)
 		"barn_trap":
-			ui.say("A trapdoor under the straw. A ladder goes down into a brick tunnel, running toward the house.", 4.0)
-			_fade_to(info.tunnel_bottom)
+			if _bin_on_trap():
+				ui.say("A trapdoor under the straw, with the feed bin standing square on it. You'd have to drag the bin off.", 4.0)
+			else:
+				ui.say("A trapdoor under the straw. A ladder goes down into a brick tunnel, running toward the house.", 4.0)
+				_fade_to(info.tunnel_bottom)
 		"freezer":
 			ui.say("A chest freezer. Empty, and scrubbed very clean.")
 		"pantry_shelves":
@@ -805,10 +826,22 @@ func _take(id: String) -> void:
 		"sketch":
 			_give("sketch", "Walt's wiring sketch", "note")
 			_read("sketch")
+		"glovebox_key":
+			_give("glovebox_key", "Small brass key", "item", "A little brass key. The jackdaw had it in its nest.")
+			ui.say("A little brass key, warm from the nest. Too small for a door.", 3.5)
+		"casey_brick":
+			_give("casey_brick", "Casey's note (behind the brick)", "note")
+			_read("casey_brick")
 		"coat_hall":
 			ui.say("Casey's coat. Gloves in one pocket, a pencil stub in the other. She'd never go out in December without it.", 5.0)
 		"coat_mud":
 			ui.say("Walt's work coat, stiff with dirt. Baler twine and a folded seed receipt.", 4.0)
+
+
+## The feed bin still standing on the barn trapdoor?
+func _bin_on_trap() -> bool:
+	var bin = info.get("feed_bin")
+	return bin != null and is_instance_valid(bin) and bin.t > 0.45
 
 
 ## The nailed back door: boards off, door open, for good.
@@ -1065,6 +1098,8 @@ func load_state(d: Dictionary) -> void:
 		_set_power(false)
 	flags = f.duplicate(true)
 	items = (d.get("items", []) as Array).duplicate(true)
+	if f.get("jackdaw_gone", false) and info.has("jackdaw"):
+		info.jackdaw.set_gone(has("glovebox_key"))
 	batteries = int(d.get("batteries", 0))
 	_battery_item()
 	player.battery = float(d.get("battery", player.battery))

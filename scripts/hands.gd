@@ -17,7 +17,7 @@ const REACH := 1.3         # how far your eyes look for something to take hold o
 const ARM := 0.8
 const SHOULDER := Vector3(-0.19, -0.27, 0.08)   # the left one, from your eyes, turned with your body (not your head)
 const MOUSE := 0.0024        # metres of hand travel per pixel of mouse
-const MASK := 1 | 2 | Grabbable.LAYER_GRAB
+const MASK := 1 | 2 | Grabbable.LAYER_GRAB | 32   # 32: broken windows (hand only)
 
 var player: Player
 var focus: Grabbable = null
@@ -165,8 +165,9 @@ func _physics_process(_delta: float) -> void:
 			release()
 		elif not held.held:
 			held = null
-		elif not in_reach(held.hand_point(), 0.25):
-			# walked off, or it pulled away from you
+		elif not (held is Carry) and not in_reach(held.hand_point(), 0.25):
+			# walked off, or it pulled away from you (a carried thing is in
+			# your hand wherever you look, even straight up to throw)
 			release()
 		elif held is PhysDoor and not held.small:
 			# your hand goes where you go: walk into it to push it open, back

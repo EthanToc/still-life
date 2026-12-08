@@ -118,8 +118,13 @@ func _physics_process(delta: float) -> void:
 	_last_v = body.linear_velocity
 
 
-func _on_hit(_other: Node) -> void:
+func _on_hit(other: Node) -> void:
 	var speed := _last_v.length()
+	# things that react to being hit (a window, a bird's nest)
+	if not held and other != null and other.has_meta("hit"):
+		var h = other.get_meta("hit")
+		if is_instance_valid(h):
+			h.hit_by(self, speed)
 	if held or _land_cd > 0.0 or speed < 0.9:
 		return
 	_land_cd = 0.25

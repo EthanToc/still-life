@@ -198,6 +198,65 @@ static func shove() -> AudioStreamWAV:
 	return Sfx._wav(_norm(s, 0.9))
 
 
+## Breaking glass: a crack, then a long spill of shards ringing high.
+static func shatter() -> AudioStreamWAV:
+	var s := Sfx._buf(1.6)
+	for i in s.size():
+		var t := float(i) / RATE
+		var crack := (randf() * 2.0 - 1.0) * exp(-t * 30.0)
+		var spill := 0.0
+		if randf() < 0.004 * exp(-t * 2.2):
+			spill = randf_range(0.4, 1.0)
+		s[i] = crack + spill
+	var a := _ring(s, 3100.0, 22.0)
+	var b := _ring(s, 4700.0, 30.0)
+	var c := _ring(s, 6200.0, 40.0)
+	for i in s.size():
+		var t := float(i) / RATE
+		s[i] = a[i] * 0.7 + b[i] * 0.5 + c[i] * 0.4 + s[i] * 18.0 + sin(TAU * 90.0 * t) * exp(-t * 25.0) * 0.6
+	return Sfx._wav(_norm(s, 0.95))
+
+
+## A jackdaw flushed off its nest: harsh "tchak" calls, fast and panicked,
+## and wingbeats.
+static func screech() -> AudioStreamWAV:
+	var s := Sfx._buf(2.2)
+	var starts := [0.0, 0.16, 0.3, 0.52, 0.66, 0.95, 1.12, 1.45, 1.75]
+	for st in starts:
+		var f0 := randf_range(1150.0, 1450.0)
+		var ph := 0.0
+		var n := int(0.13 * RATE)
+		var i0 := int(st * RATE)
+		for k in n:
+			if i0 + k >= s.size():
+				break
+			var t := float(k) / RATE
+			var f := f0 * (1.0 + 0.5 * t / 0.13) 
+			ph += f / RATE
+			var env := sin(PI * t / 0.13) * exp(-t * 6.0)
+			# a raw, buzzy call: a square-ish tone with grit
+			var tone := signf(sin(TAU * ph)) * 0.5 + sin(TAU * ph * 2.0) * 0.3
+			s[i0 + k] += (tone + (randf() * 2.0 - 1.0) * 0.6) * env
+	# wingbeats under it
+	for i in s.size():
+		var t := float(i) / RATE
+		var beat := maxf(sin(TAU * 9.0 * t), 0.0)
+		s[i] += (randf() * 2.0 - 1.0) * pow(beat, 6.0) * 0.35 * exp(-t * 0.8)
+	return Sfx._wav(_norm(s, 0.9))
+
+
+## Its idle call, now and then: one short "kya".
+static func caw() -> AudioStreamWAV:
+	var s := Sfx._buf(0.25)
+	var ph := 0.0
+	for i in s.size():
+		var t := float(i) / RATE
+		ph += (1300.0 - t * 1200.0) / RATE
+		var env := sin(PI * minf(t / 0.16, 1.0)) if t < 0.16 else 0.0
+		s[i] = (signf(sin(TAU * ph)) * 0.4 + (randf() * 2.0 - 1.0) * 0.35) * env
+	return Sfx._wav(_norm(s, 0.6))
+
+
 ## Play a one-shot at `pos` under `parent`, freed when done.
 static func play(parent: Node, id: String, pos: Vector3, db := 0.0, pitch := 1.0, unit := 4.0) -> void:
 	if parent == null or not parent.is_inside_tree():

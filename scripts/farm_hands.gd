@@ -21,6 +21,7 @@ static func build(c: Node, world: Node3D, info: Dictionary, all_open := false) -
 	_carry(world)
 	_barricades(world)
 	_hideaways(c, world)
+	FarmPuzzles.build(c, world, info, noise)
 	for g in Grabbable.all:
 		g.noise = noise
 

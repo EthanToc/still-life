@@ -86,6 +86,8 @@ func _run() -> void:
 	c.flags.gate_closed = true
 	if part == "" or part == "door":
 		await _door()
+	if part.begins_with("puz"):
+		await _puzzles(part)
 	if part == "lean":
 		await _lean()
 	if part == "hide":
@@ -144,6 +146,156 @@ func _door() -> void:
 
 
 ## No hands: walk into the shut front door and lean it open with your body.
+## The physical puzzles: --part=puz (all), puz_bird, puz_bin, puz_brick, puz_win
+func _puzzles(which: String) -> void:
+	var all := which == "puz"
+	if all or which == "puz_bird":
+		var j: Jackdaw = c.info.jackdaw
+		await _at(Vector3(-1.5, 0.05, -22.75), Vector3(-1.5, 1.0, -22.5))
+		await _frames(10)
+		# a stone from by the door
+		await _turn(Vector3(-1.95, 0.08, -22.6), 15)
+		await _take_carry("a stone")
+		var tries := 0
+		while not j.gone and tries < 4 and h.held is Carry:
+			await _turn(j.global_position + Vector3(0, 0.7 + tries * 0.35, 0.0), 20)
+			await _frames(10)
+			await RenderingServer.frame_post_draw
+			get_viewport().get_texture().get_image().save_png("/tmp/puz_bird_aim.png")
+			var st: Carry = h.held
+			h.throw()
+			for f in 30:
+				await get_tree().physics_frame
+				if f % 3 == 0:
+					print("  stone ", st.body.global_position.snapped(Vector3.ONE * 0.01), " v ", st.body.linear_velocity.length())
+			await _frames(15)
+			tries += 1
+			if not j.gone:
+				await _take_carry("a stone")
+		print("jackdaw gone=%s after %d throws" % [j.gone, tries])
+		await _turn(j.global_position + Vector3(0, 0.2, 0), 8)
+		await _frames(50)
+		await RenderingServer.frame_post_draw
+		get_viewport().get_texture().get_image().save_png("/tmp/puz_bird_after.png")
+		for g in Grabbable.all:
+			if g is Pickup and g.label == "a small brass key":
+				print("key at ", g.global_position)
+				await _walk(g.global_position + Vector3(0, 0, 0.55), 40)
+		print("me at ", p.global_position)
+		Input.action_press("crouch")
+		await _frames(20)
+		await _take_near("a small brass key")
+		Input.action_release("crouch")
+		print("have glovebox key: ", c.has("glovebox_key"))
+		c._use("truck")
+		await _frames(10)
+		print("glovebox open: ", c.flags.get("glovebox_open", false))
+		c.ui.close_paper()
+		p.enabled = true
+	if all or which == "puz_bin":
+		var bin: Barricade = c.info.feed_bin
+		print("bin on trap: ", c._bin_on_trap())
+		await _at(Vector3(3.55, 0.05, -22.85), Vector3(2.9, 0.75, -22.9))
+		await _frames(10)
+		h._physics_process(0.0)
+		print("bin focus: ", h.prompt_text(), " ", h.press())
+		var n := 0
+		while bin.t > 0.02 and n < 600:
+			# pull it toward you, stepping back as it comes
+			h.drag_mouse(Vector2(0, 9))
+			if p.global_position.x - bin.global_position.x < 1.0:
+				p.velocity = Vector3(0.35, 0, 0)
+				p.move_and_slide()
+			await get_tree().physics_frame
+			n += 1
+		h.release()
+		print("bin t=%.2f after %d frames; on trap: %s" % [bin.t, n, c._bin_on_trap()])
+		await _frames(10)
+		await RenderingServer.frame_post_draw
+		get_viewport().get_texture().get_image().save_png("/tmp/puz_bin.png")
+		c._use("barn_trap")
+		await _frames(40)
+		print("after trapdoor: at ", p.global_position)
+		p.enabled = true
+	if all or which == "puz_brick":
+		var y: float = Farm.CELLAR
+		await _at(Vector3(5.25, y + 0.05, -14.9), Vector3(5.9, y + 1.25, -14.9))
+		await _frames(10)
+		h._physics_process(0.0)
+		print("brick focus: ", h.prompt_text(), " ", h.press())
+		var n := 0
+		while h.held is LooseBrick and n < 300:
+			h.drag_mouse(Vector2(18 if n % 8 < 4 else -18, 0))
+			await get_tree().physics_frame
+			n += 1
+		h.release()
+		print("brick out after %d frames" % n)
+		await _frames(20)
+		await RenderingServer.frame_post_draw
+		get_viewport().get_texture().get_image().save_png("/tmp/puz_brick.png")
+		await _take_near("a folded note")
+		print("casey note: ", c.has("casey_brick"))
+		p.enabled = true
+	if all or which == "puz_win":
+		# the hammer through the mudroom's west window, and climb out
+		c._give("claw_hammer", "Claw hammer", "item")
+		for spot in [[Vector3(-5.5, 0.05, -14.6), Vector3(-6.0, 1.45, -14.6)], [Vector3(5.5, 0.05, -7.0), Vector3(6.0, 1.45, -7.0)], [Vector3(3.6, 0.05, -0.8), Vector3(3.6, 1.45, 0.0)]]:
+			await _at(spot[0], spot[1])
+			await _frames(10)
+			h._physics_process(0.0)
+			var rq := PhysicsRayQueryParameters3D.create(p.camera.global_position, p.camera.global_position - p.camera.global_basis.z * 2.0, Hands.MASK)
+			rq.exclude = [p.get_rid()]
+			var hit := p.get_world_3d().direct_space_state.intersect_ray(rq)
+			print("ray hits ", hit.get("position"), " ", hit.get("collider"), " grab=", hit.get("collider").has_meta("grab") if hit.has("collider") else "-", " cam ", p.camera.global_position)
+			print("window focus: ", h.prompt_text(), " ", h.press())
+			h.release()
+			await _frames(20)
+			await RenderingServer.frame_post_draw
+			get_viewport().get_texture().get_image().save_png("/tmp/puz_win_%d.png" % int(spot[0].x))
+			h._physics_process(0.0)
+			print("then: ", h.prompt_text(), " ", h.press())
+			h.release()
+			await _frames(40)
+			print("climbed from ", spot[0], " to ", p.global_position)
+			p.enabled = true
+		# a thrown tin through the mudroom's north window
+		var tin := Carry.make(c.world, p.global_position + Vector3(0, 1.0, -0.5), "a tin", Vector3(0.08, 0.1, 0.08), Props.mat("metal"))
+		await _at(Vector3(-4.6, 0.05, -15.6), Vector3(-4.6, 1.5, -17.2))
+		tin.body.global_position = p.camera.global_position + Vector3(0, -0.15, -0.5)
+		await _frames(3)
+		tin.grab(Vector3.ZERO, p.camera)
+		await _frames(5)
+		tin.throw(p.camera)
+		await _frames(40)
+		var broken := []
+		for g in Grabbable.all:
+			if g is SmashWindow:
+				broken.append([g.win.c, (g.win.a + g.win.b) * 0.5, g.broken])
+		print("windows: ", broken)
+
+
+func _take_carry(label: String) -> void:
+	var best: Carry = null
+	for g in Grabbable.all:
+		if g is Carry and g.label == label and not g.held and g.body.global_position.distance_to(p.global_position) < 3.0:
+			if best == null or g.body.global_position.distance_to(p.global_position) < best.body.global_position.distance_to(p.global_position):
+				best = g
+	if best == null:
+		print("no carry ", label)
+		return
+	# walk up to it and pick it up
+	var to := best.body.global_position
+	await _walk(Vector3(to.x, 0, to.z) + (p.global_position - to).normalized() * 0.5, 30)
+	await _turn(best.body.global_position, 10)
+	h._physics_process(0.0)
+	if not (h.focus is Carry):
+		best.grab(Vector3.ZERO, p.camera)
+		h.held = best
+	else:
+		h.press()
+	await _frames(10)
+
+
 ## Alt + A / D: lean out round the hall doorway, then into a wall.
 func _lean() -> void:
 	await _at(Vector3(0.0, 0.05, -1.0), Vector3(0.0, 1.5, -5.0))

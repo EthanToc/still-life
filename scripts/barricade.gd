@@ -21,9 +21,13 @@ var _push := 0.0
 var _scrape: AudioStreamPlayer3D
 var _noise_t := 0.0
 var _shape: BoxShape3D
+var speed := SPEED
+var loud := 1.0              # how far the scrape carries (x)
+## Prompt words: [toward b, toward a] ("across the door", "clear")
+var words := ["across the door", "clear"]
 
 
-static func make(parent: Node3D, clear_at: Vector3, block_at: Vector3, yaw: float, door_: PhysDoor, label_ := "the dresser") -> Barricade:
+static func make(parent: Node3D, clear_at: Vector3, block_at: Vector3, yaw: float, door_: PhysDoor, label_ := "the dresser", prop_: Node3D = null) -> Barricade:
 	var bc := Barricade.new()
 	bc.a = clear_at
 	bc.b = block_at
@@ -33,7 +37,7 @@ static func make(parent: Node3D, clear_at: Vector3, block_at: Vector3, yaw: floa
 	parent.add_child(bc)
 	bc.global_position = clear_at
 	bc.rotation.y = yaw
-	bc.prop = Props.build("dresser")
+	bc.prop = prop_ if prop_ != null else Props.build("dresser")
 	bc.add_child(bc.prop)
 	for k in bc.prop.get_children():
 		if k is CollisionObject3D:
@@ -47,6 +51,16 @@ static func make(parent: Node3D, clear_at: Vector3, block_at: Vector3, yaw: floa
 	return bc
 
 
+func save_state() -> Dictionary:
+	return {"t": t}
+
+
+func load_state(d: Dictionary) -> void:
+	t = float(d.get("t", t))
+	v = 0.0
+	global_position = a.lerp(b, t)
+
+
 func across() -> bool:
 	return t > 0.85
 
@@ -54,15 +68,20 @@ func across() -> bool:
 func prompt() -> String:
 	if held:
 		return ""
-	return ("Push " if t < 0.5 else "Drag ") + label + (" across the door" if t < 0.5 else " clear")
+	return ("Push " if t < 0.5 else "Drag ") + label + " " + (words[0] if t < 0.5 else words[1])
 
 
 func hand_point() -> Vector3:
-	return global_position + Vector3(0, 0.9, 0)
+	return global_position + _grab_off
 
 
-func grab(_at: Vector3, _cam: Camera3D) -> void:
+var _grab_off := Vector3(0, 0.9, 0)
+
+
+func grab(at: Vector3, _cam: Camera3D) -> void:
 	held = true
+	# where your hand took it (it moves with the piece)
+	_grab_off = at - global_position
 
 
 func release() -> void:
@@ -87,7 +106,7 @@ func knocked() -> void:
 func _physics_process(delta: float) -> void:
 	var length := a.distance_to(b)
 	if held:
-		var want := clampf(_push / maxf(delta, 0.001), -SPEED, SPEED)
+		var want := clampf(_push / maxf(delta, 0.001), -speed, speed)
 		_push = 0.0
 		v = lerpf(v, want, minf(delta * 6.0, 1.0))
 	else:
@@ -113,14 +132,14 @@ func _physics_process(delta: float) -> void:
 		v = 0.0
 	t = next
 	global_position = p
-	var level := clampf(absf(v) / SPEED, 0.0, 1.0)
+	var level := clampf(absf(v) / speed, 0.0, 1.0)
 	HandSfx.set_level(_scrape, 0.3 + level * 0.7, -2.0)
 	_scrape.pitch_scale = 0.85 + level * 0.2
 	_noise_t -= delta
 	if _noise_t <= 0.0:
 		_noise_t = 0.4
 		# furniture on floorboards: the whole house hears it
-		make_noise(global_position, 5.0 + level * 4.0, "scrape")
+		make_noise(global_position, (5.0 + level * 4.0) * loud, "scrape")
 
 
 func _hits_player(p: Vector3) -> bool:
