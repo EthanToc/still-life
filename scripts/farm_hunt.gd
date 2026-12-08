@@ -50,6 +50,7 @@ var spots: Array = []
 var spot_owner := {}
 var rooms: Array = []      # house rooms and outbuildings {id, rect, y, y1}, then yard zones
 var hides: Array = []
+var _door_pts: Array = []   # nav points that sit in doorways
 var belief: FarmBelief      # where it thinks you are (learned habits, sounds, what it has searched)
 var mimics: Array = []
 var brain := Brain.new()
@@ -108,6 +109,10 @@ func setup(chapter) -> void:
 	_grass = info.get("grass", [])
 	fx.porch = info.get("porch", Vector3.ZERO)
 	_build_nav()
+	for name in info.nav.points:
+		var dp: Vector3 = info.nav.points[name]
+		if str(name).ends_with("door") and absf(dp.y - Farm.CRAWL_Y) > 0.05:
+			_door_pts.append(dp)
 	for r in info.rooms:
 		if r.id != "crawlspace":
 			rooms.append({"id": r.id, "rect": r.rect, "y": r.y0, "y1": r.y1, "lit": false})
@@ -357,6 +362,39 @@ func suspect_near(pos: Vector3, amount: float, within := 3.0) -> void:
 	for h in hides:
 		if flat_dist(pos, h.check) < within and absf(pos.y - (h.check as Vector3).y) < 1.5:
 			suspect(h.id, amount)
+
+
+## Is this spot in (or right at) a doorway? It must never stand in one.
+func doorway_near(p: Vector3, r := 1.0) -> bool:
+	for d in _door_pts:
+		if absf(d.y - p.y) < 1.2 and flat_dist(d, p) < r:
+			return true
+	# the doors themselves, hinged or not yet unlocked
+	for d in PhysDoor.doors:
+		if is_instance_valid(d) and d.is_inside_tree() and not d.small:
+			var mid: Vector3 = (d.global_position + d.tip()) * 0.5
+			if absf(mid.y + d.height * 0.5 - p.y) < 2.0 and flat_dist(mid, p) < r:
+				return true
+	for id in info.doors:
+		var n = info.doors[id].node
+		if is_instance_valid(n) and n.is_inside_tree() and absf(n.global_position.y - p.y - 1.0) < 1.5 and flat_dist(n.global_position, p) < r:
+			return true
+	return false
+
+
+## The nearest waypoint on this floor that isn't in a doorway.
+func clear_point(p: Vector3) -> Vector3:
+	var best := p
+	var best_d := INF
+	for id in nav_pos:
+		var q: Vector3 = nav_pos[id]
+		if absf(q.y - p.y) > 1.2 or doorway_near(q, 1.3):
+			continue
+		var d := flat_dist(p, q)
+		if d < best_d:
+			best_d = d
+			best = q
+	return best
 
 
 ## Mimic asks these when it chooses where to look and where to wait.

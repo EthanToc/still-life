@@ -271,6 +271,7 @@ var _stuck_t := 0.0
 ## the door down, and failing that it quietly turns up folded into another
 ## spot out of your sight. Returns true when it has taken the frame.
 func _check_stuck(delta: float, seen: bool) -> bool:
+	_door_idle(delta)
 	var walking: bool = state in [State.CRAWLING, State.HUNTING, State.CHASING] \
 		and path_i < path.size() and listen_t <= 0.0 and _hold <= 0.0 \
 		and _probe.is_empty() and _strike_t < 0.0 and hunt_wind <= 0.0
@@ -297,6 +298,45 @@ func _check_stuck(delta: float, seen: bool) -> bool:
 		_unstick()
 		return true
 	return false
+
+
+var _idle_t := 0.0
+var _idle_pos := Vector3.INF
+
+
+## Standing still in a doorway for more than a couple of seconds (anything
+## but folded up as a prop): it steps clear, so it never plugs the way.
+func _door_idle(delta: float) -> void:
+	if not game.has_method("doorway_near") or state in [State.HIDING, State.REFOLDING, State.POUNCING, State.GONE, State.CHARGING]:
+		_idle_t = 0.0
+		return
+	if _idle_pos != Vector3.INF and global_position.distance_to(_idle_pos) < 0.12 and game.doorway_near(global_position):
+		_idle_t += delta
+	else:
+		_idle_t = 0.0
+		_idle_pos = global_position
+		return
+	if _idle_t < 2.5:
+		return
+	_idle_t = 0.0
+	var out: Vector3 = game.clear_point(global_position)
+	if game.has_method("_note"):
+		game._note("parked in a doorway at %s: stepping clear" % global_position.snapped(Vector3.ONE * 0.1))
+	match state:
+		State.HUNTING:
+			_go(out, "search")
+		State.CHASING:
+			_last_seen = out
+			path = game.path_between(global_position, out)
+			path_i = 0
+		State.WATCHING:
+			watch_t = 0.0
+		State.CRAWLING, State.CAUGHT_OUT:
+			var s := _hide_spot(global_position, 0.0, true)
+			if s >= 0:
+				errand = "hide"
+				target_spot = s
+				_start_path(game.spots[s].pos, SNEAK_SPEED)
 
 
 ## Out of your sight, away from you: folds into a spot that isn't in view.
@@ -1205,6 +1245,9 @@ func _hunt(delta: float) -> void:
 
 
 func _go(target: Vector3, kind_: String, id := "") -> void:
+	# a hunting creature never stops in a doorway: it stops short of it
+	if game.has_method("doorway_near") and game.doorway_near(target) and kind_ != "look_in":
+		target = game.clear_point(target)
 	path = game.path_between(global_position, target)
 	path_i = 0
 	goal_kind = kind_
@@ -1349,31 +1392,40 @@ func _pick_goal() -> void:
 		if pick != null:
 			_go(pick.check, "look_in", pick.id)
 			return
-	var total := 0.0
-	var weights := []
-	for r in game.rooms:
-		var w := 1.0
-		if game.has_method("room_weight"):
-			# it only knows what it has learned and heard: no peeking at your room
-			w = game.room_weight(r)
-		elif r == you:
-			w = 3.0
-		if r == _last_room:
-			w *= 0.3
-		weights.append(w)
-		total += w
-	var pick := randf() * total
-	var room = game.rooms[0]
-	for i in game.rooms.size():
-		pick -= weights[i]
-		if pick <= 0.0:
-			room = game.rooms[i]
-			break
-	_last_room = room
-	var rect: Rect2 = room.rect
-	var c := rect.get_center()
-	var off := Vector2(randf_range(-0.3, 0.3) * rect.size.x, randf_range(-0.3, 0.3) * rect.size.y)
-	_go(Vector3(c.x + off.x, room.get("y", 0.0), c.y + off.y), "search")
+	# a room it can't actually reach (behind a door you haven't opened) is no
+	# goal: it would only walk to the shut door and stand there
+	for attempt in 5:
+		var total := 0.0
+		var weights := []
+		for r in game.rooms:
+			var w := 1.0
+			if game.has_method("room_weight"):
+				# it only knows what it has learned and heard: no peeking at your room
+				w = game.room_weight(r)
+			elif r == you:
+				w = 3.0
+			if r == _last_room:
+				w *= 0.3
+			weights.append(w)
+			total += w
+		var pick := randf() * total
+		var room = game.rooms[0]
+		for i in game.rooms.size():
+			pick -= weights[i]
+			if pick <= 0.0:
+				room = game.rooms[i]
+				break
+		_last_room = room
+		var rect: Rect2 = room.rect
+		var c := rect.get_center()
+		var off := Vector2(randf_range(-0.3, 0.3) * rect.size.x, randf_range(-0.3, 0.3) * rect.size.y)
+		var tgt := Vector3(c.x + off.x, room.get("y", 0.0), c.y + off.y)
+		if attempt < 4 and game.has_method("doorway_near"):
+			var route: PackedVector3Array = game.path_between(global_position, tgt)
+			if route.is_empty() or game.flat_dist(route[route.size() - 1], tgt) > 5.0 or absf(route[route.size() - 1].y - tgt.y) > 1.5:
+				continue
+		_go(tgt, "search")
+		return
 
 
 func _start_chase() -> void:
