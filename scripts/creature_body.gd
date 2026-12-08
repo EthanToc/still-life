@@ -361,6 +361,12 @@ func _make_proxy(kind: String) -> Node3D:
 	# shadow on a wall keeps its height and outline), the plain shapes all
 	# round (low, soft things most of all)
 	n.scale = PROXY_SCALE.get(model, Vector3.ONE * 0.8)
+	# but a lamp's shade stays full size: the fake's frill is the real
+	# shade's own shape (Poses.lamp), and is shaded by it as the real shade
+	# shades itself, dark under the brim
+	var shade := n.find_child("shade", true, false) as Node3D
+	if shade != null:
+		shade.scale = Vector3.ONE / n.scale
 	return n
 
 

@@ -61,6 +61,10 @@ var refold_kind := ""
 var _from_pose: Dictionary = {}
 var _gather: Dictionary = {}
 var _blend := 1.0
+## Coming out of a disguise the hide drains back to flesh in blotches over
+## the first part of the unfold, while the body comes out of the shape.
+var _unskin := false
+const UNSKIN := 0.5
 var _step_acc := 0.0
 var _landed := 0
 var _unfurled := 0
@@ -185,6 +189,8 @@ func place_at(i: int, k := "") -> void:
 		var ks: Array = game.allowed_kinds(i)
 		k = game.brain.pick_kind(ks if not ks.is_empty() else s.kinds)
 	_set_kind(k)
+	_unskin = false
+	creature.set_flesh_mix(0.0)
 	heat = 0.0
 	_sag = 0.0
 	set_exposed(0.0)
@@ -373,6 +379,13 @@ func bt_refold() -> bool:
 		rotation.y = lerp_angle(rotation.y, _refold_yaw, minf(delta * 4.0, 1.0))
 	motion.drive(delta, CreatureBody.fold(_from_pose, Poses.get_pose(refold_kind), _blend, _gather))
 	set_exposed(0.0)
+	# the hide blotches in facing the room, the back staying flesh
+	# (Props.FLESH_CUT), aimed as place_at will aim it when it settles
+	var face: Vector3 = s.view - s.pos
+	face.y = 0.0
+	for m in mats.values():
+		m.set_shader_parameter("mimic_origin", global_position)
+		m.set_shader_parameter("mimic_face", face.normalized())
 	creature.set_flesh_mix(1.0 - smoothstep(0.72, 1.0, _blend))
 	if _blend >= 1.0:
 		state = State.HIDING
@@ -640,11 +653,12 @@ func _start_path(target: Vector3, spd: float) -> void:
 	path_i = 0
 	speed = spd
 	_release_spot()
+	_unskin = state == State.HIDING
 	if state == State.HIDING:
 		# unfold out of the disguise: a shuffle you might just hear
 		game.play_at(game.snd["creak"], global_position + Vector3(0, 0.5, 0), -2.0)
 	state = State.CRAWLING
-	set_exposed(1.0)
+	set_exposed(0.0 if _unskin else 1.0)
 	_from_pose = creature.pose
 	_blend = 0.0
 
@@ -748,6 +762,11 @@ func _animate_gait(delta: float, spd: float) -> void:
 	look = _look
 	var p := motion.walk_pose(spd, look, l.y)
 	var want := CreatureBody.blend(_from_pose, p, _blend, CreatureBody.UNFOLD) if _blend < 1.0 else p
+	if _unskin:
+		creature.set_flesh_mix(smoothstep(0.0, UNSKIN, _blend))
+		if _blend >= UNSKIN:
+			_unskin = false
+			set_exposed(1.0)
 	motion.drive(delta, want, smoothstep(0.6, 1.0, _blend), CreatureMotion.GAIT)
 	if motion.landed != _landed:
 		_landed = motion.landed

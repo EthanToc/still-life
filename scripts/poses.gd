@@ -359,8 +359,8 @@ static func skin(kind: String) -> Dictionary:
 			return {"torso": "pot", "spine": "pot", "limbs": "pot", "hands": "leaf",
 				"head": "leaf", "ribs": "leaf", "web": "leaf", "mane": "leaf", "quills": "leaf", "sacs": "pot"}
 		"coat_rack":
-			return {"torso": "wood", "spine": "wood", "limbs": "wood", "hands": "wood",
-				"head": "wood", "ribs": "wood", "web": "coat", "mane": "wood", "quills": "wood", "sacs": "coat"}
+			return {"torso": "coat", "spine": "wood", "limbs": "wood", "hands": "wood",
+				"head": "coat", "ribs": "coat", "web": "coat", "mane": "coat2", "quills": "wood", "sacs": "coat"}
 		"armchair":
 			return {"torso": "dust_sheet", "spine": "dust_sheet", "limbs": "dust_sheet",
 				"hands": "dust_sheet", "head": "dust_sheet", "ribs": "dust_sheet", "web": "dust_sheet",
@@ -389,14 +389,17 @@ static func skin(kind: String) -> Dictionary:
 	return {}
 
 
-## Floor lamp: stands bolt upright with its legs pressed together into the
-## pole and its long feet turned out as the base. Arms flat down its sides.
-## The head bows into the top and the cloak furls round it as the shade.
+## Floor lamp: stands bolt upright and at its full height, legs straight and
+## pressed together into the pole, its long feet turned out as the base, arms
+## straight down its sides. The cloak's six ribs hang down round the legs as
+## a sleeve, the head bows into the top and the frill flares round it as the
+## shade, level. The real lamp (tools/blender/build_props.py) is turned to
+## this body's own outline.
 static func lamp() -> Dictionary:
-	var pelvis := Vector3(0, 1.2, 0)
+	var pelvis := Vector3(0, 1.27, 0)
 	var spine := _chain(pelvis, [Vector3.UP, Vector3.UP, Vector3.UP], SPINE)
 	var p := _base(spine, [Vector3(0, 1, 0.15), Vector3(0, -0.2, 1)])
-	p.head_dir = Vector3(0, -1, 0.15)
+	p.head_dir = Vector3(0, -1, 0.0)
 	p.head_up = Vector3(0, 0, -1)
 	p.chest_r = Vector3(0.1, 0.2, 0.08)
 	p.belly_r = Vector3(0.07, 0.08, 0.06)
@@ -404,20 +407,20 @@ static func lamp() -> Dictionary:
 	var legs := []
 	var arms := []
 	for s in [-1.0, 1.0]:
-		legs.append(leg(pelvis + Vector3(s * 0.03, -0.03, 0), Vector3(s * 0.025, 0.04, 0), Vector3(0, 0, 1), Vector3(s * 1.0, -0.15, s * 0.35)))
+		legs.append(leg(pelvis + Vector3(s * 0.03, -0.03, 0), Vector3(s * 0.025, 0.035, 0), Vector3(0, 0, 1), Vector3(s * 1.0, -0.15, s * 0.35)))
 		var sh := chest + Vector3(s * 0.07, -0.08, -0.03)
-		arms.append(arm(sh, Vector3(s * 0.05, 0.85, -0.02), Vector3(s * 0.2, 0, -1), Vector3(0, -1, 0)))
+		arms.append(arm(sh, Vector3(s * 0.05, 0.8, -0.02), Vector3(s * 0.2, 0, -1), Vector3(0, -1, 0)))
 	p.legs = legs
 	p.arms = arms
 	p.spread = [0.0, 0.0]
 	p.curl = [0.0, 0.0]
-	# the cloak wraps tight round the column
+	# the cloak hangs down round the legs, a sleeve to the knees
 	var cl := []
 	for i in 6:
 		var a := TAU * i / 6.0
-		cl.append(Vector3(cos(a) * 0.09, -1.0, sin(a) * 0.09))
+		cl.append(Vector3(cos(a) * 0.075, -1.0, sin(a) * 0.075))
 	p.cloak = cl
-	p.cloak_len = 0.8
+	p.cloak_len = 1.4
 	p.cloak_o = chest + Vector3(0, 0.02, 0)
 	p.web_sag = 0.0
 	# the frill flares down round its bowed head: the shade. Its three
@@ -426,7 +429,7 @@ static func lamp() -> Dictionary:
 	p.mane_ang = 0.62
 	p.mane_len = 0.38
 	# a bladder half way down blown into the turned knob of the column
-	_sac(p, 0, Vector3(0, 1.12, 0), Vector3(0.085, 0.085, 0.085))
+	_sac(p, 0, Vector3(0, 1.19, 0), Vector3(0.085, 0.085, 0.085))
 	return p
 
 
@@ -478,9 +481,13 @@ static func lure() -> Dictionary:
 	return p
 
 
-## Big floor plant: squats right down with its knees to its chest (the pot),
-## raises its long arms up and out as stems with the fingers spread as twigs,
-## and spreads the cloak up round them as the leaves. Head tucked in the middle.
+## Big floor plant, a stout palm in a round-bellied pot: squats right down,
+## its belly bladder blown up round its hips as the pot, its knees drawn
+## straight up beside its chest as two cut cane stumps, its long arms up and
+## back as two thin canes with the fingers spread as fans of leaves, and the
+## cloak spread up round them as the star of broad leaves. Head tucked in the
+## middle. The real plant (tools/blender/build_props.py) is made to this.
+## Its tell: the real pot stands in a saucer.
 static func plant() -> Dictionary:
 	var pelvis := Vector3(0, 0.22, -0.05)
 	var spine := _chain(pelvis, [Vector3(0, 1, 0.05), Vector3(0, 1, 0), Vector3(0, 1, -0.05)], SPINE)
@@ -494,8 +501,9 @@ static func plant() -> Dictionary:
 	var legs := []
 	var arms := []
 	for s in [-1.0, 1.0]:
-		# feet planted straight down inside the pot: nothing pokes out under it
-		legs.append(leg(pelvis + Vector3(s * 0.11, -0.03, 0), Vector3(s * 0.1, 0.04, 0.08), Vector3(s * 0.15, 1, 0.35), Vector3(-s * 0.2, -1, 0.1)))
+		# knees drawn straight up the chest inside the urn's neck, feet tucked
+		# up off the floor inside the belly: nothing pokes out of the pot
+		legs.append(leg(pelvis + Vector3(s * 0.11, -0.03, 0), Vector3(s * 0.13, 0.2, 0.11), Vector3(s * 0.2, 1, 0), Vector3(-s * 0.5, 0.3, -0.4)))
 	var targets := [Vector3(-0.14, 0.48, 0.05), Vector3(0.13, 0.5, -0.04)]
 	for i in 2:
 		var s := -1.0 if i == 0 else 1.0
@@ -522,46 +530,46 @@ static func plant() -> Dictionary:
 	# hand webs spread: two broad leaves low in the foliage
 	p.hand_web = [1.0, 1.0]
 	p.spread = [1.3, 1.3]
-	# and raises every spine on its back as a frond
-	p.quills = 1.0
-	p.quill_up = 0.85
-	p.quill_fan = 1.0
-	p.quill_len = 0.4
 	return p
 
 
-## Coat rack: bolt upright like the lamp, but the arms go up past its head
-## and bend out and down at the wrist into hooks. The cloak hangs off one
-## shoulder down its front: the coat.
+## Coat rack with an old coat thrown over it: stands as the lamp does (the
+## pole), its head bowed on top as the knob and the frill opened flat round
+## it as the brim of a hat hung on the rack. The cloak's ribs hang down round its
+## shoulders and chest with the skin between: the coat, draped over the top.
+## Its arms hang just outside it with the forearm bladders blown up long
+## round them: the sleeves. The real rack (tools/blender/build_props.py) is
+## made to this. Its tell: the long fingers hanging out of the cuffs.
 static func coat_rack() -> Dictionary:
 	var p := lamp()
-	var spine: Array = p.spine
-	var chest: Vector3 = spine[3]
-	p.curl = [0.0, 0.0]
+	var chest: Vector3 = p.spine[3]
+	p.curl = [0.15, 0.15]
 	p.spread = [0.0, 0.0]
-	# the six ribs come up round the top of the column, bare and short,
-	# hooked up at the ends: the pegs
+	# the crown: the frill opened flat and short round the bowed skull
+	p.mane = 1.0
+	p.mane_ang = PI * 0.5
+	p.mane_len = 0.15
+	# the coat: the ribs hang round it from the top, skin between
 	var cl := []
 	for i in 6:
-		var a := TAU * i / 6.0 + 0.3
-		cl.append(Vector3(cos(a), 0.55 + 0.1 * (i % 2), sin(a)))
+		var a := TAU * i / 6.0 + PI / 6.0
+		cl.append(Vector3(cos(a) * 0.3, -1.0, sin(a) * 0.2 + 0.03))
 	p.cloak = cl
-	p.cloak_len = 0.42
-	p.cloak_o = chest + Vector3(0, 0.1, 0)
-	p.web_reach = 0.0
-	p.rib_curl = -0.6
-	p.web_sag = 0.1
-	p.mane = 0.0
-	# a coat hung off one peg: the throat and forearm bladders swelled long
-	# and flat down one side of the pole, skin the colour of old wool
-	# (each grows out of its own root: throat at the top of the pole, the
-	# two forearms bound along it lower down)
-	var hang := Vector3(0.16, 0, 0.06)
-	_sac(p, 2, CreatureBody.sac_anchor(p, 2) + hang + Vector3(0, -0.12, 0), Vector3(0.21, 0.2, 0.1))
-	_sac(p, 1, chest + hang * 0.8 + Vector3(0, -0.3, 0), Vector3(0.2, 0.28, 0.12))
-	_sac(p, 3, CreatureBody.sac_anchor(p, 3) + Vector3(0.24, 0.12, 0.2), Vector3(0.2, 0.3, 0.12))
-	_sac(p, 4, CreatureBody.sac_anchor(p, 4) + Vector3(0.1, 0.12, 0.2), Vector3(0.19, 0.26, 0.11))
-	p.sac_box = 0.3
+	p.cloak_len = 1.15
+	p.cloak_o = chest + Vector3(0, 0.04, 0.03)
+	p.web_reach = 1.0
+	p.rib_curl = 0.0
+	p.web_sag = 0.04
+	# arms just outside the coat, the forearm bladders blown up round them
+	var arms := []
+	for s in [-1.0, 1.0]:
+		var sh := chest + Vector3(s * 0.08, -0.08, -0.02)
+		arms.append(arm(sh, Vector3(s * 0.25, 0.86, 0.03), Vector3(s * 0.25, 0, -1), Vector3(s * 0.08, -1, 0)))
+	p.arms = arms
+	for i in [3, 4]:
+		var fa: Array = arms[i - 3]
+		var mid: Vector3 = ((fa[1] as Vector3) + fa[2]) * 0.5
+		_sac(p, i, mid + Vector3(0, -0.02, 0.0), Vector3(0.062, 0.22, 0.062))
 	return p
 
 
@@ -603,12 +611,13 @@ static func armchair() -> Dictionary:
 	for s in 2:
 		var sx := -1.0 if s == 0 else 1.0
 		var sh: Vector3 = chest + Vector3(sx * 0.24, -0.05, 0)
-		p.arms[s] = arm(sh, Vector3(sx * 0.39, 0.8, -0.16), Vector3(sx, 0.2, -0.2), Vector3(0, 1, 0.2))
+		p.arms[s] = arm(sh, Vector3(sx * 0.39, 0.76, -0.16), Vector3(sx, 0.2, -0.2), Vector3(0, 0.45, 1))
 	# ...then pulls the skin of its cloak over the lot as the dust sheet,
 	# big enough to spill out over the floor round it like the real one's
 	p.sac_box = 1.0
 	p.sheet = 1.0
-	p.sheet_box = [Vector3(-0.66, 0, -0.56), Vector3(0.66, 0, 0.68)]
+	p.sheet_box = [Vector3(-0.58, 0, -0.5), Vector3(0.58, 0, 0.6)]
+	p.sheet_ragged = 1.0
 	p.sheet_drop = 3.0
 	p.sheet_ragged = 1.0
 	return p
@@ -753,7 +762,7 @@ static func covered_table() -> Dictionary:
 ## as the brim of a hat; the belly bladder fills the coat out like stuffing.
 ## It barely has to fold: it's the one thing outside already its shape.
 static func scarecrow() -> Dictionary:
-	var pelvis := Vector3(0, 1.2, 0)
+	var pelvis := Vector3(0, 1.29, 0)
 	var spine := _chain(pelvis, [Vector3.UP, Vector3(0, 1, 0.04), Vector3(0, 1, 0.08)], SPINE)
 	var p := _base(spine, [Vector3(0, 1, 0.35), Vector3(0, -0.3, 1)])
 	p.head_dir = Vector3(0.12, -0.75, 0.65).normalized()
@@ -768,22 +777,30 @@ static func scarecrow() -> Dictionary:
 		legs.append(leg(pelvis + Vector3(s * 0.04, -0.03, 0), Vector3(s * 0.04, 0.05, 0.02), Vector3(0, 0, 1), Vector3(s * 0.15, -0.35, 1)))
 		var sh := chest + Vector3(s * 0.2, -0.02, -0.04)
 		# one arm droops a little lower than the other, like a stuffed sleeve
-		var wrist := sh + Vector3(s * 1.06, -0.08 - (0.07 if s > 0 else 0.0), 0.02)
+		var wrist := sh + Vector3(s * 1.1, -0.1 - (0.05 if s > 0 else 0.0), 0.02)
 		arms.append(arm(sh, wrist, Vector3(0, -1, -0.3), Vector3(s * 0.15, -1, 0.05)))
 	p.legs = legs
 	p.arms = arms
 	p.spread = [0.25, 0.2]
 	p.curl = [0.45, 0.6]
-	p.cloak = _cloak_folded(0.25)
-	p.cloak_len = 0.8
-	p.cloak_o = chest + Vector3(0, -0.04, -0.12)
+	var cl := []
+	for i in 6:
+		var a := TAU * i / 6.0 + PI / 6.0
+		cl.append(Vector3(cos(a) * 0.32, -1.0, sin(a) * 0.22 + 0.02))
+	p.cloak = cl
+	p.cloak_len = 0.85
+	p.cloak_o = chest + Vector3(0, 0.02, 0.0)
 	p.web_reach = 1.0
-	p.web_sag = 0.35
+	p.web_sag = 0.08
 	p.rib_curl = 0.0
 	p.mane = 1.0
-	p.mane_ang = 1.35
-	p.mane_len = 0.2
+	p.mane_ang = PI * 0.5
+	p.mane_len = 0.17
 	_sac(p, 0, CreatureBody.sac_anchor(p, 0) + Vector3(0, 0.1, 0.06), Vector3(0.16, 0.2, 0.1))
+	# the forearm bladders stuff the sleeves out along the bar
+	for i in [3, 4]:
+		var fa: Array = arms[i - 3]
+		_sac(p, i, ((fa[1] as Vector3) + fa[2]) * 0.5 + Vector3(0, 0.01, 0), Vector3(0.2, 0.055, 0.055))
 	p.sac_box = 0.0
 	return p
 
@@ -1097,8 +1114,8 @@ static func report() -> void:
 ## Collision footprint per disguise: [size, centre].
 const FOOTPRINT := {
 	"lamp": [Vector3(0.45, 2.0, 0.45), Vector3(0, 1.0, 0)],
-	"plant": [Vector3(0.8, 1.6, 0.8), Vector3(0, 0.8, 0)],
-	"coat_rack": [Vector3(0.6, 2.0, 0.5), Vector3(0, 1.0, 0)],
+	"plant": [Vector3(0.8, 1.95, 0.8), Vector3(0, 0.975, 0)],
+	"coat_rack": [Vector3(0.62, 2.2, 0.5), Vector3(0, 1.1, 0)],
 	"armchair": [Vector3(0.95, 1.0, 0.85), Vector3(0, 0.5, -0.05)],
 	"laundry": [Vector3(0.9, 0.5, 0.8), Vector3(0, 0.25, 0)],
 	"scarecrow": [Vector3(0.45, 2.1, 0.4), Vector3(0, 1.05, 0)],

@@ -202,13 +202,15 @@ func _black(n: int) -> void:
 # ------------------------------------------------------------------ clips
 
 ## A plant beside a real plant unfolds into its true shape, crawls across
-## and folds itself into a floor lamp.
+## and folds itself into a floor lamp beside a real one.
 func _unfold() -> void:
 	_prop("plant", Vector3(-1.6, 0, -2.4))
+	_prop("lamp", Vector3(0.75, 0, -2.5))  # the real one it folds in beside
 	var a := Vector3(-0.4, 0, -2.3)
 	var b := Vector3(1.7, 0, -2.4)
 	var path := [a + Vector3(0, 0, 0.5), Vector3(0.6, 0, -1.2), b + Vector3(0, 0, 0.4), b]
 	_skin("plant")
+	body.set_disguise("plant")
 	var plant := Poses.plant()
 	var lamp := Poses.lamp()
 	var yaw := 0.0
@@ -227,6 +229,7 @@ func _unfold() -> void:
 			body.apply(plant)
 			_drain(smoothstep(1.2, 2.1, t))
 		elif t < 4.3:  # it unfolds, facing you: organs first, then the body
+			body.set_disguise("")
 			var u := (t - 2.1) / 2.2
 			body.apply(CreatureBody.blend_bones(plant, Poses.listen(0.0, 0.1), u, UNFOLD))
 			pos = a.lerp(a + Vector3(0, 0, 0.5), smoothstep(0.5, 1.0, u))
@@ -249,6 +252,7 @@ func _unfold() -> void:
 			body.apply(crawl_at_fold)
 			if t + dt >= 8.3:
 				_skin("lamp")
+				body.set_disguise("lamp")  # the real lamp's shadow, as in the game
 				_drain(1.0)
 		elif t < 11.0:  # folds into a lamp: body, then knob, then the shade snaps open
 			yaw = 0.0
@@ -522,19 +526,24 @@ func _poses() -> void:
 ## Each disguise beside the real thing: front, side, and the same pose in
 ## bare flesh so you can see what the body is doing.
 func _match() -> void:
-	for k in ["lamp", "plant", "coat_rack", "armchair", "scarecrow"]:
+	for k in ["lamp", "plant", "coat_rack", "armchair", "scarecrow", "laundry", "hay_bale", "feed_sack", "tarp"]:
 		for p in props:
 			p.queue_free()
 		props.clear()
-		_prop(k, Vector3(-0.6, 0, -2.2))
+		# the low heaps are wider: further apart, seen from lower down
+		var low: bool = k in ["laundry", "hay_bale", "feed_sack", "tarp"]
+		var dx := 0.85 if low else 0.6
+		var eye := 1.1 if low else 1.45
+		var aim := 0.3 if low else 0.9
+		_prop(k, Vector3(-dx, 0, -2.2))
 		body.apply(Poses.get_pose(k))
-		_place(Vector3(0.6, 0, -2.2), 0.0)
+		_place(Vector3(dx, 0, -2.2), 0.0)
 		body.set_disguise(k)  # it throws the real thing's shadow, as in the game
 		for sk in ["skin", "flesh"]:
 			_skin(k if sk == "skin" else "flesh")
 			_drain(0.0 if sk == "skin" else 1.0)
-			for v in [["front", Vector3(0, 1.45, 0.6)], ["side", Vector3(2.0, 1.45, -0.4)]]:
-				_cam(v[1], Vector3(0, 0.9, -2.2))
+			for v in [["front", Vector3(0, eye, 0.6)], ["side", Vector3(2.0, eye, -0.4)]]:
+				_cam(v[1], Vector3(0, aim, -2.2))
 				clip = "match_%s_%s_%s" % [k, sk, v[0]]
 				frame = 0
 				await _snap()

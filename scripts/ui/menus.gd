@@ -30,6 +30,7 @@ func _ready() -> void:
 	layer = 60
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	_build_title()
+	title.visible = false  # show_title() opens it; dev runs and loads go straight into the game
 	_build_pause()
 	settings = SettingsMenu.new()
 	add_child(settings)
