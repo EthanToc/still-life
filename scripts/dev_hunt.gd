@@ -8,6 +8,7 @@ extends Node
 var c
 var out := "/tmp"
 var secs := 120.0
+var start := Vector3(-2.0, 0.05, -19.0)
 var t := 0.0
 var _shot_t := 0.0
 var _n := 0
@@ -21,6 +22,9 @@ func _ready() -> void:
 			out = a.substr(6)
 		if a.begins_with("--secs="):
 			secs = float(a.substr(7))
+		if a.begins_with("--at="):
+			var v := a.substr(5).split_floats(",")
+			start = Vector3(v[0], v[1], v[2])
 	DirAccess.make_dir_recursive_absolute(out)
 	await get_tree().create_timer(2.0).timeout
 	if "--rainlook" in OS.get_cmdline_user_args():
@@ -30,7 +34,7 @@ func _ready() -> void:
 	c.ui.visible = false
 	c.flags.power_cut = true
 	var p: Player = c.player
-	p.global_position = Vector3(-2.0, 0.05, -19.0)   # the back yard, between house and barn
+	p.global_position = start   # the back yard between house and barn, or --at=x,y,z
 	p.yaw = PI
 	p.light_on = true
 	p.battery = 1.0
@@ -46,6 +50,9 @@ func _process(delta: float) -> void:
 		print("HUNTLOG end at %.0f s, state %d" % [t, h.state])
 		get_tree().quit()
 		return
+	if "--overlay" in OS.get_cmdline_user_args():
+		h._overlay.visible = true
+		h._xray.visible = true
 	if h.mimics.is_empty():
 		return
 	var m: Mimic = h.mimics[0]

@@ -682,13 +682,33 @@ func _follow_path(delta: float) -> void:
 		return
 	var step := speed * delta
 	if to.length() <= step:
-		global_position = Vector3(target.x, 0, target.z)
+		global_position = Vector3(target.x, _floor_y(target), target.z)
 		path_i += 1
 	else:
-		global_position += to.normalized() * step
+		_advance(target, step)
 		var want := atan2(to.x, to.z)
 		rotation.y = lerp_angle(rotation.y, want, minf(delta * 8.0, 1.0))
 	_animate_gait(delta, speed)
+
+
+## One step of `step` metres toward `target` across the floor. Between
+## floors (stairs, a ladder, a drop) its height follows the slope of the
+## leg it's on, so it climbs as it goes instead of popping up at the end.
+func _advance(target: Vector3, step: float) -> void:
+	var to := target - global_position
+	var flat := Vector2(to.x, to.z)
+	var d := flat.length()
+	if d < 0.0001:
+		return
+	global_position += Vector3(flat.x, 0.0, flat.y) / d * step
+	var ty := _floor_y(target)
+	if absf(ty - global_position.y) > 0.001:
+		global_position.y = move_toward(global_position.y, ty, absf(ty - global_position.y) * minf(step / d, 1.0))
+
+
+## The floor height a waypoint stands on (the old house had only one).
+func _floor_y(p: Vector3) -> float:
+	return p.y if "multi_floor" in game and game.multi_floor else 0.0
 
 
 ## Doors (Amnesia-style, PhysDoor): a shut or half-shut door in its way
@@ -924,7 +944,8 @@ func _chase(delta: float, dist: float) -> void:
 		lost_t += delta
 	if repath_t <= 0.0:
 		repath_t = 0.4
-		var goal_moved := path.is_empty() or path[path.size() - 1].distance_to(Vector3(_last_seen.x, 0, _last_seen.z)) > 0.8
+		var goal_moved: bool = path.is_empty() or game.flat_dist(path[path.size() - 1], _last_seen) > 0.8 \
+			or absf(_floor_y(path[path.size() - 1]) - _floor_y(_last_seen)) > 1.0
 		if goal_moved:
 			path = game.path_between(me, _last_seen)
 			path_i = 0
@@ -942,7 +963,7 @@ func _chase(delta: float, dist: float) -> void:
 		elif to.length() <= step:
 			path_i += 1
 		else:
-			global_position += to.normalized() * step
+			_advance(target, step)
 			rotation.y = lerp_angle(rotation.y, atan2(to.x, to.z), minf(delta * 10.0, 1.0))
 	elif lost_t > 0.0:
 		searching = true
@@ -1100,10 +1121,10 @@ func _hunt(delta: float) -> void:
 		return
 	var step := spd * delta
 	if to.length() <= step:
-		global_position = Vector3(target.x, 0, target.z)
+		global_position = Vector3(target.x, _floor_y(target), target.z)
 		path_i += 1
 	else:
-		global_position += to.normalized() * step
+		_advance(target, step)
 		rotation.y = lerp_angle(rotation.y, atan2(to.x, to.z), minf(delta * 6.0, 1.0))
 	_animate_gait(delta, spd)
 
@@ -1272,7 +1293,7 @@ func _pick_goal() -> void:
 	var rect: Rect2 = room.rect
 	var c := rect.get_center()
 	var off := Vector2(randf_range(-0.3, 0.3) * rect.size.x, randf_range(-0.3, 0.3) * rect.size.y)
-	_go(Vector3(c.x + off.x, 0, c.y + off.y), "search")
+	_go(Vector3(c.x + off.x, room.get("y", 0.0), c.y + off.y), "search")
 
 
 func _start_chase() -> void:
@@ -1286,16 +1307,54 @@ func _start_chase() -> void:
 	game.on_chase_started()
 
 
-## The hunt is over: it goes silent and creeps off to fold into a new spot.
+## The hunt is over: it goes silent and creeps off to fold into a new spot,
+## by a way that doesn't brush past you (it gave up on you; it shouldn't
+## walk into you on the way out).
 func _end_hunt() -> void:
 	steps.unit_size = 3.0
 	quiet = true
-	var s := _hide_spot(global_position, 0.0, true)
+	var s := _away_spot()
+	if s < 0:
+		s = _hide_spot(global_position, 0.0, true)
 	if s < 0:
 		s = _hide_spot(global_position, 99.0, false)
 	errand = "hide"
 	target_spot = s
 	_start_path(game.spots[s].pos if s >= 0 else global_position, CRAWL_SPEED)
+
+
+## A spot away from you whose route keeps 3 m clear of you (once it's off
+## its own doorstep), out of your view, about a dozen metres off.
+func _away_spot() -> int:
+	var you: Vector3 = game.player.global_position
+	var cands := []
+	for i in game.spots.size():
+		if not game.spot_usable(i):
+			continue
+		var p: Vector3 = game.spots[i].pos
+		if game.is_spot_seen(p) or p.distance_to(you) < 6.0:
+			continue
+		# not the far end of the map every time: somewhere it can come back
+		# from, 10-14 m off, give or take
+		cands.append([absf(p.distance_to(you) - 12.0) + randf() * 3.0, i])
+	cands.sort_custom(func(a, b): return a[0] < b[0])
+	for c in cands.slice(0, 8):
+		var route: PackedVector3Array = game.path_between(global_position, game.spots[c[1]].pos)
+		var ok := true
+		var a := global_position
+		for b in route:
+			var n := maxi(1, int(a.distance_to(b) / 0.5))
+			for k in n + 1:
+				var q := a.lerp(b, float(k) / n)
+				if q.distance_to(global_position) > 2.0 and q.distance_to(you) < 3.0:
+					ok = false
+					break
+			if not ok:
+				break
+			a = b
+		if ok:
+			return c[1]
+	return -1
 
 
 ## A light snapped on in the room it's searching: it hisses and bolts.

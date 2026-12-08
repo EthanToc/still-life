@@ -46,6 +46,8 @@ func setup(g) -> void:
 	var layer := CanvasLayer.new()
 	layer.layer = 50
 	add_child(layer)
+	# Draw at window resolution, outside the 320x180 game SubViewport.
+	layer.custom_viewport = get_tree().root
 	_overlay = Label.new()
 	_overlay.position = Vector2(8, 120)
 	_overlay.add_theme_font_size_override("font_size", 12)
