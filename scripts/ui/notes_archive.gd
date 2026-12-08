@@ -9,7 +9,9 @@ extends Control
 signal closed
 
 const PER_PAGE := 12
+const LEFT_ROWS := 8   # the left page also holds what I'm thinking
 
+var thought := ""              # what the character is thinking now (Ch1Story.goal())
 var photo_for := Callable()   # (id) -> Texture2D or null, for Polaroids
 var _book: Control
 var _pages: Array = []
@@ -36,8 +38,9 @@ func _ready() -> void:
 	visible = false
 
 
-func open(papers: Array) -> void:
+func open(papers: Array, now := "") -> void:
 	_papers = papers
+	thought = now
 	visible = true
 	_show_list()
 
@@ -59,7 +62,7 @@ func _show_list() -> void:
 		for ch in p.get_children():
 			ch.queue_free()
 	var head := Label.new()
-	head.text = "Papers I've found"
+	head.text = "What I'm thinking"
 	head.position = Vector2(12, 4)
 	head.add_theme_font_override("font", PaperArt.font("scrawl"))
 	head.add_theme_font_size_override("font_size", 14)
@@ -72,20 +75,37 @@ func _show_list() -> void:
 	foot.add_theme_font_size_override("font_size", 6)
 	foot.add_theme_color_override("font_color", Color(PaperArt.INK, 0.55))
 	_pages[1].add_child(foot)
+	var t := Label.new()
+	t.text = thought if thought != "" else "Find Casey."
+	t.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	t.position = Vector2(14, 18)
+	t.size = Vector2(124, 44)
+	t.add_theme_font_override("font", PaperArt.font("hand"))
+	t.add_theme_font_size_override("font_size", 12)
+	t.add_theme_constant_override("line_spacing", -3)
+	t.add_theme_color_override("font_color", PaperArt.INK)
+	_pages[0].add_child(t)
+	var sub := Label.new()
+	sub.text = "Papers I've found"
+	sub.position = Vector2(14, 62)
+	sub.add_theme_font_override("font", PaperArt.font("scrawl"))
+	sub.add_theme_font_size_override("font_size", 11)
+	sub.add_theme_color_override("font_color", PaperArt.INK)
+	_pages[0].add_child(sub)
 	if _papers.is_empty():
 		var l := Label.new()
 		l.text = "Nothing yet. Notes, letters, cards: anything I find goes in here."
 		l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-		l.position = Vector2(16, 24)
-		l.size = Vector2(120, 60)
+		l.position = Vector2(16, 76)
+		l.size = Vector2(120, 40)
 		_pages[0].add_child(l)
 		return
 	for i in _papers.size():
 		var idx := i
-		var page: Control = _pages[0] if i < PER_PAGE else _pages[1]
-		var row := i if i < PER_PAGE else i - PER_PAGE
+		var page: Control = _pages[0] if i < LEFT_ROWS else _pages[1]
+		var row := i if i < LEFT_ROWS else i - LEFT_ROWS
 		var b := UIKit.button(page, "%d.  %s" % [i + 1, _papers[i].title], func(): _show_paper(idx))
-		b.position = Vector2(14, (22 if page == _pages[0] else 8) + row * 10.5)
+		b.position = Vector2(14, (74 if page == _pages[0] else 8) + row * 10.5)
 		b.size = Vector2(124, 10)
 		b.clip_text = true
 		b.add_theme_font_size_override("font_size", 10)

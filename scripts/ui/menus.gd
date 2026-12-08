@@ -167,10 +167,10 @@ func _build_pause() -> void:
 	_pause_buttons.add_theme_constant_override("separation", 2)
 	pages[1].add_child(_pause_buttons)
 	UIKit.button(_pause_buttons, "Carry on", resume)
-	UIKit.button(_pause_buttons, "Papers I've found", func():
+	UIKit.button(_pause_buttons, "Journal: thoughts and papers", func():
 		pause.visible = false
 		_from = "pause"
-		notes.open(_papers()))
+		notes.open(_papers(), game.story.goal() if game != null and game.get("story") != null else ""))
 	UIKit.button(_pause_buttons, "Settings", func(): _open_settings("pause"))
 	_load_button = UIKit.button(_pause_buttons, "Go back to my last save", func():
 		get_tree().paused = false

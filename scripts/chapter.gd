@@ -433,7 +433,7 @@ func _unhandled_input(event: InputEvent) -> void:
 				ui.hide_inventory()
 			ui.lower_photo()
 			player.enabled = false
-			ui.archive.open(papers())
+			ui.archive.open(papers(), story.goal())
 		elif ui.inv_open and (event.is_action("move_forward") or event.keycode == KEY_UP):
 			ui.inv_sel = maxi(ui.inv_sel - 1, 0)
 			ui.refresh_inventory(pocket_items())

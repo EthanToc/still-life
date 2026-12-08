@@ -976,31 +976,31 @@ func goal() -> String:
 	if not f.get("gate_closed", false):
 		return "Casey's last postcard came from here. Find her."
 	if not f.get("power_cut", false):
-		return "The gate shut behind me. Look round the house: for Casey, and a way to open it."
+		return "The gate shut behind me. Casey first. Then a way out."
 	if f.get("steel_open", false):
-		return "The steel door's open. The gate's power goes down there."
+		return "The steel door's open. Whatever holds the gate is down there."
 	if not c.has("cellar_key") and not f.get("open", false):
 		if _ring.playing:
 			return "The phone is ringing."
 		if f.get("phone_answered", false):
-			return "Ticking down the line. The hall clock's stopped."
+			return "Only ticking on the line. The hall clock has stopped."
 		if not c.has("sketch"):
-			return "The power's gone, and the gate with it. How is this place wired?"
-		return "Walt's sketch: the gate's feed comes up from under the cellar. The cellar door's locked."
+			return "The lights are out, and the gate with them. Someone here knows how this place is wired."
+		return "Walt's sketch puts the gate's feed under the cellar. The door's locked."
 	if not f.get("saw_gen", false) and not f.get("gen_on", false):
-		return "The clock gave me a key. The low door behind the stairs."
+		return "The clock gave up a key. The low door behind the stairs."
 	var need := []
 	if not f.get("fueled", false) and not c.has("fuel_can"):
-		need.append("petrol: the barn, winch the loft ladder down")
+		need.append("petrol, somewhere in the barn")
 	if not f.get("plugged", false) and not c.has("spark_plug"):
-		need.append("a spark plug: the garage, the drawer painted with the drill")
+		need.append("a spark plug: the garage, the drill on the wall")
 	if not f.get("handle_fitted", false) and not c.has("breaker_handle"):
-		need.append("the fifth switch's handle: Casey buried it in the greenhouse, the bare ring in the soil")
+		need.append("the fifth switch's handle: Casey hid it near the greenhouse")
 	if f.get("gen_on", false) and need.size() <= 1:
-		return "The house has power again. Not the gate. The fifth switch is theirs."
+		return "The house has power again. Not the gate. That fifth switch is dead."
 	if need.is_empty():
-		return "Everything the generator and the panel need. Back to the cellar."
-	return "For the cellar: " + "; ".join(need) + "."
+		return "That's everything. Back down to the cellar."
+	return "The cellar needs: " + "; ".join(need) + "."
 
 
 # ------------------------------------------------------------ saving
