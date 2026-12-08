@@ -24,6 +24,7 @@ var player: Node3D
 var outdoors: Callable = func() -> bool: return false
 var lit: Callable = func() -> bool: return true
 var raining := false
+var auto_thunder := true   # Rain turns this off and plays thunder after its own lightning
 
 var _beds := {}           # name -> AudioStreamPlayer
 var _shots := {}          # name -> AudioStream (randomizer)
@@ -98,7 +99,7 @@ func _process(delta: float) -> void:
 	if _shot_t <= 0.0:
 		_shot_t = randf_range(GAP.x, GAP.y)
 		_distant()
-	if _wet > 0.5 and _shots.has("thunder"):
+	if auto_thunder and _wet > 0.5 and _shots.has("thunder"):
 		_thunder_t -= delta
 		if _thunder_t <= 0.0:
 			_thunder_t = randf_range(THUNDER_GAP.x, THUNDER_GAP.y)

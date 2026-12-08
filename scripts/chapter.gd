@@ -52,6 +52,8 @@ const DIRT_ROOMS := ["cellar", "root_cellar", "stair_foot", "coal_room", "crawls
 var hands: Hands
 var _loading := false
 var save_points: SavePoints
+var hunt: FarmHunt              # the creature loose on the farm (null with --nohunt)
+var rain: Rain
 var _over_t := 8.0            # crawlspace: seconds until the next steps cross overhead
 var _over := {}               # the steps crossing now: {pos, dir, n, t}
 var _dimmed := {}             # crack mesh -> seconds left in shadow
@@ -144,6 +146,14 @@ func _ready() -> void:
 		ui.title_card("Penner farm", "Harlow County, December. Dusk.\nCasey's last postcard came from here.", 3.5)
 	save_points = SavePoints.new()
 	add_child(save_points)
+	# once the power's gone, it comes onto the farm (scripts/farm_hunt.gd)
+	if not ("--nohunt" in args):
+		hunt = FarmHunt.new()
+		add_child(hunt)
+		hunt.setup(self)
+	rain = Rain.new()
+	add_child(rain)
+	rain.setup(self)
 	add_child(load("res://scripts/creature_viewer.gd").new())
 	add_child(load("res://scripts/chase_fx.gd").new())
 	add_child(load("res://scripts/grab_scare.gd").new())
@@ -153,6 +163,8 @@ func _ready() -> void:
 		add_child(load("res://scripts/dev_looks.gd").new())
 	if "--hands" in args:
 		add_child(load("res://scripts/dev_hands.gd").new())
+	if "--hunttest" in args:
+		add_child(load("res://scripts/dev_hunt.gd").new())
 	if "--savetest" in args:
 		add_child(load("res://scripts/dev_save.gd").new())
 	if "--ch1walk" in args:
@@ -657,6 +669,7 @@ func _use(id: String) -> void:
 		"pegboard":
 			if not has("bolt_cutters"):
 				_give("bolt_cutters", "Bolt cutters", "item", "Long-handled bolt cutters off Walt's pegboard.")
+				flags.rain_due = true   # by the time you're back out, it's pouring (rain.gd)
 				ui.say("Every tool hangs inside its own painted outline. One outline is empty. You lift the bolt cutters off theirs.", 4.5)
 			else:
 				ui.say("Every tool hangs inside its own painted outline. Two are empty now.")

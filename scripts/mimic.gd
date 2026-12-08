@@ -428,8 +428,10 @@ func _start_charge() -> void:
 ## likes spots behind your back. When it leaves, the "prop" it was simply
 ## isn't there any more, and the only clue is a soft shift where it used to be.
 func creep() -> void:
-	if not _creep(MAX_HOP, 0.5):
-		_creep(MAX_HOP * 1.7, -0.5, 4.0)  # boxed in: take a longer way round
+	# out on the farm its cover is further apart (FarmHunt.max_hop)
+	var hop: float = game.max_hop if "max_hop" in game else MAX_HOP
+	if not _creep(hop, 0.5):
+		_creep(hop * 1.7, -0.5, 4.0)  # boxed in: take a longer way round
 
 
 func _creep(max_hop: float, min_gain: float, min_dist := 1.4) -> bool:

@@ -63,6 +63,7 @@ var info := {
 	"crawl": {},          # crawlspace data: rect, floor y, entry points
 	"hides": [],          # {id, room, pos}: where the player can hide (for when the AI moves in)
 	"doorways": [],       # {axis, c, centre, width, y0, top}: door-sized gaps (FarmHands hangs doors in them)
+	"grass": [],          # Rect2 (x, z) of each tall-grass patch: low in it, you're hard to see
 }
 
 
@@ -1283,6 +1284,7 @@ func _outdoor() -> void:
 	for r in [[-20.6, -33.0, -17.5, 10.0], [18.6, -33.0, 20.6, 10.0], [-8.0, -34.8, 8.0, -32.4],
 			[-17.5, -30.5, -8.5, -27.5], [-10.5, -27.5, -8.5, -22.0], [13.5, -34.8, 18.6, -27.5], [-16.0, 6.0, -12.0, 12.0]]:
 		Grass.patch(root, r[0], r[1], r[2], r[3], 0.0, 2.6, int(absf(r[0] * 7.0 + r[1])) + 1)
+		info.grass.append(Rect2(r[0], r[1], r[2] - r[0], r[3] - r[1]))
 
 
 ## A scarecrow on its post: old trousers round the post, a stuffed coat on a
@@ -1461,6 +1463,20 @@ func _creature_data() -> void:
 	_spot("yard", Vector3(5.5, 0, -33.6), ["hide_corner"], Vector3(0.0, 0, -33.6))
 	_spot("yard", Vector3(19.6, 0, -8.0), ["hide_corner"], Vector3(14.0, 0, -10.0))
 	_spot("yard", Vector3(-9.5, 0, -25.0), ["hide_corner"], Vector3(-6.0, 0, -20.0))
+	# round the house and the outbuildings, for the hunt on the farm: pressed
+	# into the outside corners, down in the front and side grass
+	_spot("yard", Vector3(6.55, 0, 0.55), ["hide_corner"], Vector3(9.0, 0, 4.0))
+	_spot("yard", Vector3(-6.55, 0, 0.55), ["hide_corner"], Vector3(-9.0, 0, 4.0))
+	_spot("yard", Vector3(6.55, 0, -17.75), ["hide_corner"], Vector3(9.0, 0, -20.0))
+	_spot("yard", Vector3(9.45, 0, -1.55), ["hide_corner"], Vector3(6.0, 0, 2.0))
+	_spot("yard", Vector3(-6.55, 0, -11.6), ["hide_corner"], Vector3(-4.0, 0, -14.0))
+	_spot("yard", Vector3(8.55, 0, -24.6), ["hide_corner"], Vector3(6.0, 0, -21.0))
+	_spot("yard", Vector3(6.55, 0, -22.45), ["hide_corner"], Vector3(9.0, 0, -19.0))
+	_spot("yard", Vector3(-6.55, 0, -22.45), ["hide_corner"], Vector3(-9.0, 0, -19.0))
+	_spot("yard", Vector3(-14.0, 0, 9.0), ["hide_corner"], Vector3(-8.0, 0, 8.0))
+	_spot("yard", Vector3(19.6, 0, 2.0), ["hide_corner"], Vector3(12.0, 0, 2.0))
+	_spot("yard", Vector3(-19.0, 0, -2.0), ["hide_corner"], Vector3(-12.0, 0, -2.0))
+	_spot("yard", Vector3(-19.0, 0, -9.5), ["hide_corner"], Vector3(-12.0, 0, -6.0))
 	# --- where the player can hide (for when the hunt comes to the farm)
 	for h in [["pantry_cupboard", "pantry", Vector3(5.55, 0, -12.45)], ["back_wardrobe", "back_bedroom", Vector3(-2.2, U, -16.8)],
 			["back_bed", "back_bedroom", Vector3(-4.6, U, -16.0)], ["woodpile", "woodshed", Vector3(11.0, 0, -25.3)],

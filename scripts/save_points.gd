@@ -120,6 +120,12 @@ func _danger() -> bool:
 	for n in c.get_children():
 		if n.get_script() == _CHASE and not (n.state in ["idle", "lost"]):
 			return true
+	var hunt = c.get("hunt")
+	if hunt != null and hunt.state == FarmHunt.PLAYING:
+		for m in hunt.mimics:
+			if m.state in [Mimic.State.CHASING, Mimic.State.CHARGING] \
+					or (m.state == Mimic.State.HUNTING and m.global_position.distance_to(me) < 20.0):
+				return true
 	for b in get_tree().get_nodes_in_group("creature_bodies"):
 		if b is Node3D and b.is_visible_in_tree() and (b as Node3D).global_position.distance_to(me) < 8.0 and b.get("eyes_open"):
 			return true
