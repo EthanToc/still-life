@@ -604,7 +604,181 @@ def scarecrow():
     return join(parts, "scarecrow")
 
 
-BUILDERS = {"lamp": floor_lamp, "armchair": armchair, "coat_rack": coat_rack, "plant": plant, "scarecrow": scarecrow}
+# ------------------------------------------------------------ sheeted props
+# The creature covers itself with its own skin pulled over blown-up
+# bladders (CreatureBody._place_sheet). These real ones are made the same
+# way, from the fake's own numbers (tools/dump_creature.gd --disguises
+# writes them: sac_c, sac_r, sheet_box, sheet_drop, sheet_ragged), so the
+# cloth settles to the same shape; what's under it, and one thing the fake
+# can't copy, is real. Numbers below are Godot space (x, up, z forward).
+
+def g2b(v):
+    return Vector((v[0], -v[2], v[1]))
+
+
+def drape(lo, hi, lumps, drop=2.2, ragged=0.0, name="sheet", material="sheet", sub=3, seed=0.0):
+    """A cloth settled over soft boxes [(centre, radii)] inside the floor
+    rectangle lo..hi (x, z), falling to the floor at the edges, as the
+    fake's sheet does but on a finer grid."""
+    NX, NZ = 22, 20
+    nx, nz = (NX - 1) * sub + 1, (NZ - 1) * sub + 1
+    cell = (hi[0] - lo[0]) / (NX - 1)
+    xs = [lo[0] + (hi[0] - lo[0]) * i / (nx - 1) for i in range(nx)]
+    zs = [lo[1] + (hi[1] - lo[1]) * i / (nz - 1) for i in range(nz)]
+    h = [[0.0] * nx for _ in range(nz)]
+    for iz, z in enumerate(zs):
+        for ix, x in enumerate(xs):
+            top = 0.0
+            for (c, r) in lumps:
+                k = 1.0 - (abs(x - c[0]) / r[0]) ** 4 - (abs(z - c[2]) / r[2]) ** 4
+                if k > 0.0:
+                    top = max(top, c[1] + r[1] * k ** 0.25)
+            if ix in (0, nx - 1) or iz in (0, nz - 1):
+                top = 0.012
+            h[iz][ix] = top + 0.02
+    d = cell * drop / sub
+    for _ in range(5 * sub):
+        for iz in range(1, nz - 1):
+            for ix in range(1, nx - 1):
+                m = max(h[iz][ix - 1], h[iz][ix + 1], h[iz - 1][ix], h[iz + 1][ix])
+                h[iz][ix] = max(h[iz][ix], m - d)
+    cx, cz = (lo[0] + hi[0]) * 0.5, (lo[1] + hi[1]) * 0.5
+    bm = bmesh.new()
+    vs = []
+    for iz, z in enumerate(zs):
+        row = []
+        for ix, x in enumerate(xs):
+            p = Vector((x, h[iz][ix], z))
+            # the folds a real cloth has where the fake's grid is faceted
+            p.y += 0.006 * noise.noise(Vector((x * 9, z * 9, seed))) * min(1.0, p.y * 8)
+            if ragged > 0.0 and (ix in (0, nx - 1) or iz in (0, nz - 1)):
+                k = (math.sin(ix * 12.9898 + iz * 78.233) * 43758.5453) % 1.0
+                p = p.lerp(Vector((cx, p.y, cz)), ragged * (0.04 + 0.12 * k))
+            row.append(bm.verts.new(g2b(p)))
+        vs.append(row)
+    for iz in range(nz - 1):
+        for ix in range(nx - 1):
+            bm.faces.new((vs[iz][ix], vs[iz][ix + 1], vs[iz + 1][ix + 1], vs[iz + 1][ix]))
+    o = obj_from_bm(bm, name, material)
+    s = o.modifiers.new("solid", "SOLIDIFY")
+    s.thickness = 0.008
+    return o
+
+
+def laundry():
+    """Heap of washing (props.gd "laundry"), a sheet dropped over two lumps
+    of clothes and a bundled shirt, as Poses.laundry heaps itself. Its one
+    tell: the real heap has a red sleeve and a blue trouser leg trailing out
+    from under the sheet; the fake is all one skin."""
+    lumps = [((0.16, 0.17, 0.08), (0.3, 0.18, 0.27)), ((-0.34, 0.13, -0.1), (0.28, 0.14, 0.25)),
+             ((-0.413, 0.144, -0.2), (0.04, 0.035, 0.035)), ((-0.258, 0.344, 0.195), (0.2, 0.13, 0.14))]
+    parts = [drape((-0.66, -0.42), (0.5, 0.42), lumps, 1.2, 1.0, "sheet", "sheet", seed=1.0)]
+    sleeve = curve_pts([g2b((0.22, 0.05, 0.3)), g2b((0.33, 0.03, 0.42)), g2b((0.38, 0.015, 0.58)),
+                        g2b((0.32, 0.012, 0.7))], 4)
+    parts.append(tube(sleeve, 0.04, 8, "sleeve", "fabric_red", squash=0.45))
+    leg = curve_pts([g2b((-0.45, 0.05, 0.28)), g2b((-0.56, 0.02, 0.45)), g2b((-0.72, 0.014, 0.5))], 4)
+    parts.append(tube(leg, 0.055, 8, "trouser", "fabric_blue", squash=0.4))
+    return join(parts, "laundry")
+
+
+def hay_bale():
+    """Hay bale (farm.gd: 1.1 x 0.5 x 0.5), the block Poses.hay_bale blows
+    its belly and back bladders up into: stalks pressed into flakes, loose
+    straw at the cut ends. Its one tell: two bands of twine round it."""
+    rnd = random.Random(7)
+    parts = []
+    bm = bmesh.new()
+    bmesh.ops.create_cube(bm, size=1.0)
+    bmesh.ops.subdivide_edges(bm, edges=bm.edges[:], cuts=8, use_grid_fill=True)
+    for v in bm.verts:
+        p = v.co
+        v.co = Vector((p.x * 1.04, p.y * 0.48, p.z * 0.48 + 0.25))
+    o = obj_from_bm(bm, "bale", "hay", smooth=False)
+    b = o.modifiers.new("bevel", "BEVEL")
+    b.width = 0.05
+    b.segments = 3
+    apply_all(o)
+    # pressed flakes: a ripple along its length, and shaggy everywhere
+    for v in o.data.vertices:
+        v.co += v.normal * (0.008 * math.sin(v.co.x * 28) + 0.012 * noise.noise(v.co * 14))
+    parts.append(o)
+    for j in range(40):
+        s = rnd.choice((-1, 1))
+        base = Vector((s * 0.52, rnd.uniform(-0.22, 0.22), rnd.uniform(0.04, 0.47)))
+        tip = base + Vector((s * rnd.uniform(0.03, 0.09), rnd.uniform(-0.05, 0.05), rnd.uniform(-0.06, 0.03)))
+        parts.append(tube([base, tip], [0.006, 0.002], 3, "straw", "hay", caps=False))
+    for x in (-0.28, 0.28):
+        ring = [Vector((x, math.cos(TAU * i / 32) * 0.255, 0.25 + math.sin(TAU * i / 32) * 0.255)) for i in range(33)]
+        for q in ring:
+            q.y = max(-0.248, min(0.248, q.y))
+            q.z = max(0.006, min(0.494, q.z))
+        parts.append(tube(ring, 0.006, 4, "twine", "burlap", caps=False))
+    return join(parts, "hay_bale")
+
+
+def feed_sack():
+    """Sack of feed (farm.gd), slumped full, the shape Poses.feed_sack
+    blows its belly bladder up into with one fist pushed up through the
+    top as the gathered neck. Its one tell: the real neck is tied off with
+    twine, its ends hanging down the sack."""
+    def sack_r(a, z, r):
+        flat = 0.82 / math.sqrt((math.cos(a) * 0.82) ** 2 + math.sin(a) ** 2)  # 0.27 wide, 0.22 deep
+        return r * flat * (1.0 + 0.04 * noise.noise(Vector((a * 2, z * 7, 3.0))))
+    prof = [(0.0, 0.0), (0.18, 0.005), (0.25, 0.04), (0.27, 0.12), (0.275, 0.36), (0.27, 0.54), (0.23, 0.62),
+            (0.16, 0.665), (0.09, 0.68), (0.07, 0.69), (0.085, 0.73), (0.09, 0.76), (0.04, 0.77), (0.0, 0.765)]
+    o = lathe(prof, 24, sack_r, "sack", "burlap")
+    parts = [o]
+    tie = lathe([(0.075, 0.68), (0.08, 0.69), (0.075, 0.7)], 12, None, "tie", "hay", False, False)
+    parts.append(tie)
+    for s in (-1, 1):
+        end = curve_pts([(s * 0.07, -0.04, 0.69), (s * 0.11, -0.12, 0.63), (s * 0.13, -0.17, 0.53)], 4)
+        parts.append(tube(end, 0.005, 4, "twine", "hay", caps=False))
+    return join(parts, "feed_sack")
+
+
+def tarp():
+    """Tarpaulin over a woodpile (farm.gd), settled as the fake
+    settles its skin over its two humped bladders (Poses.tarp): cord wood
+    under the high end, a sawhorse under the low one, the cut ends of the
+    logs showing under the hem. Its one tell: a rope thrown over the top,
+    weighted at each side with a stone."""
+    rnd = random.Random(5)
+    lumps = [((0.22, 0.27, 0.04), (0.42, 0.27, 0.32)), ((-0.4, 0.22, -0.04), (0.4, 0.22, 0.3)),
+             ((-0.413, 0.144, -0.2), (0.04, 0.035, 0.035))]
+    parts = [drape((-0.78, -0.42), (0.62, 0.42), lumps, 1.0, 0.25, "tarp", "tarp", seed=2.0)]
+    # log ends under the front hem of the high end
+    for j in range(5):
+        x = 0.0 + j * 0.1 + rnd.uniform(-0.02, 0.02)
+        r = rnd.uniform(0.045, 0.06)
+        log = lathe([(0.0, 0.0), (r, 0.0), (r, 0.3), (0.0, 0.3)], 10, None, "log", "wood")
+        log.rotation_euler = (math.radians(90), 0, 0)
+        log.location = g2b((x, r, 0.42))
+        parts.append(log)
+        face = lathe([(0.0, 0.0), (r * 0.97, 0.0), (r * 0.97, 0.004), (0.0, 0.004)], 10, None, "logend", "wood_dark")
+        face.rotation_euler = (math.radians(90), 0, 0)
+        face.location = g2b((x, r, 0.424))
+        parts.append(face)
+    # the rope over the top to a stone either side
+    pts = []
+    for i in range(17):
+        z = -0.48 + 0.96 * i / 16
+        y = 0.0
+        for (c, rr) in lumps[:2]:
+            k = 1.0 - (abs(0.1 - c[0]) / rr[0]) ** 4 - (abs(z - c[2]) / rr[2]) ** 4
+            if k > 0.0:
+                y = max(y, c[1] + rr[1] * k ** 0.25)
+        pts.append(g2b((0.1, max(y + 0.035, 0.02), z)))
+    parts.append(tube(curve_pts(pts, 2), 0.009, 5, "rope", "burlap", caps=False))
+    for z in (-0.5, 0.5):
+        st = lathe([(0.0, 0.0), (0.07, 0.0), (0.075, 0.04), (0.05, 0.08), (0.0, 0.085)], 9,
+                   lambda a, zz, r: r * (1.0 + 0.15 * math.sin(a * 3 + z)), "stone", "metal")
+        st.location = g2b((0.1, 0.0, z))
+        parts.append(st)
+    return join(parts, "tarp")
+
+
+BUILDERS = {"lamp": floor_lamp, "armchair": armchair, "coat_rack": coat_rack, "plant": plant, "scarecrow": scarecrow,
+            "laundry": laundry, "hay_bale": hay_bale, "feed_sack": feed_sack, "tarp": tarp}
 
 
 def export(o, path):

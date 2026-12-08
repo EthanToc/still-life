@@ -150,15 +150,6 @@ static func sphere(parent: Node3D, r: float, pos: Vector3, m: Material, h := -1.
 	return _add(parent, s, pos, m)
 
 
-static func capsule(parent: Node3D, r: float, h: float, pos: Vector3, m: Material) -> MeshInstance3D:
-	var c := CapsuleMesh.new()
-	c.radius = r
-	c.height = h
-	c.radial_segments = 10
-	c.rings = 3
-	return _add(parent, c, pos, m)
-
-
 static func collider(parent: Node3D, size: Vector3, center: Vector3, layer := LAYER_WORLD) -> StaticBody3D:
 	var body := StaticBody3D.new()
 	body.collision_layer = layer
@@ -208,6 +199,10 @@ const MODELS := {
 	"armchair": [Vector3(0.95, 1.0, 0.82), Vector3(0, 0.5, 0)],
 	"coat_rack": [Vector3(0.62, 2.2, 0.5), Vector3(0, 1.1, 0)],
 	"scarecrow": [Vector3(0.3, 2.2, 0.3), Vector3(0, 1.1, 0)],
+	"laundry": [Vector3(1.1, 0.5, 0.84), Vector3(-0.08, 0.25, 0)],
+	"hay_bale": [Vector3(1.1, 0.5, 0.5), Vector3(0, 0.25, 0)],
+	"feed_sack": [Vector3(0.55, 0.75, 0.45), Vector3(0, 0.37, 0)],
+	"tarp": [Vector3(1.4, 0.6, 0.85), Vector3(-0.08, 0.3, 0)],
 }
 static var _scenes := {}
 
@@ -251,13 +246,6 @@ static func build(type: String, ctx = null, layer := LAYER_WORLD) -> Node3D:
 			box(n, Vector3(0.55, 0.4, 0.42), Vector3(0, 0.2, 0), _m("card", ctx))
 			box(n, Vector3(0.42, 0.32, 0.36), Vector3(0.03, 0.56, 0.01), _m("card", ctx), Vector3(0, 0.25, 0))
 			collider(n, Vector3(0.58, 0.75, 0.45), Vector3(0, 0.37, 0), layer)
-		"laundry":
-			# a real heap of washing, for the sitter to copy
-			sphere(n, 0.38, Vector3(0, 0.16, 0), _m("sheet", ctx), 0.36)
-			capsule(n, 0.07, 0.6, Vector3(-0.2, 0.2, 0.15), _m("fabric_red", ctx)).rotation = Vector3(0.3, 0.4, 1.4)
-			capsule(n, 0.08, 0.7, Vector3(0.18, 0.28, -0.05), _m("fabric_blue", ctx)).rotation = Vector3(0.2, -0.6, 1.3)
-			sphere(n, 0.2, Vector3(0.12, 0.33, 0.05), _m("sheet", ctx), 0.22)
-			collider(n, Vector3(0.85, 0.45, 0.75), Vector3(0, 0.22, 0), layer)
 		"sofa":
 			var s := _m("fabric_red", ctx)
 			box(n, Vector3(2.0, 0.42, 0.85), Vector3(0, 0.21, 0), s)

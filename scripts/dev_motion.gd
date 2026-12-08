@@ -526,19 +526,24 @@ func _poses() -> void:
 ## Each disguise beside the real thing: front, side, and the same pose in
 ## bare flesh so you can see what the body is doing.
 func _match() -> void:
-	for k in ["lamp", "plant", "coat_rack", "armchair", "scarecrow"]:
+	for k in ["lamp", "plant", "coat_rack", "armchair", "scarecrow", "laundry", "hay_bale", "feed_sack", "tarp"]:
 		for p in props:
 			p.queue_free()
 		props.clear()
-		_prop(k, Vector3(-0.6, 0, -2.2))
+		# the low heaps are wider: further apart, seen from lower down
+		var low: bool = k in ["laundry", "hay_bale", "feed_sack", "tarp"]
+		var dx := 0.85 if low else 0.6
+		var eye := 1.1 if low else 1.45
+		var aim := 0.3 if low else 0.9
+		_prop(k, Vector3(-dx, 0, -2.2))
 		body.apply(Poses.get_pose(k))
-		_place(Vector3(0.6, 0, -2.2), 0.0)
+		_place(Vector3(dx, 0, -2.2), 0.0)
 		body.set_disguise(k)  # it throws the real thing's shadow, as in the game
 		for sk in ["skin", "flesh"]:
 			_skin(k if sk == "skin" else "flesh")
 			_drain(0.0 if sk == "skin" else 1.0)
-			for v in [["front", Vector3(0, 1.45, 0.6)], ["side", Vector3(2.0, 1.45, -0.4)]]:
-				_cam(v[1], Vector3(0, 0.9, -2.2))
+			for v in [["front", Vector3(0, eye, 0.6)], ["side", Vector3(2.0, eye, -0.4)]]:
+				_cam(v[1], Vector3(0, aim, -2.2))
 				clip = "match_%s_%s_%s" % [k, sk, v[0]]
 				frame = 0
 				await _snap()

@@ -1271,43 +1271,28 @@ func _yard_cover() -> void:
 ## the tractor's engine. And tall winter grass along the hedges, behind the
 ## barn and round the coop, that parts round anything moving through it.
 func _outdoor() -> void:
-	_scarecrow(Vector3(-9.0, 0, -33.8), 0.2)
-	_scarecrow(Vector3(-17.5, 0, -21.0), 0.3)
-	for b in [Vector3(3.0, 0.25, -21.65), Vector3(3.0, 0.75, -21.65), Vector3(4.2, 0.25, -21.65)]:
-		boxc(Vector3(1.1, 0.5, 0.5), b, "hay")
-	for x in [-2.4, -3.0]:
-		var sk := Props.sphere(root, 0.27, Vector3(x, 0.36, -21.6), m("burlap"), 0.72)
-		sk.scale = Vector3(1.0, 1.0, 0.8)
-		Props.collider(root, Vector3(0.5, 0.7, 0.45), Vector3(x, 0.35, -21.6))
-	_tarp_pile(Vector3(14.6, 0, -24.6), 0.0)
-	_tarp_pile(Vector3(16.4, 0, -13.2), 0.5)
+	_put("scarecrow", Vector3(-9.0, 0, -33.8), 0.2)
+	_put("scarecrow", Vector3(-17.5, 0, -21.0), 0.3)
+	for b in [[Vector3(3.0, 0, -21.65), 0.0], [Vector3(3.0, 0.5, -21.65), 0.06], [Vector3(4.2, 0, -21.65), -0.04]]:
+		_put("hay_bale", b[0], b[1])
+	for s in [[Vector3(-2.4, 0, -21.6), 0.3], [Vector3(-3.0, 0, -21.6), -0.2]]:
+		_put("feed_sack", s[0], s[1])
+	_put("tarp", Vector3(14.6, 0, -24.6), 0.0)
+	_put("tarp", Vector3(16.4, 0, -13.2), 0.5)
 	for r in [[-20.6, -33.0, -17.5, 10.0], [18.6, -33.0, 20.6, 10.0], [-8.0, -34.8, 8.0, -32.4],
 			[-17.5, -30.5, -8.5, -27.5], [-10.5, -27.5, -8.5, -22.0], [13.5, -34.8, 18.6, -27.5], [-16.0, 6.0, -12.0, 12.0]]:
 		Grass.patch(root, r[0], r[1], r[2], r[3], 0.0, 2.6, int(absf(r[0] * 7.0 + r[1])) + 1)
 		info.grass.append(Rect2(r[0], r[1], r[2] - r[0], r[3] - r[1]))
 
 
-## A scarecrow on its post: old trousers round the post, a stuffed coat on a
-## crossbar, sacking head, straw hat, straw hands. The creature's version
-## is the same size and shape (Poses.scarecrow).
-func _scarecrow(pos: Vector3, yaw: float) -> void:
-	var n := Props.build("scarecrow")
+## One of the modelled things outside (scarecrow, hay bale, feed sack, tarp
+## over a woodpile), each built around the creature folded into it
+## (tools/blender/build_props.py), so its copy is the same size and shape.
+func _put(type: String, pos: Vector3, yaw: float) -> void:
+	var n := Props.build(type)
 	root.add_child(n)
 	n.position = pos
 	n.rotation.y = yaw
-
-
-## A heap under a tarpaulin: a low block with two humps.
-func _tarp_pile(pos: Vector3, yaw: float) -> void:
-	var n := Node3D.new()
-	root.add_child(n)
-	n.position = pos
-	n.rotation.y = yaw
-	Props.box(n, Vector3(1.3, 0.4, 0.78), Vector3(-0.08, 0.2, 0), m("tarp"))
-	for h in [[0.22, 0.42, 0.32], [-0.4, 0.36, 0.3]]:
-		var s := Props.sphere(n, 0.42, Vector3(h[0], 0.12, 0), m("tarp"), 0.5)
-		s.scale = Vector3(1.0, h[1] / 0.42 * 1.4, h[2] / 0.42 * 1.25)
-	Props.collider(n, Vector3(1.4, 0.6, 0.85), Vector3(-0.08, 0.3, 0))
 
 
 # ------------------------------------------------------------ for the creature

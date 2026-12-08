@@ -10,7 +10,7 @@ extends SceneTree
 ## skinned, and baking it needs the posed skeleton) it writes, for each
 ## disguisable prop, the whole body as the game draws it folded into that
 ## disguise, sculpt and organs, baked to plain meshes:
-## <dir>/fold_<kind>.glb  one mesh per part, named <region>_<n>, Godot space
+## <dir>/fold_<kind>.glb  one mesh per part, Godot space
 ## and its joints as above (--only=lamp,plant for some). tools/blender/build_props.py shapes each real
 ## prop around these.
 
@@ -97,8 +97,13 @@ func _disguises(out: String) -> void:
 
 
 func _joints(out: String, kind: String, p: Dictionary) -> void:
+	var d := p.duplicate()
+	# where each bladder sits, for building what a sheet is draped over
+	d.sac_c = []
+	for i in CreatureBody.SACS:
+		d.sac_c.append(CreatureBody.sac_anchor(p, i) + (p.sac_off as Array)[i])
 	var f := FileAccess.open(out + "/joints_%s.json" % kind, FileAccess.WRITE)
-	f.store_string(JSON.stringify(_plain(p), "\t"))
+	f.store_string(JSON.stringify(_plain(d), "\t"))
 	f.close()
 
 
