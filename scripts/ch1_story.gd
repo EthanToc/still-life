@@ -29,17 +29,17 @@ extends Node
 
 const NOTES := {
 	"casey_notes": ["Casey's notebook, loose pages",
-		"Day 1. Seven chairs at the table. Mrs P lays a place at Walt's and nobody sits in it.\n\nDay 2. The tall lamp was by the hall door this morning. Mrs P says there's only ever been the one.\n\nDay 3. Rang from the hall at nine like A. said. Told him seven. He didn't ask anything else.\n\nDay 4. Taking a photo of every room so I can check them. Don't laugh.\n\nDay 5. Found the cellar light in the dark, first go. I've never been down there.\n\nDay 6. Seven again. A. wants the handle off the fifth switch too. Not yet.\n\nDay 7. The furniture keeps changing. Not much. Enough. I took the handle off the fifth switch and buried it in a tin in the greenhouse, in the bare ring of soil where the big pot used to stand."],
+		"28th. 7 chairs. Mrs P lays one for Walt, nobody sits in it\n29th. tall lamp by the hall door. she says there's only the one??\n30th. rang A. at 9. told him 7. he said thank you, that's all\n1st. photo of every room so I can check. don't laugh\n2nd. found the cellar light first go in the dark. never been down there\n3rd. Mrs P fell, ambulance. A. says stay put + take the handle off the 5th. not yet\n4th. took it off. my tin, under the big pot by the greenhouse bench. someone's moved the pot since. not me"],
 	"sitter_1987": ["A letter, never sent",
-		"To whoever sits next winter,\n\nthere's a coat rack in the hall that isn't on her inventory. I asked her. She said there's always been one.\n\nThere hasn't. I've been here three weeks and I hang my coat on the newel post because it wasn't there.\n\nCount the chairs like she says. Don't sit down if it's wrong.\n\nShe posts a photo of every room away each January. I asked who to. \"The Trust, dear.\"\n\n- M., Jan '87"],
+		"To whoever gets the winter next,\n\nthe coat stand in the hall isn't on her list! I asked. She said it's always been there. It has NOT, I hung my coat on the end of the banister for 3 weeks because there wasn't one.\n\nCount her chairs, honestly it's easier. If they come out wrong don't sit down, just go up to bed.\n\nShe posts photos of every room off in January. I asked who to. \"The Trust, dear.\" What trust??\n\nCo-op in Harlow does good bread. Hot tap takes ages.\nM. (Jan 87)"],
 	"album_1966": ["Likeness album, 1966",
-		"Orla's captions, one under each photograph:\n\nDining room. The table and its six.\nHall. Clock, bureau. No stand yet, Walt hangs his coat on the post.\nSitting room. Sofa, the standard lamp, both armchairs, the fern.\nKitchen. As it was.\n\nInside the back cover, in pencil: \"Mr Ashby says from here on, one every year. They want them by the 1st.\""],
+		"Under each photograph, in Orla's hand:\nDining room. The table and the six Walt made.\nHall. Clock, bureau. No coat stand, W. uses the post.\nSitting room. Settee, standard lamp, both armchairs, the fern.\nKitchen. As it was.\n\nInside the back cover:\nMr Ashby came Thurs. One of these every year from now on, every room, to reach them by the 1st of Feb. Took his tea standing. Wouldn't sit, though I asked him twice."],
 	"wiring": ["Walt's wiring map, folded in four",
-		"HOUSE PANEL, in the cellar.\n\n1-4 = the house.\n5 = THEIRS. The gate, and the steel door at the back of the cellar. It only goes over with the generator running, and I took its handle off so nobody throws it by mistake.\n\nGENERATOR needs: petrol (the barn loft, winch the ladder down), a spark plug (the garage, in the drawer painted with the drill).\n\n- W.P."],
+		"PANEL, CELLAR. (never mind the labels, Ashby's lot did them)\n1 UP   2 CELLAR   3 YARD   4 DOWN\n5 = THEIRS. Gate + the steel door. Wont go over unless the genny's running.\n\nGENNY: PETROL in the barn LOFT. Ladder's on the winch, wind it down.\nSpare PLUG in the DRILL DRAWER, garage. Keep it in the oilcloth.\n\nDont let O. go down there.\nW.P. June 83"],
 	"carbon": ["A carbon copy, typed, under the map",
-		"HARLOW FIELD STATION. 14 May 1958.\nConcealment trials, series C. Subject 4.\n\nFurnished room (parlour, 11 items). Observers admitted 0900, told the room held one subject.\nIdentified by observers: 0 of 6.\nInventory at 0930 counts 12 items.\n\nSubject does not imitate items it has not been shown. Subject does not take the form of items much smaller than itself.\n\nRecommend each room be photographed daily from a fixed mark, so the count can be checked against the likeness.\n\nSeries A and B disposed of. Subject 4 retained.\n\ncc: Lt. A. Ashby (liaison)"],
+		"HARLOW FIELD STATION   14 May 1958   Sheet 2 of 3\nSeries C. No. 4. Parlour, 11 items listed.\n0900  Obs. (6) admitted. Told: one in the room.\n0915  Picks: standard lamp 3, bureau 2, none 1.\n0930  Count 12.\n1010  Obs. 5 asked to leave early. Granted.\nRoom to be photographed from the mark again 0900 tomorrow.\nA, B: disposal signed off, see sheet 3.\ncc  Lt. A. Ashby\n\nPencil, bottom corner: film order STILL not in. R.D."],
 	"casey_tin": ["Casey's tin",
-		"A flat tobacco tin, buried a hand deep where the pot stood. Inside, wrapped in a rag: a black bakelite switch handle.\n\nScratched inside the lid, in Casey's capitals:\nNOT YET. - C"],
+		"A flat tobacco tin, a hand deep in the soil. Inside, wrapped in a rag: a black bakelite switch handle.\n\nScratched in the lid:\nNOT YET  C"],
 }
 
 ## The breaker panel. Each switch's label, as rewritten on the panel, and the
@@ -989,22 +989,23 @@ func goal() -> String:
 		if f.get("phone_answered", false):
 			return "Only ticking on the line. The hall clock has stopped."
 		if not c.has("sketch"):
-			return "The lights are out, and the gate with them. Someone here knows how this place is wired."
+			return "The lights are out, and the gate with them. There has to be a way to bring them back."
 		return "Walt's sketch puts the gate's feed under the cellar. The door's locked."
 	if not f.get("saw_gen", false) and not f.get("gen_on", false):
-		return "The clock gave up a key. The low door behind the stairs."
+		return "I have the cellar key. There's a door that wants it."
+	# only what I've already seen the generator ask for, as reminders
 	var need := []
 	if not f.get("fueled", false) and not c.has("fuel_can"):
-		need.append("petrol, somewhere in the barn")
+		need.append("It wants petrol.")
 	if not f.get("plugged", false) and not c.has("spark_plug"):
-		need.append("a spark plug: the garage, the drill on the wall")
-	if not f.get("handle_fitted", false) and not c.has("breaker_handle"):
-		need.append("the fifth switch's handle: Casey hid it near the greenhouse")
-	if f.get("gen_on", false) and need.size() <= 1:
-		return "The house has power again. Not the gate. That fifth switch is dead."
+		need.append("The plug's missing." + (" Chalk on the pegboard: plugs, drill drawer." if f.get("saw_pegboard", false) else ""))
+	if f.get("gen_on", false):
+		if not f.get("handle_fitted", false) and not c.has("breaker_handle"):
+			return "The house has power again. Not the gate. The fifth switch has no handle." + (" Casey took it off and hid it." if c.has("casey_notes") else "")
+		return "That's everything the panel needs."
 	if need.is_empty():
-		return "That's everything. Back down to the cellar."
-	return "The cellar needs: " + "; ".join(need) + "."
+		return "I've got what the generator needs."
+	return "The generator: " + " ".join(need)
 
 
 # ------------------------------------------------------------ saving
