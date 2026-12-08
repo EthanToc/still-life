@@ -39,7 +39,7 @@ const NOTE_LOOK := {
 	"casey_brick": {"paper": "notebook", "hand": "hand", "w": 200, "h": 150, "tilt": 2.0},
 	"glovebox":    {"paper": "card", "hand": "scrawl", "w": 210, "h": 140, "tilt": -1.5},
 	"inventory":   {"paper": "ledger", "hand": "hand", "w": 250, "h": 150, "tilt": 0.6},
-	"casey_notes": {"paper": "notebook", "hand": "hand", "w": 250, "h": 162, "tilt": -0.8},
+	"casey_notes": {"paper": "notebook", "hand": "hand", "w": 260, "h": 172, "tilt": -0.8},
 	"sitter_1987": {"paper": "letter", "hand": "hand", "w": 230, "h": 162, "tilt": 1.0},
 	"album_1966":  {"paper": "rag", "hand": "hand", "w": 240, "h": 158, "tilt": -0.6},
 	"wiring":      {"paper": "graph", "hand": "pencil", "w": 250, "h": 160, "tilt": 0.8},

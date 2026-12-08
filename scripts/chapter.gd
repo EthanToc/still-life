@@ -6,25 +6,25 @@ extends Node3D
 
 const NOTES := {
 	"postcard": ["Postcard, from Casey",
-		"Greetings from Harlow County (a cow, badly coloured in).\n\nGot the job. Old lady's farm, winter sitting, they pay stupid money for it. House rules are on the fridge and they are WEIRD. You'd hate it.\n\nDon't tell Mum where I am yet.\n\n- C."],
+		"Greetings from Harlow County (a cow, badly coloured in).\n\nGot the job. Old lady's farm, winter sitting, stupid money. They didn't even want to meet me. House rules are on the fridge and they are WEIRD. You'd hate it.\n\nDon't tell Mum where I am yet.\n\n- C."],
 	"fridge": ["Typed card, taped to the fridge",
-		"HOUSE RULES\n1. Count the chairs before bed. There are six.\n2. If there are not six, do not sit down. Leave the room, close the door, count again in the morning.\n3. Keep the likenesses current. Every room, every year, from the marked spot.\n4. Never tell a guest to make themselves at home.\n5. Lights out by ten. The house prefers it.\n\n- O.P."],
+		"HOUSE RULES\n1. Count the chairs before bed. There are six.\n2. If there are not six, do not sit down. Leave the room, shut the door, count again in the morning.\n3. Keep the likenesses current. Every room, every year, from the marked spot.\n4. Never tell a guest to make themselves at home.\n5. Lights out by ten. The house prefers it.\n6. Nobody goes below the cellar. There is nothing below the cellar.\n\n- O.P."],
 	"polaroid_1": ["Polaroid, in Casey's writing",
 		"\"Day 1. Seven chairs.\nCounted twice.\""],
 	"envelopes": ["A bundle of envelopes",
-		"All to P.O. Box 19, Harlow, typed. No return address.\n\nEach one is empty except for a printed slip:\n\"Likenesses received, 12 of 12. Thank you.\"\n\nThey go back years. The newest is postmarked last week."],
+		"All to Mrs O. Penner, typed. On every back flap: P.O. Box 19, Harlow.\n\nEach is empty but for a printed slip:\n\"Likenesses received, 12 of 12. Thank you.\"\n\nThey go back to 1967. The newest is postmarked last week."],
 	"stubs": ["Cheque stubs, Harlow Agricultural Trust",
-		"Monthly. \"Maintenance - Penner, W.\"\n\nThe first is March 1966. The amount goes up every few years, never down.\n\nThe last stub is November 1994. Filled in, signed, never torn out."],
+		"Monthly. \"Maintenance - Penner, W.\"\n\nThe first is March 1966. The amount goes up every few years, never down.\n\nThe last is November 1994. Filled in, signed, never torn out. After it the book is blank."],
 	"sketch": ["Pencil sketch, Walt's hand",
-		"HOUSE: mains from the pole. Panel in cellar. 4 circuits.\n\nGATE: NOT on house. Own feed. Comes UP from under the cellar.\n\nDo not trace it.\n5th circuit is theirs.\n\n- W.P. '71"],
+		"HOUSE: mains from the pole. Panel in cellar. 4 circuits.\n\nGATE: NOT on house. Own feed. Comes UP from under the cellar.\n\nDo not trace it.\n5th circuit is theirs.\n\nBarn tunnel: old workings off it. Bricked. Keep locked. Gas.\n\n- W.P. '71"],
 	"casey_bag": ["Casey's bag",
-		"Half packed. A jumper, a phone charger, a torch with no batteries.\n\nA work order, folded small, the top half torn away. All that's left:\n\"...retrieval of field records, Harlow site. Discretion assumed.\"\n\nCasey's name is typed at the bottom. The signature isn't theirs."],
+		"Half packed. A jumper, a phone charger, a torch with no batteries.\n\nA typed envelope addressed to Casey, at home. Postmarked 3 October. On the back flap: P.O. Box 19, Harlow.\n\nInside, a used rail ticket for the 28th of November, and a printed slip:\n\"No interview will be necessary.\""],
 	"casey_brick": ["A note, folded small, in Casey's writing",
-		"Walt kept them here. 1966 to '71, the flat folder.\nTook it. Didn't read it. (Read it.)\n\nThey say the rest is past the fifth switch.\nThey say it's asleep down there.\n\nI counted the chairs again tonight.\n\nIf I'm not back by the 12th, burn this."],
+		"Behind the coal bin. The flat folder, '66 to '71. Got it. Didn't read it. (Read some.)\n\nThe '58 pages aren't in it. W. kept those somewhere else.\n\nHandle's off the fifth. It's with the pots. Not yet.\n\nSeven chairs again tonight.\n\nIf I'm not back by the 12th, burn this."],
 	"glovebox": ["Walt's glovebox",
-		"A torch, dead. Two batteries in a sandwich bag.\nThe truck's papers, and under them a card in Walt's capitals:\n\nIF THE GATE SHUTS, DON'T WAIT FOR IT TO OPEN.\nIT OPENS FOR THEM, NOT FOR US."],
+		"A torch, dead. Two batteries in a sandwich bag.\nThe truck's papers, and under them a card in Walt's capitals:\n\nORLA.\nIF THE GATE SHUTS, DON'T WAIT FOR IT TO OPEN.\nIT OPENS FOR THEM, NOT FOR US."],
 	"inventory": ["Orla's ledger: sitting room",
-		"1986  Sofa. Armchairs, 2. Standard lamp. Fern (large). Coat stand.\n1987  Sofa. Armchairs, 2. Standard lamp. Fern. Coat stand.\n1988  Armchairs, 2. The second one is warmer.\n1989  Armchairs, 2. Walt says leave it be.\n1990  Armchair, 1."],
+		"1986  Sofa. Armchairs, 2. Standard lamp. Fern (large).\n1987  The same.\n1988  Armchairs, 2. The second one is warmer.\n1989  Armchairs, 2. Walt says leave it be.\n1990  Armchair, 1. Sent as usual."],
 }
 
 var player: Player
@@ -692,10 +692,10 @@ func _use(id: String) -> void:
 			else:
 				ui.say("Locked. The deadbolt is newer than the door.")
 		"casey_bag":
-			_give("casey_bag", "Work order (Casey's bag)", "note")
+			_give("casey_bag", "Envelope (Casey's bag)", "note")
 			if not has("journal"):
 				_give("journal", "Casey's journal", "item", "Casey's journal, half full. Sit somewhere quiet to write in it (that saves).")
-				flags.after_read = func(): ui.say("Under the work order: Casey's journal. You keep it. Sit somewhere quiet and you can write in it.", 5.0)
+				flags.after_read = func(): ui.say("Under the envelope: Casey's journal. You keep it. Sit somewhere quiet and you can write in it.", 5.0)
 			_read("casey_bag")
 		"inventory":
 			_give("inventory", "Orla's ledger page", "note")
