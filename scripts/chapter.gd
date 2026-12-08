@@ -553,6 +553,8 @@ func _give(id: String, name: String, kind: String, desc := "") -> void:
 		if it.id == id:
 			return
 	items.append({"id": id, "name": name, "kind": kind, "desc": desc})
+	if hunt != null and hunt.director != null:
+		hunt.director.on_progress()   # getting somewhere: the creature needn't ease off
 
 
 func has(id: String) -> bool:

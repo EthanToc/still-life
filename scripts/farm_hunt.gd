@@ -1,51 +1,62 @@
 class_name FarmHunt
 extends Node3D
-## The creature loose on the farm, outdoors (chapter 1). It runs the same
-## Mimic as the night demo (behaviour tree, senses, learning brain, hunts and
+## The creature loose on the farm in chapter 1, house and yard alike. It runs
+## the night demo's Mimic (Beehave tree, senses, learning brain, hunts,
 ## chases); this node is the "game" it asks about the world, built from the
-## farm's nav graph, spots and lights instead of the old house's.
+## farm's nav graph (every floor, shortcuts as you open them), its spots
+## (a free place beside each real lamp, plant, chair... plus corners and
+## door edges) and its hiding places (the wardrobes you walk into).
 ##
-## For now it keeps to the yard and the outbuildings (barn, garage,
-## greenhouse, coop, woodshed): it stalks round the house, presses up to the
-## doors and windows, but doesn't come in. Run inside and it loses you.
+## It turns up after the lamp reveal (Ch1Story), once the hall's second
+## lamp has bolted. Caught = the grab scare, then back to your last journal
+## entry or checkpoint.
 ##
-## It arrives once the power's gone and you step outside. Caught = the grab
-## scare, then back to your last journal entry or checkpoint.
+## Fair, learnable, scary (pacing doc, /still-life-pacing.md):
+## - every sound it makes comes from where it really is; it calls before a
+##   hunt; it breathes (and one finger shadow shows) while disguised
+## - the Director keeps a guaranteed quiet after every peak, and after a
+##   catch you come back to a breather; two catches in five minutes or three
+##   minutes without progress and it eases off (slower to move, slower to
+##   strike, more forgiving up close)
 ##
-## Chapter wiring: chapter.gd adds it; `-- --nohunt` leaves it out; F12
-## switches it off and on while you play.
-## Dev: `-- --hunt` lets it in at once (no wait for the power cut).
+## Playtest tools: F11 = the overlay (its state, what it sees and hears, the
+## tension director); Shift+F11 = see it through walls; F12 = switch it off
+## and on. Every change of state goes to user://creature_log.txt.
+## `-- --nohunt` leaves it out; `-- --hunt` lets it in at once.
 
 const PLAYING := 1
 const CAUGHT := 2
-## Rooms that are the house itself: it won't go in (yet).
-const HOUSE := ["hall", "dining", "kitchen", "living", "study", "bath", "cellar", "crawlspace",
-	"landing", "casey", "orla", "sewing", "bath_up", "attic", "root_cellar", "stair_foot", "coal_room",
-	"mudroom", "back_stair", "pantry", "back_bedroom", "back_stair_up", "eaves", "tunnel"]
 const SEE_RANGE := 13.0
 const SEE_HALF_ANGLE := 27.0
 const WALL_CUT := 0.4
-const ARRIVE_DIST := 16.0   # it first turns up at least this far from you
-const HUNT_EVERY := 70.0
-const HUNT_LENGTH := 20.0
+const ARRIVE_DIST := 14.0     # it first turns up at least this far from you
+const ARRIVE_AFTER := 25.0    # seconds of quiet after the reveal before it's loose
+const HUNT_EVERY := 80.0
+const HUNT_LENGTH := 22.0
+const FLOORS := [Farm.CELLAR, 0.0, Farm.UP, Farm.ATTIC]
+const LOG_PATH := "user://creature_log.txt"
+
+## Catches this session (msec), kept across the reload a catch causes.
+static var deaths: Array = []
 
 var c                      # the chapter
 var info: Dictionary
 var state := 0
 var player: Player
 var hud = self             # Mimic calls hud.say
+var router = self          # Director asks router.route(pos): can you hear that spot?
 var snd := {}
-var spots: Array = []      # yard spots only ({room, pos, kinds, view})
+var spots: Array = []
 var spot_owner := {}
-var rooms: Array = []      # yard zones the hunt searches: {id, rect}
+var rooms: Array = []      # house rooms and outbuildings {id, rect, y, y1}, then yard zones
 var hides: Array = []
 var mimics: Array = []
 var brain := Brain.new()
 var director: Director
-var router = null
 var fx := {"breaker": Vector3.ZERO, "porch": Vector3.ZERO}
 var astar := AStar3D.new()
 var nav_pos := {}
+var multi_floor := true    # Mimic: waypoints carry their floor's height
 var night := 0
 var agitation := 1.0
 var move_interval := 12.0
@@ -53,11 +64,11 @@ var charge_time := 1.8
 var close_grace := 1.5
 var pounce_range := 2.0
 var touch_range := 1.0
-var power_on := false      # no switches or breaker errands out here
-var max_hop := 9.0         # cover is further apart outdoors than in a house
+var power_on := false      # no switch or breaker errands (yet)
+var max_hop := 7.0         # cover is further apart outdoors than in the old house
 var watch_cd := 40.0
 var anger := 0.0
-var hunt_cd := 50.0
+var hunt_cd := 45.0
 var since_hunt := 0.0
 var sounds: Array = []
 var last_heard := Vector3.ZERO
@@ -66,11 +77,20 @@ var suspicion := {}
 var raining := false       # set by Rain: it hears less, you hear it less
 var flash := 0.0           # lightning: for a moment everything outside is lit
 var _ray := PhysicsRayQueryParameters3D.new()
-var _grass: Array = []     # Rect2s of tall grass
-var _entry := {}           # spot index -> nav id it walks in from
+var _grass: Array = []
+var _gated: Array = []     # [id_a, id_b, gate, oneway, connected]
+var _gate_t := 0.0
 var _yaw_hist := []
 var _turn_cd := 0.0
-var _armed := false        # it's on the farm
+var _armed := false
+var _arrive_t := -1.0
+var _ease_t := 0.0
+var _easing := false
+var _overlay: Label
+var _xray: MeshInstance3D
+var _last_line := ""
+var _log: FileAccess
+var _clock := 0.0
 
 
 func setup(chapter) -> void:
@@ -86,41 +106,43 @@ func setup(chapter) -> void:
 	}
 	_grass = info.get("grass", [])
 	fx.porch = info.get("porch", Vector3.ZERO)
-	# the yard's half of the nav graph
-	var ids := {}
+	_build_nav()
+	for r in info.rooms:
+		if r.id != "crawlspace":
+			rooms.append({"id": r.id, "rect": r.rect, "y": r.y0, "y1": r.y1, "lit": false})
 	for name in info.nav.points:
 		var p: Vector3 = info.nav.points[name]
-		if absf(p.y) > 0.1 or _in_house(p):
-			continue
-		var id := ids.size()
-		ids[name] = id
-		astar.add_point(id, p)
-		nav_pos[id] = p
-	for l in info.nav.links:
-		if ids.has(l[0]) and ids.has(l[1]):
-			astar.connect_points(ids[l[0]], ids[l[1]])
-	# a zone round each yard waypoint, for the hunt to search
-	for name in ids:
-		var p: Vector3 = info.nav.points[name]
-		rooms.append({"id": name, "rect": Rect2(p.x - 2.5, p.z - 2.5, 5.0, 5.0), "lit": false})
+		if absf(p.y) < 0.1 and _farm_room(p) == null:
+			rooms.append({"id": "yard_" + name, "rect": Rect2(p.x - 2.5, p.z - 2.5, 5.0, 5.0), "y": 0.0, "y1": 3.0, "lit": false, "yard": true})
 	for s in info.spots:
-		if s.room == "yard" or s.room in ["barn", "garage", "greenhouse", "coop", "woodshed"]:
+		if s.room != "crawlspace":
 			spots.append(s)
 	for h in info.hides:
-		if not (h.room in HOUSE):
+		if h.room in ["yard", "woodshed", "coop"]:
 			hides.append({"id": h.id, "room": h.room, "pos": h.pos, "check": h.pos})
+	# the wardrobes and closets you shut yourself in: it can run a hand
+	# over them, ease a door and reach in (Mimic._start_probe)
+	for hw in Hideaway.all:
+		var rr = room_at(hw.check_point())
+		hides.append({"id": hw.id, "room": rr.id if rr != null else "", "pos": hw.check_point(),
+			"check": hw.check_point(), "feel": hw.feel_point(), "feel_n": hw.feel_normal()})
 	player.made_sound.connect(make_sound)
 	director = Director.new()
 	add_child(director)
 	director.setup(self)
+	# caught a moment ago? You come back to a breather, and if it keeps
+	# happening it eases off
+	var now := Time.get_ticks_msec()
+	for t in deaths:
+		director._deaths.append(-(now - int(t)) / 1000.0)
+	if not deaths.is_empty() and now - int(deaths.back()) < 180000:
+		director.force_relax()
+	_log = FileAccess.open(LOG_PATH, FileAccess.READ_WRITE if FileAccess.file_exists(LOG_PATH) else FileAccess.WRITE)
+	if _log != null:
+		_log.seek_end()
+		_log.store_line("--- chapter loaded %s (catches this session: %d)" % [Time.get_datetime_string_from_system(), deaths.size()])
+	_make_overlay()
 	state = PLAYING
-
-
-func _ready() -> void:
-	# entry points: the nearest yard waypoint with a clear walk to each spot
-	await get_tree().physics_frame
-	for i in spots.size():
-		_entry[i] = _clear_node(spots[i].pos)
 
 
 func flat_dist(a: Vector3, b: Vector3) -> float:
@@ -131,17 +153,6 @@ func say(text: String, secs := 2.5) -> void:
 	c.ui.say(text, secs)
 
 
-func _in_house(p: Vector3) -> bool:
-	for r in info.rooms:
-		if r.id in HOUSE and (r.rect as Rect2).has_point(Vector2(p.x, p.z)) and p.y > r.y0 - 0.5 and p.y < r.y1:
-			return true
-	return false
-
-
-func player_in_house() -> bool:
-	return _in_house(player.global_position)
-
-
 func in_grass(p: Vector3) -> bool:
 	for r in _grass:
 		if (r as Rect2).has_point(Vector2(p.x, p.z)):
@@ -149,9 +160,222 @@ func in_grass(p: Vector3) -> bool:
 	return false
 
 
-## F12: switch it off (and back on) while you look round or test something.
+# ------------------------------------------------------------ the map
+
+func _build_nav() -> void:
+	var prone: Array = info.nav.get("crawl", [])
+	var ids := {}
+	for name in info.nav.points:
+		var p: Vector3 = info.nav.points[name]
+		if name in prone or absf(p.y - Farm.CRAWL_Y) < 0.05:
+			continue   # prone under the floor: not for this body yet
+		var id := ids.size()
+		ids[name] = id
+		astar.add_point(id, p)
+		nav_pos[id] = p
+	var ways: Array = info.nav.get("oneway", [])
+	for l in info.nav.links:
+		if not (ids.has(l[0]) and ids.has(l[1])):
+			continue
+		var a: int = ids[l[0]]
+		var b: int = ids[l[1]]
+		var one := false
+		for o in ways:
+			if (o[0] == l[0] and o[1] == l[1]) or (o[0] == l[1] and o[1] == l[0]):
+				one = true
+				a = ids[o[0]]
+				b = ids[o[1]]
+		var gate: String = l[2] if l.size() > 2 else ""
+		if gate == "":
+			astar.connect_points(a, b, not one)
+		else:
+			_gated.append([a, b, gate, one, false])
+	# a one-way drop that isn't among the links (the chutes)
+	for o in ways:
+		if ids.has(o[0]) and ids.has(o[1]) and not astar.are_points_connected(ids[o[0]], ids[o[1]], false):
+			var listed := false
+			for l in info.nav.links:
+				if (l[0] == o[0] and l[1] == o[1]) or (l[0] == o[1] and l[1] == o[0]):
+					listed = true
+			if not listed:
+				astar.connect_points(ids[o[0]], ids[o[1]], false)
+	_refresh_gates()
+
+
+## Shortcuts work for it once you've opened them (chapter flags open_<gate>).
+func _refresh_gates() -> void:
+	for g in _gated:
+		var open: bool = c.flags.get("open_" + g[2], false)
+		if open != g[4]:
+			g[4] = open
+			if open:
+				astar.connect_points(g[0], g[1], not g[3])
+			else:
+				astar.disconnect_points(g[0], g[1], not g[3])
+
+
+func _farm_room(p: Vector3):
+	for r in info.rooms:
+		if r.id != "crawlspace" and (r.rect as Rect2).has_point(Vector2(p.x, p.z)) and p.y > r.y0 - 0.5 and p.y < r.y1:
+			return r
+	return null
+
+
+## The room it (or you) is in: a house room or outbuilding, else the yard
+## zone round the nearest yard waypoint.
+func room_at(p: Vector3):
+	var best = null
+	var best_d := 6.0
+	for r in rooms:
+		if r.has("yard"):
+			if absf(p.y) > 1.0:
+				continue
+			var cc := (r.rect as Rect2).get_center()
+			var d := flat_dist(p, Vector3(cc.x, 0, cc.y))
+			if d < best_d:
+				best_d = d
+				best = r
+		elif (r.rect as Rect2).has_point(Vector2(p.x, p.z)) and p.y > r.y - 0.5 and p.y < r.y1:
+			return r
+	return best
+
+
+func _floor_of(p: Vector3) -> float:
+	var best := 0.0
+	for f in FLOORS:
+		if absf(p.y - f) < absf(p.y - best):
+			best = f
+	return best
+
+
+func room_lit(r) -> bool:
+	if r == null:
+		return false
+	var cc := (r.rect as Rect2).get_center()
+	return _lit_at(Vector3(cc.x, r.y + 1.4, cc.y))
+
+
+func lit_rooms() -> Array:
+	return []
+
+
+func cut_room_light(_r) -> void:
+	pass
+
+
+func cut_power() -> void:
+	pass
+
+
+func stand_point(p: Vector3) -> Vector3:
+	return Vector3(p.x, _floor_of(p), p.z)
+
+
+func lure_point() -> Vector3:
+	return player.global_position
+
+
+func trusted_noise() -> Dictionary:
+	return {}
+
+
+func stop_noise(_id: String, _by_it := false) -> void:
+	pass
+
+
+func allowed_kinds(i: int) -> Array:
+	return spots[i].kinds
+
+
+func spot_usable(i: int) -> bool:
+	return not spot_owner.has(i)
+
+
+## The nearest waypoint (on this floor) it can walk straight to `p` from;
+## in a room, the nearest one in that room.
+func _node_for(p: Vector3) -> int:
+	var r = room_at(p)
+	var fy := _floor_of(p)
+	var best := -1
+	var best_d := INF
+	var space := get_world_3d().direct_space_state
+	for id in nav_pos:
+		var q: Vector3 = nav_pos[id]
+		if absf(q.y - fy) > 0.6:
+			continue
+		var d := flat_dist(p, q)
+		if d >= best_d:
+			continue
+		if r != null and not r.has("yard"):
+			if room_at(q) != r:
+				continue
+		else:
+			var clear := true
+			for h in [0.45, 1.3]:
+				var rq := PhysicsRayQueryParameters3D.create(Vector3(q.x, fy + h, q.z), Vector3(p.x, fy + h, p.z), 1)
+				if not space.intersect_ray(rq).is_empty():
+					clear = false
+					break
+			if not clear:
+				continue
+		best_d = d
+		best = id
+	return best if best >= 0 else astar.get_closest_point(p)
+
+
+## From a to b by the doors, stairs and yard paths.
+func path_between(a: Vector3, b: Vector3) -> PackedVector3Array:
+	var fb := Vector3(b.x, _floor_of(b), b.z)
+	var ra = room_at(a)
+	var rb = room_at(b)
+	if ra != null and ra == rb and not ra.has("yard"):
+		return PackedVector3Array([fb])
+	if absf(_floor_of(a) - fb.y) < 0.5 and flat_dist(a, b) < 4.0 and (ra == null or ra.has("yard")) and (rb == null or rb.has("yard")):
+		var q := PhysicsRayQueryParameters3D.create(Vector3(a.x, fb.y + 0.6, a.z), Vector3(b.x, fb.y + 0.6, b.z), 1)
+		if get_world_3d().direct_space_state.intersect_ray(q).is_empty():
+			return PackedVector3Array([fb])
+	var pts := astar.get_point_path(_node_for(a), _node_for(b))
+	pts.append(fb)
+	return pts
+
+
+func hide_by_id(id: String):
+	for h in hides:
+		if h.id == id:
+			return h
+	return null
+
+
+func suspect(id: String, amount: float) -> void:
+	suspicion[id] = clampf(suspicion.get(id, 0.0) + amount, 0.0, 1.0)
+
+
+func suspect_near(pos: Vector3, amount: float, within := 3.0) -> void:
+	for h in hides:
+		if flat_dist(pos, h.check) < within and absf(pos.y - (h.check as Vector3).y) < 1.5:
+			suspect(h.id, amount)
+
+
+func spot_score(h: Dictionary, sent_room) -> float:
+	var s: float = suspicion.get(h.id, 0.0)
+	s += minf(0.1 * brain.uses.get("hide_" + h.id, 0), 0.4)
+	if sent_room != null and sent_room.id == h.room:
+		s += 0.1
+	return s
+
+
+# ------------------------------------------------------------ the loop
+
+## F11: playtest overlay. Shift+F11: see it through walls. F12: off / on.
 func _unhandled_input(event: InputEvent) -> void:
-	if event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_F12:
+	if not (event is InputEventKey and event.pressed and not event.echo):
+		return
+	if event.keycode == KEY_F11:
+		if event.shift_pressed:
+			_xray.visible = not _xray.visible
+		else:
+			_overlay.visible = not _overlay.visible
+	elif event.keycode == KEY_F12:
 		if state == PLAYING:
 			state = 0
 			for m in mimics:
@@ -168,37 +392,68 @@ func _unhandled_input(event: InputEvent) -> void:
 			say("(The creature is loose again.)", 2.0)
 
 
-# ------------------------------------------------------------ arrival
-
 func _process(delta: float) -> void:
+	_clock += delta
+	_draw_debug()
 	if state != PLAYING:
 		return
 	flash = maxf(flash - delta, 0.0)
+	_gate_t -= delta
+	if _gate_t <= 0.0:
+		_gate_t = 1.0
+		_refresh_gates()
 	if not _armed:
-		# one creature: while it's still the second lamp in the hall
-		# (Ch1Story's reveal) it isn't out here yet
-		if (c.flags.get("power_cut", false) or "--hunt" in OS.get_cmdline_user_args()) and not player_in_house() \
-				and (c.flags.get("reveal_done", false) or "--hunt" in OS.get_cmdline_user_args()) \
-				and player.global_position.y > -0.5 and c.t > 3.0:
-			_arrive()
+		# one creature: until the hall's second lamp has bolted (Ch1Story's
+		# reveal) it's busy being that lamp
+		var dev := "--hunt" in OS.get_cmdline_user_args()
+		if c.flags.get("reveal_done", false) or dev:
+			if _arrive_t < 0.0:
+				_arrive_t = 3.0 if dev else ARRIVE_AFTER
+			_arrive_t -= delta
+			if _arrive_t <= 0.0 and c.t > 3.0:
+				_arrive()
 		return
 	_watch_player(delta)
 	_tick_sounds(delta)
 	for id in suspicion.keys():
 		suspicion[id] = maxf(suspicion[id] - delta / 90.0, 0.0)
 	_tick_hunts(delta)
+	_ease(delta)
+	_log_states()
 
 
-## It comes onto the farm: somewhere far off and out of sight, and you hear
-## it call once.
+## Struggling (two catches in five minutes, or three minutes stuck): it
+## moves less often, warns longer before it strikes and gives you more
+## room up close. Back to normal once you're getting on.
+func _ease(delta: float) -> void:
+	_ease_t -= delta
+	if _ease_t > 0.0:
+		return
+	_ease_t = 1.0
+	var e: bool = director.struggling()
+	if e != _easing:
+		_easing = e
+		_note("easing off" if e else "back to normal")
+	move_interval = 16.0 if e else 12.0
+	charge_time = 2.5 if e else 1.8
+	close_grace = 2.3 if e else 1.5
+	agitation = 0.75 if e else 1.0
+
+
+## It comes onto the farm: somewhere well away from you, out of sight and
+## not in the room you're in, and you hear it call once.
 func _arrive() -> void:
+	var you = room_at(player.global_position)
 	var options := []
 	for i in spots.size():
-		if spot_usable(i) and flat_dist(spots[i].pos, player.global_position) > ARRIVE_DIST and not is_spot_seen(spots[i].pos):
+		var sp: Dictionary = spots[i]
+		if not spot_usable(i) or is_spot_seen(sp.pos) or (you != null and room_at(sp.pos) == you):
+			continue
+		if player.global_position.distance_to(sp.pos) > ARRIVE_DIST:
 			options.append(i)
 	if options.is_empty():
 		for i in spots.size():
-			if spot_usable(i):
+			if spot_usable(i) and not is_spot_seen(spots[i].pos):
 				options.append(i)
 	if options.is_empty():
 		return
@@ -208,19 +463,19 @@ func _arrive() -> void:
 	m.setup(self)
 	m.place_at(options.pick_random())
 	mimics.append(m)
+	_note("arrived as %s at %s" % [m.kind, _where(m.global_position)])
 	if not c.flags.get("hunt_heard", false):
 		c.flags.hunt_heard = true
 		var far: Vector3 = m.global_position + Vector3(0, 1.6, 0)
-		get_tree().create_timer(6.0).timeout.connect(func():
+		get_tree().create_timer(4.0).timeout.connect(func():
 			if state == PLAYING:
-				play_at(snd["call"], far, 4.0)
-				get_tree().create_timer(2.5).timeout.connect(func(): say("Something out in the dark answered nothing.", 3.5)))
+				play_at(snd["call"], far, 4.0))
 
 
 # ------------------------------------------------------------ seeing
 
 func _lit_at(p: Vector3) -> bool:
-	if flash > 0.0 and not _in_house(p):
+	if flash > 0.0 and _farm_room(p) == null:
 		return true
 	var ls: Array = []
 	for l in info.lights + info.yard_lights:
@@ -277,12 +532,12 @@ func has_line_of_sight(p: Vector3) -> bool:
 	return get_world_3d().direct_space_state.intersect_ray(_ray).is_empty()
 
 
-## Can it see you? Not through the house's walls and windows. Low in the
-## tall grass, only when it's nearly on you. Otherwise in front of it, a
-## clear line, and your torch on, you in a lamp's pool (or the lightning),
-## or close.
+## Can it see you? Shut in a wardrobe, no (only its hand finds you). Low in
+## the tall grass, only when it's nearly on you. Otherwise in front of it,
+## a clear line, and your torch on, you in a lamp's pool (or the
+## lightning), or close.
 func mimic_sees_player(m: Mimic) -> bool:
-	if player.hidden != "" or player_in_house():
+	if player.hidden != "":
 		return false
 	var head := m.global_position + Vector3(0, 0.6, 0)
 	var eye := player.camera.global_position
@@ -313,11 +568,15 @@ func mimic_hears_player(m: Mimic) -> bool:
 	return true
 
 
+## The loudest thing it can hear: your feet (running 8 m, walking 3.2,
+## creeping 1.1 in the open) or anything you made a sound with (doors,
+## drawers, the winch, the generator...); every wall or floor between cuts
+## it to 40%.
 func heard_by(m: Mimic) -> Dictionary:
 	var best := {}
 	var best_k := 0.0
 	var n := player.noise()
-	var wet := 0.6 if raining else 1.0   # the rain covers your feet
+	var wet := 0.6 if raining and _farm_room(m.global_position) == null else 1.0
 	if n > 0.0:
 		var reach := (8.0 if n > 1.5 else (3.2 if n > 0.75 else 1.1)) * wet
 		var k := audible(player.global_position, m.global_position, reach)
@@ -333,7 +592,7 @@ func heard_by(m: Mimic) -> Dictionary:
 
 
 func audible(from: Vector3, to: Vector3, reach: float) -> float:
-	var d := flat_dist(from, to)
+	var d := from.distance_to(to)
 	if d > reach:
 		return 0.0
 	var walls := _walls_between(from + Vector3(0, 1.0, 0), to + Vector3(0, 1.0, 0))
@@ -359,7 +618,7 @@ func _walls_between(a: Vector3, b: Vector3) -> int:
 func make_sound(pos: Vector3, reach: float, kind: String) -> void:
 	sounds.append({"pos": pos, "reach": reach, "kind": kind, "t": 0.5})
 	if reach >= 4.0 and director != null:
-		director.add(0.03 * reach / 4.0)
+		director.add(0.03 * minf(reach, 12.0) / 4.0)
 
 
 func _tick_sounds(delta: float) -> void:
@@ -368,6 +627,17 @@ func _tick_sounds(delta: float) -> void:
 	sounds = sounds.filter(func(e): return e.t > 0.0)
 
 
+## Director: could you hear it from where it is? Close, and at most one wall.
+func route(pos: Vector3) -> Array:
+	var d := player.global_position.distance_to(pos)
+	var k := 0.0
+	if d < 8.0:
+		k = 1.0 if _walls_between(player.camera.global_position, pos + Vector3(0, 1.0, 0)) <= 1 else 0.0
+	return [pos, 5000.0, k]
+
+
+## Its sounds come from exactly where it is (truthful cues), muffled
+## through walls and floors.
 func play_at(stream: AudioStream, pos: Vector3, db := 0.0) -> void:
 	if stream == null:
 		return
@@ -377,130 +647,17 @@ func play_at(stream: AudioStream, pos: Vector3, db := 0.0) -> void:
 	p.unit_size = 5.0
 	add_child(p)
 	p.global_position = pos
-	if player_in_house():
-		p.attenuation_filter_cutoff_hz = 1200.0   # through the walls
+	var walls := _walls_between(player.camera.global_position, pos)
+	if walls > 0:
+		p.attenuation_filter_cutoff_hz = 2200.0 if walls == 1 else 900.0
 	p.finished.connect(p.queue_free)
 	p.play()
-
-
-# ------------------------------------------------------------ places
-
-func room_at(p: Vector3):
-	if _in_house(p):
-		return null
-	var best = null
-	var best_d := 6.0
-	for r in rooms:
-		var d := flat_dist(p, Vector3((r.rect as Rect2).get_center().x, 0, (r.rect as Rect2).get_center().y))
-		if d < best_d:
-			best_d = d
-			best = r
-	return best
-
-
-func room_lit(_r) -> bool:
-	return false
-
-
-func lit_rooms() -> Array:
-	return []
-
-
-func cut_room_light(_r) -> void:
-	pass
-
-
-func cut_power() -> void:
-	pass
-
-
-func stand_point(p: Vector3) -> Vector3:
-	return Vector3(p.x, 0, p.z)
-
-
-func lure_point() -> Vector3:
-	return player.global_position
-
-
-func trusted_noise() -> Dictionary:
-	return {}
-
-
-func stop_noise(_id: String, _by_it := false) -> void:
-	pass
-
-
-func allowed_kinds(i: int) -> Array:
-	return spots[i].kinds
-
-
-func spot_usable(i: int) -> bool:
-	return not spot_owner.has(i)
-
-
-func hide_by_id(id: String):
-	for h in hides:
-		if h.id == id:
-			return h
-	return null
-
-
-func suspect(id: String, amount: float) -> void:
-	suspicion[id] = clampf(suspicion.get(id, 0.0) + amount, 0.0, 1.0)
-
-
-func suspect_near(pos: Vector3, amount: float, within := 3.0) -> void:
-	for h in hides:
-		if flat_dist(pos, h.check) < within:
-			suspect(h.id, amount)
-
-
-func spot_score(h: Dictionary, _sent_room) -> float:
-	return suspicion.get(h.id, 0.0)
-
-
-## The nearest yard waypoint it can walk straight to `p` from.
-func _clear_node(p: Vector3) -> int:
-	var best := -1
-	var best_d := INF
-	var space := get_world_3d().direct_space_state
-	for id in nav_pos:
-		var q: Vector3 = nav_pos[id]
-		var d := flat_dist(p, q)
-		if d >= best_d:
-			continue
-		var clear := true
-		for h in [0.45, 1.3]:
-			var rq := PhysicsRayQueryParameters3D.create(Vector3(q.x, h, q.z), Vector3(p.x, h, p.z), 1)
-			if not space.intersect_ray(rq).is_empty():
-				clear = false
-				break
-		if clear:
-			best_d = d
-			best = id
-	return best if best >= 0 else astar.get_closest_point(Vector3(p.x, 0, p.z))
-
-
-## Along the yard's paths. If you're in the house it goes as far as the
-## nearest way in and no further.
-func path_between(a: Vector3, b: Vector3) -> PackedVector3Array:
-	var fb := Vector3(b.x, 0, b.z)
-	if flat_dist(a, b) < 4.0 and not _in_house(b):
-		var q := PhysicsRayQueryParameters3D.create(Vector3(a.x, 0.6, a.z), Vector3(b.x, 0.6, b.z), 1)
-		if get_world_3d().direct_space_state.intersect_ray(q).is_empty():
-			return PackedVector3Array([fb])
-	var from := _clear_node(a)
-	var to := _clear_node(b)
-	var pts := astar.get_point_path(from, to)
-	if not _in_house(b):
-		pts.append(fb)
-	return pts
 
 
 # ------------------------------------------------------------ learning
 
 func _watch_player(delta: float) -> void:
-	brain.observe(delta, player.light_on, false)
+	brain.observe(delta, player.light_on, room_lit(room_at(player.global_position)))
 	_yaw_hist.append(player.yaw)
 	if _yaw_hist.size() > 24:
 		_yaw_hist.pop_front()
@@ -531,45 +688,50 @@ func _tick_hunts(delta: float) -> void:
 		if m.state == Mimic.State.HUNTING or m.hunt_wind > 0.0:
 			return
 	hunt_cd -= delta * (1.0 + anger * 0.6)
-	if since_hunt < 22.0 or (hunt_cd > 0.0 and anger < 1.6):
+	if since_hunt < 25.0 or (hunt_cd > 0.0 and anger < 1.6):
 		return
 	for m in mimics:
 		if m.state == Mimic.State.HIDING and not is_mimic_seen(m):
-			if flat_dist(m.global_position, player.global_position) < 6.0:
+			if player.global_position.distance_to(m.global_position) < 6.0:
 				return
 			if not director.can_hunt():
 				hunt_cd = 10.0
 				return
 			m.begin_hunt()
 			anger = 0.0
-			hunt_cd = HUNT_EVERY * randf_range(0.85, 1.2)
+			hunt_cd = HUNT_EVERY * randf_range(0.85, 1.2) * (1.4 if _easing else 1.0)
 			since_hunt = 0.0
 			return
 
 
 func hunt_length() -> float:
-	return HUNT_LENGTH * randf_range(0.85, 1.15)
+	return HUNT_LENGTH * randf_range(0.85, 1.15) * (0.75 if _easing else 1.0)
 
 
 func on_hunt_started() -> void:
 	player.shake = maxf(player.shake, 0.15)
+	_note("hunt starts")
 
 
 func on_hunt_ended() -> void:
 	since_hunt = 0.0
+	_note("hunt over")
 
 
 func on_caught_in_act() -> void:
 	player.shake = maxf(player.shake, 0.25)
 	anger += 0.8
+	_note("caught in the act")
 
 
 func on_chase_started() -> void:
 	player.shake = maxf(player.shake, 0.4)
+	_note("chase")
 
 
 func on_chase_ended() -> void:
 	say("It's gone quiet.", 2.0)
+	_note("chase over")
 
 
 # ------------------------------------------------------------ caught
@@ -585,12 +747,19 @@ func on_found_hiding(m: Mimic) -> void:
 ## The grab scare, then back to your last journal entry or checkpoint (or
 ## the start of the chapter, if you never wrote one).
 func _caught(m: Mimic, scare: String) -> void:
-	if state != PLAYING or player_in_house():
+	if state != PLAYING:
 		return
 	state = CAUGHT
+	deaths.append(Time.get_ticks_msec())
+	_note("CAUGHT (%s) as %s at %s" % [scare, Mimic.State.keys()[m.state], _where(m.global_position)])
 	brain.save()
 	m.visible = false
 	m.set_process(false)
+	if player.walk_in:
+		for hw in Hideaway.all:
+			if hw.id == player.hidden:
+				hw.burst_open()
+		player.set_walk_in("")
 	var gs: Node = null
 	for n in c.get_children():
 		if n.get_script() == load("res://scripts/grab_scare.gd"):
@@ -607,3 +776,95 @@ func _restart() -> void:
 	else:
 		get_tree().set_meta("boot_scene", "res://chapter1.tscn")
 		get_tree().change_scene_to_file("res://boot.tscn")
+
+
+# ------------------------------------------------------------ playtest tools
+
+func _make_overlay() -> void:
+	var layer := CanvasLayer.new()
+	layer.layer = 51
+	add_child(layer)
+	# Draw at window resolution, outside the 320x180 game SubViewport.
+	layer.custom_viewport = get_tree().root
+	_overlay = Label.new()
+	_overlay.position = Vector2(8, 200)
+	_overlay.add_theme_font_size_override("font_size", 12)
+	_overlay.add_theme_color_override("font_color", Color(1.0, 0.75, 0.55))
+	_overlay.add_theme_color_override("font_outline_color", Color.BLACK)
+	_overlay.add_theme_constant_override("outline_size", 3)
+	_overlay.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_overlay.visible = false
+	layer.add_child(_overlay)
+	_xray = MeshInstance3D.new()
+	var cap := CapsuleMesh.new()
+	cap.radius = 0.25
+	cap.height = 1.9
+	_xray.mesh = cap
+	var mt := StandardMaterial3D.new()
+	mt.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	mt.albedo_color = Color(1.0, 0.15, 0.1, 0.35)
+	mt.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	mt.no_depth_test = true
+	_xray.material_override = mt
+	_xray.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	_xray.visible = false
+	add_child(_xray)
+
+
+func _where(p: Vector3) -> String:
+	var r = room_at(p)
+	var rid: String = r.id if r != null else "outside"
+	return "%s (%.1f, %.1f, %.1f)" % [rid, p.x, p.y, p.z]
+
+
+func _draw_debug() -> void:
+	var m: Mimic = mimics[0] if not mimics.is_empty() else null
+	if _xray.visible and m != null:
+		_xray.global_position = m.global_position + Vector3(0, 0.95, 0)
+	if not _overlay.visible:
+		return
+	var lines := ["CREATURE  (F11 hide, Shift+F11 x-ray, F12 off/on)  log: %s" % ProjectSettings.globalize_path(LOG_PATH)]
+	if state == 0:
+		lines.append("switched off")
+	if m == null:
+		lines.append("not on the farm yet (%s)" % ("arrives in %.0f s" % _arrive_t if _arrive_t >= 0.0 else "waits for the lamp reveal"))
+	else:
+		var d := player.global_position.distance_to(m.global_position)
+		var heard := heard_by(m)
+		lines.append("%s  as %s  errand %s  goal %s %s" % [Mimic.State.keys()[m.state], m.kind,
+			m.errand if m.errand != "" else "-", m.goal_kind if m.goal_kind != "" else "-", m.goal_id])
+		lines.append("at %s   %.1f m from you" % [_where(m.global_position), d])
+		lines.append("you see it: %s   it sees you: %s   it hears you: %s" % [
+			"YES" if is_mimic_seen(m) else "no", "YES" if mimic_sees_player(m) else "no",
+			("YES (%s)" % heard.get("kind", "")) if not heard.is_empty() else "no"])
+		lines.append("stare heat %.2f   next move %.1f s   hunt left %.0f s   chase lost %.1f s" % [
+			m.heat, m.tick, maxf(m.hunt_t, 0.0) if m.state == Mimic.State.HUNTING else 0.0,
+			m.lost_t if m.state == Mimic.State.CHASING else 0.0])
+	lines.append("next hunt in %.0f s (anger %.1f)   you: %s%s" % [maxf(hunt_cd, 0.0), anger,
+		_where(player.global_position), ("  HIDDEN " + player.hidden) if player.hidden != "" else ""])
+	lines.append("catches this session %d   easing off: %s" % [deaths.size(), "YES" if _easing else "no"])
+	var sus := []
+	for id in suspicion:
+		if suspicion[id] > 0.05:
+			sus.append("%s %.2f" % [id, suspicion[id]])
+	if not sus.is_empty():
+		lines.append("suspects: " + ", ".join(sus))
+	_overlay.text = "\n".join(lines)
+
+
+func _log_states() -> void:
+	if mimics.is_empty():
+		return
+	var m: Mimic = mimics[0]
+	var line := "%s %s %s" % [Mimic.State.keys()[m.state], m.kind, m.errand]
+	if line != _last_line:
+		_last_line = line
+		_note("%s as %s%s at %s, %.1f m from you" % [Mimic.State.keys()[m.state], m.kind,
+			(" (" + m.errand + ")") if m.errand != "" else "", _where(m.global_position),
+			player.global_position.distance_to(m.global_position)])
+
+
+func _note(text: String) -> void:
+	if _log != null:
+		_log.store_line("%7.1f  %s" % [_clock, text])
+		_log.flush()
