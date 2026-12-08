@@ -611,12 +611,13 @@ static func armchair() -> Dictionary:
 	for s in 2:
 		var sx := -1.0 if s == 0 else 1.0
 		var sh: Vector3 = chest + Vector3(sx * 0.24, -0.05, 0)
-		p.arms[s] = arm(sh, Vector3(sx * 0.39, 0.8, -0.16), Vector3(sx, 0.2, -0.2), Vector3(0, 1, 0.2))
+		p.arms[s] = arm(sh, Vector3(sx * 0.39, 0.76, -0.16), Vector3(sx, 0.2, -0.2), Vector3(0, 0.45, 1))
 	# ...then pulls the skin of its cloak over the lot as the dust sheet,
 	# big enough to spill out over the floor round it like the real one's
 	p.sac_box = 1.0
 	p.sheet = 1.0
-	p.sheet_box = [Vector3(-0.66, 0, -0.56), Vector3(0.66, 0, 0.68)]
+	p.sheet_box = [Vector3(-0.58, 0, -0.5), Vector3(0.58, 0, 0.6)]
+	p.sheet_ragged = 1.0
 	p.sheet_drop = 3.0
 	p.sheet_ragged = 1.0
 	return p
