@@ -476,6 +476,7 @@ func _arrive() -> void:
 	if options.is_empty():
 		return
 	_armed = true
+	belief.seed_arrival()
 	var m := Mimic.new()
 	add_child(m)
 	m.setup(self)

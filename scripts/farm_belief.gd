@@ -65,6 +65,21 @@ func setup(g) -> void:
 		belief[id] = 1.0 / maxf(ids.size(), 1)
 
 
+## It first turns up after the lamp reveal: it knows you went out to put the
+## power back, so it starts out guessing the yard and the rooms by the window.
+func seed_arrival() -> void:
+	var yard: Array = []
+	for r in game.rooms:
+		if r.has("yard"):
+			yard.append(r.id)
+	for id in yard:
+		belief[id] += 0.6 / maxf(yard.size(), 1)
+	for id in ["living", "hall"]:
+		if belief.has(id):
+			belief[id] += 0.15
+	_norm()
+
+
 ## Called every frame with the room you're in.
 func tick(delta: float, you) -> void:
 	for id in searched:
