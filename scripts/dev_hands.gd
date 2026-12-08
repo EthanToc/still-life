@@ -164,7 +164,7 @@ func _glint() -> void:
 		await RenderingServer.frame_post_draw
 		var lit := 0
 		for gl in Glint.all:
-			if gl._mat.albedo_color.a > 0.3:
+			if gl._mat.albedo_color.a > 0.7:
 				lit += 1
 		if lit > 0:
 			get_viewport().get_texture().get_image().save_png("/tmp/glint_drawer.png")
@@ -178,7 +178,7 @@ func _glint() -> void:
 	for k in 60:
 		await get_tree().physics_frame
 		await RenderingServer.frame_post_draw
-		if c.info.jackdaw._glint._mat.albedo_color.a > 0.3:
+		if c.info.jackdaw._glint._mat.albedo_color.a > 0.6:
 			get_viewport().get_texture().get_image().save_png("/tmp/glint_nest.png")
 			print("nest glint at frame ", k)
 			break
