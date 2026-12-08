@@ -13,6 +13,9 @@ var t := 0.0
 var _shot_t := 0.0
 var _n := 0
 var _last := ""
+var _commute := 0.0
+var _ci := 0
+const COMMUTE := [Vector3(0.4, 0.05, -6.0), Vector3(-3.5, 0.05, -8.0), Vector3(0.4, 0.05, -6.0), Vector3(3.5, 0.05, -8.0), Vector3(0.4, 0.05, -6.0), Vector3(3.5, 0.05, -2.0)]
 
 
 func _ready() -> void:
@@ -53,6 +56,14 @@ func _process(delta: float) -> void:
 	if "--overlay" in OS.get_cmdline_user_args():
 		h._overlay.visible = true
 		h._xray.visible = true
+	if "--commute" in OS.get_cmdline_user_args():
+		# you walk the same loop again and again (teleports): it should learn the loop
+		_commute -= delta
+		if _commute <= 0.0:
+			_commute = 5.0
+			c.player.global_position = COMMUTE[_ci % COMMUTE.size()]
+			_ci += 1
+			print("BELIEF %5.1f  you: %s | thinks: %s | expects next: %s" % [t, h.room_at(c.player.global_position).id, h.belief.top(3), h.belief.likely_next(h.room_at(c.player.global_position).id).slice(0, 1)])
 	if h.mimics.is_empty():
 		return
 	var m: Mimic = h.mimics[0]

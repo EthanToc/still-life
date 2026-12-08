@@ -31,8 +31,8 @@ const SEE_HALF_ANGLE := 27.0
 const WALL_CUT := 0.4
 const ARRIVE_DIST := 14.0     # it first turns up at least this far from you
 const ARRIVE_AFTER := 25.0    # seconds of quiet after the reveal before it's loose
-const HUNT_EVERY := 80.0
-const HUNT_LENGTH := 22.0
+const HUNT_EVERY := 60.0
+const HUNT_LENGTH := 28.0
 const FLOORS := [Farm.CELLAR, 0.0, Farm.UP, Farm.ATTIC]
 const LOG_PATH := "user://creature_log.txt"
 
@@ -50,6 +50,7 @@ var spots: Array = []
 var spot_owner := {}
 var rooms: Array = []      # house rooms and outbuildings {id, rect, y, y1}, then yard zones
 var hides: Array = []
+var belief: FarmBelief      # where it thinks you are (learned habits, sounds, what it has searched)
 var mimics: Array = []
 var brain := Brain.new()
 var director: Director
@@ -126,6 +127,8 @@ func setup(chapter) -> void:
 		var rr = room_at(hw.check_point())
 		hides.append({"id": hw.id, "room": rr.id if rr != null else "", "pos": hw.check_point(),
 			"check": hw.check_point(), "feel": hw.feel_point(), "feel_n": hw.feel_normal()})
+	belief = FarmBelief.new()
+	belief.setup(self)
 	player.made_sound.connect(make_sound)
 	director = Director.new()
 	add_child(director)
@@ -356,6 +359,20 @@ func suspect_near(pos: Vector3, amount: float, within := 3.0) -> void:
 			suspect(h.id, amount)
 
 
+## Mimic asks these when it chooses where to look and where to wait.
+func room_weight(r) -> float:
+	return belief.room_weight(r.id)
+
+
+func note_searched(r) -> void:
+	if r != null:
+		belief.searched_room(r.id)
+
+
+func ambush_bonus(pos: Vector3) -> float:
+	return belief.ambush_bonus(pos, _easing)
+
+
 func spot_score(h: Dictionary, sent_room) -> float:
 	var s: float = suspicion.get(h.id, 0.0)
 	s += minf(0.1 * brain.uses.get("hide_" + h.id, 0), 0.4)
@@ -398,6 +415,7 @@ func _process(delta: float) -> void:
 	if state != PLAYING:
 		return
 	flash = maxf(flash - delta, 0.0)
+	belief.tick(delta, room_at(player.global_position))
 	_gate_t -= delta
 	if _gate_t <= 0.0:
 		_gate_t = 1.0
@@ -842,6 +860,10 @@ func _draw_debug() -> void:
 			m.lost_t if m.state == Mimic.State.CHASING else 0.0])
 	lines.append("next hunt in %.0f s (anger %.1f)   you: %s%s" % [maxf(hunt_cd, 0.0), anger,
 		_where(player.global_position), ("  HIDDEN " + player.hidden) if player.hidden != "" else ""])
+	lines.append("it thinks you're in: %s%s" % [belief.top(3), "   (WRONG-FOOTED)" if belief.surprised > 0.0 else ""])
+	var nx: Array = belief.likely_next(room_at(player.global_position).id) if room_at(player.global_position) != null else []
+	if not nx.is_empty():
+		lines.append("it expects you next in %s (%.0f%%)" % [nx[0][0], nx[0][1] * 100.0])
 	lines.append("catches this session %d   easing off: %s" % [deaths.size(), "YES" if _easing else "no"])
 	var sus := []
 	for id in suspicion:
