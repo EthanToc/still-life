@@ -12,7 +12,12 @@ is about to send you. Survive until 6 AM, five nights in a row.
 
 ## Play
 
-Open the folder in Godot 4.7.2 (or newer 4.7.x) and press F5. Download: https://godotengine.org/download
+- **Windows:** download `StillLife-windows.zip` from the
+  [latest build](https://github.com/EthanToc/still-life/releases/tag/latest), unzip, run `StillLife.exe`.
+  Every push to `first-demo` or `main` rebuilds it (`.github/workflows/build.yml`, about 3 minutes).
+- **Godot:** open the folder in Godot 4.7.2 and press F5.
+- **Build it yourself:** `tools/export.sh` writes `build/StillLife-windows.zip`
+  (it fetches Godot 4.7.2 and the Windows template if needed; set `GODOT=` to use your own).
 
 | Input | Action |
 | --- | --- |
