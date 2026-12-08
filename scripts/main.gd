@@ -194,6 +194,7 @@ func _ready() -> void:
 	add_child.call_deferred(load("res://scripts/looks.gd").new())
 	player.reset(start_pos, start_yaw)
 	player.burst_requested.connect(burst)
+	player.click_bursts = true
 	player.interact_requested.connect(interact)
 	player.made_sound.connect(make_sound)
 	_hands_setup(world)

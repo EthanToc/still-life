@@ -90,6 +90,8 @@ func _run() -> void:
 		await _glint()
 	if part == "tells":
 		await _tells()
+	if part == "click":
+		await _click()
 	if part.begins_with("puz"):
 		await _puzzles(part)
 	if part == "lean":
@@ -147,6 +149,40 @@ func _door() -> void:
 	await _walk(Vector3(0.3, 0, -1.8), 70)
 	print("walked to ", p.global_position)
 	await _frames(10)
+
+
+## A quick click does what E does; a click on a carryable keeps it in hand.
+func _click() -> void:
+	await _at(Vector3(0.15, 0.05, 1.8), Vector3(0.35, 1.1, 0.0))
+	await _frames(20)
+	await _walk(Vector3(0.2, 0, 0.5), 30)
+	h._physics_process(0.0)
+	print("door focus ", h.prompt_text())
+	var front: PhysDoor = h.focus as PhysDoor
+	h.press()
+	await _frames(1)
+	h.click_up()
+	await _frames(45)
+	print("tapped door: open %.2f rad (E opens fully)" % front.angle)
+	var shoe: Carry = null
+	for g in Grabbable.all:
+		if g is Carry and g.label == "a horseshoe":
+			shoe = g
+	var sp: Vector3 = shoe.body.global_position
+	await _at(Vector3(sp.x + 0.15, 0.05, sp.z + 0.45), sp)
+	await _frames(10)
+	await _turn(shoe.body.global_position, 5)
+	h._physics_process(0.0)
+	print("bench focus ", h.prompt_text())
+	h.press()
+	await _frames(1)
+	h.click_up()
+	await _frames(30)
+	print("tapped carry: still held ", h.held != null and h.held is Carry, " sticky ", h._sticky)
+	h.press()
+	h.click_up()
+	await _frames(5)
+	print("clicked again: held ", h.held)
 
 
 ## The world tells on each puzzle object (Tells): a still of each.

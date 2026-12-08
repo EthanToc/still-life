@@ -95,6 +95,16 @@ func release() -> void:
 	_push = 0.0
 
 
+## E (or a click): heave it all the way to the other spot in one go. A bit
+## quicker than inching it by hand, and louder (you're throwing your weight
+## at it).
+var _auto := 0.0
+
+
+func quick(_cam: Camera3D) -> void:
+	_auto = -1.0 if t > 0.5 else 1.0
+
+
 func drag(move: Vector3, _cam: Camera3D) -> void:
 	var axis := (b - a).normalized()
 	_push += move.dot(axis) * 0.6
@@ -115,9 +125,11 @@ func _physics_process(delta: float) -> void:
 		var want := clampf(_push / maxf(delta, 0.001), -speed, speed)
 		_push = 0.0
 		v = lerpf(v, want, minf(delta * 6.0, 1.0))
+	elif _auto != 0.0:
+		v = lerpf(v, _auto * speed * 1.3, minf(delta * 4.0, 1.0))
 	else:
 		v = move_toward(v, 0.0, delta * 3.0)
-	if absf(v) < 0.01:
+	if absf(v) < 0.01 and _auto == 0.0:
 		v = 0.0
 		HandSfx.set_level(_scrape, 0.0)
 		return
@@ -125,14 +137,17 @@ func _physics_process(delta: float) -> void:
 	# an open door is in the way: shut it first
 	if next > 0.55 and door != null and door.angle > 0.12 and v > 0.0:
 		next = minf(t, 0.55)
+		_auto = 0.0
 		HandSfx.play(self, "bump", global_position + Vector3(0, 0.8, 0), -6.0, 0.6, 4.0)
 		v = 0.0
 	var p := a.lerp(b, next)
 	if _hits_player(p):
 		v = 0.0
+		_auto = 0.0
 		HandSfx.set_level(_scrape, 0.0)
 		return
 	if next == 0.0 or next == 1.0:
+		_auto = 0.0
 		if absf(v) > 0.15:
 			HandSfx.play(self, "bump", p + Vector3(0, 0.5, 0), -6.0, 0.5, 4.0)
 		v = 0.0
@@ -145,7 +160,7 @@ func _physics_process(delta: float) -> void:
 	if _noise_t <= 0.0:
 		_noise_t = 0.4
 		# furniture on floorboards: the whole house hears it
-		make_noise(global_position, (5.0 + level * 4.0) * loud, "scrape")
+		make_noise(global_position, (5.0 + level * 4.0) * loud * (1.4 if _auto != 0.0 else 1.0), "scrape")
 
 
 func _hits_player(p: Vector3) -> bool:

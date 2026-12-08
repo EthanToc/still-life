@@ -455,6 +455,10 @@ func _unhandled_input(event: InputEvent) -> void:
 	elif event is InputEventMouseButton and event.pressed:
 		if Input.mouse_mode == Input.MOUSE_MODE_VISIBLE:
 			_grab_mouse()
+		elif event.button_index == MOUSE_BUTTON_LEFT and ui.reading and not ui.archive.visible:
+			_interact()    # a click puts the paper down, like E
+		elif event.button_index == MOUSE_BUTTON_LEFT and ui.inv_open:
+			_use_item()
 		elif event.button_index == MOUSE_BUTTON_RIGHT and ui.holding != "":
 			ui.lower_photo()
 

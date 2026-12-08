@@ -195,7 +195,8 @@ func say(text: String, secs := 3.5) -> void:
 
 
 func set_prompt(text: String) -> void:
-	prompt.text = (GameSettings.key_text("interact") + "  " + text) if text != "" else ""
+	# E or a click both do it (Ethan)
+	prompt.text = (GameSettings.key_text("interact") + " / Click  " + text) if text != "" else ""
 	prompt.modulate = Color(0.9, 0.86, 0.74)
 
 

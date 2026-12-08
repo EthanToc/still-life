@@ -85,7 +85,24 @@ func prompt_text() -> String:
 	return ""
 
 
+## Ethan (2026-12-08): anything you can use works with E or a click. A quick
+## tap of the left button does what E does (swing the door, slide the
+## drawer, take, rummage); holding on and moving the mouse is the slow,
+## quiet hand. A tapped (or E'd) carryable stays in your hand until you
+## click again.
+const TAP_MS := 260
+const TAP_PX := 14.0
+var _press_ms := 0
+var _travel := 0.0
+var _sticky := false
+
+
 func press() -> bool:
+	_press_ms = Time.get_ticks_msec()
+	_travel = 0.0
+	if held != null and _sticky:
+		release()          # put the carried thing down
+		return true
 	if focus_mimic != null:
 		if touched.is_valid():
 			touched.call(focus_mimic)
@@ -103,24 +120,49 @@ func press() -> bool:
 	return true
 
 
+## The left button comes up.
+func click_up() -> void:
+	if held == null or not is_instance_valid(held) or _sticky:
+		return
+	var tap := Time.get_ticks_msec() - _press_ms < TAP_MS and _travel < TAP_PX
+	if tap and held is Carry:
+		_sticky = true     # stays in your hand: click again to put it down
+		return
+	var g := held
+	var still := g.held
+	release()
+	if tap and still and is_instance_valid(g) and not g.is_queued_for_deletion():
+		g.noise = noise
+		g.quick(player.camera)
+
+
 func release() -> void:
 	if held != null and is_instance_valid(held):
 		held.release()
 	held = null
+	_sticky = false
 
 
 func throw() -> bool:
 	if held is Carry:
 		var c: Carry = held
 		held = null
+		_sticky = false
 		c.throw(player.camera)
 		return true
 	return false
 
 
 func quick() -> bool:
+	if held != null and _sticky:
+		release()          # E again puts it down
+		return true
 	if held != null:
 		return false
+	if focus is Carry and is_instance_valid(focus):
+		press()
+		_sticky = true
+		return true
 	if focus_mimic != null:
 		if touched.is_valid():
 			touched.call(focus_mimic)
@@ -137,6 +179,7 @@ func drag_mouse(rel: Vector2) -> void:
 	if held == null or not is_instance_valid(held):
 		held = null
 		return
+	_travel += rel.length()
 	var cam := player.camera
 	var right := cam.global_transform.basis.x
 	var fwd := -cam.global_transform.basis.z
@@ -149,6 +192,7 @@ func drag_mouse(rel: Vector2) -> void:
 
 func _on_let_go() -> void:
 	held = null
+	_sticky = false
 	player.shake = maxf(player.shake, 0.6)
 
 
@@ -184,10 +228,11 @@ func _physics_process(_delta: float) -> void:
 	if held != null:
 		if not is_instance_valid(held):
 			held = null
-		elif not player.enabled or (not Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT) and not DisplayServer.get_name() == "headless" and not sim):
+		elif not player.enabled or (not _sticky and not Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT) and not DisplayServer.get_name() == "headless" and not sim):
 			release()
 		elif not held.held:
 			held = null
+			_sticky = false
 		elif not (held is Carry) and not in_reach(held.hand_point(), 0.25):
 			# walked off, or it pulled away from you (a carried thing is in
 			# your hand wherever you look, even straight up to throw)

@@ -188,9 +188,17 @@ func _unhandled_input(event: InputEvent) -> void:
 	elif event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT:
 		if not event.pressed:
 			if hands != null:
-				hands.release()
-		elif hands == null or not hands.press():
-			burst_requested.emit()
+				hands.click_up()
+		else:
+			if hands == null or not hands.press():
+				# a click works like E on anything you can use (Ethan); the
+				# night demo keeps its click-to-burst
+				if click_bursts:
+					burst_requested.emit()
+				else:
+					interact_requested.emit()
+			# a paper this opened mustn't take the same click and close again
+			get_viewport().set_input_as_handled()
 	elif event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_RIGHT and hands != null and hands.throw():
 		get_viewport().set_input_as_handled()
 	elif event.is_action_pressed("burst"):
@@ -205,6 +213,9 @@ func _unhandled_input(event: InputEvent) -> void:
 	elif event.is_action_pressed("interact"):
 		if hands == null or not hands.quick():
 			interact_requested.emit()
+
+
+var click_bursts := false   # night demo: left click overcharges the torch
 
 
 ## Ease the view toward `point` over `secs` (Ethan: nudge the player toward

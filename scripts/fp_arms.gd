@@ -58,6 +58,10 @@ func setup(p: Player, h: Hands) -> void:
 	_skel = inst.find_children("*", "Skeleton3D", true, false)[0]
 	for mi in inst.find_children("*", "MeshInstance3D", true, false):
 		var m := mi as MeshInstance3D
+		# Godot 4.7's glTF import can leave the skeleton path empty (see
+		# CreatureBody), and then the arms draw in their T-pose rest whatever
+		# pose they're given. Bind every mesh to the rig by hand.
+		m.skeleton = m.get_path_to(_skel)
 		m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		m.extra_cull_margin = 2.0
 		for i in m.mesh.get_surface_count():
