@@ -57,6 +57,16 @@ func _build(mat: Material) -> void:
 	body.add_child(cs)
 
 
+## Start part-way round (someone's already been at it), without the noise.
+func preset(n_turns: float) -> void:
+	angle = n_turns * TAU
+	_dir = 1.0
+	_clacks = int(angle / (PI * 0.5))
+	_arm.rotation.z = angle
+	if on_turn.is_valid():
+		on_turn.call(progress())
+
+
 func progress() -> float:
 	return clampf(angle / (turns * TAU), 0.0, 1.0)
 

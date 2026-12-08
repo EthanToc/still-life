@@ -81,7 +81,7 @@ func _process(delta: float) -> void:
 	# garage, and you hear it on the roof before you step out into it
 	if not on and c.flags.get("rain_due", false):
 		start()
-		c.ui.say("Rain. All at once, drumming on the garage roof.", 3.5)
+		c.ui.say("The sky opens. Rain, all at once, hammering every roof.", 3.5)
 	if not on and "--rain" in OS.get_cmdline_user_args() and c.t > 2.0:
 		start()
 	wet = move_toward(wet, 1.0 if on else 0.0, delta / 5.0)

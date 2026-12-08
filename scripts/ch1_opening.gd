@@ -66,6 +66,12 @@ func setup(chapter: Node) -> void:
 	car.node.add_child(_engine)
 	_engine.position = Vector3(0, 0.6, 1.6)
 	_engine.play()
+	# a storm somewhere over the hills: one slow roll of thunder on the way in
+	var th := AudioStreamPlayer.new()
+	th.stream = Sfx.recorded("thunder", null, "ambience")
+	th.volume_db = -16.0
+	add_child(th)
+	get_tree().create_timer(6.0).timeout.connect(func(): if is_instance_valid(th): th.play())
 	c.player.enabled = false
 	c.player.visible = false
 	_s = 0.0

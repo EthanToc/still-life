@@ -72,6 +72,8 @@ var _rack2: Node3D
 var _chair8: Node3D
 var _steel: Node3D
 var _last_photo: Node3D
+var _glints := {}         # id -> Glint: things that catch the torch, off once done
+var _tin_tip: Node3D
 var _clock_crank: CrankWheel
 var _winch: CrankWheel
 var _grille: Node3D       # rusted grille over the crawlspace's gap into the cellar
@@ -170,6 +172,18 @@ func _build() -> void:
 	_inter("steel_door", Vector3(2.4, Farm.CELLAR + 1.2, -0.4), "A steel door")
 	_tl = Ch1Tells.build(world)
 	_make_winch()
+	# someone's already been at the winch: the ladder is a third of the way down
+	_winch.preset(1.3)
+	# first clue of each chain catches the torch; the greenhouse tin shows its corner
+	_glint("casey_desk", Vector3(-3.0, up + 0.82, -0.5))
+	_glint("sitter_letter", Vector3(4.3, up + 0.8, -0.55))
+	_glint("winch", Vector3(2.3, 0.45, -27.5))
+	_glint("pegboard", Vector3(17.7, 1.75, -4.25))
+	_glint("gh_ring", Vector3(-11.45, 0.08, -9.05))
+	_glint("albums", Vector3(-2.93, Farm.ATTIC + 1.1, -11.45))
+	_glint("generator", Vector3(2.45, Farm.CELLAR + 1.1, -10.6))
+	_glint("panel", Vector3(4.64, Farm.CELLAR + 1.5, -11.7))
+	_tin_tip = Props.box(world, Vector3(0.1, 0.03, 0.07), Vector3(-11.45, 0.04, -9.05), Props.mat("steel"), Vector3(0.2, 0.5, 0.15))
 	# the crawlspace's gap down into the cellar has a rusted grille in it,
 	# so you can't get into the cellar from under the house without the key.
 	# It knocks out from the cellar side.
@@ -234,7 +248,17 @@ func _inter(id: String, pos: Vector3, prompt: String, r := 1.8) -> void:
 	info.inter.append({"id": id, "pos": pos, "r": r, "prompt": prompt})
 
 
+## A glint that shows only in the torch beam, so the torch earns its keep
+## and a first-time player's eye is drawn to the thing to use.
+func _glint(id: String, pos: Vector3) -> void:
+	var g := Glint.attach(world)
+	g.global_position = pos
+	_glints[id] = g
+
+
 func _drop(id: String) -> void:
+	if _glints.has(id):
+		_glints[id].on = false
 	info.inter = info.inter.filter(func(it): return it.id != id)
 
 
@@ -321,6 +345,7 @@ func _process(delta: float) -> void:
 	if c == null or c.player == null:
 		return
 	var p: Vector3 = c.player.global_position
+	_tick_glints(delta)
 	_tick_cut(delta, p)
 	_tick_glimpse(delta, p)
 	_tick_phone(delta, p)
@@ -334,6 +359,30 @@ func _process(delta: float) -> void:
 
 ## The power cut comes from reading the bureau envelopes; if you never do,
 ## it comes anyway: the first time you go upstairs, or after a few minutes.
+var _gl_t := 0.0
+var _rain_t := 0.0
+
+## Glints go out once their thing is done; the storm breaks some time after
+## it got loose (Ethan: full rain for the last stretch, when it roams).
+func _tick_glints(delta: float) -> void:
+	if f.get("reveal_done", false) and not f.get("rain_due", false):
+		_rain_t += delta
+		if _rain_t > 25.0:
+			f.rain_due = true
+	_gl_t -= delta
+	if _gl_t > 0.0 or _glints.is_empty():
+		return
+	_gl_t = 0.5
+	var done := {
+		"casey_desk": c.has("polaroid_gh"), "sitter_letter": c.has("sitter_1987"),
+		"winch": f.get("ladder_down", false), "pegboard": c.has("bolt_cutters"),
+		"gh_ring": f.get("tin", false), "albums": c.has("album_1966"),
+		"generator": f.get("gen_on", false), "panel": f.get("steel_open", false)}
+	for id in done:
+		if _glints.has(id):
+			_glints[id].on = not done[id]
+
+
 func _tick_cut(delta: float, p: Vector3) -> void:
 	if f.get("power_cut", false) or not f.get("gate_closed", false):
 		return
@@ -575,6 +624,9 @@ func use(id: String) -> bool:
 			else:
 				# Ethan (2026-12-08): find it, take it. The dug soil is the tell.
 				f.tin = true
+				_drop("gh_ring")
+				if _tin_tip != null:
+					_tin_tip.visible = false
 				c._play(c.snd.cloth, -4.0)
 				c.ui.say("The soil in the ring's been dug and patted down. You scrape it away: a tin, Casey's.", 4.0)
 				c._give("breaker_handle", "Switch handle (Casey's tin)", "item", "A black bakelite switch handle.")
