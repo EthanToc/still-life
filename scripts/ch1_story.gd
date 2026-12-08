@@ -29,13 +29,13 @@ extends Node
 
 const NOTES := {
 	"casey_notes": ["Casey's notebook, loose pages",
-		"Day 1. Seven chairs at the table. Mrs P lays a place at Walt's and nobody sits in it.\n\nDay 2. The tall lamp was by the hall door this morning. Mrs P says there's only ever been the one.\n\nDay 3. Rang from the hall at nine like A. said. Told him seven. He didn't ask anything else.\n\nDay 4. Taking a photo of every room so I can check them. Don't laugh.\n\nDay 5. Found the cellar light in the dark, first go. I've never been down there.\n\nDay 6. Seven again. A. wants the handle off the fifth switch too. Not yet.\n\nDay 7. The furniture keeps changing. Not much. Enough. Put the handle where nobody would look. Photographed the greenhouse so I'll know if anyone's been at it."],
+		"Day 1. Seven chairs at the table. Mrs P lays a place at Walt's and nobody sits in it.\n\nDay 2. The tall lamp was by the hall door this morning. Mrs P says there's only ever been the one.\n\nDay 3. Rang from the hall at nine like A. said. Told him seven. He didn't ask anything else.\n\nDay 4. Taking a photo of every room so I can check them. Don't laugh.\n\nDay 5. Found the cellar light in the dark, first go. I've never been down there.\n\nDay 6. Seven again. A. wants the handle off the fifth switch too. Not yet.\n\nDay 7. The furniture keeps changing. Not much. Enough. I took the handle off the fifth switch and buried it in a tin in the greenhouse, in the bare ring of soil where the big pot used to stand."],
 	"sitter_1987": ["A letter, never sent",
 		"To whoever sits next winter,\n\nthere's a coat rack in the hall that isn't on her inventory. I asked her. She said there's always been one.\n\nThere hasn't. I've been here three weeks and I hang my coat on the newel post because it wasn't there.\n\nCount the chairs like she says. Don't sit down if it's wrong.\n\nShe posts a photo of every room away each January. I asked who to. \"The Trust, dear.\"\n\n- M., Jan '87"],
 	"album_1966": ["Likeness album, 1966",
 		"Orla's captions, one under each photograph:\n\nDining room. The table and its six.\nHall. Clock, bureau. No stand yet, Walt hangs his coat on the post.\nSitting room. Sofa, the standard lamp, both armchairs, the fern.\nKitchen. As it was.\n\nInside the back cover, in pencil: \"Mr Ashby says from here on, one every year. They want them by the 1st.\""],
 	"wiring": ["Walt's wiring map, folded in four",
-		"HOUSE PANEL. The labels on it are WRONG. I changed them myself after Ashby from the Trust came round, so no one throws the fifth by mistake.\n\n1 = UPSTAIRS\n2 = CELLAR\n3 = YARD\n4 = DOWNSTAIRS\n5 = THEIRS\n\nThe genny carries TWO and the fifth. No more.\nThe fifth won't hold unless the cellar's live. Their door lock runs off it.\n\n- W.P."],
+		"HOUSE PANEL, in the cellar.\n\n1-4 = the house.\n5 = THEIRS. The gate, and the steel door at the back of the cellar. It only goes over with the generator running, and I took its handle off so nobody throws it by mistake.\n\nGENERATOR needs: petrol (the barn loft, winch the ladder down), a spark plug (the garage, in the drawer painted with the drill).\n\n- W.P."],
 	"carbon": ["A carbon copy, typed, under the map",
 		"HARLOW FIELD STATION. 14 May 1958.\nConcealment trials, series C. Subject 4.\n\nFurnished room (parlour, 11 items). Observers admitted 0900, told the room held one subject.\nIdentified by observers: 0 of 6.\nInventory at 0930 counts 12 items.\n\nSubject does not imitate items it has not been shown. Subject does not take the form of items much smaller than itself.\n\nRecommend each room be photographed daily from a fixed mark, so the count can be checked against the likeness.\n\nSeries A and B disposed of. Subject 4 retained.\n\ncc: Lt. A. Ashby (liaison)"],
 	"casey_tin": ["Casey's tin",
@@ -75,6 +75,7 @@ var _last_photo: Node3D
 var _clock_crank: CrankWheel
 var _winch: CrankWheel
 var _grille: Node3D       # rusted grille over the crawlspace's gap into the cellar
+var _out_t := 0.0
 var _pre_t := 0.0         # seconds since the gate shut, before the power cut
 var _tl: Dictionary       # Ch1Tells: the chain objects' wear, paint and spills
 var reveal: Node          # Ch1Reveal while the lamp in the hall is there
@@ -202,8 +203,7 @@ func _wound() -> void:
 	c.ui.say("It catches and starts to tick. Then it strikes, far too loud. Something drops inside the case: a key.", 5.0)
 	c._give("cellar_key", "Cellar key", "item", "A heavy key, newer than the house.")
 	c.player.nudge_to(Vector3(-0.75, 0.3, -1.2), 0.7)   # the key, dropping in the case
-	if reveal != null and not reveal.started():
-		reveal.start(0.6)
+
 
 
 ## The winch's crank: each turn lets the loft ladder down a little, and
@@ -322,6 +322,7 @@ func _process(delta: float) -> void:
 		return
 	var p: Vector3 = c.player.global_position
 	_tick_cut(delta, p)
+	_tick_glimpse(delta, p)
 	_tick_phone(delta, p)
 	_tick_doubt(delta, p)
 	# Casey's greenhouse Polaroid, held up from where she stood: the pot
@@ -336,9 +337,43 @@ func _process(delta: float) -> void:
 func _tick_cut(delta: float, p: Vector3) -> void:
 	if f.get("power_cut", false) or not f.get("gate_closed", false):
 		return
-	_pre_t += delta
-	if (p.y > 2.0 and _pre_t > 20.0) or _pre_t > 210.0:
-		c._power_cut()
+	# Ethan (2026-12-08): the lights go at a scripted moment in the first
+	# exploration. About 70 s indoors, or the first trip upstairs, or the
+	# bureau. A lightning strike takes it, so the storm seems the cause.
+	if c._indoors():
+		_pre_t += delta
+	if (p.y > 2.0 and _pre_t > 20.0) or _pre_t > 70.0:
+		_storm_cut()
+
+
+func _storm_cut() -> void:
+	if f.get("power_cut", false):
+		return
+	if c.rain != null:
+		c.rain.strike()
+	c._power_cut()
+
+
+## Outside after the cut: the lamp in the sitting room window comes on by
+## itself, stands up and walks away (scripts/ch1_glimpse.gd). It is loose
+## now: flags.glimpsed / reveal_done start the roaming.
+func _tick_glimpse(delta: float, p: Vector3) -> void:
+	if f.get("glimpsed", false) or not f.get("power_cut", false) or c._indoors():
+		return
+	var d := p.distance_to(Ch1Glimpse.LAMP_AT)
+	if d > 26.0 or d < 5.0:
+		return
+	_out_t += delta
+	if _out_t < 8.0:
+		return
+	f.glimpsed = true
+	var g = load("res://scripts/ch1_glimpse.gd").new()
+	add_child(g)
+	g.done.connect(func():
+		f.reveal_done = true
+		if reveal != null:
+			reveal._go())   # the hall's second lamp is simply gone
+	g.play(c, _prop_near("lamp", Ch1Glimpse.LAMP_AT))
 
 
 func _ground(p: Vector3) -> bool:
@@ -405,7 +440,9 @@ func _tick_doubt(delta: float, p: Vector3) -> void:
 		_since_lamp += delta
 		# no chime yet: it doesn't wait for ever. Once you've passed it a few
 		# times it goes when you turn your back on it in the hall.
-		if _since_lamp > (90.0 if f.get("wound", false) else 240.0) and room == "hall" and not reveal.started():
+		# after the glimpse in the window it knows you know: the next time you
+		# turn your back on the hall lamp it moves
+		if false:
 			var to: Vector3 = reveal.body.global_position - p
 			if to.length() < 6.0 and c.player.forward().dot(to.normalized()) < -0.3:
 				reveal.start()
@@ -902,11 +939,11 @@ func goal() -> String:
 		return "The clock gave me a key. The low door behind the stairs."
 	var need := []
 	if not f.get("fueled", false) and not c.has("fuel_can"):
-		need.append("fuel (the barn?)")
+		need.append("petrol: the barn, winch the loft ladder down")
 	if not f.get("plugged", false) and not c.has("spark_plug"):
-		need.append("a spark plug (Walt's garage?)")
+		need.append("a spark plug: the garage, the drawer painted with the drill")
 	if not f.get("handle_fitted", false) and not c.has("breaker_handle"):
-		need.append("a handle for the fifth switch (Casey hid something)")
+		need.append("the fifth switch's handle: Casey buried it in the greenhouse, the bare ring in the soil")
 	if f.get("gen_on", false) and need.size() <= 1:
 		return "The house has power again. Not the gate. The fifth switch is theirs."
 	if need.is_empty():

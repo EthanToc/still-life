@@ -94,12 +94,11 @@ func _process(delta: float) -> void:
 	if hunt != null:
 		hunt.raining = wet > 0.5
 	_darken(wet)
-	if not on:
-		return
-	_next -= delta
-	if _next <= 0.0:
-		_next = randf_range(14.0, 32.0)
-		_strike()
+	if on:
+		_next -= delta
+		if _next <= 0.0:
+			_next = randf_range(14.0, 32.0)
+			_strike()
 	if _flash_t > 0.0:
 		_flash_t -= delta
 		# a double flicker, then gone
@@ -116,6 +115,16 @@ func _process(delta: float) -> void:
 		if _thunder_at < 0.0 and _thunder.stream != null:
 			_thunder.volume_db = (0.0 if outside else -8.0) + randf_range(-3.0, 1.0)
 			_thunder.play()
+
+
+## A bolt on cue (the power cut, the glimpse in the window): flash and
+## thunder without starting the rain.
+func strike() -> void:
+	_flash_t = 0.32
+	_thunder_at = randf_range(0.3, 1.2)
+	var hunt = c.get("hunt")
+	if hunt != null:
+		hunt.flash = 0.3
 
 
 ## Lightning: the yard lit end to end for a third of a second. Near ones

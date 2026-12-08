@@ -25,7 +25,9 @@ func _ready() -> void:
 		return
 	await get_tree().create_timer(5.0).timeout
 	s = c.story
-	if "--ch1reveal" in OS.get_cmdline_user_args():
+	if "--ch1glimpse" in OS.get_cmdline_user_args():
+		await _glimpse_film()
+	elif "--ch1reveal" in OS.get_cmdline_user_args():
 		await _reveal()
 	else:
 		await _chain()
@@ -142,8 +144,20 @@ func _chain() -> void:
 	print("  crank angle after circling: ", s._clock_crank.angle, " dir ", s._clock_crank._dir)
 	await _wait(0.3)
 	ok(f.get("wound", false) and c.has("cellar_key"), "wind the clock: chime, cellar key")
-	ok(s.reveal != null and s.reveal.started(), "the chime sets the lamp unfolding")
+	ok(s.reveal != null and not s.reveal.started(), "the chime no longer sets the lamp off: it waits for the glimpse")
 	print("  goal: ", s.goal())
+	# outside: after a few seconds a bolt of lightning shows something in a window
+	await _at(Vector3(6.0, 0.05, 6.0), Vector3(3.6, 1.5, -0.9))
+	await _wait(9.0)
+	ok(f.get("glimpsed", false), "outside, a lamp comes on in a window with the power out")
+	await _wait(3.5)
+	await _shot("glimpse_lit")
+	await _wait(3.8)
+	await _shot("glimpse_unfold")
+	await _wait(2.5)
+	await _shot("glimpse_walk")
+	await _wait(5.0)
+	ok(f.get("reveal_done", false) and s.reveal == null, "the lamp stood up and walked off: it is loose now")
 	# cellar
 	await _use("cellar_door")
 	await _at(Vector3(2.0, Farm.CELLAR + 0.05, -9.2), Vector3(2.0, Farm.CELLAR + 0.6, -10.6))
@@ -279,3 +293,21 @@ func _snap(dt := 1.0 / 15.0) -> void:
 	await RenderingServer.frame_post_draw
 	get_tree().root.get_texture().get_image().save_png("%s/r_%04d.png" % [out, frame])
 	frame += 1
+
+
+## The lamp in the window, from the yard: frames every half second.
+func _glimpse_film() -> void:
+	c.flags.gate_closed = true
+	c._power_cut()
+	await _wait(3.0)
+	var at: Vector3 = Vector3(9.5, 0.05, -2.5)
+	await _at(at, Vector3(5.4, 1.3, -2.5))
+	c.flags.glimpsed = true
+	var g = load("res://scripts/ch1_glimpse.gd").new()
+	c.story.add_child(g)
+	g.play(c, c.story._prop_near("lamp", Ch1Glimpse.LAMP_AT))
+	DirAccess.make_dir_recursive_absolute(out)
+	for i in 28:
+		await _wait(0.5)
+		await RenderingServer.frame_post_draw
+		get_tree().root.get_texture().get_image().save_png("%s/g_%03d.png" % [out, i])
