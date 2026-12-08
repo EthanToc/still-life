@@ -8,6 +8,8 @@ for (const dir of ["creature", "house", "player", "ambience"]) for (const f of f
   rows.push(`| audio/${dir}/${f} | ${ids.map(i => `[${meta[i].title.replace(/\|/g, "/")}](${meta[i].url}) by ${meta[i].user}`).join("; ")} | CC0 1.0 | none needed (thanks: ${[...new Set(ids.map(i => meta[i].user))].join(", ")}) |`);
 }
 let doc = fs.readFileSync(`${root}/docs/audio_sources.md`, "utf8").replace(/\r\n/g, "\n");
+const hands = doc.split("\n").filter(l => l.startsWith("| audio/hands/")); // made by hands.mjs, kept as they are
+rows.push(...hands);
 doc = doc.replace(/\| File \|[^\n]*\n\|[-| ]*\|\n[\s\S]*$/, "") + "| File | Source (URL or \"own recording\") | Licence | Credit line |\n|------|---------------------------------|---------|-------------|\n" + rows.join("\n") + "\n";
 fs.writeFileSync(`${root}/docs/audio_sources.md`, doc);
 console.log(rows.length, "rows");

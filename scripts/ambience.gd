@@ -7,14 +7,22 @@ extends Node
 ## inside, the house settling, a pipe knocking, a branch at a window; outside,
 ## a dog a long way off, an owl, loose tin. Set `raining` and the rain comes in
 ## (on the roof and windows when you're inside), with thunder.
+## The house bed's fridge and wiring hum only belongs where the lights are on:
+## in a dark room (or once the power's cut) it is filtered out of the bed and
+## only the room tone and the wind are left. Set `lit` to say whether the room
+## you're in has a light on.
 ## Without the recordings it stays silent: the synth drone carries the house.
 
 const FADE := 1.5          # seconds to cross from one bed to the other
 const GAP := Vector2(7.0, 20.0)       # seconds between distant one-shots
 const THUNDER_GAP := Vector2(18.0, 45.0)
+const HUM_FADE := 1.2      # seconds for the hum to come or go
+const HUM_CUT := 380.0     # high-pass (Hz) on the house bed in the dark: the hum's gone
+const BUS := "AmbienceHouse"
 
 var player: Node3D
 var outdoors: Callable = func() -> bool: return false
+var lit: Callable = func() -> bool: return true
 var raining := false
 
 var _beds := {}           # name -> AudioStreamPlayer
@@ -25,12 +33,29 @@ var _out := 0.0           # 0 inside .. 1 outside
 var _wet := 0.0           # 0 dry .. 1 raining
 var _shot_t := 5.0
 var _thunder_t := 10.0
+var _hum := 1.0           # 0 dark room .. 1 lit room
+var _hp: AudioEffectHighPassFilter
 
 
-func setup(p: Node3D, is_outdoors: Callable = Callable()) -> void:
+func _house_bus() -> String:
+	var i := AudioServer.get_bus_index(BUS)
+	if i < 0:
+		AudioServer.add_bus()
+		i = AudioServer.bus_count - 1
+		AudioServer.set_bus_name(i, BUS)
+		AudioServer.set_bus_send(i, "Master")
+	if AudioServer.get_bus_effect_count(i) == 0:
+		AudioServer.add_bus_effect(i, AudioEffectHighPassFilter.new())
+	_hp = AudioServer.get_bus_effect(i, 0)
+	return BUS
+
+
+func setup(p: Node3D, is_outdoors: Callable = Callable(), is_lit: Callable = Callable()) -> void:
 	player = p
 	if is_outdoors.is_valid():
 		outdoors = is_outdoors
+	if is_lit.is_valid():
+		lit = is_lit
 	for b in ["house", "farm", "rain", "rain_in"]:
 		var s: AudioStream = Sfx.recorded_loop(b, null, "ambience")
 		if s == null:
@@ -38,6 +63,8 @@ func setup(p: Node3D, is_outdoors: Callable = Callable()) -> void:
 		var a := AudioStreamPlayer.new()
 		a.stream = s
 		a.volume_db = -80.0
+		if b == "house":
+			a.bus = _house_bus()
 		add_child(a)
 		a.play(randf() * s.get_length())
 		_beds[b] = a
@@ -52,6 +79,8 @@ func setup(p: Node3D, is_outdoors: Callable = Callable()) -> void:
 	_thunder = AudioStreamPlayer.new()
 	add_child(_thunder)
 	_out = 1.0 if outdoors.call() else 0.0
+	_hum = 1.0 if lit.call() else 0.0
+	_set_hum()
 
 
 func _process(delta: float) -> void:
@@ -59,6 +88,8 @@ func _process(delta: float) -> void:
 		return
 	_out = move_toward(_out, 1.0 if outdoors.call() else 0.0, delta / FADE)
 	_wet = move_toward(_wet, 1.0 if raining else 0.0, delta / 4.0)
+	_hum = move_toward(_hum, 1.0 if lit.call() else 0.0, delta / HUM_FADE)
+	_set_hum()
 	_bed("house", 1.0 - _out)
 	_bed("farm", _out * (1.0 - _wet * 0.6))
 	_bed("rain", _out * _wet)
@@ -77,9 +108,19 @@ func _process(delta: float) -> void:
 			_thunder.play()
 
 
+## The hum fades by sliding the house bed's high-pass up past it; _bed takes
+## a touch of level off too, since the fridge was part of what you heard.
+func _set_hum() -> void:
+	if _hp == null:
+		return
+	_hp.cutoff_hz = lerpf(HUM_CUT, 10.0, _hum)
+
+
 func _bed(n: String, k: float) -> void:
 	if not _beds.has(n):
 		return
+	if n == "house":
+		k *= lerpf(0.8, 1.0, _hum)
 	_beds[n].volume_db = linear_to_db(maxf(k, 0.0001))
 
 

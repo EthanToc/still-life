@@ -40,7 +40,7 @@ static func make(parent: Node3D, clear_at: Vector3, block_at: Vector3, yaw: floa
 			bc.tag(k)
 	bc._shape = BoxShape3D.new()
 	bc._shape.size = Vector3(1.0, 1.0, DEPTH)
-	bc._scrape = HandSfx.loop(bc, "slide_loop", 6.0)
+	bc._scrape = HandSfx.loop(bc, "scrape_loop", 6.0)
 	bc._scrape.position.y = 0.2
 	if door_ != null:
 		door_.bar = bc
@@ -115,7 +115,7 @@ func _physics_process(delta: float) -> void:
 	global_position = p
 	var level := clampf(absf(v) / SPEED, 0.0, 1.0)
 	HandSfx.set_level(_scrape, 0.3 + level * 0.7, -2.0)
-	_scrape.pitch_scale = 0.45 + level * 0.15
+	_scrape.pitch_scale = 0.85 + level * 0.2
 	_noise_t -= delta
 	if _noise_t <= 0.0:
 		_noise_t = 0.4

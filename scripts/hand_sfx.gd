@@ -1,19 +1,38 @@
 class_name HandSfx
 extends RefCounted
-## Procedural sounds for things you (and it) move by hand: door hinges,
-## latches, slams, drawers sliding in their runners, rummaging in a coat,
-## things put down or thrown. Loops are played with their volume following
-## how fast the thing moves, so a door eased open is silent and one yanked
-## open groans.
+## Sounds for things you (and it) move by hand: door hinges, latches, slams,
+## drawers sliding in their runners, furniture dragged across the boards,
+## rummaging in a coat, things put down or thrown. Loops are played with their
+## volume following how fast the thing moves, so a door eased open is silent
+## and one yanked open groans.
+##
+## Recordings come first: res://audio/hands/<id>.wav for the loops
+## (creak_loop, slide_loop, scrape_loop, rummage_loop) and <id>_1..8.wav for
+## the one-shots (latch, slam, bump, thud, clink, shove), played as a
+## randomizer. Built by tools/audio_build/hands.mjs; sources and licences in
+## docs/audio_sources.md. Without them, the synthesized versions below.
 
 const RATE := Sfx.RATE
+const FOLDER := "hands"
 static var _cache := {}
 
 
-static func get_sound(id: String) -> AudioStreamWAV:
+static func get_sound(id: String) -> AudioStream:
 	if not _cache.has(id):
-		_cache[id] = Callable(HandSfx, id).call()
+		var synth: AudioStream = Callable(HandSfx, id).call()
+		if id.ends_with("_loop"):
+			_cache[id] = Sfx.recorded_loop(id, synth, FOLDER)
+		else:
+			_cache[id] = Sfx.recorded(id, synth, FOLDER)
 	return _cache[id]
+
+
+## Heavy furniture dragged across floorboards (barricades), looped. The synth
+## stand-in is the drawer runners, slowed.
+static func scrape_loop() -> AudioStreamWAV:
+	var w: AudioStreamWAV = slide_loop()
+	w.mix_rate = int(RATE * 0.6)
+	return w
 
 
 ## A two-pole resonator: rings at `f` Hz, dying away over about 1/`decay` s.

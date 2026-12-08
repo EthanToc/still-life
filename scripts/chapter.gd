@@ -64,7 +64,7 @@ func _ready() -> void:
 	randomize()
 	# recorded where there are files in res://audio/ (docs/audio_sources.md), else the synth
 	snd = {"click": Sfx.click(), "ring": Sfx.recorded_loop("ring", Sfx.ring()), "drone": Sfx.drone(),
-		"knock": Sfx.recorded_loop("knock", Sfx.knock()), "creak": Sfx.recorded("door", Sfx.creak(), "house"),
+		"knock": Sfx.recorded_loop("knock", Sfx.knock()), "creak": Sfx.recorded("door", Sfx.creak(), "house"), "board": Sfx.recorded("settle", Sfx.creak(), "ambience"),
 		"pop": Sfx.pop(), "dial": Sfx.recorded_loop("dial", Sfx.dial_tone()), "cloth": Sfx.recorded("cloth", Sfx.cloth(), "house"),
 		"tick": Sfx.recorded_loop("tick", Sfx.tick()), "step": Sfx.recorded("step", Sfx.step())}
 	env = Environment.new()
@@ -113,7 +113,7 @@ func _ready() -> void:
 	add_child(ui)
 	ambience = Ambience.new()
 	add_child(ambience)
-	ambience.setup(player, func() -> bool: return not _indoors())
+	ambience.setup(player, func() -> bool: return not _indoors(), _room_lit)
 	_gate_audio = AudioStreamPlayer3D.new()
 	_gate_audio.unit_size = 8.0
 	add_child(_gate_audio)
@@ -284,6 +284,21 @@ func _in_light() -> bool:
 
 func _indoors() -> bool:
 	return _room_id() != ""
+
+
+## Whether the room you're standing in has a house light on (lights go out
+## with the power). Outside counts as unlit.
+func _room_lit() -> bool:
+	var p := player.global_position
+	for r in info.rooms:
+		if r.rect.has_point(Vector2(p.x, p.z)) and p.y > r.y0 - 0.5 and p.y < r.y1:
+			for l in info.lights:
+				var n: Node3D = l.node
+				var q := n.global_position
+				if n.visible and r.rect.has_point(Vector2(q.x, q.z)) and q.y > r.y0 - 0.1 and q.y < r.y1 + 0.1:
+					return true
+			return false
+	return false
 
 
 ## The room you're standing in, or "" outside.
@@ -888,7 +903,7 @@ func _tick_crawl(delta: float) -> void:
 	if r.has_point(Vector2(at.x, at.z)):
 		_play(snd.step, -3.0, at + Vector3(0, -0.1, 0))
 		if randf() < 0.6:
-			_play(snd.creak, -14.0, at)
+			_play(snd.board, -10.0, at)
 		for c in info.cracks:
 			if c.visible and Vector2(c.global_position.x - at.x, c.global_position.z - at.z).length() < 0.5:
 				c.visible = false
@@ -994,7 +1009,7 @@ func _move_landing_chair() -> void:
 	var c: Node3D = info.landing_chair
 	if player.global_position.y > 2.0:
 		return  # never while you're up there
-	_play(snd.creak, -16.0, c.global_position)
+	_play(snd.board, -12.0, c.global_position)
 	c.position = Vector3(0.9, c.position.y, -10.7)
 	c.rotation.y = 0.0
 
