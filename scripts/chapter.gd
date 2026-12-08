@@ -107,7 +107,7 @@ func _ready() -> void:
 	# spares are hidden round the property
 	player.drain = 1.0 / 300.0
 	player.recover = 0.0
-	player.battery = 0.45
+	player.battery = 0.7
 	player.interact_requested.connect(_interact)
 	# Amnesia-style hands: doors, drawers, cupboards, pockets, jars
 	hands = Hands.new(player)
@@ -708,7 +708,7 @@ func _use(id: String) -> void:
 			if flags.get("open", false) or flags.get("open_attic", false) or has("attic_key"):
 				_fade_to(info.attic_up)
 			else:
-				ui.say("A hatch in the ceiling. It won't give: bolted from above.")
+				ui.say("A hatch in the ceiling. It won't give: bolted from above. There must be another way up into the roof, from the back of the house.", 5.0)
 		"attic_down":
 			if not flags.get("open_attic", false):
 				flags.open_attic = true

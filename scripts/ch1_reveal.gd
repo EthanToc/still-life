@@ -180,6 +180,7 @@ func body_flesh() -> float:
 
 func _caught() -> void:
 	state = "held"
+	c.flags.reveal_seen = true
 	_seen_t = 0.0
 	_from = CreatureBody.blend_bones(Poses.lamp(), Poses.listen(0.0, 0.1), _u, CreatureBody.UNFOLD)
 	body.eyes_open = true

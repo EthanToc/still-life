@@ -88,6 +88,15 @@ func _chain() -> void:
 	print("  goal: ", s.goal())
 	await _use("chairs")
 	ok(c.ui.message.text.contains("Seven"), "seven chairs before the power cut")
+	# sequence breaks closed (walkthrough audit): the clock won't take the
+	# crank before the cut; the crawlspace gap is grilled from below
+	c._take("crank")
+	await _use("clock")
+	ok(not f.get("wound", false) and not c.has("cellar_key"), "before the power cut the clock is ticking: no key")
+	c.items = c.items.filter(func(it): return it.id != "crank")
+	ok(s._grille != null and not f.get("grille_out", false), "a grille blocks the crawlspace gap into the cellar")
+	await _use("crawl_grille")
+	ok(s._grille != null, "it won't budge from the crawlspace side")
 	await _use("bureau")
 	await _wait(2.5)
 	ok(f.get("power_cut", false), "the power dies at the bureau")
@@ -114,6 +123,24 @@ func _chain() -> void:
 	ok(not f.get("wound", false), "no winding without the crank")
 	c._take("crank")
 	await _use("clock")
+	ok(s._clock_crank != null and not c.has("crank"), "the crank fits the clock's keyhole")
+	# turn it by hand: circle the mouse (as Hands feeds it), either way round
+	await _at(Vector3(0.3, 0.05, -1.2), Vector3(-0.63, 1.53, -1.2))
+	var cam: Camera3D = c.player.camera
+	var rgt := cam.global_transform.basis.x
+	rgt.y = 0.0
+	rgt = rgt.normalized()
+	var fw := -cam.global_transform.basis.z
+	fw.y = 0.0
+	fw = fw.normalized()
+	for i in 400:
+		var ph := -i * 0.12              # clockwise on screen
+		var rel := Vector2(-sin(ph), -cos(ph)) * 0.04 * 0.12 * 80.0
+		s._clock_crank.drag((rgt * rel.x - fw * rel.y), cam)
+		if f.get("wound", false):
+			break
+	print("  crank angle after circling: ", s._clock_crank.angle, " dir ", s._clock_crank._dir)
+	await _wait(0.3)
 	ok(f.get("wound", false) and c.has("cellar_key"), "wind the clock: chime, cellar key")
 	ok(s.reveal != null and s.reveal.started(), "the chime sets the lamp unfolding")
 	print("  goal: ", s.goal())
@@ -128,6 +155,7 @@ func _chain() -> void:
 	# barn
 	await _at(Vector3(2.0, 0.05, -26.4), Vector3(2.0, 0.4, -27.6))
 	await _use("winch")
+	await _wait(3.0)
 	await _wait(5.0)
 	ok(f.get("ladder_down", false) and absf(s._ladder.position.y) < 0.05, "the winch lowers the loft ladder")
 	await _use("loft_ladder")
@@ -140,17 +168,17 @@ func _chain() -> void:
 	ok(c.player.global_position.y < 0.5, "back down the ladder")
 	# garage
 	await _use("pegboard")
-	ok(c.ui.message.text.contains("saw"), "pegboard: the drill hangs in the saw's outline")
+	ok(c.ui.message.text.contains("DRILL DRAWER"), "pegboard: chalked note sends you to the drill drawer")
 	ok(c.info.garage_drawers[1].label.contains("drill"), "the drill drawer is labelled")
 	c._take("spark_plug")
 	ok(c.has("spark_plug"), "the spark plug from the drill drawer")
 	# greenhouse
 	await _use("gh_ring")
-	ok(not c.has("breaker_handle"), "the ring is just a ring until you line the photo up")
+	ok(c.has("breaker_handle"), "dig in the ring: Casey's tin, the switch handle")
 	await _at(Vector3(-8.0, 0.05, -7.6), Vector3(-12.5, 0.6, -8.0))
 	c.ui.hold_photo("polaroid_gh", c.photos.polaroid_gh.tex, c.photos.polaroid_gh.caption)
 	await _wait(0.3)
-	ok(f.get("lined_up_gh", false), "holding Casey's Polaroid where she stood")
+	print("  lined up (optional): ", f.get("lined_up_gh", false))
 	await _shot("greenhouse_lined_up")
 	c.ui.lower_photo()
 	await _use("gh_ring")
@@ -176,9 +204,7 @@ func _chain() -> void:
 		await _use("generator")
 	ok(f.get("gen_on", false), "three pulls and it runs")
 	await _at(Vector3(4.0, Farm.CELLAR + 0.05, -10.4), Vector3(4.4, Farm.CELLAR + 1.5, -11.85))
-	s._open_mode("panel")
 	await _shot("panel")
-	s._close_mode()
 	c.ui.goal = s.goal()
 	c.ui.show_inventory(c.items)
 	await _shot("pockets")
@@ -187,23 +213,10 @@ func _chain() -> void:
 	ok(c.info.lights[0].node.visible, "the house lights are back")
 	ok(not c.info.keypad_led.visible, "the gate keypad stays dead")
 	print("  goal: ", s.goal())
-	s.flip(4)   # fit the handle
+	await _use("panel")   # fit the handle
 	ok(f.get("handle_fitted", false), "the handle fits the fifth")
-	s.flip(4)   # everything on: overload
-	ok(not f.get("gen_on", false), "fifth with all four on: overload, generator stalls")
-	for i in 3:
-		await _use("generator")
-	ok(f.get("gen_on", false), "restarted")
-	# the labels lie: leave CELLAR + YARD (labels) on = really upstairs + cellar? no:
-	# switch 1 labelled CELLAR is really upstairs, 2 labelled YARD is really the cellar
-	s.flip(2)   # off: labelled DOWNSTAIRS (really yard)
-	s.flip(3)   # off: labelled UPSTAIRS (really ground)
-	s.flip(1)   # off: labelled YARD (really the cellar)
-	s.flip(4)
-	ok(not f.get("steel_open", false) and f.get("gen_on", false), "cellar circuit off: the relay gives up")
-	s.flip(1)   # cellar back on (2 on now: upstairs + cellar)
-	s.flip(4)
-	ok(f.get("steel_open", false), "upstairs + cellar + the fifth: the steel door draws back")
+	await _use("panel")   # throw it
+	ok(f.get("steel_open", false), "generator running + the fifth: the steel door draws back")
 	await _wait(4.5)
 	await _at(Vector3(2.4, Farm.CELLAR + 0.05, -1.2), Vector3(2.4, Farm.CELLAR + 1.0, 0.5))
 	await _use("steel_door")

@@ -102,8 +102,6 @@ static func build(world: Node3D) -> Dictionary:
 	var rope := Props.box(world, Vector3(0.025, 0.025, top.distance_to(lad)), mid, Tells.mat("rope", Color(0.72, 0.62, 0.42), Color(0.6, 0.5, 0.34)))
 	rope.look_at_from_position(mid, lad, Vector3.UP)
 	out.rope = rope
-	Props.box(world, Vector3(0.04, 0.04, 0.26), Vector3(2.22, 0.32, -27.6), worn)
-	Props.box(world, Vector3(0.04, 0.16, 0.04), Vector3(2.24, 0.24, -27.48), red)
 	Tells.scrapes(world, Vector3(2.5, 0, -27.0), Vector3(2.7, 0, -27.9), 0.02, [-0.12, 0.12], 21)
 
 	# --- greenhouse: the big pot was dragged from its ring to where it
