@@ -13,6 +13,7 @@ var has_tool := Callable()     # () -> bool: the claw hammer
 var say := Callable()          # (text)
 var climb := Callable()        # (to: Vector3)
 var _shards: Node3D
+var _bars: Array = []          # the glazing bars across the middle (they go too)
 var _centre := Vector3.ZERO
 var _normal := Vector3.ZERO
 
@@ -57,8 +58,11 @@ func hook_up() -> void:
 		glass_body.set_meta("hit", self)
 	for n in get_tree().root.find_children("Moonlight", "Node3D", true, false):
 		for m in n.get_children():
-			if m is MeshInstance3D and (m as MeshInstance3D).mesh is QuadMesh and (m as Node3D).global_position.distance_to(_centre) < 0.05:
-				pane = m
+			if m is MeshInstance3D and (m as Node3D).global_position.distance_to(_centre) < 0.05:
+				if (m as MeshInstance3D).mesh is QuadMesh:
+					pane = m
+				else:
+					_bars.append(m)
 
 
 func save_state() -> Dictionary:
@@ -110,6 +114,10 @@ func _break(fresh: bool) -> void:
 	_shards = Node3D.new()
 	add_child(_shards)
 	var g := Props.mat("glass")
+	# the thin bars across the middle snap: stubs left at the frame, splinters below
+	for b in _bars:
+		(b as Node3D).visible = false
+	var wood := Props.mat("wood_dark")
 	var along := Vector3.RIGHT if win.axis == "x" else Vector3.BACK
 	var wid: float = win.b - win.a
 	var hgt: float = win.y1 - win.y0
@@ -120,7 +128,16 @@ func _break(fresh: bool) -> void:
 		var edge := -1.0 if k % 2 == 0 else 1.0
 		tooth.global_position = _centre + along * s * wid + Vector3.UP * edge * (hgt * 0.5 - 0.1)
 		tooth.global_rotation = Vector3(0, 0 if win.axis == "x" else PI * 0.5, randf_range(-0.6, 0.6))
+	for k in 4:
+		var e := -1.0 if k < 2 else 1.0
+		var stub := Props.box(_shards, Vector3(0.03, 0.06, 0.03) if k % 2 == 0 else Vector3(0.06, 0.03, 0.03), Vector3.ZERO, wood)
+		stub.global_position = _centre + (Vector3.UP * e * (hgt * 0.5 - 0.08) if k % 2 == 0 else along * e * (wid * 0.5 - 0.08))
+		stub.global_rotation.z = randf_range(-0.3, 0.3)
 	for side in [-1.0, 1.0]:
+		for k in 2:
+			var sp := Props.box(_shards, Vector3(0.03, 0.025, randf_range(0.2, 0.4)), Vector3.ZERO, wood)
+			sp.global_position = Vector3(_centre.x, win.floor + 0.015, _centre.z) + along * randf_range(-0.4, 0.4) * wid + _normal * side * randf_range(0.2, 0.7)
+			sp.global_rotation.y = randf() * TAU
 		for k in 9:
 			var sh := Props.box(_shards, Vector3(randf_range(0.03, 0.09), 0.004, randf_range(0.03, 0.08)), Vector3.ZERO, g)
 			sh.global_position = Vector3(_centre.x, win.floor + 0.005, _centre.z) + along * randf_range(-0.5, 0.5) * wid + _normal * side * randf_range(0.15, 0.9)
@@ -130,12 +147,87 @@ func _break(fresh: bool) -> void:
 		make_noise(_centre, 22.0, "smash")
 
 
+## Climbing through: you put your hands on the sill, get a knee up into the
+## frame, duck your head under the top, and drop down the other side. All in
+## first person, about a second and a half; glass crunches under you.
+var climbing := false
+
+
 func _climb() -> void:
-	if not climb.is_valid():
-		return
 	var cam := get_viewport().get_camera_3d()
-	var side := signf((cam.global_position - _centre).dot(_normal)) if cam != null else 1.0
-	var to := Vector3(_centre.x, win.floor + 0.05, _centre.z) - _normal * side * 0.9
-	HandSfx.play(self, "clink", _centre, -12.0, 1.4, 3.0)
+	if cam == null or climbing:
+		return
+	var pl := cam.get_parent()
+	while pl != null and not (pl is Player):
+		pl = pl.get_parent()
+	if pl == null:
+		if climb.is_valid():
+			climb.call(Vector3(_centre.x, win.floor + 0.05, _centre.z))
+		return
+	_vault(pl)
+
+
+var _pl: Player
+
+
+func _process(_delta: float) -> void:
+	# the player's own tick is paused while you climb: keep the view on the tween
+	if climbing and _pl != null:
+		_pl.rotation.y = _pl.yaw
+		_pl.head.rotation.x = _pl.pitch
+
+
+func _vault(pl: Player) -> void:
+	climbing = true
+	_pl = pl
+	var side := signf((pl.global_position - _centre).dot(_normal))
+	if side == 0.0:
+		side = 1.0
+	var out := -_normal * side                   # the way you're going
+	var floor_y: float = win.floor
+	var sill: float = win.y0 - floor_y           # sill height above the floor
+	var c := Vector3(_centre.x, floor_y, _centre.z)
+	var to := c + out * 0.9
+	pl.enabled = false
+	pl.set_physics_process(false)
+	var layer := pl.collision_layer
+	var mask := pl.collision_mask
+	pl.collision_mask = 0
+	pl.velocity = Vector3.ZERO
+	var face := atan2(-out.x, -out.z)
+	var head := pl.head
+	var tw := create_tween()
+	# square up to it, close to the wall
+	tw.tween_property(pl, "yaw", pl.yaw + angle_difference(pl.yaw, face), 0.25)
+	tw.parallel().tween_property(pl, "pitch", -0.35, 0.25)
+	tw.parallel().tween_property(pl, "global_position", c - out * 0.38, 0.25)
+	# hands on the sill, a knee up: you rise and lean in, head ducked under the top
+	tw.tween_callback(func(): _crunch(-14.0))
+	tw.tween_property(pl, "global_position", c - out * 0.12 + Vector3(0, sill - 0.35, 0), 0.4).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_OUT)
+	tw.parallel().tween_property(head, "position:y", 1.05, 0.4)
+	tw.parallel().tween_property(pl, "pitch", -0.6, 0.4)
+	# crouched in the frame, glass under your knee
+	tw.tween_callback(func(): _crunch(-8.0))
+	tw.tween_property(pl, "global_position", c + out * 0.2 + Vector3(0, sill - 0.3, 0), 0.35)
+	tw.parallel().tween_property(head, "position:y", 0.9, 0.35)
+	tw.parallel().tween_property(pl, "pitch", -0.85, 0.35)
+	# swing your legs over and drop
+	tw.tween_property(pl, "global_position", to + Vector3(0, 0.05, 0), 0.3).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
+	tw.parallel().tween_property(head, "position:y", 1.2, 0.3)
+	tw.tween_callback(func():
+		HandSfx.play(self, "thud", to, -8.0, 0.8, 3.0)
+		make_noise(to, 3.0, "land"))
+	# and stand up
+	tw.tween_property(head, "position:y", 1.55, 0.3).set_trans(Tween.TRANS_SINE)
+	tw.parallel().tween_property(pl, "pitch", -0.1, 0.3)
+	tw.tween_callback(func():
+		pl.collision_layer = layer
+		pl.collision_mask = mask
+		pl.set_physics_process(true)
+		pl.enabled = true
+		climbing = false)
+
+
+func _crunch(db: float) -> void:
+	HandSfx.play(self, "clink", _centre, db, randf_range(1.3, 1.7), 3.0)
 	make_noise(_centre, 3.0, "glass")
-	climb.call(to)
