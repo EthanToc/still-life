@@ -761,7 +761,7 @@ static func covered_table() -> Dictionary:
 ## as the brim of a hat; the belly bladder fills the coat out like stuffing.
 ## It barely has to fold: it's the one thing outside already its shape.
 static func scarecrow() -> Dictionary:
-	var pelvis := Vector3(0, 1.2, 0)
+	var pelvis := Vector3(0, 1.29, 0)
 	var spine := _chain(pelvis, [Vector3.UP, Vector3(0, 1, 0.04), Vector3(0, 1, 0.08)], SPINE)
 	var p := _base(spine, [Vector3(0, 1, 0.35), Vector3(0, -0.3, 1)])
 	p.head_dir = Vector3(0.12, -0.75, 0.65).normalized()
@@ -776,22 +776,30 @@ static func scarecrow() -> Dictionary:
 		legs.append(leg(pelvis + Vector3(s * 0.04, -0.03, 0), Vector3(s * 0.04, 0.05, 0.02), Vector3(0, 0, 1), Vector3(s * 0.15, -0.35, 1)))
 		var sh := chest + Vector3(s * 0.2, -0.02, -0.04)
 		# one arm droops a little lower than the other, like a stuffed sleeve
-		var wrist := sh + Vector3(s * 1.06, -0.08 - (0.07 if s > 0 else 0.0), 0.02)
+		var wrist := sh + Vector3(s * 1.1, -0.1 - (0.05 if s > 0 else 0.0), 0.02)
 		arms.append(arm(sh, wrist, Vector3(0, -1, -0.3), Vector3(s * 0.15, -1, 0.05)))
 	p.legs = legs
 	p.arms = arms
 	p.spread = [0.25, 0.2]
 	p.curl = [0.45, 0.6]
-	p.cloak = _cloak_folded(0.25)
-	p.cloak_len = 0.8
-	p.cloak_o = chest + Vector3(0, -0.04, -0.12)
+	var cl := []
+	for i in 6:
+		var a := TAU * i / 6.0 + PI / 6.0
+		cl.append(Vector3(cos(a) * 0.32, -1.0, sin(a) * 0.22 + 0.02))
+	p.cloak = cl
+	p.cloak_len = 0.85
+	p.cloak_o = chest + Vector3(0, 0.02, 0.0)
 	p.web_reach = 1.0
-	p.web_sag = 0.35
+	p.web_sag = 0.08
 	p.rib_curl = 0.0
 	p.mane = 1.0
-	p.mane_ang = 1.35
-	p.mane_len = 0.2
+	p.mane_ang = PI * 0.5
+	p.mane_len = 0.17
 	_sac(p, 0, CreatureBody.sac_anchor(p, 0) + Vector3(0, 0.1, 0.06), Vector3(0.16, 0.2, 0.1))
+	# the forearm bladders stuff the sleeves out along the bar
+	for i in [3, 4]:
+		var fa: Array = arms[i - 3]
+		_sac(p, i, ((fa[1] as Vector3) + fa[2]) * 0.5 + Vector3(0, 0.01, 0), Vector3(0.2, 0.055, 0.055))
 	p.sac_box = 0.0
 	return p
 

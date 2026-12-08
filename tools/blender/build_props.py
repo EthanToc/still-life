@@ -487,69 +487,87 @@ def plant():
 
 
 def scarecrow():
-    """Scarecrow (farm.gd _scarecrow: a 2 m post, a 2.2 m crossbar at 1.88,
-    a coat on the body and arms, a sacking head at 2.02 under a straw hat)."""
+    """Scarecrow (farm.gd _scarecrow), drawn around the creature folded
+    into it (Poses.scarecrow, measured from tools/dump_creature.gd
+    --disguises), 2.35 m to the hat brim, 2.66 m across the sleeves:
+      legs pressed together, knees soft     -> stuffed trousers on the post
+      feet (straw)                          -> straw spilling out on the ground
+      arms out, sagging at the elbows       -> coat sleeves sagging on the crossbar
+      hands hanging limp (straw)            -> straw out of the cuffs
+      ribs and skin web over the belly sac  -> the coat, stuffed fat at the belly
+      head hung forward                     -> a sacking head lolled on its chest
+      frill flat round the bowed skull      -> a straw hat tipped down over it
+    Its one tell from the front: the real one's crossbar shows above the
+    sag of each sleeve, the fake's sleeves hang on nothing."""
     rnd = random.Random(9)
     parts = []
-    parts.append(box((0.09, 0.09, 2.0), (0, 0.02, 1.0), "wood", "post", 0.006))
-    parts.append(box((2.2, 0.1, 0.1), (0, 0.0, 1.88), "wood", "bar", 0.006))
+    # post behind the trouser legs, crossbar inside the sleeves
+    parts.append(box((0.07, 0.07, 2.02), (0, 0.07, 1.01), "wood", "post", 0.006))
+    parts.append(box((2.5, 0.07, 0.07), (0, 0.0, 1.91), "wood", "bar", 0.006))
     displace(parts[-1], 0.006, 0.08, 1.0)
-    # the coat: a stuffed body, sagging, with a ragged hem
+    # the coat: shoulders at 2.03, hem at 1.15, stuffed out at the belly
     def body_r(a, z, r):
-        return r * (1.0 + 0.06 * noise.noise(Vector((a * 1.5, z * 6, 2.0))) + (0.08 * math.sin(a * 9) if z < 1.3 else 0))
-    prof = [(0.12, 1.92), (0.2, 1.88), (0.22, 1.8), (0.21, 1.6), (0.2, 1.4), (0.23, 1.25), (0.26, 1.17)]
-    o = lathe(list(reversed([(r, z) for (r, z) in prof])), 20, body_r, "coat", "coat", True, False)
-    o.scale = (1.0, 0.62, 1.0)
+        front = max(0.0, -math.sin(a))  # -Y is the front
+        belly = 0.25 * front * max(0.0, 1.0 - abs(z - 1.4) / 0.22)
+        rag = 0.07 * math.sin(a * 9) if z < 1.3 else 0.0
+        return r * (1.0 + belly + rag + 0.05 * noise.noise(Vector((a * 1.5, z * 6, 2.0))))
+    prof = [(0.24, 1.15), (0.2, 1.3), (0.17, 1.5), (0.16, 1.7), (0.17, 1.88), (0.15, 1.98), (0.1, 2.03)]
+    o = lathe(prof, 24, body_r, "coat", "coat", True, False)
+    o.scale = (1.0, 0.8, 1.0)
+    o.location = (0, -0.045, 0)
     sd = o.modifiers.new("solid", "SOLIDIFY")
     sd.thickness = 0.012
     parts.append(o)
-    # ragged hem: tattered flaps hanging from the coat's edge
     for i in range(9):
-        a = math.pi * (0.1 + 0.8 * i / 8) + math.pi  # the front half
         a = TAU * i / 9
-        p = Vector((math.cos(a) * 0.25, math.sin(a) * 0.155, 1.18))
-        L = rnd.uniform(0.06, 0.16)
+        p = Vector((math.cos(a) * 0.235, -0.045 + math.sin(a) * 0.19, 1.17))
+        L = rnd.uniform(0.06, 0.14)
         parts.append(blade([p, p + Vector((0, 0, -L * 0.5)), p + Vector((rnd.uniform(-0.02, 0.02), 0, -L))],
                            [0.05, 0.045, 0.02], Vector((math.cos(a), math.sin(a), 0)), "rag", "coat", fold=0.0))
-    # sleeves along the crossbar, drooping, open at the cuffs with straw
+    # sleeves along the fake's arms: shoulder 1.99, elbow sagging to 1.85, cuff at 1.3 m out
     for s in (-1, 1):
-        pts = curve_pts([(s * 0.15, 0, 1.86), (s * 0.55, 0, 1.84), (s * 0.85, 0, 1.82), (s * 1.06, 0, 1.8)], 4)
-        parts.append(tube(pts, [0.09, 0.085, 0.08, 0.08, 0.078, 0.078, 0.08, 0.082, 0.085, 0.09, 0.095, 0.1, 0.1][:len(pts)],
+        pts = curve_pts([(s * 0.18, 0, 1.97), (s * 0.74, 0, 1.86), (s * 1.28, 0, 1.88)], 6)
+        parts.append(tube(pts, [0.07 - 0.008 * math.sin(math.pi * k / (len(pts) - 1)) for k in range(len(pts))],
                           10, "sleeve", "coat", caps=False, squash=0.9,
                           wobble=lambda a, k: 1.0 + 0.08 * math.sin(a * 3 + k)))
-        for j in range(12):
-            base = Vector((s * 1.08, rnd.uniform(-0.06, 0.06), 1.8 + rnd.uniform(-0.06, 0.06)))
-            tip = base + Vector((s * rnd.uniform(0.04, 0.12), rnd.uniform(-0.05, 0.05), rnd.uniform(-0.22, -0.08)))
+        # straw hanging out of the cuff where the fake's hands hang
+        for j in range(14):
+            base = Vector((s * 1.29, rnd.uniform(-0.05, 0.05), 1.87 + rnd.uniform(-0.04, 0.04)))
+            tip = base + Vector((s * rnd.uniform(0.0, 0.06), rnd.uniform(-0.04, 0.04), rnd.uniform(-0.24, -0.12)))
             parts.append(tube([base, base.lerp(tip, 0.5), tip], [0.008, 0.006, 0.002], 3, "straw", "hay", caps=False))
-    # trousers: two stuffed legs hanging either side of the post, straw out the bottom
+    # trousers down the fake's legs to the ground, straw spilling out forward where its feet are
     for s in (-1, 1):
-        pts = curve_pts([(s * 0.07, 0.03, 1.2), (s * 0.075, 0.05, 0.9), (s * 0.06, 0.04, 0.55)], 4)
-        parts.append(tube(pts, [0.085, 0.08, 0.075, 0.07, 0.068, 0.065, 0.06, 0.06, 0.062][:len(pts)], 8, "leg", "coat2",
+        pts = curve_pts([(s * 0.05, 0.0, 1.26), (s * 0.05, -0.08, 0.65), (s * 0.05, -0.03, 0.08)], 5)
+        parts.append(tube(pts, [0.06 - 0.012 * k / len(pts) for k in range(len(pts))], 8, "leg", "coat",
                           caps=False, wobble=lambda a, k: 1.0 + 0.06 * math.sin(a * 4 + k * 0.7)))
-        for j in range(8):
-            base = Vector((s * 0.06 + rnd.uniform(-0.04, 0.04), 0.04 + rnd.uniform(-0.04, 0.04), 0.56))
-            parts.append(tube([base, base + Vector((rnd.uniform(-0.04, 0.04), rnd.uniform(-0.04, 0.04), -0.15))],
-                              [0.007, 0.002], 3, "straw", "hay", caps=False))
-    # the head: a lumpy sack cinched with twine at the neck
-    head = lathe([(0.0, 1.9), (0.06, 1.91), (0.12, 1.96), (0.14, 2.03), (0.13, 2.1), (0.08, 2.15), (0.0, 2.16)], 16,
+        for j in range(12):
+            base = Vector((s * 0.05 + rnd.uniform(-0.03, 0.03), -0.03 + rnd.uniform(-0.03, 0.03), 0.08))
+            tip = Vector((s * rnd.uniform(0.02, 0.1), rnd.uniform(-0.26, -0.08), 0.0))
+            parts.append(tube([base, base.lerp(tip, 0.5) + Vector((0, 0, 0.01)), tip], [0.007, 0.005, 0.002], 3,
+                              "straw", "hay", caps=False))
+    # the head: a lumpy sack lolled forward on its chest, cinched at the neck
+    head = lathe([(0.0, -0.06), (0.06, -0.05), (0.11, 0.0), (0.12, 0.06), (0.1, 0.12), (0.05, 0.15), (0.0, 0.16)], 16,
                  lambda a, z, r: r * (1.0 + 0.07 * noise.noise(Vector((a * 2, z * 9, 5.0)))), "head", "burlap")
-    head.location = (0.03, -0.04, 0.0)
+    head.location = (0, -0.14, 2.06)
+    head.rotation_euler = (math.radians(50), 0, 0)
     parts.append(head)
-    parts.append(lathe([(0.065, 1.925), (0.07, 1.935), (0.065, 1.945)], 12, None, "twine", "hay", False, False))
-    parts[-1].location = (0.03, -0.04, 0)
-    # straw hat: a floppy brim, a dented crown
-    brim = lathe([(0.12, 2.12), (0.2, 2.115), (0.3, 2.1), (0.31, 2.09)], 28,
-                 lambda a, z, r: r * (1.0 + 0.04 * math.sin(a * 3)), "brim", "wicker", False, False)
-    brim.location = (0.03, -0.06, 0)
-    brim.rotation_euler = (math.radians(6), math.radians(-4), 0)
-    sd = brim.modifiers.new("solid", "SOLIDIFY")
+    tw = lathe([(0.06, -0.01), (0.065, 0.0), (0.06, 0.01)], 12, None, "twine", "hay", False, False)
+    tw.location = (0, -0.04, 2.03)
+    tw.rotation_euler = (math.radians(30), 0, 0)
+    parts.append(tw)
+    # straw hat tipped down over the face: the fake's frill, 0.28 m round,
+    # centred 0.27 m forward and tilted 41 degrees
+    hat = []
+    hat.append(lathe([(0.11, 0.01), (0.2, 0.004), (0.28, -0.01), (0.29, -0.02)], 28,
+                     lambda a, z, r: r * (1.0 + 0.04 * math.sin(a * 3)), "brim", "wicker", False, False))
+    sd = hat[-1].modifiers.new("solid", "SOLIDIFY")
     sd.thickness = 0.012
-    parts.append(brim)
-    crown = lathe([(0.13, 2.11), (0.14, 2.2), (0.12, 2.27), (0.0, 2.25)], 20,
-                  lambda a, z, r: r * (1.0 - 0.1 * max(0.0, math.cos(a)) * (z - 2.11) * 6), "crown", "wicker", False, False)
-    crown.location = (0.03, -0.06, 0)
-    crown.rotation_euler = (math.radians(6), math.radians(-4), 0)
-    parts.append(crown)
+    hat.append(lathe([(0.12, 0.0), (0.125, 0.05), (0.1, 0.09), (0.0, 0.08)], 20,
+                     lambda a, z, r: r * (1.0 - 0.15 * max(0.0, math.cos(a)) * z * 6), "crown", "wicker", False, False))
+    for h in hat:
+        h.location = (0, -0.25, 2.16)
+        h.rotation_euler = (math.radians(41), 0, 0)
+        parts.append(h)
     return join(parts, "scarecrow")
 
 
