@@ -17,12 +17,12 @@ const KEYS := [
 	["move_left", "Step left"],
 	["move_right", "Step right"],
 	["sprint", "Run"],
-	["crouch", "Crouch / hold breath"],
-	["lean", "Lean round a corner"],
+	["crouch", "Crouch, hold breath"],
+	["lean", "Lean"],
 	["interact", "Use, open, take"],
 	["flashlight", "Torch on / off"],
 	["burst", "Torch burst"],
-	["reload", "Swap torch battery"],
+	["reload", "New battery"],
 	["inventory", "Pockets"],
 	["notes", "Papers"],
 ]
@@ -42,7 +42,8 @@ static var volume := {"Master": 1.0, "Effects": 1.0, "Ambience": 1.0}
 static var keys := {}             # action -> [physical keycodes]; empty = project defaults
 
 static var _loaded := false
-static var _defaults := {}        # action -> [physical keycodes] from project.godot
+static var _defaults := {}
+static var _ui_defaults := {}     # ui_* action -> its built-in events        # action -> [physical keycodes] from project.godot
 
 
 static func ensure_loaded() -> void:
@@ -147,6 +148,24 @@ static func apply_keys() -> void:
 			var ev := InputEventKey.new()
 			ev.physical_keycode = code
 			InputMap.action_add_event(a, ev)
+	_menu_keys()
+
+
+## Menus move with the same keys you walk with (W/S up and down, A/D change
+## a value) and pick with the use key, on top of the arrows, Enter and Space.
+static func _menu_keys() -> void:
+	for pair in [["ui_up", "move_forward"], ["ui_down", "move_back"], ["ui_left", "move_left"],
+			["ui_right", "move_right"], ["ui_accept", "interact"]]:
+		var ui: String = pair[0]
+		if not _ui_defaults.has(ui):
+			_ui_defaults[ui] = InputMap.action_get_events(ui).duplicate()
+		InputMap.action_erase_events(ui)
+		for e in _ui_defaults[ui]:
+			InputMap.action_add_event(ui, e)
+		for code in keys.get(pair[1], _defaults.get(pair[1], [])):
+			var ev := InputEventKey.new()
+			ev.physical_keycode = code
+			InputMap.action_add_event(ui, ev)
 
 
 static func keys_for(action: String) -> Array:

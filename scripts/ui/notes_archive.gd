@@ -115,19 +115,6 @@ func _input(event: InputEvent) -> void:
 				_show_list()
 			else:
 				close()
-		elif _reading < 0 and (event.is_action("move_back") or event.is_action("move_forward")):
-			var f := get_viewport().gui_get_focus_owner()
-			var n := _buttons.find(f)
-			if n >= 0:
-				n += 1 if event.is_action("move_back") else -1
-				if n >= 0 and n < _buttons.size():
-					(_buttons[n] as Control).grab_focus()
-			get_viewport().set_input_as_handled()
-		elif _reading < 0 and event.is_action("interact"):
-			var f := get_viewport().gui_get_focus_owner()
-			if f is Button and f in _buttons:
-				get_viewport().set_input_as_handled()
-				(f as Button).pressed.emit()
 	elif event is InputEventMouseButton and event.pressed and _reading >= 0 \
 			and event.button_index in [MOUSE_BUTTON_RIGHT, MOUSE_BUTTON_LEFT]:
 		get_viewport().set_input_as_handled()

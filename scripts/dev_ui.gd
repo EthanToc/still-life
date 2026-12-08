@@ -38,27 +38,83 @@ func _key(code: int) -> void:
 	await get_tree().process_frame
 
 
+func _focus() -> String:
+	var f := get_viewport().gui_get_focus_owner()
+	if f == null:
+		f = s.ui_sub.gui_get_focus_owner()
+	return (f.get("text") if f != null and f.get("text") != null else str(f)) if f != null else "none"
+
+
+## A real click on a control of the sharp layer, from the window.
+func _click(c: Control) -> void:
+	var sc: float = s.screen.size.x / 320.0
+	var at: Vector2 = s.screen.position + c.get_global_rect().get_center() * sc
+	var mv := InputEventMouseMotion.new()
+	mv.position = at
+	mv.global_position = at
+	Input.parse_input_event(mv)
+	await get_tree().process_frame
+	for down in [true, false]:
+		var e := InputEventMouseButton.new()
+		e.button_index = MOUSE_BUTTON_LEFT
+		e.pressed = down
+		e.position = at
+		e.global_position = at
+		Input.parse_input_event(e)
+		await get_tree().process_frame
+	await get_tree().process_frame
+
+
 func _run() -> void:
 	var m: Menus = s.menus
 	GameSettings.calibrated = true
 	s._show_title()
 	await get_tree().create_timer(3.0).timeout
 	await _snap("01_title")
-	m._open_settings("title")
+	# keyboard: S moves down the title list, W back up
+	var f0 := _focus()
+	await _key(KEY_S)
+	var f1 := _focus()
+	await _key(KEY_W)
+	print("UITEST title_ws=", f0, ">", f1, ">", _focus())
+	# mouse: click Settings
+	var sb: Button = null
+	for b in m._title_buttons.get_children():
+		if b.text == "Settings":
+			sb = b
+	await _click(sb)
+	print("UITEST click_settings=", m.settings.visible)
 	await _snap("02_settings")
-	# rebind Use to F (the torch's key): the torch should get E
+	# keyboard in settings: the first slider has focus; D nudges it up, S moves on
+	var before := GameSettings.sensitivity
+	await _key(KEY_D)
+	print("UITEST slider_d=", before, ">", GameSettings.sensitivity)
+	await _key(KEY_A)
+	await _key(KEY_S)
+	print("UITEST settings_s=", _focus())
+	# the keys page, by mouse
+	await _click(m.settings._main_first.get_parent().get_parent().get_child(3).get_child(1))
+	print("UITEST keys_page=", m.settings._keys.visible)
+	await _snap("03_keys")
 	m.settings._wait_for("interact")
 	await _snap("04_waiting")
 	await _key(KEY_F)
 	print("UITEST interact=", GameSettings.key_text("interact"), " flashlight=", GameSettings.key_text("flashlight"))
 	await _snap("05_swapped")
 	GameSettings.reset_keys()
-	m.settings.close()
+	await _key(KEY_ESCAPE)
+	print("UITEST esc_keys_to_main=", m.settings._main.visible)
+	await _key(KEY_ESCAPE)
+	print("UITEST esc_settings_closed=", not m.settings.visible, " title=", m.title.visible)
 	m._open_bright("title")
 	await _snap("06_brightness")
 	m.bright._keep()
+	# keyboard: S to New game, E picks it
+	m._open_title()
+	await _key(KEY_S) if m._title_buttons.get_child(0).visible else null
+	print("UITEST before_new=", _focus())
 	m._start(false)
-	await get_tree().create_timer(9.0).timeout
+	await get_tree().create_timer(18.0).timeout
 	var c = s.game
 	c._give("cellar_key", "Cellar key", "item", "A heavy key, newer than the house.")
 	c._give("fridge", "House rules (fridge)", "note")

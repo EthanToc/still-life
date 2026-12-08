@@ -1,22 +1,25 @@
 class_name SettingsMenu
 extends Control
-## Settings, written into the back pages of Casey's journal: look, picture
-## and sound on the left page, the keys on the right. Changes take effect at
-## once and are saved when you leave (Esc or Back). Brightness opens the
-## brightness check again (signal `brightness`).
+## Settings, written into the back of Casey's journal. One spread, three
+## short groups: Controls and View on the left, Sound on the right, Back at
+## the foot. "Keys: change..." turns the page to the keys (a key per line
+## over both pages). Mouse or keys: W/S or arrows move, A/D or arrows change
+## a value, E or Enter picks, Esc goes back. Changes apply at once and are
+## saved when you leave. Brightness opens the brightness check (signal).
 
 signal closed
 signal brightness
 
-const ROW := 10.5
+const ROW := 14.0
+const LABEL_W := 64.0
 
-var _left: Control
-var _right: Control
+var _main: Control          # the settings spread
+var _keys: Control          # the keys spread
+var _main_first: Control
+var _keys_first: Control
 var _note: Label
-var _key_buttons := {}     # action -> Button
-var _waiting := ""         # action waiting for a key press
-var _first: Control
-var _y := {}               # page -> next row y
+var _key_buttons := {}      # action -> Button
+var _waiting := ""          # action waiting for a key press
 
 
 func _ready() -> void:
@@ -25,127 +28,175 @@ func _ready() -> void:
 	mouse_filter = Control.MOUSE_FILTER_STOP
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	UIKit.full_rect(self, Color(0, 0, 0, 0.55))
-	var pages := PaperArt.journal(self)
-	_left = pages[0]
-	_right = pages[1]
-	_y[_left] = 6.0
-	_y[_right] = 6.0
+	_build_main()
+	_build_keys()
+	_keys.visible = false
 
-	_head(_left, "Look")
-	_first = _slider(_left, "Mouse speed", 0.2, 3.0, 0.05, GameSettings.sensitivity,
+
+func _build_main() -> void:
+	_main = _spread()
+	var pages := PaperArt.journal(_main)
+	var left := _column(pages[0])
+	var right := _column(pages[1])
+	_head(left, "Controls")
+	_main_first = _slider(left, "Mouse speed", 0.2, 3.0, 0.1, GameSettings.sensitivity,
 		func(v): GameSettings.sensitivity = v, func(v): return "%.1f" % v)
-	_toggle(_left, "Invert mouse", func(): return GameSettings.invert_y,
+	_toggle(left, "Invert mouse", func(): return GameSettings.invert_y,
 		func(on): GameSettings.invert_y = on)
-	_toggle(_left, "Guide my eyes", func(): return GameSettings.nudge,
-		func(on): GameSettings.nudge = on)
-	_slider(_left, "How wide I see", 60.0, 95.0, 1.0, GameSettings.fov,
+	_action(left, "Keys", "change...", func(): _show_keys())
+	_head(left, "View")
+	_slider(left, "Field of view", 60.0, 95.0, 1.0, GameSettings.fov,
 		func(v): GameSettings.fov = v, func(v): return "%d" % int(v))
-	_head(_left, "Picture")
-	var br := _row(_left, "Brightness")
-	UIKit.button(br, "check it...", func(): brightness.emit())
-	_head(_left, "Sound")
+	_action(left, "Brightness", "check...", func(): brightness.emit())
+	_toggle(left, "Guide my eyes", func(): return GameSettings.nudge,
+		func(on): GameSettings.nudge = on)
+	_head(right, "Sound")
 	for b in [["Master", "Everything"], ["Effects", "Sounds"], ["Ambience", "Night, weather"]]:
 		var bus: String = b[0]
-		_slider(_left, b[1], 0.0, 1.0, 0.05, GameSettings.volume[bus],
+		_slider(right, b[1], 0.0, 1.0, 0.1, GameSettings.volume[bus],
 			func(v): GameSettings.volume[bus] = v; GameSettings.apply_audio(),
 			func(v): return "%d" % roundi(v * 10.0))
+	var back := UIKit.button(pages[1], "Back", close)
+	back.position = Vector2(96, 134)
+	back.add_theme_font_size_override("font_size", 13)
 
-	_head(_right, "Keys")
-	for k in GameSettings.KEYS:
+
+func _build_keys() -> void:
+	_keys = _spread()
+	var pages := PaperArt.journal(_keys)
+	var cols := [_column(pages[0]), _column(pages[1])]
+	_head(cols[0], "Keys")
+	_head(cols[1], "")
+	var half := ceili(GameSettings.KEYS.size() / 2.0)
+	for i in GameSettings.KEYS.size():
+		var k: Array = GameSettings.KEYS[i]
 		var a: String = k[0]
-		var r := _row(_right, k[1], 76.0, 9.4)
-		var b := UIKit.button(r, GameSettings.key_text(a), func(): _wait_for(a))
-		b.custom_minimum_size.x = 44
+		var b := _action(cols[0 if i < half else 1], k[1], GameSettings.key_text(a), func(): _wait_for(a), 76.0)
 		b.add_theme_font_override("font", PaperArt.font("typed"))
-		b.add_theme_font_size_override("font_size", 7)
+		b.add_theme_font_size_override("font_size", 8)
 		_key_buttons[a] = b
-	var fixed := _row(_right, "Grab, throw", 76.0, 9.4)
-	var mouse := UIKit.label(fixed, "mouse L / R")
-	mouse.add_theme_font_override("font", PaperArt.font("typed"))
-	mouse.add_theme_font_size_override("font_size", 7)
-	mouse.modulate = Color(1, 1, 1, 0.7)
-
+		if i == 0:
+			_keys_first = b
+	var mouse := _row(cols[1], "Grab, throw", 72.0)
+	var m := Label.new()
+	m.text = "mouse L / R"
+	m.add_theme_font_override("font", PaperArt.font("typed"))
+	m.add_theme_font_size_override("font_size", 8)
+	m.modulate = Color(1, 1, 1, 0.6)
+	mouse.add_child(m)
 	var foot := HBoxContainer.new()
-	foot.position = Vector2(14, 141)
-	foot.size = Vector2(124, 12)
-	foot.add_theme_constant_override("separation", 10)
-	_left.add_child(foot)
-	UIKit.button(foot, "Back", close)
+	foot.position = Vector2(14, 134)
+	foot.add_theme_constant_override("separation", 14)
+	pages[0].add_child(foot)
+	UIKit.button(foot, "Back", func(): _show_main()).add_theme_font_size_override("font_size", 13)
 	UIKit.button(foot, "Usual keys", func():
 		GameSettings.reset_keys()
 		_refresh_keys()
-		_note.text = "Keys back how they were.")
-	_note = UIKit.label(_left, "", Vector2(16, 128))
-	_note.size = Vector2(124, 10)
+		_note.text = "Keys back how they were.").add_theme_font_size_override("font_size", 13)
+	_note = Label.new()
+	_note.position = Vector2(14, 136)
+	_note.size = Vector2(126, 12)
 	_note.add_theme_font_override("font", PaperArt.font("scrawl"))
-	_note.add_theme_font_size_override("font_size", 10)
+	_note.add_theme_font_size_override("font_size", 11)
 	_note.add_theme_color_override("font_color", Color(0.45, 0.12, 0.1))
+	pages[1].add_child(_note)
 
 
 func open() -> void:
 	visible = true
-	_waiting = ""
-	_note.text = ""
-	_refresh_keys()
-	_first.grab_focus()
+	_show_main()
 
 
 func close() -> void:
 	if _waiting != "":
 		_cancel_wait()
 		return
+	if _keys.visible:
+		_show_main()
+		return
 	GameSettings.save()
 	visible = false
 	closed.emit()
 
 
-func _head(page: Control, text: String) -> void:
-	if _y[page] > 10.0:
-		_y[page] += 3.0
+func _show_main() -> void:
+	_cancel_wait()
+	_keys.visible = false
+	_main.visible = true
+	_main_first.grab_focus()
+
+
+func _show_keys() -> void:
+	_main.visible = false
+	_keys.visible = true
+	_note.text = "Pick one, then press the new key."
+	_refresh_keys()
+	_keys_first.grab_focus()
+
+
+# ------------------------------------------------------------ layout
+
+func _spread() -> Control:
+	var c := Control.new()
+	c.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	c.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(c)
+	return c
+
+
+func _column(page: Control) -> VBoxContainer:
+	var v := VBoxContainer.new()
+	v.position = Vector2(14, 6)
+	v.size = Vector2(124, 120)
+	v.add_theme_constant_override("separation", 0)
+	page.add_child(v)
+	return v
+
+
+func _head(col: VBoxContainer, text: String) -> void:
 	var l := Label.new()
 	l.text = text
-	l.position = Vector2(12, _y[page])
+	l.custom_minimum_size.y = 17
+	l.vertical_alignment = VERTICAL_ALIGNMENT_BOTTOM
 	l.add_theme_font_override("font", PaperArt.font("scrawl"))
-	l.add_theme_font_size_override("font_size", 12)
+	l.add_theme_font_size_override("font_size", 14)
 	l.add_theme_color_override("font_color", PaperArt.INK)
-	l.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	page.add_child(l)
-	_y[page] += 13.5
+	col.add_child(l)
 
 
-func _row(page: Control, text: String, label_w := 62.0, h := ROW) -> HBoxContainer:
+func _row(col: VBoxContainer, text: String, label_w := LABEL_W) -> HBoxContainer:
 	var r := HBoxContainer.new()
-	r.add_theme_constant_override("separation", 3)
-	r.position = Vector2(16 if page == _left else 14, _y[page])
-	r.size = Vector2(124, h)
+	r.custom_minimum_size.y = ROW
+	r.add_theme_constant_override("separation", 4)
 	var l := Label.new()
 	l.text = text
 	l.custom_minimum_size.x = label_w
 	l.clip_text = true
-	l.add_theme_font_size_override("font_size", 10)
 	l.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	l.add_theme_font_size_override("font_size", 11)
 	r.add_child(l)
-	page.add_child(r)
-	_y[page] += h
+	col.add_child(r)
 	return r
 
 
-func _slider(page: Control, text: String, lo: float, hi: float, step: float, value: float,
+func _slider(col: VBoxContainer, text: String, lo: float, hi: float, step: float, value: float,
 		on_change: Callable, show: Callable) -> HSlider:
-	var r := _row(page, text)
+	var r := _row(col, text)
 	var s := HSlider.new()
 	s.min_value = lo
 	s.max_value = hi
 	s.step = step
 	s.value = value
-	s.custom_minimum_size = Vector2(46, 8)
+	s.custom_minimum_size = Vector2(42, 8)
 	s.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	s.focus_mode = Control.FOCUS_ALL
 	s.mouse_entered.connect(func(): s.grab_focus())
 	r.add_child(s)
 	var v := Label.new()
 	v.text = show.call(value)
-	v.add_theme_font_size_override("font_size", 10)
+	v.custom_minimum_size.x = 14
+	v.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	v.add_theme_font_size_override("font_size", 11)
 	r.add_child(v)
 	s.value_changed.connect(func(x):
 		on_change.call(x)
@@ -153,13 +204,23 @@ func _slider(page: Control, text: String, lo: float, hi: float, step: float, val
 	return s
 
 
-func _toggle(page: Control, text: String, get_on: Callable, set_on: Callable) -> void:
-	var r := _row(page, text)
+func _toggle(col: VBoxContainer, text: String, get_on: Callable, set_on: Callable) -> void:
 	var b: Button
-	b = UIKit.button(r, "yes" if get_on.call() else "no", func():
+	b = _action(col, text, "yes" if get_on.call() else "no", func():
 		set_on.call(not get_on.call())
 		b.text = "yes" if get_on.call() else "no")
 
+
+func _action(col: VBoxContainer, text: String, button_text: String, on_press: Callable,
+		label_w := LABEL_W) -> Button:
+	var r := _row(col, text, label_w)
+	var b := UIKit.button(r, button_text, on_press)
+	b.custom_minimum_size.x = 50
+	b.add_theme_font_size_override("font_size", 11)
+	return b
+
+
+# ------------------------------------------------------------ keys
 
 func _wait_for(action: String) -> void:
 	_cancel_wait()
@@ -195,7 +256,7 @@ func _input(event: InputEvent) -> void:
 		_waiting = ""
 		var swapped := GameSettings.bind(a, code)
 		_refresh_keys()
-		_note.text = ("Swapped with \"%s\"." % swapped) if swapped != "" else ""
+		_note.text = ("Swapped with \"%s\"." % swapped) if swapped != "" else "Done."
 		_key_buttons[a].grab_focus()
 		return
 	if event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_ESCAPE:

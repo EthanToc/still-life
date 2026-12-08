@@ -158,7 +158,9 @@ func _input(event: InputEvent) -> void:
 	var ui_ev := event
 	if event is InputEventMouse:
 		ui_ev = event.duplicate()
-		ui_ev.position = event.position - screen.position
+		# in the layer's own 320x180 layout units: a stretched SubViewport
+		# doesn't scale pushed input back down for its controls
+		ui_ev.position = (event.position - screen.position) / (screen.size.x / RES.x)
 		ui_ev.global_position = ui_ev.position
 	ui_sub.push_input(ui_ev, true)
 	if ui_sub.is_input_handled():

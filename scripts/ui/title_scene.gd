@@ -1,15 +1,15 @@
 class_name TitleScene
 extends Node3D
 ## Behind the title: the Penner farm at dusk, seen from the driver's seat of
-## your car where you've just pulled up in the yard. Dashboard, pillars and
-## mirror frame the house; the view breathes a little, the porch lamp
+## your car (the modelled one, Car.build) where you've just pulled up in the
+## yard. The window frame, wheel and dash frame the house; the view breathes a little, the porch lamp
 ## buzzes, and now and then a light in the house goes out and comes back.
 ## The same farm as chapter 1 (Farm.build), built again for the title, and
 ## freed when the game starts (screen.gd).
 
-const EYE := Vector3(5.75, 1.22, 9.5)
-
 var cam: Camera3D
+var _eye: Vector3
+var _target: Vector3
 var _t := 0.0
 var _flick := 6.0
 var _lamps: Array = []
@@ -42,57 +42,35 @@ func _ready() -> void:
 	RenderingServer.global_shader_parameter_set("flash_pos", Vector3(0, -1000, 0))
 	for n in world.find_children("*", "OmniLight3D", true, false):
 		_lamps.append(n)
+	# the driver's seat of the modelled car (Car.build), glass hidden like
+	# in the opening drive, the dash lamp on; looking half out of the side
+	# window at the house, the wheel and dash low on the right
+	var car: Dictionary = info.car
+	for g in car.shell:
+		g.visible = false
+	if not car.lamps.is_empty():
+		car.lamps[car.lamps.size() - 1].visible = true
+	_eye = car.eye.global_position
+	var basis: Basis = car.node.global_transform.basis
+	var ahead := basis.z.normalized()
+	var side := basis.x.normalized()
+	# the porch, through the driver's window, the windscreen pillar at the edge
+	var porch: Vector3 = info.get("porch", Vector3(0, 0, 1.2))
+	_target = porch + Vector3(0, 1.5, 0) + ahead * 1.5
 	cam = Camera3D.new()
-	cam.fov = 58.0
+	cam.fov = 66.0
 	cam.near = 0.03
 	cam.far = 60.0
 	add_child(cam)
-	cam.position = EYE
-	cam.look_at(info.get("porch", Vector3(0, 0, 1.2)) + Vector3(0.6, 1.6, 0))
-	_car_inside()
-
-
-## The inside of the car, round the camera: dash, wheel, pillars, roof edge
-## and the mirror, all near-black against the dusk.
-func _car_inside() -> void:
-	var dark := StandardMaterial3D.new()
-	dark.albedo_color = Color(0.07, 0.06, 0.055)
-	dark.roughness = 0.9
-	var seat := Node3D.new()
-	cam.add_child(seat)
-	_box(seat, Vector3(2.4, 0.5, 0.9), Vector3(0, -0.5, -0.95), dark, -0.12)      # dash
-	_box(seat, Vector3(2.6, 0.12, 1.0), Vector3(0, 0.62, -0.5), dark, 0.18)       # roof edge
-	_box(seat, Vector3(0.1, 1.4, 0.1), Vector3(-0.74, 0.05, -0.95), dark, 0.0, 0.4)  # pillars
-	_box(seat, Vector3(0.1, 1.4, 0.1), Vector3(0.84, 0.05, -0.95), dark, 0.0, -0.4)
-	_box(seat, Vector3(0.22, 0.07, 0.02), Vector3(0.12, 0.43, -0.78), dark)        # mirror
-	_box(seat, Vector3(0.02, 0.08, 0.02), Vector3(0.12, 0.5, -0.8), dark)
-	var wheel := MeshInstance3D.new()
-	var tm := TorusMesh.new()
-	tm.inner_radius = 0.17
-	tm.outer_radius = 0.2
-	wheel.mesh = tm
-	wheel.material_override = dark
-	wheel.position = Vector3(-0.3, -0.36, -0.6)
-	wheel.rotation = Vector3(1.15, 0, 0)
-	seat.add_child(wheel)
-
-
-func _box(parent: Node3D, size: Vector3, pos: Vector3, mat: Material, tilt_x := 0.0, tilt_z := 0.0) -> void:
-	var mi := MeshInstance3D.new()
-	var bm := BoxMesh.new()
-	bm.size = size
-	mi.mesh = bm
-	mi.material_override = mat
-	mi.position = pos
-	mi.rotation = Vector3(tilt_x, 0, tilt_z)
-	parent.add_child(mi)
+	cam.position = _eye
+	cam.look_at(_target)
 
 
 func _process(delta: float) -> void:
 	_t += delta
 	# sitting still, breathing
-	cam.position = EYE + Vector3(sin(_t * 0.31) * 0.012, sin(_t * 0.9) * 0.006, 0)
-	cam.rotation.z = sin(_t * 0.23) * 0.004
+	cam.position = _eye + Vector3(sin(_t * 0.31) * 0.008, sin(_t * 0.9) * 0.004, 0)
+	cam.look_at(_target + Vector3(sin(_t * 0.17) * 0.12, sin(_t * 0.23) * 0.05, 0))
 	# a light in the house goes out, and comes back
 	_flick -= delta
 	if _flick <= 0.0 and not _lamps.is_empty():
