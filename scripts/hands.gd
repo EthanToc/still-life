@@ -52,6 +52,29 @@ func steals_look() -> bool:
 	return held != null and not held.looks_while_held
 
 
+## Something important you're looking at but can't reach (yet): a line
+## telling you it matters ("Something glints in the nest"). Colliders carry a
+## "notice" meta: a String, or an object with notice() -> String ("" = none).
+const NOTICE_RANGE := 9.0
+var notice := ""
+
+
+func _look_notice() -> void:
+	notice = ""
+	var cam := player.camera
+	var from := cam.global_position
+	var q := PhysicsRayQueryParameters3D.create(from, from - cam.global_basis.z * NOTICE_RANGE, MASK)
+	q.exclude = [player.get_rid()]
+	var hit := player.get_world_3d().direct_space_state.intersect_ray(q)
+	if hit.is_empty() or not (hit.collider as Object).has_meta("notice"):
+		return
+	var n = hit.collider.get_meta("notice")
+	if n is String:
+		notice = n
+	elif is_instance_valid(n) and n.has_method("notice"):
+		notice = n.notice()
+
+
 func prompt_text() -> String:
 	if held != null:
 		return ""
@@ -183,6 +206,10 @@ func _physics_process(_delta: float) -> void:
 	if (focus != null or focus_mimic != null) and not in_reach(_focus_at):
 		focus = null
 		focus_mimic = null
+	if focus == null and focus_mimic == null:
+		_look_notice()
+	else:
+		notice = ""
 
 
 ## Within your arm's reach (plus `slack`), from your left shoulder.

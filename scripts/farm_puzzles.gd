@@ -40,6 +40,8 @@ static func _feed_bin(c: Node, world: Node3D, info: Dictionary) -> void:
 	var body := Props.collider(prop, Vector3(1.0, 0.9, 0.8), Vector3(0, 0.45, 0))
 	var bin := Barricade.make(world, Vector3(3.75, 0.0, -23.0), Vector3(2.4, 0.0, -23.0), 0.0, null, "the feed bin", prop)
 	bin.tag(body)
+	body.set_meta("notice", bin)
+	bin.notice_text = "The feed bin is standing on a trapdoor."
 	bin.words = ["back over the trapdoor", "off the trapdoor"]
 	bin.speed = 0.22            # full of feed: inch by inch
 	bin.loud = 1.6              # steel on boards: it carries across the yard

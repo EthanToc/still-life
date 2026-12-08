@@ -178,6 +178,11 @@ func drag(move: Vector3, _cam: Camera3D) -> void:
 ## it by hand is the quiet way.
 func quick(_cam: Camera3D) -> void:
 	_auto_w = 0.0
+	if barred() and angle < 0.35 and angle >= _limit() - 0.02:
+		HandSfx.play(self, "bump", tip() + Vector3(0, 1.0, 0), -4.0, 0.55, 5.0)
+		make_noise(tip(), 4.0, "door")
+		_tell_barred()
+		return
 	_auto = minf(max_open, _limit()) * 0.92 if angle < 0.35 else 0.0
 
 
@@ -203,6 +208,8 @@ func body_push(v: Vector3, at: Vector3) -> void:
 	var dw := v.dot(tangent) / r2 * 1.25
 	if absf(dw) > absf(w) or signf(dw) != signf(w):
 		w = lerpf(w, dw, 0.6)
+	if dw > 0.05 and barred() and angle >= _limit() - 0.02:
+		_tell_barred()
 
 
 ## Smashed open: out of your hands, flung wide, loud.
@@ -283,6 +290,8 @@ func _physics_process(delta: float) -> void:
 			# it opens a finger's width and hits the furniture
 			HandSfx.play(self, "bump", tip() + Vector3(0, 1.0, 0), -2.0, 0.55, 5.0)
 			make_noise(tip(), 5.0, "door")
+		if barred() and (held or _auto >= 0.0):
+			_tell_barred()
 	if _was_shut and next > 0.0 and not hit_shut:
 		HandSfx.play(self, "latch", tip() + Vector3(0, height * 0.5, 0), -12.0, _pitch * 1.1, 3.0)
 	_was_shut = next <= 0.0
@@ -296,6 +305,21 @@ func _physics_process(delta: float) -> void:
 	if level > 0.15 and _noise_t <= 0.0:
 		_noise_t = 0.35
 		make_noise(tip(), 1.5 + level * 5.0, "door")
+
+
+## You tried to open it and it stopped against the furniture across it:
+## say what your hand feels, from your side of it.
+func _tell_barred() -> void:
+	var cam := get_viewport().get_camera_3d()
+	if cam == null:
+		return
+	var n := global_basis.z           # the leaf's face normal (shut)
+	var you := signf((cam.global_position - global_position).dot(n))
+	var it := signf((bar.global_position - global_position).dot(n))
+	if you == it:
+		feel("It won't open: %s is across it." % bar.label)
+	else:
+		feel("It opens a finger's width and stops. Blocked from the other side: something heavy.")
 
 
 ## Would the leaf at `next` overlap anything solid other than itself and the

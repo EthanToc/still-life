@@ -13,6 +13,21 @@ const LAYER_GRAB := 16
 signal let_go          # it pulled out of your hand (a door shoved open)
 
 static var all: Array = []
+## (text): tell the player what their hand feels ("Blocked from the other
+## side"). Set by the chapter to its passing-message line.
+static var tell := Callable()
+static var _told_t := {}
+
+
+## Say `text` once in a while (not every frame you keep pushing).
+func feel(text: String, every := 3.0) -> void:
+	if not tell.is_valid():
+		return
+	var now := Time.get_ticks_msec() / 1000.0
+	if now - float(_told_t.get(text, -99.0)) < every:
+		return
+	_told_t[text] = now
+	tell.call(text)
 
 var label := "it"      # "the door", "the drawer"...
 var verb := "Grab"

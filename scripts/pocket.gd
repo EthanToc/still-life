@@ -12,6 +12,7 @@ var found := false
 var on_find := Callable()      # once, when your fingers close on something
 var empty_text := ""
 var coat: Node3D               # the coat mesh that sways while you dig
+var glint: Glint
 var _rustle: AudioStreamPlayer3D
 var _dig_rate := 0.0
 var _noise_t := 0.0
@@ -26,6 +27,8 @@ func save_state() -> Dictionary:
 
 func load_state(d: Dictionary) -> void:
 	found = bool(d.get("found", found))
+	if found and glint != null:
+		glint.on = false
 	progress = float(d.get("progress", progress))
 
 static func make(parent: Node3D, pos: Vector3, label_: String, on_find_: Callable, coat_: Node3D = null) -> Pocket:
@@ -47,6 +50,8 @@ static func make(parent: Node3D, pos: Vector3, label_: String, on_find_: Callabl
 	b.add_child(cs)
 	p.tag(b)
 	p._rustle = HandSfx.loop(p, "rummage_loop", 2.0)
+	# something in there catches the light, until you've found it
+	p.glint = Glint.attach(p, Vector3(0.08, -0.05, 0.16))
 	if coat_ != null:
 		p._base_rot = coat_.rotation
 	return p
@@ -79,6 +84,8 @@ func _dig(px: float) -> void:
 	progress += px * DIG
 	if progress >= 1.0 and not found:
 		found = true
+		if glint != null:
+			glint.on = false
 		if on_find.is_valid():
 			on_find.call()
 

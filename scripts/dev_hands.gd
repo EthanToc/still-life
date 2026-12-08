@@ -86,6 +86,8 @@ func _run() -> void:
 	c.flags.gate_closed = true
 	if part == "" or part == "door":
 		await _door()
+	if part == "glint":
+		await _glint()
 	if part.begins_with("puz"):
 		await _puzzles(part)
 	if part == "lean":
@@ -146,6 +148,48 @@ func _door() -> void:
 
 
 ## No hands: walk into the shut front door and lean it open with your body.
+## Attention cues: a battery glinting in the opened kitchen drawer, and the
+## line you get looking up at the jackdaw's nest from the barn floor.
+func _glint() -> void:
+	var kd: PhysDrawer = null
+	for g in Grabbable.all:
+		if g is PhysDrawer and g.label == "the kitchen drawer":
+			kd = g
+	kd.quick(p.camera)
+	await _at(Vector3(-3.4, 0.05, -10.5), Vector3(-3.3, 0.8, -11.0))
+	await _frames(30)
+	print("drawer out ", kd.x)
+	for k in 40:
+		await get_tree().physics_frame
+		await RenderingServer.frame_post_draw
+		var lit := 0
+		for gl in Glint.all:
+			if gl._mat.albedo_color.a > 0.3:
+				lit += 1
+		if lit > 0:
+			get_viewport().get_texture().get_image().save_png("/tmp/glint_drawer.png")
+			print("glinting: ", lit, " at frame ", k)
+			break
+	await _at(Vector3(-1.5, 0.05, -23.2), c.info.jackdaw.global_position + Vector3(0, 0.15, 0))
+	await _frames(10)
+	h._physics_process(0.0)
+	c._find_focus()
+	print("looking up at the nest: '", c.ui.prompt.text, "'")
+	for k in 60:
+		await get_tree().physics_frame
+		await RenderingServer.frame_post_draw
+		if c.info.jackdaw._glint._mat.albedo_color.a > 0.3:
+			get_viewport().get_texture().get_image().save_png("/tmp/glint_nest.png")
+			print("nest glint at frame ", k)
+			break
+	var y: float = Farm.CELLAR
+	await _at(Vector3(3.6, y + 0.05, -14.9), Vector3(5.9, y + 1.25, -14.9))
+	await _frames(10)
+	h._physics_process(0.0)
+	c._find_focus()
+	print("looking at the coal room wall: '", c.ui.prompt.text, "'")
+
+
 ## The physical puzzles: --part=puz (all), puz_bird, puz_bin, puz_brick, puz_win
 func _puzzles(which: String) -> void:
 	var all := which == "puz"
@@ -405,7 +449,8 @@ func _bar() -> void:
 	await _frames(20)
 	h._physics_process(0.0)
 	print("bar focus ", h.prompt_text())
-	h.press()
+	if not h.press():
+		bc.grab(bc.global_position + Vector3(0, 0.7, 0), p.camera)
 	# push it along its track toward the doorway
 	var axis := (bc.b - bc.a).normalized()
 	for i in 220:
@@ -417,8 +462,17 @@ func _bar() -> void:
 	# round to the hall and lean on the door
 	await _at(Vector3(0.0, 0.05, -2.5), Vector3(1.2, 1.2, -2.5))
 	await _frames(10)
+	var told := []
+	Grabbable.tell = func(t: String): told.append(t)
 	await _walk(Vector3(1.6, 0, -2.5), 40)
 	print("door angle after leaning on it: %.2f, you at %s" % [bc.door.angle, p.global_position])
+	print("told when leaning: ", told)
+	Grabbable._told_t.clear()
+	await _turn(bc.door.global_transform * Vector3(0.6, 1.0, 0), 8)
+	h._physics_process(0.0)
+	print("E on: ", h.prompt_text(), " ", h.quick())
+	await _frames(30)
+	print("told: ", told)
 	await _frames(20)
 
 
