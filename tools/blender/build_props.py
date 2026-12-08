@@ -4,7 +4,8 @@
 #   blender -b --factory-startup --python tools/blender/build_props.py -- --out=<dir> [--only=lamp,plant]
 # Writes <dir>/<prop>.glb and <dir>/props.blend.
 #
-# Each prop keeps the size and outline of the primitive one it replaces
+# The lamp is turned to the folded body's own outline (see floor_lamp). The
+# others keep the size and outline of the primitive one they replace
 # (scripts/props.gd), because the disguises (scripts/poses.gd) are posed to
 # match those: a real one and a fake must read alike at a glance.
 # Material slots are named after Props.MATS keys; the game swaps in its own
@@ -205,51 +206,92 @@ def join(objs, name):
 # ------------------------------------------------------------------ props
 
 def floor_lamp():
-    """Tall floor lamp (props.gd "lamp"): three splayed feet, a turned brass
-    column 1.6 m, a knob at 0.95, a pleated shade 1.64 to 2.0 m."""
+    """Tall floor lamp (props.gd "lamp"), drawn around the creature folded
+    into it (Poses.lamp, measured from tools/dump_creature.gd --disguises):
+    every width here is the folded body's own half width from the front at
+    that height, so the fake needs no squeezing to pass for it. 2.2 m.
+      feet         two long feet turned out          -> two splayed feet (and a
+                                                        third straight back, hidden)
+      shins        pressed together                  -> the slim lower stem
+      knees, calves                                  -> a turned swell at 0.4 m
+      vertebrae                                      -> thin rings on the column
+      hands        hanging at 0.55-0.7 m             -> a second swell
+      belly sac    blown up at 1.2 m                 -> a ring under the urn
+      chest, arms  20 cm across                      -> the long upper column
+      shoulders    at 1.67 m                         -> the collar
+      frill        nine quills, skin between, flared -> a nine-panel shade with a
+                   level round the bowed head           pointed hem, 11 cm forward
+                                                        of the column on a bent stem
+      skull top                                      -> the finial
+      skull under the frill                          -> a big globe bulb
+    Its one tell from the front: the real lamp has a cord, the fake doesn't."""
     parts = []
-    for i in range(3):
-        a = TAU * i / 3.0 + math.pi / 2
-        d = Vector((math.cos(a), math.sin(a), 0))
-        pts = curve_pts([Vector((0, 0, 0.16)) + d * 0.03, Vector((0, 0, 0.1)) + d * 0.14,
-                         Vector((0, 0, 0.03)) + d * 0.26, Vector((0, 0, 0.012)) + d * 0.3], 6)
-        parts.append(tube(pts, [0.026 - 0.012 * k / len(pts) for k in range(len(pts))], 6, "foot", "brass"))
-        parts.append(lathe([(0.0, 0.0), (0.03, 0.0), (0.03, 0.02), (0.0, 0.02)], 8, None, "pad", "black"))
-        parts[-1].location = d * 0.3
-    # turned column: rings, a long taper, a knob, a collar under the shade
-    prof = [(0.0, 0.12), (0.075, 0.12), (0.08, 0.15), (0.055, 0.17), (0.05, 0.22), (0.062, 0.25), (0.05, 0.28),
-            (0.03, 0.31), (0.026, 0.85), (0.04, 0.88), (0.075, 0.93), (0.08, 0.96), (0.065, 1.0), (0.03, 1.03),
-            (0.024, 1.04), (0.022, 1.6), (0.035, 1.62), (0.035, 1.66), (0.018, 1.68), (0.018, 1.74), (0.0, 1.74)]
-    parts.append(lathe(prof, 14, None, "column", "brass"))
-    # bulb socket and harp, under the shade
-    parts.append(lathe([(0.0, 1.72), (0.022, 1.72), (0.022, 1.78), (0.0, 1.78)], 8, None, "socket", "brass"))
-    for s in (-1, 1):
-        parts.append(tube(curve_pts([(0, 0, 1.68), (s * 0.06, 0, 1.75), (s * 0.05, 0, 1.92), (0, 0, 1.98)], 5),
-                          0.005, 4, "harp", "brass"))
-    # pull chain hanging under the shade's edge
-    parts.append(tube([(0.12, -0.05, 1.7), (0.13, -0.05, 1.5)], 0.004, 4, "chain", "brass"))
-    parts.append(lathe([(0.0, 1.48), (0.012, 1.49), (0.0, 1.52)], 6, None, "bob", "brass"))
-    parts[-1].location = (0.13, -0.05, 0)
-    # the shade: an open drum, pleated, wider at the bottom, a little crooked
-    def pleat(a, z, r):
-        return r * (1.0 + 0.035 * abs(math.sin(a * 14)))
-    sh = []
-    for k in range(9):
-        t = k / 8
-        sh.append((0.38 - (0.38 - 0.2) * t, 1.64 + 0.36 * t))
-    shade = lathe(sh, 56, pleat, "shade", "shade", cap_top=False, cap_bottom=False)
+    # base: a cast hub and three feet, two out to the sides like the fake's
+    # turned-out feet, one straight back
+    parts.append(lathe([(0.0, 0.015), (0.06, 0.015), (0.065, 0.04), (0.05, 0.07), (0.0, 0.07)], 16, None, "hub", "brass"))
+    for (dx, dy) in ((-0.29, 0.08), (0.29, 0.08), (0.0, 0.3)):
+        d = Vector((dx, dy, 0))
+        pts = curve_pts([Vector((0, 0, 0.05)), d * 0.35 + Vector((0, 0, 0.045)), d * 0.8 + Vector((0, 0, 0.022)),
+                         d + Vector((0, 0, 0.012))], 6)
+        parts.append(tube(pts, [0.03 - 0.016 * k / len(pts) for k in range(len(pts))], 8, "foot", "brass", squash=0.55))
+        pad = lathe([(0.0, 0.0), (0.022, 0.0), (0.022, 0.014), (0.0, 0.014)], 8, None, "pad", "black")
+        pad.location = d
+        parts.append(pad)
+    # the turned column, its radius the folded body's half width from the front
+    prof = [(0.0, 0.07), (0.05, 0.07), (0.054, 0.095), (0.038, 0.12), (0.036, 0.18), (0.044, 0.24), (0.054, 0.3),
+            (0.062, 0.36), (0.066, 0.42), (0.062, 0.49), (0.07, 0.53), (0.078, 0.58), (0.08, 0.64), (0.074, 0.7),
+            (0.068, 0.76), (0.068, 0.93), (0.08, 0.945), (0.08, 0.96), (0.07, 0.975), (0.07, 1.1), (0.08, 1.17),
+            (0.112, 1.21), (0.12, 1.26), (0.112, 1.31), (0.096, 1.35), (0.094, 1.44), (0.104, 1.46), (0.104, 1.475),
+            (0.094, 1.49), (0.096, 1.58), (0.118, 1.62), (0.138, 1.67), (0.13, 1.7), (0.09, 1.72), (0.05, 1.735),
+            (0.034, 1.76), (0.0, 1.76)]
+    parts.append(lathe(prof, 24, None, "column", "brass"))
+    # bent stem forward to the shade, socket and bulb under it
+    stem = curve_pts([(0, 0, 1.74), (0, 0, 1.8), (0, -0.06, 1.87), (0, -0.109, 1.91)], 5)
+    parts.append(tube(stem, 0.012, 6, "stem", "brass"))
+    sock = lathe([(0.0, 1.87), (0.024, 1.87), (0.026, 1.93), (0.0, 1.93)], 10, None, "socket", "brass")
+    sock.location = (0, -0.109, 0)
+    parts.append(sock)
+    bulb = lathe([(0.0, 1.77), (0.035, 1.78), (0.055, 1.81), (0.05, 1.845), (0.02, 1.87), (0.0, 1.87)], 10, None, "bulb", "shade")
+    bulb.location = (0, -0.109, 0)
+    parts.append(bulb)
+    # the shade: nine taut panels, pointed at the hem where the fake's
+    # quill tips are, the top ring round where its skull is
+    bm = bmesh.new()
+    n = 9
+    hem, top = [], []
+    for i in range(n * 2):
+        a = TAU * i / (n * 2) + math.radians(10)
+        r = 0.341 if i % 2 == 0 else 0.295
+        z = 1.8 if i % 2 == 0 else 1.837
+        hem.append(bm.verts.new((math.cos(a) * r, math.sin(a) * r, z)))
+        top.append(bm.verts.new((math.cos(a) * 0.12, math.sin(a) * 0.12, 2.109)))
+    for i in range(n * 2):
+        j = (i + 1) % (n * 2)
+        bm.faces.new((hem[i], hem[j], top[j], top[i]))
+    shade = obj_from_bm(bm, "shade", "shade", smooth=False)
+    shade.location = (0, -0.109, 0)
     s = shade.modifiers.new("solid", "SOLIDIFY")
     s.thickness = 0.008
-    shade.rotation_euler = (0.03, -0.02, 0)
-    parts.append(shade)
-    # binding rims top and bottom
-    for (r, z) in ((0.385, 1.64), (0.205, 2.0)):
-        o = tube([(r, 0, z)] + [(r * math.cos(TAU * i / 40), r * math.sin(TAU * i / 40), z) for i in range(1, 41)],
-                 0.007, 4, "rim", "brass", caps=False)
-        o.rotation_euler = (0.03, -0.02, 0)
-        o.location = (0, 0, 0)
-        parts.append(o)
-    return join(parts, "lamp")
+    top = [shade]
+    # binding round the top
+    ring = [(math.cos(TAU * i / 36) * 0.122, -0.109 + math.sin(TAU * i / 36) * 0.122, 2.109) for i in range(37)]
+    top.append(tube(ring, 0.006, 4, "rim", "brass", caps=False))
+    # a finial on top, where the fake's skull rises out of the frill
+    fin = lathe([(0.0, 2.05), (0.014, 2.05), (0.014, 2.11), (0.036, 2.14), (0.042, 2.165), (0.03, 2.19), (0.012, 2.205),
+                 (0.0, 2.215)], 12, None, "finial", "brass")
+    fin.location = (0, -0.109, 0)
+    top.append(fin)
+    # the cord: out of the hub at the back and away along the floor to the wall
+    cord = curve_pts([(0.0, 0.05, 0.05), (0.03, 0.12, 0.012), (0.12, 0.4, 0.008), (0.05, 0.8, 0.008),
+                      (0.15, 1.2, 0.008)], 6)
+    parts.append(tube(cord, 0.006, 5, "cord", "black"))
+    # the shade is its own node ("shade"): the fake's shadow stand-in keeps
+    # it full size, so the fake's frill is shaded by it as the real shade
+    # shades itself (CreatureBody._make_proxy)
+    lamp = join(parts, "lamp")
+    top = join(top, "shade")
+    top.parent = lamp
+    return lamp
 
 
 def armchair():
@@ -488,7 +530,8 @@ BUILDERS = {"lamp": floor_lamp, "armchair": armchair, "coat_rack": coat_rack, "p
 
 def export(o, path):
     bpy.ops.object.select_all(action="DESELECT")
-    o.select_set(True)
+    for x in [o] + list(o.children_recursive):
+        x.select_set(True)
     bpy.context.view_layer.objects.active = o
     bpy.ops.export_scene.gltf(filepath=path, export_format="GLB", use_selection=True, export_yup=True,
                               export_apply=True, export_animations=False)

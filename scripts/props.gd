@@ -181,7 +181,7 @@ static func solid(parent: Node3D, size: Vector3, pos: Vector3, m: Material) -> v
 
 # Approximate height of each prop (used for visibility checks).
 const HEIGHT := {
-	"lamp": 2.0, "plant": 1.6, "armchair": 1.0, "coat_rack": 1.8, "boxes": 0.75, "laundry": 0.5,
+	"lamp": 2.2, "plant": 1.6, "armchair": 1.0, "coat_rack": 1.8, "boxes": 0.75, "laundry": 0.5,
 }
 
 # How far back (metres behind its centre, toward the wall) the hide gives way
@@ -203,7 +203,7 @@ const EYES := {
 
 ## Props with a modelled mesh in art/props/<type>.glb: [collider size, centre].
 const MODELS := {
-	"lamp": [Vector3(0.45, 2.0, 0.45), Vector3(0, 1.0, 0)],
+	"lamp": [Vector3(0.45, 2.2, 0.45), Vector3(0, 1.1, 0)],
 	"plant": [Vector3(0.8, 1.6, 0.8), Vector3(0, 0.8, 0)],
 	"armchair": [Vector3(0.95, 1.0, 0.82), Vector3(0, 0.5, 0)],
 	"coat_rack": [Vector3(0.5, 1.85, 0.4), Vector3(0, 0.92, 0)],

@@ -389,14 +389,17 @@ static func skin(kind: String) -> Dictionary:
 	return {}
 
 
-## Floor lamp: stands bolt upright with its legs pressed together into the
-## pole and its long feet turned out as the base. Arms flat down its sides.
-## The head bows into the top and the cloak furls round it as the shade.
+## Floor lamp: stands bolt upright and at its full height, legs straight and
+## pressed together into the pole, its long feet turned out as the base, arms
+## straight down its sides. The cloak's six ribs hang down round the legs as
+## a sleeve, the head bows into the top and the frill flares round it as the
+## shade, level. The real lamp (tools/blender/build_props.py) is turned to
+## this body's own outline.
 static func lamp() -> Dictionary:
-	var pelvis := Vector3(0, 1.2, 0)
+	var pelvis := Vector3(0, 1.27, 0)
 	var spine := _chain(pelvis, [Vector3.UP, Vector3.UP, Vector3.UP], SPINE)
 	var p := _base(spine, [Vector3(0, 1, 0.15), Vector3(0, -0.2, 1)])
-	p.head_dir = Vector3(0, -1, 0.15)
+	p.head_dir = Vector3(0, -1, 0.0)
 	p.head_up = Vector3(0, 0, -1)
 	p.chest_r = Vector3(0.1, 0.2, 0.08)
 	p.belly_r = Vector3(0.07, 0.08, 0.06)
@@ -404,20 +407,20 @@ static func lamp() -> Dictionary:
 	var legs := []
 	var arms := []
 	for s in [-1.0, 1.0]:
-		legs.append(leg(pelvis + Vector3(s * 0.03, -0.03, 0), Vector3(s * 0.025, 0.04, 0), Vector3(0, 0, 1), Vector3(s * 1.0, -0.15, s * 0.35)))
+		legs.append(leg(pelvis + Vector3(s * 0.03, -0.03, 0), Vector3(s * 0.025, 0.035, 0), Vector3(0, 0, 1), Vector3(s * 1.0, -0.15, s * 0.35)))
 		var sh := chest + Vector3(s * 0.07, -0.08, -0.03)
-		arms.append(arm(sh, Vector3(s * 0.05, 0.85, -0.02), Vector3(s * 0.2, 0, -1), Vector3(0, -1, 0)))
+		arms.append(arm(sh, Vector3(s * 0.05, 0.8, -0.02), Vector3(s * 0.2, 0, -1), Vector3(0, -1, 0)))
 	p.legs = legs
 	p.arms = arms
 	p.spread = [0.0, 0.0]
 	p.curl = [0.0, 0.0]
-	# the cloak wraps tight round the column
+	# the cloak hangs down round the legs, a sleeve to the knees
 	var cl := []
 	for i in 6:
 		var a := TAU * i / 6.0
-		cl.append(Vector3(cos(a) * 0.09, -1.0, sin(a) * 0.09))
+		cl.append(Vector3(cos(a) * 0.075, -1.0, sin(a) * 0.075))
 	p.cloak = cl
-	p.cloak_len = 0.8
+	p.cloak_len = 1.4
 	p.cloak_o = chest + Vector3(0, 0.02, 0)
 	p.web_sag = 0.0
 	# the frill flares down round its bowed head: the shade. Its three
@@ -426,7 +429,7 @@ static func lamp() -> Dictionary:
 	p.mane_ang = 0.62
 	p.mane_len = 0.38
 	# a bladder half way down blown into the turned knob of the column
-	_sac(p, 0, Vector3(0, 1.12, 0), Vector3(0.085, 0.085, 0.085))
+	_sac(p, 0, Vector3(0, 1.19, 0), Vector3(0.085, 0.085, 0.085))
 	return p
 
 
