@@ -356,63 +356,91 @@ def armchair():
     return join([sheet] + feet, "armchair")
 
 
-def coat(top, length, width, material, seed, sleeve_sway=0.0):
-    """An old coat hung by its loop: narrow shoulders under the hook, the
-    body widening to a flared hem, sleeves hanging at its sides."""
-    parts = []
-    def body_r(a, z, r):
-        k = (top.z - z) / length
-        # flatter front to back, folds deepening toward the hem
-        f = 1.0 + 0.09 * k * math.sin(a * 7 + seed) + 0.05 * noise.noise(Vector((a * 1.3, z * 4, seed)))
-        return r * f
-    prof = []
-    for k in range(13):
-        t = k / 12
-        r = width * (0.25 + 0.75 * math.sin(min(t * 3.2, math.pi / 2))) * (1.0 + 0.25 * t)
-        prof.append((r, top.z - 0.02 - length * t))
-    prof = list(reversed(prof))
-    o = lathe(prof, 20, body_r, "coat", material, cap_top=False, cap_bottom=False)
-    o.scale = (1.0, 0.55, 1.0)
-    o.location = (top.x, top.y, 0)
-    sd = o.modifiers.new("solid", "SOLIDIFY")
-    sd.thickness = 0.012
-    parts.append(o)
-    # collar
-    c = lathe([(width * 0.3, top.z - 0.1), (width * 0.42, top.z - 0.06), (width * 0.3, top.z)], 16, None, "collar", material,
-              False, False)
-    c.scale = (1, 0.6, 1)
-    c.location = (top.x, top.y, 0)
-    sd = c.modifiers.new("solid", "SOLIDIFY")
-    sd.thickness = 0.01
-    parts.append(c)
-    for s in (-1, 1):
-        sh = Vector((top.x + s * width * 0.75, top.y, top.z - 0.14))
-        pts = curve_pts([sh, sh + Vector((s * 0.03, -0.02, -0.25)), sh + Vector((s * (0.01 + sleeve_sway), -0.05, -0.52))], 5)
-        parts.append(tube(pts, [0.06, 0.055, 0.05, 0.05, 0.048, 0.045, 0.045, 0.047, 0.05, 0.05, 0.052][:len(pts)], 8,
-                          "sleeve", material))
-    return parts
-
-
 def coat_rack():
-    """Coat rack (props.gd "coat_rack": a round foot, a 1.75 m pole, a knob
-    at 1.8, two coats hung round 1.3)."""
+    """Coat rack (props.gd "coat_rack"), drawn around the creature folded
+    into it (Poses.coat_rack, measured from tools/dump_creature.gd
+    --disguises), 2.2 m:
+      legs pressed together, feet turned out  -> the turned pole on a tripod foot
+      frill, nine quills flat round the head  -> a crown of nine pegs at 2.11 m
+      skull                                   -> a hat hung on the crown,
+      frill skin between the quills              its brim where the frill lies flat
+      cloak ribs and the skin web between     -> a long coat hung from the crown,
+                                                 its six folds where the ribs are
+      forearm bladders                        -> the coat's two sleeves
+    Its one tell from the front: the real sleeves hang empty, the fake's
+    long fingers hang out of the cuffs."""
     parts = []
-    parts.append(lathe([(0.0, 0.0), (0.22, 0.0), (0.21, 0.035), (0.17, 0.05), (0.06, 0.07), (0.04, 0.11), (0.0, 0.11)],
-                       24, None, "foot", "wood"))
-    prof = [(0.0, 0.1), (0.035, 0.1), (0.03, 0.2), (0.028, 1.62), (0.04, 1.66), (0.03, 1.7), (0.03, 1.74),
-            (0.05, 1.78), (0.045, 1.83), (0.02, 1.86), (0.0, 1.86)]
-    parts.append(lathe(prof, 10, None, "pole", "wood"))
-    # hooks: four curled pegs under the knob
-    for i in range(4):
-        a = TAU * i / 4 + math.pi / 4
-        d = Vector((math.cos(a), math.sin(a), 0))
-        pts = curve_pts([Vector((0, 0, 1.68)), d * 0.08 + Vector((0, 0, 1.66)), d * 0.13 + Vector((0, 0, 1.7)),
-                         d * 0.14 + Vector((0, 0, 1.75))], 4)
-        parts.append(tube(pts, 0.011, 6, "hook", "brass"))
-    parts += coat(Vector((-0.07, -0.06, 1.66)), 0.95, 0.17, "coat", 1.0, 0.02)
-    parts += coat(Vector((0.08, 0.04, 1.69)), 0.8, 0.15, "coat2", 2.7, -0.03)
+    # tripod foot: two legs out to the sides like the fake's turned-out feet, one back
+    parts.append(lathe([(0.0, 0.02), (0.055, 0.02), (0.06, 0.05), (0.045, 0.09), (0.0, 0.09)], 16, None, "hub", "wood"))
+    for (dx, dy) in ((-0.28, 0.06), (0.28, 0.06), (0.0, 0.3)):
+        d = Vector((dx, dy, 0))
+        pts = curve_pts([Vector((0, 0, 0.06)), d * 0.4 + Vector((0, 0, 0.05)), d * 0.85 + Vector((0, 0, 0.02)),
+                         d + Vector((0, 0, 0.012))], 6)
+        parts.append(tube(pts, [0.03 - 0.014 * k / len(pts) for k in range(len(pts))], 8, "foot", "wood", squash=0.6))
+    # the pole: as wide as the fake's two shins together, swelling at the knees
+    prof = [(0.0, 0.08), (0.045, 0.08), (0.05, 0.11), (0.038, 0.14), (0.04, 0.3), (0.05, 0.45), (0.056, 0.6),
+            (0.05, 0.72), (0.042, 0.84), (0.04, 1.9), (0.05, 1.95), (0.05, 1.98), (0.04, 2.0), (0.035, 2.08),
+            (0.0, 2.08)]
+    parts.append(lathe(prof, 16, None, "pole", "wood"))
+    # crown: a hub at 2.11 and nine pegs out to where the fake's quill tips
+    # are (a 0.265 m ring centred 0.105 forward, round the bowed head)
+    parts.append(lathe([(0.0, 2.07), (0.05, 2.07), (0.06, 2.1), (0.05, 2.13), (0.0, 2.13)], 16, None, "crown", "wood"))
+    centre = Vector((0, -0.105, 2.11))
+    for i in range(9):
+        a = TAU * i / 9 + math.radians(10)
+        tip = centre + Vector((math.cos(a) * 0.265, math.sin(a) * 0.265, 0))
+        d = Vector((tip.x, tip.y, 0)).normalized()
+        pts = curve_pts([Vector((0, 0, 2.105)) + d * 0.04, Vector((0, 0, 2.1)).lerp(tip, 0.65) - Vector((0, 0, 0.012)),
+                         tip + Vector((0, 0, 0.02))], 4)
+        parts.append(tube(pts, [0.014 - 0.004 * k / len(pts) for k in range(len(pts))], 6, "peg", "wood"))
+        knob = lathe([(0.0, -0.02), (0.016, -0.01), (0.018, 0.005), (0.01, 0.02), (0.0, 0.022)], 8, None, "pegknob", "wood")
+        knob.location = tip + Vector((0, 0, 0.02))
+        parts.append(knob)
+    # a wide hat hung on the crown: its brim is where the fake's frill lies
+    # flat with skin between the quills, its crown where the skull rises
+    hc = Vector((0, -0.105, 0))
+    brim = lathe([(0.07, 2.125), (0.2, 2.115), (0.262, 2.1), (0.27, 2.095), (0.262, 2.11), (0.2, 2.128),
+                  (0.07, 2.138)], 24, lambda a, z, r: r * (1.0 + 0.04 * math.sin(a * 2 + 0.5)), "brim", "coat2",
+                 False, False)
+    brim.location = hc
+    parts.append(brim)
+    hat = lathe([(0.07, 2.13), (0.078, 2.17), (0.074, 2.21), (0.05, 2.225), (0.0, 2.228)], 16, None, "hat", "coat2")
+    hat.scale = (1.0, 0.85, 1.0)
+    hat.location = hc
+    parts.append(hat)
+    band = lathe([(0.075, 2.135), (0.079, 2.15), (0.075, 2.16)], 16, None, "band", "black", False, False)
+    band.scale = (1.0, 0.85, 1.0)
+    band.location = hc
+    parts.append(band)
+    # the coat: hung from the crown, a straight cone to the hem at 0.86 like
+    # the fake's rib cone, folds deepest where its six ribs are
+    def fold(a, z, r):
+        k = (2.03 - z) / 1.17
+        return r * (1.0 + 0.07 * k * math.cos(6 * (a - math.pi / 6)) + 0.03 * noise.noise(Vector((a * 1.3, z * 4, 1.0))))
+    prof = [(0.31 * (0.28 + 0.72 * t), 2.03 - 1.17 * t) for t in [k / 12 for k in range(13)]]
+    body = lathe(list(reversed(prof)), 24, fold, "coat", "coat", cap_top=False, cap_bottom=False)
+    body.scale = (1.0, 0.76, 1.0)
+    body.location = (0, -0.065, 0)
+    sd = body.modifiers.new("solid", "SOLIDIFY")
+    sd.thickness = 0.012
+    parts.append(body)
+    col = lathe([(0.1, 1.95), (0.12, 2.0), (0.08, 2.06)], 16, None, "collar", "coat", False, False)
+    col.scale = (1, 0.8, 1)
+    col.location = (0, -0.06, 0)
+    sd = col.modifiers.new("solid", "SOLIDIFY")
+    sd.thickness = 0.01
+    parts.append(col)
+    # sleeves over the fake's forearm bladders, open at the cuff
+    for s in (-1, 1):
+        pts = curve_pts([(s * 0.12, -0.02, 1.95), (s * 0.22, 0.02, 1.55), (s * 0.26, -0.03, 1.3),
+                         (s * 0.265, -0.03, 0.86)], 4)
+        sl = tube(pts, [0.058 + 0.008 * k / len(pts) for k in range(len(pts))], 10, "sleeve",
+                  "coat", caps=False)
+        sd = sl.modifiers.new("solid", "SOLIDIFY")
+        sd.thickness = 0.01
+        parts.append(sl)
     o = join(parts, "coat_rack")
-    displace(o, 0.004, 0.05, 3.0)
+    displace(o, 0.003, 0.05, 3.0)
     return o
 
 

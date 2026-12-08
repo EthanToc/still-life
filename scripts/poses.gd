@@ -359,8 +359,8 @@ static func skin(kind: String) -> Dictionary:
 			return {"torso": "pot", "spine": "pot", "limbs": "pot", "hands": "leaf",
 				"head": "leaf", "ribs": "leaf", "web": "leaf", "mane": "leaf", "quills": "leaf", "sacs": "pot"}
 		"coat_rack":
-			return {"torso": "wood", "spine": "wood", "limbs": "wood", "hands": "wood",
-				"head": "wood", "ribs": "wood", "web": "coat", "mane": "wood", "quills": "wood", "sacs": "coat"}
+			return {"torso": "coat", "spine": "wood", "limbs": "wood", "hands": "wood",
+				"head": "coat", "ribs": "coat", "web": "coat", "mane": "coat2", "quills": "wood", "sacs": "coat"}
 		"armchair":
 			return {"torso": "dust_sheet", "spine": "dust_sheet", "limbs": "dust_sheet",
 				"hands": "dust_sheet", "head": "dust_sheet", "ribs": "dust_sheet", "web": "dust_sheet",
@@ -533,38 +533,43 @@ static func plant() -> Dictionary:
 	return p
 
 
-## Coat rack: bolt upright like the lamp, but the arms go up past its head
-## and bend out and down at the wrist into hooks. The cloak hangs off one
-## shoulder down its front: the coat.
+## Coat rack with an old coat thrown over it: stands as the lamp does (the
+## pole), its head bowed on top as the knob and the frill opened flat round
+## it, short, as the crown of pegs. The cloak's ribs hang down round its
+## shoulders and chest with the skin between: the coat, draped over the top.
+## Its arms hang just outside it with the forearm bladders blown up long
+## round them: the sleeves. The real rack (tools/blender/build_props.py) is
+## made to this. Its tell: the long fingers hanging out of the cuffs.
 static func coat_rack() -> Dictionary:
 	var p := lamp()
-	var spine: Array = p.spine
-	var chest: Vector3 = spine[3]
-	p.curl = [0.0, 0.0]
+	var chest: Vector3 = p.spine[3]
+	p.curl = [0.15, 0.15]
 	p.spread = [0.0, 0.0]
-	# the six ribs come up round the top of the column, bare and short,
-	# hooked up at the ends: the pegs
+	# the crown: the frill opened flat and short round the bowed skull
+	p.mane = 1.0
+	p.mane_ang = PI * 0.5
+	p.mane_len = 0.15
+	# the coat: the ribs hang round it from the top, skin between
 	var cl := []
 	for i in 6:
-		var a := TAU * i / 6.0 + 0.3
-		cl.append(Vector3(cos(a), 0.55 + 0.1 * (i % 2), sin(a)))
+		var a := TAU * i / 6.0 + PI / 6.0
+		cl.append(Vector3(cos(a) * 0.3, -1.0, sin(a) * 0.2 + 0.03))
 	p.cloak = cl
-	p.cloak_len = 0.42
-	p.cloak_o = chest + Vector3(0, 0.1, 0)
-	p.web_reach = 0.0
-	p.rib_curl = -0.6
-	p.web_sag = 0.1
-	p.mane = 0.0
-	# a coat hung off one peg: the throat and forearm bladders swelled long
-	# and flat down one side of the pole, skin the colour of old wool
-	# (each grows out of its own root: throat at the top of the pole, the
-	# two forearms bound along it lower down)
-	var hang := Vector3(0.16, 0, 0.06)
-	_sac(p, 2, CreatureBody.sac_anchor(p, 2) + hang + Vector3(0, -0.12, 0), Vector3(0.21, 0.2, 0.1))
-	_sac(p, 1, chest + hang * 0.8 + Vector3(0, -0.3, 0), Vector3(0.2, 0.28, 0.12))
-	_sac(p, 3, CreatureBody.sac_anchor(p, 3) + Vector3(0.24, 0.12, 0.2), Vector3(0.2, 0.3, 0.12))
-	_sac(p, 4, CreatureBody.sac_anchor(p, 4) + Vector3(0.1, 0.12, 0.2), Vector3(0.19, 0.26, 0.11))
-	p.sac_box = 0.3
+	p.cloak_len = 1.15
+	p.cloak_o = chest + Vector3(0, 0.04, 0.03)
+	p.web_reach = 1.0
+	p.rib_curl = 0.0
+	p.web_sag = 0.04
+	# arms just outside the coat, the forearm bladders blown up round them
+	var arms := []
+	for s in [-1.0, 1.0]:
+		var sh := chest + Vector3(s * 0.08, -0.08, -0.02)
+		arms.append(arm(sh, Vector3(s * 0.25, 0.86, 0.03), Vector3(s * 0.25, 0, -1), Vector3(s * 0.08, -1, 0)))
+	p.arms = arms
+	for i in [3, 4]:
+		var fa: Array = arms[i - 3]
+		var mid: Vector3 = ((fa[1] as Vector3) + fa[2]) * 0.5
+		_sac(p, i, mid + Vector3(0, -0.02, 0.0), Vector3(0.062, 0.22, 0.062))
 	return p
 
 
@@ -1101,7 +1106,7 @@ static func report() -> void:
 const FOOTPRINT := {
 	"lamp": [Vector3(0.45, 2.0, 0.45), Vector3(0, 1.0, 0)],
 	"plant": [Vector3(0.8, 1.6, 0.8), Vector3(0, 0.8, 0)],
-	"coat_rack": [Vector3(0.6, 2.0, 0.5), Vector3(0, 1.0, 0)],
+	"coat_rack": [Vector3(0.62, 2.2, 0.5), Vector3(0, 1.1, 0)],
 	"armchair": [Vector3(0.95, 1.0, 0.85), Vector3(0, 0.5, -0.05)],
 	"laundry": [Vector3(0.9, 0.5, 0.8), Vector3(0, 0.25, 0)],
 	"scarecrow": [Vector3(0.45, 2.1, 0.4), Vector3(0, 1.05, 0)],
