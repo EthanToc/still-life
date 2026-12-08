@@ -72,6 +72,7 @@ var _rack2: Node3D
 var _chair8: Node3D
 var _steel: Node3D
 var _last_photo: Node3D
+var _tl: Dictionary       # Ch1Tells: the chain objects' wear, paint and spills
 var reveal: Node          # Ch1Reveal while the lamp in the hall is there
 var _since_lamp := 0.0
 var _doubt_t := 0.0
@@ -142,7 +143,7 @@ func _build() -> void:
 	for k in _ghost_plant.get_children():
 		if k is CollisionObject3D:
 			k.queue_free()
-	_tin = Props.cyl(world, 0.34, 0.36, 0.015, Vector3(-11.6, 0.012, -9.2), m.call("black"), 14)  # the dry ring the pot left
+	_tin = Props.cyl(world, 0.34, 0.36, 0.015, Vector3(-11.6, 0.022, -9.2), m.call("black"), 14)  # the dry ring the pot left
 	_inter("gh_ring", Vector3(-11.6, 0.3, -9.2), "A ring in the soil", 1.7)
 	# --- attic: the trunk's wheels
 	_drop("trunk")
@@ -162,6 +163,7 @@ func _build() -> void:
 	_last_photo.visible = false
 	_drop("steel_door")
 	_inter("steel_door", Vector3(2.4, Farm.CELLAR + 1.2, -0.4), "A steel door")
+	_tl = Ch1Tells.build(world)
 	_panel_ui()
 
 
@@ -438,6 +440,7 @@ func use(id: String) -> bool:
 			else:
 				c.ui.say("Every tool in its painted outline. The hand drill hangs in the saw's, and the drill's own outline isn't on the board at all.", 6.0)
 			f.saw_pegboard = true
+			tells_sync()
 			return true
 		"gh_ring":
 			if f.get("tin", false):
@@ -452,6 +455,7 @@ func use(id: String) -> bool:
 			return true
 		"albums":
 			c._give("album_1966", "Likeness album, 1966", "note")
+			tells_sync()
 			c.ui.say("Likeness albums, one for every year from 1966. You take down the first.", 3.0)
 			f.after_read = null
 			c._read("album_1966")
@@ -599,6 +603,7 @@ func _flip(i: int) -> void:
 	if not f.get("handle_fitted", false):
 		if c.has("breaker_handle"):
 			f.handle_fitted = true
+			tells_sync()
 			c._play(c.snd.click, -2.0)
 			c.ui.say("Casey's handle fits the fifth switch exactly.", 3.0)
 		else:
@@ -796,7 +801,17 @@ func goal() -> String:
 # ------------------------------------------------------------ saving
 
 ## After chapter.load_state has set the flags: put the world back.
+## The chain objects that change as you take or fit them (Ch1Tells).
+func tells_sync() -> void:
+	if _tl.is_empty():
+		return
+	_tl.cutters.visible = not c.has("bolt_cutters")
+	_tl.album.visible = not c.has("album_1966")
+	_tl.fifth.visible = f.get("handle_fitted", false)
+
+
 func restore() -> void:
+	tells_sync()
 	if f.get("ladder_down", false):
 		_ladder_down()
 	if f.get("fuel_taken", false) or c.has("fuel_can") or f.get("fueled", false):

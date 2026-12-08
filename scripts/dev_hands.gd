@@ -159,6 +159,16 @@ func _tells() -> void:
 		["bin_track", Vector3(1.0, 0.05, -23.9), Vector3(3.6, 0.0, -23.2)],
 		["nest_floor", Vector3(-1.2, 0.05, -23.2), Vector3(-1.4, 0.0, -25.3)],
 		["nest_up", Vector3(-1.4, 0.05, -23.6), Vector3(-1.5, 4.2, -25.5)],
+		# the main chain (Ch1Tells)
+		["pegboard", Vector3(16.0, 0.05, -5.0), Vector3(17.8, 1.45, -5.0)],
+		["clock", Vector3(0.4, 0.05, -2.0), Vector3(-0.68, 1.5, -1.2)],
+		["generator", Vector3(2.2, y + 0.05, -8.4), Vector3(2.0, y + 0.6, -10.4)],
+		["panel", Vector3(4.4, y + 0.05, -10.5), Vector3(4.4, y + 1.45, -11.8)],
+		["winch", Vector3(3.6, 0.05, -26.0), Vector3(2.3, 0.6, -27.6)],
+		["gh_drag", Vector3(-9.6, 0.05, -5.4), Vector3(-11.0, 0.0, -7.8)],
+		["trunk", Vector3(2.0, Farm.ATTIC + 0.05, -8.3), Vector3(2.0, Farm.ATTIC + 0.35, -9.8)],
+		["albums", Vector3(-2.5, Farm.ATTIC + 0.05, -10.2), Vector3(-2.8, Farm.ATTIC + 0.9, -11.5)],
+		["steel_door", Vector3(2.4, y + 0.05, -2.2), Vector3(2.4, y + 0.6, -0.2)],
 	]
 	for sw in Grabbable.all:
 		if sw is SmashWindow:

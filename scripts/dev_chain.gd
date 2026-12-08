@@ -19,8 +19,8 @@ func _ready() -> void:
 			out = a.substr(6)
 	if "--introfilm" in OS.get_cmdline_user_args():
 		DirAccess.make_dir_recursive_absolute(out)
-		for i in 15 * 32:
-			await _snap()
+		for i in (30 * 32 if not "--introshort" in OS.get_cmdline_user_args() else 30 * 4):
+			await _snap(1.0 / 30.0)
 		get_tree().quit()
 		return
 	await get_tree().create_timer(5.0).timeout
@@ -261,8 +261,8 @@ func _turn(at: Vector3, a: Vector3, b: Vector3, n: int) -> void:
 		await _snap()
 
 
-func _snap() -> void:
-	await get_tree().create_timer(1.0 / 15.0).timeout
+func _snap(dt := 1.0 / 15.0) -> void:
+	await get_tree().create_timer(dt).timeout
 	await RenderingServer.frame_post_draw
 	get_tree().root.get_texture().get_image().save_png("%s/r_%04d.png" % [out, frame])
 	frame += 1

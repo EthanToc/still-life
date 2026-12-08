@@ -15,6 +15,7 @@ signal finished
 const CRUISE := 6.0      # m/s down the lane
 const GATE_SPEED := 2.4  # through the gate and onto the gravel
 const BRAKE := 1.6       # m/s^2
+const WB := 2.8          # wheelbase: the rear axle follows the road, the front steers
 
 var c: Node
 var car: Dictionary
@@ -41,15 +42,15 @@ func setup(chapter: Node) -> void:
 	var lane: Array = Farm.LANE
 	for i in range(lane.size() - 2, 0, -1):
 		pts.append(lane[i])
-	pts.append_array([Vector3(0, 0, 15.5), Vector3(0.3, 0, 13.0), Vector3(1.8, 0, 11.1),
-		Vector3(3.9, 0, 10.5), Farm.CAR_AT])
+	pts.append_array([Vector3(0, 0, 15.5), Vector3(0.6, 0, 13.0), Vector3(2.0, 0, 11.4),
+		Vector3(4.0, 0, 10.6), Farm.CAR_AT])
 	for i in pts.size():
 		var p: Vector3 = pts[i]
 		var a: Vector3 = pts[maxi(i - 1, 0)]
 		var b: Vector3 = pts[mini(i + 1, pts.size() - 1)]
 		var tan := (b - a) * 0.22
 		curve.add_point(p, -tan, tan)
-	_gate_s = curve.get_closest_offset(Vector3(0, 0, 15.0))
+	_gate_s = curve.get_closest_offset(Vector3(0, 0, 15.0)) - WB
 	for s in car.shell:
 		s.visible = false
 	for l in car.lamps:
@@ -80,7 +81,7 @@ func _process(delta: float) -> void:
 	if _t < 0.0 or _done:
 		return
 	_t += delta
-	var len := curve.get_baked_length()
+	var len := curve.get_baked_length() - WB * 0.5
 	if _stop_t < 0.0:
 		# cruise, ease off for the gate, crawl in, brake to a stop
 		var want := CRUISE
@@ -116,23 +117,35 @@ func _fwd() -> Vector3:
 ## the bends, with the small sway of the suspension.
 func _aim(delta: float, v: float) -> void:
 	var len := curve.get_baked_length()
-	var ahead := curve.sample_baked(minf(_s + 9.0, len)) + Vector3(0, 1.15, 0)
-	if _s + 9.0 > len:
-		ahead = ahead.lerp(car.eye.global_position + _fwd() * 9.0 - Vector3(0, 0.3, 0), clampf((_s + 9.0 - len) / 6.0, 0.0, 1.0))
-	_look = _look.lerp(ahead, minf(delta * 2.5, 1.0))
+	var road := _at(_s + WB + 7.0) + Vector3(0, 1.15, 0)
+	var straight: Vector3 = car.eye.global_position + _fwd() * 10.0 - Vector3(0, 0.12, 0)
+	var into_bend := 0.35 if _s + WB + 7.0 < len else 0.0
+	var ahead := straight.lerp(road, into_bend)
+	_look = _look.lerp(ahead, minf(delta * 3.0, 1.0))
 	var eye: Vector3 = car.eye.global_position + Vector3(0, sin(_t * 8.5) * 0.006 * minf(v, 3.0) / 3.0 + sin(_t * 1.9) * 0.004, 0)
 	cam.global_position = eye
 	cam.look_at(_look)
 
 
+## `s` is how far the rear axle is along the road. The front axle is on the
+## road a wheelbase further on, so the body cuts corners and swings round
+## them the way a real car does instead of pivoting on the line.
 func _place(s: float) -> void:
+	var rear := _at(s)
+	var front := _at(s + WB)
+	var d := front - rear
+	car.node.global_position = rear + d * 0.5
+	car.node.rotation.y = atan2(d.x, d.z)
+
+
+## A point on the road, carried straight on past its end.
+func _at(s: float) -> Vector3:
 	var len := curve.get_baked_length()
-	var p := curve.sample_baked(s)
-	var q := curve.sample_baked(minf(s + 0.8, len))
-	if q.distance_to(p) < 0.05:
-		q = p + (p - curve.sample_baked(maxf(s - 0.8, 0.0)))
-	car.node.global_position = p
-	car.node.rotation.y = atan2(q.x - p.x, q.z - p.z)
+	if s <= len:
+		return curve.sample_baked(s)
+	var e := curve.sample_baked(len)
+	var t := (e - curve.sample_baked(len - 0.5)).normalized()
+	return e + t * (s - len)
 
 
 ## Parked: lights off, a look round at the house, the door, out.
@@ -175,7 +188,7 @@ func _unhandled_input(event: InputEvent) -> void:
 		skip = true
 	if skip:
 		get_viewport().set_input_as_handled()
-		_place(curve.get_baked_length())
+		_place(curve.get_baked_length() - WB * 0.5)
 		_engine.stop()
 		_finish(true)
 

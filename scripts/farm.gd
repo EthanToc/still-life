@@ -604,7 +604,7 @@ func _ground_furniture() -> void:
 	info.likeness["dining_1989"] = {"eye": Vector3(-3.6, 1.55, -0.6), "look": Vector3(-3.6, 0.7, -4.5), "hide": [chairs[6]]}
 	# hall: the clock, the bureau with its envelopes, the phone
 	boxc(Vector3(0.5, 2.0, 0.35), Vector3(-0.9, 1.0, -1.2), "wood_dark")
-	Props.cyl(root, 0.15, 0.15, 0.03, Vector3(-0.72, 1.6, -1.2), m("white")).rotation.z = PI * 0.5
+	Props.cyl(root, 0.15, 0.15, 0.03, Vector3(-0.64, 1.62, -1.2), m("white")).rotation.z = PI * 0.5
 	inter("clock", Vector3(-0.7, 1.5, -1.2), "The hall clock")
 	boxc(Vector3(0.45, 0.9, 1.2), Vector3(0.9, 0.45, -3.6), "wood")
 	for k in 3:
