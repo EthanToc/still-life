@@ -1,0 +1,203 @@
+class_name GameSettings
+## The player's settings, kept in user://settings.cfg and shared by every
+## scene (all static, no autoload, so tools run with -s still compile):
+##   look        mouse sensitivity (x the old fixed speed), invert Y, FOV
+##   brightness  gamma on the finished picture (shaders/film.gdshader), set
+##               on the first launch by the brightness check
+##   sound       Master, Effects and Ambience bus volumes
+##   keys        one or more keys per rebindable action (KEYS below)
+## The menus (scripts/ui/) change the values, then call save() and apply().
+
+const PATH := "user://settings.cfg"
+
+## Rebindable actions, in the order the settings screen lists them.
+const KEYS := [
+	["move_forward", "Walk forward"],
+	["move_back", "Walk back"],
+	["move_left", "Step left"],
+	["move_right", "Step right"],
+	["sprint", "Run"],
+	["crouch", "Crouch / hold breath"],
+	["lean", "Lean (with left / right)"],
+	["interact", "Use, open, take"],
+	["flashlight", "Torch on / off"],
+	["burst", "Torch burst"],
+	["reload", "Swap torch battery"],
+	["inventory", "Pockets"],
+	["notes", "Papers"],
+]
+## Keys you can't bind: Escape opens the pause menu, F-keys are dev tools.
+const RESERVED := [KEY_ESCAPE, KEY_F1, KEY_F2, KEY_F3, KEY_F4, KEY_F5, KEY_F6,
+	KEY_F7, KEY_F8, KEY_F9, KEY_F10, KEY_F11, KEY_F12]
+
+const SENS_BASE := 0.0022   # radians per mouse pixel at sensitivity 1.0
+
+static var sensitivity := 1.0     # 0.2 .. 3.0
+static var invert_y := false
+static var fov := 72.0            # 60 .. 95
+static var brightness := 1.0      # gamma, 0.6 .. 1.8
+static var calibrated := false    # the brightness check has been done
+static var volume := {"Master": 1.0, "Effects": 1.0, "Ambience": 1.0}
+static var keys := {}             # action -> [physical keycodes]; empty = project defaults
+
+static var _loaded := false
+static var _defaults := {}        # action -> [physical keycodes] from project.godot
+
+
+static func ensure_loaded() -> void:
+	if _loaded:
+		return
+	_loaded = true
+	for k in KEYS:
+		_defaults[k[0]] = _keys_of(k[0])
+	var cf := ConfigFile.new()
+	if cf.load(PATH) == OK:
+		sensitivity = clampf(float(cf.get_value("look", "sensitivity", sensitivity)), 0.2, 3.0)
+		invert_y = bool(cf.get_value("look", "invert_y", invert_y))
+		fov = clampf(float(cf.get_value("look", "fov", fov)), 60.0, 95.0)
+		brightness = clampf(float(cf.get_value("picture", "brightness", brightness)), 0.6, 1.8)
+		calibrated = bool(cf.get_value("picture", "calibrated", false))
+		for b in volume:
+			volume[b] = clampf(float(cf.get_value("sound", b, 1.0)), 0.0, 1.0)
+		for k in KEYS:
+			var v = cf.get_value("keys", k[0], []) if cf.has_section_key("keys", k[0]) else []
+			if v is Array and not v.is_empty():
+				keys[k[0]] = (v as Array).map(func(e): return int(e))
+	apply()
+
+
+static func save() -> void:
+	var cf := ConfigFile.new()
+	cf.set_value("look", "sensitivity", sensitivity)
+	cf.set_value("look", "invert_y", invert_y)
+	cf.set_value("look", "fov", fov)
+	cf.set_value("picture", "brightness", brightness)
+	cf.set_value("picture", "calibrated", calibrated)
+	for b in volume:
+		cf.set_value("sound", b, volume[b])
+	for a in keys:
+		cf.set_value("keys", a, keys[a])
+	cf.save(PATH)
+
+
+static func apply() -> void:
+	apply_audio()
+	apply_keys()
+
+
+## Radians of turn per pixel of mouse travel.
+static func look_speed() -> float:
+	ensure_loaded()
+	return SENS_BASE * sensitivity
+
+
+# ------------------------------------------------------------ sound
+
+## Buses: Effects and Ambience both feed Master. Game sounds land on Effects
+## (route() moves anything left on Master there); the chase and room-reverb
+## buses feed Effects too (parent_bus()); ambience beds play on Ambience.
+static func apply_audio() -> void:
+	_bus("Effects")
+	_bus("Ambience")
+	for b in volume:
+		var i := AudioServer.get_bus_index(b)
+		if i >= 0:
+			var v: float = volume[b]
+			AudioServer.set_bus_volume_db(i, linear_to_db(maxf(v, 0.0001)))
+			AudioServer.set_bus_mute(i, v <= 0.001)
+
+
+static func _bus(n: String) -> int:
+	var i := AudioServer.get_bus_index(n)
+	if i < 0:
+		AudioServer.add_bus()
+		i = AudioServer.bus_count - 1
+		AudioServer.set_bus_name(i, n)
+		AudioServer.set_bus_send(i, "Master")
+	return i
+
+
+## The bus a new game bus should send to (instead of Master).
+static func parent_bus() -> String:
+	return "Effects" if AudioServer.get_bus_index("Effects") >= 0 else "Master"
+
+
+## A sound player was just added somewhere: game sounds still on Master go
+## to Effects. screen.gd calls this for every node added.
+static func route(n: Node) -> void:
+	if not is_instance_valid(n) or n.has_meta("ui_sound"):
+		return
+	if (n is AudioStreamPlayer or n is AudioStreamPlayer3D or n is AudioStreamPlayer2D) and n.bus == &"Master":
+		n.bus = &"Effects"
+
+
+# ------------------------------------------------------------ keys
+
+static func apply_keys() -> void:
+	for k in KEYS:
+		var a: String = k[0]
+		if not InputMap.has_action(a):
+			InputMap.add_action(a, 0.5)
+		var want: Array = keys.get(a, _defaults.get(a, []))
+		InputMap.action_erase_events(a)
+		for code in want:
+			var ev := InputEventKey.new()
+			ev.physical_keycode = code
+			InputMap.action_add_event(a, ev)
+
+
+static func keys_for(action: String) -> Array:
+	ensure_loaded()
+	return keys.get(action, _defaults.get(action, []))
+
+
+## "C / Ctrl"
+static func key_text(action: String) -> String:
+	var names := []
+	for code in keys_for(action):
+		names.append(key_name(code))
+	return " / ".join(names) if not names.is_empty() else "(none)"
+
+
+static func key_name(code: int) -> String:
+	var s := OS.get_keycode_string(DisplayServer.keyboard_get_keycode_from_physical(code))
+	if s == "":
+		s = OS.get_keycode_string(code)
+	return s if s != "" else "?"
+
+
+## Bind `code` as the action's only key. Another action using that key gets
+## this action's old main key in its place (a swap), so nothing is left
+## without a key. Returns the label of the action that was swapped, or "".
+static func bind(action: String, code: int) -> String:
+	ensure_loaded()
+	var old: Array = keys_for(action).duplicate()
+	var swapped := ""
+	for k in KEYS:
+		var other: String = k[0]
+		if other == action:
+			continue
+		var theirs: Array = keys_for(other).duplicate()
+		if code in theirs:
+			theirs.erase(code)
+			if theirs.is_empty() and not old.is_empty() and old[0] != code:
+				theirs.append(old[0])
+			keys[other] = theirs
+			swapped = k[1]
+	keys[action] = [code]
+	apply_keys()
+	return swapped
+
+
+static func reset_keys() -> void:
+	keys.clear()
+	apply_keys()
+
+
+static func _keys_of(action: String) -> Array:
+	var out := []
+	if InputMap.has_action(action):
+		for e in InputMap.action_get_events(action):
+			if e is InputEventKey:
+				out.append(e.physical_keycode if e.physical_keycode != 0 else e.keycode)
+	return out

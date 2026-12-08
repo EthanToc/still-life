@@ -46,7 +46,7 @@ func _ready() -> void:
 		c.info.inter.append({"id": s[0], "pos": s[1], "r": 1.6, "prompt": s[2]})
 	_marks = _count_marks()
 	if SaveGame.exists():
-		c.ui.say("F6: carry on from your last save.", 6.0)
+		c.ui.say("F6 (or Esc, then \"Go back to your last save\"): carry on from your last save.", 6.0)
 
 
 func has_journal() -> bool:

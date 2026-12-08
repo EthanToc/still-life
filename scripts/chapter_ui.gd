@@ -15,7 +15,10 @@ var paper_text: Label
 var paper_foot: Label
 var inv: ColorRect
 var inv_lines: Label
+var inv_desc: Label
+var inv_papers: Label
 var inv_foot: Label
+var archive: NotesArchive      # every paper found (J), scripts/ui/notes_archive.gd
 var photo: TextureRect
 var photo_frame: ColorRect
 var photo_cap: Label
@@ -84,18 +87,38 @@ func _ready() -> void:
 
 	inv = ColorRect.new()
 	inv.color = Color(0.05, 0.045, 0.04, 0.92)
-	inv.position = Vector2(60, 24)
-	inv.size = Vector2(200, 132)
+	inv.position = Vector2(50, 18)
+	inv.size = Vector2(220, 144)
 	inv.visible = false
 	root.add_child(inv)
 	var it := _label(inv, 8, Vector2(8, 4))
-	it.text = "Pockets"
+	it.text = "POCKETS"
 	it.modulate = Color(0.85, 0.8, 0.65)
-	inv_lines = _label(inv, 8, Vector2(8, 18))
-	inv_lines.size = Vector2(184, 100)
-	inv_foot = _label(inv, 8, Vector2(8, 118))
+	inv_papers = _label(inv, 8, Vector2(110, 4))
+	inv_papers.size = Vector2(102, 10)
+	inv_papers.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	inv_papers.modulate = Color(1, 1, 1, 0.5)
+	inv_lines = _label(inv, 8, Vector2(8, 17))
+	inv_lines.size = Vector2(204, 80)
+	inv_lines.clip_text = true
+	var rule := ColorRect.new()
+	rule.color = Color(0.85, 0.8, 0.65, 0.25)
+	rule.position = Vector2(8, 99)
+	rule.size = Vector2(204, 1)
+	inv.add_child(rule)
+	inv_desc = _label(inv, 8, Vector2(8, 102))
+	inv_desc.size = Vector2(204, 28)
+	inv_desc.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	inv_desc.modulate = Color(0.85, 0.8, 0.7)
+	inv_foot = _label(inv, 8, Vector2(8, 131))
 	inv_foot.modulate = Color(1, 1, 1, 0.5)
-	inv_foot.text = "W/S choose   E read / hold up   Tab close"
+
+	archive = NotesArchive.new()
+	add_child(archive)
+	archive.closed.connect(func():
+		var c := get_parent()
+		if c != null and c.get("player") != null:
+			c.player.enabled = true)
 
 	fade = _rect(root, Color(0, 0, 0, 0))
 	for r in [photo_frame, photo, paper, inv]:
@@ -150,13 +173,13 @@ func say(text: String, secs := 3.5) -> void:
 
 
 func set_prompt(text: String) -> void:
-	prompt.text = ("E  " + text) if text != "" else ""
+	prompt.text = (GameSettings.key_text("interact") + "  " + text) if text != "" else ""
 
 
 func read(title: String, text: String) -> void:
 	paper_title.text = title
 	paper_text.text = text
-	paper_foot.text = "E  put it down"
+	paper_foot.text = GameSettings.key_text("interact") + "  put it down"
 	paper.visible = true
 	reading = true
 	prompt.text = ""
@@ -176,11 +199,36 @@ func show_inventory(items: Array) -> void:
 
 func refresh_inventory(items: Array) -> void:
 	var lines := []
-	for i in items.size():
-		lines.append(("> " if i == inv_sel else "  ") + String(items[i].name))
+	# keep the chosen one in view: at most 8 lines
+	var first := clampi(inv_sel - 7, 0, maxi(items.size() - 8, 0))
+	for i in range(first, mini(first + 8, items.size())):
+		lines.append(("> " if i == inv_sel else "   ") + String(items[i].name))
 	if items.is_empty():
-		lines.append("  (nothing)")
+		lines.append("   (nothing)")
 	inv_lines.text = "\n".join(lines)
+	var c := get_parent()
+	var n: int = c.papers().size() if c != null and c.has_method("papers") else 0
+	inv_papers.text = ("%d paper%s  (%s)" % [n, "" if n == 1 else "s", GameSettings.key_text("notes")]) if n > 0 else ""
+	var use := GameSettings.key_text("interact")
+	var what := ""
+	var verb := ""
+	if not items.is_empty():
+		var it: Dictionary = items[clampi(inv_sel, 0, items.size() - 1)]
+		match String(it.kind):
+			"photo":
+				what = "A photograph. Hold it up and line it up with the room it was taken in."
+				verb = "hold up"
+			"battery":
+				what = "Spares for the torch. %s swaps one in." % GameSettings.key_text("reload")
+				verb = "swap in"
+			_:
+				what = String(it.get("desc", ""))
+				if what == "":
+					what = String(it.name)
+				verb = "look"
+	inv_desc.text = what
+	inv_foot.text = "%s/%s choose   %s %s   %s close" % [GameSettings.key_text("move_forward"),
+		GameSettings.key_text("move_back"), use, verb if verb != "" else "use", GameSettings.key_text("inventory")]
 
 
 func hide_inventory() -> void:

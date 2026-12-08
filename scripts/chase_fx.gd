@@ -215,14 +215,14 @@ func _make_bus(n: String) -> int:
 	AudioServer.add_bus()
 	i = AudioServer.bus_count - 1
 	AudioServer.set_bus_name(i, n)
-	AudioServer.set_bus_send(i, "Master")
+	AudioServer.set_bus_send(i, GameSettings.parent_bus())
 	return i
 
 
 func _route(n: Node) -> void:
 	if _is_mine(n):
 		return
-	if (n is AudioStreamPlayer or n is AudioStreamPlayer3D or n is AudioStreamPlayer2D) and n.bus == &"Master":
+	if (n is AudioStreamPlayer or n is AudioStreamPlayer3D or n is AudioStreamPlayer2D) and n.bus in [&"Master", &"Effects"]:
 		n.bus = &"ChaseWorld"
 	for ch in n.get_children():
 		_route(ch)

@@ -44,7 +44,7 @@ func _reverb_bus(n: String, v: Array) -> void:
 	AudioServer.add_bus()
 	var i := AudioServer.bus_count - 1
 	AudioServer.set_bus_name(i, n)
-	AudioServer.set_bus_send(i, "Master")
+	AudioServer.set_bus_send(i, GameSettings.parent_bus())
 	var rv := AudioEffectReverb.new()
 	rv.room_size = v[0]
 	rv.damping = v[1]

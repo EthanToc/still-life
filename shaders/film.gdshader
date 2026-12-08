@@ -22,6 +22,7 @@ uniform float tear_y = 0.5;      // tear band centre (0 top .. 1 bottom)
 uniform float tear_h = 0.08;     // tear band height
 uniform float smear = 0.0;       // turn smear length, game px (signed)
 uniform float close_in = 0.0;    // dark edges closing in, 0..1
+uniform float gamma = 1.0;       // player brightness (GameSettings.brightness)
 
 float rnd(vec2 p) {
 	return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453);
@@ -121,6 +122,8 @@ void fragment() {
 		}
 	}
 	col += glow * bloom;
+	// the player's brightness setting: lifts the darks, black stays black
+	col = pow(max(col, vec3(0.0)), vec3(1.0 / gamma));
 	col = grade(col);
 	// exposure breathes a little from frame to frame
 	col *= 1.0 + (rnd(vec2(frame, 7.0)) - 0.5) * 2.0 * flicker;

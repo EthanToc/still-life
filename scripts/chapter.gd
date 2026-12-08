@@ -369,7 +369,10 @@ func _find_focus() -> void:
 
 func _unhandled_input(event: InputEvent) -> void:
 	if event is InputEventKey and event.pressed and not event.echo:
-		if event.keycode == KEY_TAB:
+		# keys are the player's (Settings > Keys): actions, not key codes
+		if ui.archive.visible:
+			return   # the papers handle their own keys
+		if event.is_action("inventory"):
 			if ui.reading:
 				return
 			if ui.inv_open:
@@ -377,22 +380,34 @@ func _unhandled_input(event: InputEvent) -> void:
 				player.enabled = true
 			else:
 				ui.lower_photo()
-				ui.show_inventory(items)
+				ui.show_inventory(pocket_items())
 				player.enabled = false
-		elif ui.inv_open and (event.keycode == KEY_W or event.keycode == KEY_UP):
+		elif event.is_action("notes") and not ui.reading and save_points.writing == "":
+			if ui.inv_open:
+				ui.hide_inventory()
+			ui.lower_photo()
+			player.enabled = false
+			ui.archive.open(papers())
+		elif ui.inv_open and (event.is_action("move_forward") or event.keycode == KEY_UP):
 			ui.inv_sel = maxi(ui.inv_sel - 1, 0)
-			ui.refresh_inventory(items)
-		elif ui.inv_open and (event.keycode == KEY_S or event.keycode == KEY_DOWN):
-			ui.inv_sel = mini(ui.inv_sel + 1, items.size() - 1)
-			ui.refresh_inventory(items)
-		elif ui.inv_open and event.keycode == KEY_E:
+			ui.refresh_inventory(pocket_items())
+		elif ui.inv_open and (event.is_action("move_back") or event.keycode == KEY_DOWN):
+			ui.inv_sel = mini(ui.inv_sel + 1, pocket_items().size() - 1)
+			ui.refresh_inventory(pocket_items())
+		elif ui.inv_open and event.is_action("interact"):
 			_use_item()
-		elif ui.reading and event.keycode == KEY_E:
+		elif ui.reading and event.is_action("interact"):
 			_interact()
-		elif event.keycode == KEY_R and player.enabled:
+		elif event.is_action("reload") and player.enabled:
 			_swap_battery()
-		elif event.keycode == KEY_ESCAPE:
-			Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+		elif event.keycode == KEY_ESCAPE and (ui.reading or ui.inv_open):
+			# Esc puts things down first; the next Esc pauses (scripts/ui/menus.gd)
+			get_viewport().set_input_as_handled()
+			if ui.reading:
+				_interact()
+			else:
+				ui.hide_inventory()
+				player.enabled = true
 	elif event is InputEventMouseButton and event.pressed:
 		if Input.mouse_mode == Input.MOUSE_MODE_VISIBLE:
 			_grab_mouse()
@@ -413,10 +428,26 @@ func _grab_mouse() -> void:
 		vp.warp_mouse(vp.get_visible_rect().size * 0.5)
 
 
+## What the pockets show: everything you carry but the papers (those are
+## in the papers archive, J).
+func pocket_items() -> Array:
+	return items.filter(func(it): return it.kind != "note")
+
+
+## Every paper you've found, in the order you found it, for the archive.
+func papers() -> Array:
+	var out := []
+	for it in items:
+		if it.kind == "note" and NOTES.has(it.id):
+			out.append({"id": it.id, "title": NOTES[it.id][0], "text": NOTES[it.id][1]})
+	return out
+
+
 func _use_item() -> void:
-	if items.is_empty():
+	var pocket := pocket_items()
+	if pocket.is_empty():
 		return
-	var it: Dictionary = items[ui.inv_sel]
+	var it: Dictionary = pocket[clampi(ui.inv_sel, 0, pocket.size() - 1)]
 	ui.hide_inventory()
 	match it.kind:
 		"note":
@@ -537,7 +568,7 @@ func _use(id: String) -> void:
 	var cut: bool = flags.get("power_cut", false)
 	match id:
 		"car":
-			ui.say("Your car. It isn't going anywhere now either." if flags.get("gate_closed", false) else "Your car. Casey's postcard is in your pocket (Tab).")
+			ui.say("Your car. It isn't going anywhere now either." if flags.get("gate_closed", false) else "Your car. Casey's postcard is in your pocket (" + GameSettings.key_text("notes") + ").")
 		"keypad":
 			if cut:
 				ui.say("Dead. Not even the little light.")

@@ -27,7 +27,20 @@ is about to send you. Survive until 6 AM, five nights in a row.
 | F | flashlight on/off |
 | Left click or Q | overcharge the flashlight (last resort) |
 | Tab (hold) | read Mrs Penner's whole list |
-| Esc | free the mouse |
+| Esc | free the mouse (night demo) / pause menu (chapter 1) |
+
+### Menus and settings (chapter 1)
+
+The game opens on a title screen (Continue, New game, Settings, Quit); the
+very first launch asks for a brightness check first. In play, **Esc** pauses:
+carry on, papers, settings, go back to your last save, quit. **Tab** shows your
+pockets (keys, tools, photographs, batteries, with a line about each) and
+**J** the papers: every note, letter and card you've found, to read again.
+Settings: mouse sensitivity, invert, field of view, brightness, Master /
+Effects / Ambience volume and every key (`scripts/game_settings.gd`, saved to
+`user://settings.cfg`; menus in `scripts/ui/`). Dev runs (any `--` option)
+skip the title; `-- --menu` forces it, `-- --uitest --out=DIR` photographs
+every menu.
 
 ## How it works
 

@@ -44,7 +44,7 @@ func _house_bus() -> String:
 		AudioServer.add_bus()
 		i = AudioServer.bus_count - 1
 		AudioServer.set_bus_name(i, BUS)
-		AudioServer.set_bus_send(i, "Master")
+		AudioServer.set_bus_send(i, "Ambience" if AudioServer.get_bus_index("Ambience") >= 0 else "Master")
 	if AudioServer.get_bus_effect_count(i) == 0:
 		AudioServer.add_bus_effect(i, AudioEffectHighPassFilter.new())
 	_hp = AudioServer.get_bus_effect(i, 0)
@@ -64,6 +64,7 @@ func setup(p: Node3D, is_outdoors: Callable = Callable(), is_lit: Callable = Cal
 		var a := AudioStreamPlayer.new()
 		a.stream = s
 		a.volume_db = -80.0
+		a.bus = &"Ambience" if AudioServer.get_bus_index("Ambience") >= 0 else &"Master"
 		if b == "house":
 			a.bus = _house_bus()
 		add_child(a)
@@ -76,8 +77,11 @@ func setup(p: Node3D, is_outdoors: Callable = Callable(), is_lit: Callable = Cal
 	_one = AudioStreamPlayer3D.new()
 	_one.unit_size = 6.0
 	_one.max_db = 0.0
-	add_child(_one)
 	_thunder = AudioStreamPlayer.new()
+	if AudioServer.get_bus_index("Ambience") >= 0:
+		_one.bus = &"Ambience"
+		_thunder.bus = &"Ambience"
+	add_child(_one)
 	add_child(_thunder)
 	_out = 1.0 if outdoors.call() else 0.0
 	_hum = 1.0 if lit.call() else 0.0

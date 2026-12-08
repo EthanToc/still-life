@@ -383,7 +383,7 @@ func _clear() -> void:
 	if fx != null and fx.bus_world >= 0:
 		AudioServer.set_bus_volume_db(fx.bus_world, 0.0)
 	p.camera.rotation.z = 0.0
-	p.camera.fov = Player.FOV
+	p.camera.fov = GameSettings.fov
 	p.camera.position = Vector3.ZERO
 	p.global_position = _pos0
 	p.yaw = _yaw0
@@ -445,7 +445,7 @@ func _chase(delta: float) -> void:
 	p.yaw = _yaw0 + PI * 0.97 * spin
 	p.pitch = -0.25 * sin(clampf(k / 0.4, 0.0, 1.0) * PI) + 0.05
 	p.camera.rotation.z = 0.35 * sin(clampf(k / 0.45, 0.0, 1.0) * PI)
-	p.camera.fov = lerpf(Player.FOV, 60.0, _ez(k / 0.4))
+	p.camera.fov = lerpf(GameSettings.fov, 60.0, _ez(k / 0.4))
 	if k < 0.4:
 		p.global_position -= fwd0 * 1.4 * delta
 	_final(k, _from, _face_from, 0.3, 0.8)
@@ -479,7 +479,7 @@ func _chase_front(delta: float) -> void:
 	# knocked back on your heels, head snapped up
 	p.pitch = 0.18 * sin(clampf(k / 0.35, 0.0, 1.0) * PI)
 	p.camera.rotation.z = -0.2 * sin(clampf(k / 0.4, 0.0, 1.0) * PI)
-	p.camera.fov = lerpf(Player.FOV, 60.0, _ez(k / 0.4))
+	p.camera.fov = lerpf(GameSettings.fov, 60.0, _ez(k / 0.4))
 	if k < 0.3:
 		p.global_position -= fwd0 * 1.2 * delta
 	_final(k, _from, _face_from, 0.25, 0.8)

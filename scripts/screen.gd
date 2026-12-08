@@ -12,6 +12,9 @@ var sub: SubViewport
 var screen: TextureRect
 var mat: ShaderMaterial
 var film := true
+var menus: Menus
+var game_path := "res://chapter1.tscn"
+var game: Node
 
 
 func _ready() -> void:
@@ -44,12 +47,41 @@ func _ready() -> void:
 		film = false
 	get_tree().root.size_changed.connect(_layout)
 	_layout()
+	# settings first: keys, volumes, brightness (scripts/game_settings.gd)
+	GameSettings.ensure_loaded()
+	set_gamma(GameSettings.brightness)
+	get_tree().node_added.connect(_route_sound, CONNECT_DEFERRED)
+	# the menus sit in the game picture, under the game in the tree so the
+	# game sees Esc first (to put down a paper) before it pauses
+	process_mode = Node.PROCESS_MODE_ALWAYS
+	menus = Menus.new()
+	menus.set_gamma = set_gamma
+	menus.start_game.connect(_start)
+	sub.add_child(menus)
 	var args := OS.get_cmdline_user_args()
-	var path: String = get_tree().get_meta("boot_scene", "res://chapter1.tscn")
+	game_path = get_tree().get_meta("boot_scene", "res://chapter1.tscn")
 	for a in args:
 		if a == "--shots" or a.begins_with("--motion=") or a == "--night":
-			path = "res://main.tscn"
-	sub.add_child(load(path).instantiate())
+			game_path = "res://main.tscn"
+	# straight into the game: dev runs (any option but --nofilm), and coming
+	# back from a load; --menu forces the title
+	var dev := false
+	for a in args:
+		if a != "--nofilm" and a != "--menu" and a != "--brightness":
+			dev = true
+	var to_title: bool = get_tree().get_meta("show_menu", false) or "--menu" in args or not dev
+	if get_tree().has_meta("load_save"):
+		to_title = false
+	if get_tree().has_meta("show_menu"):
+		get_tree().remove_meta("show_menu")
+	if "--brightness" in args:
+		GameSettings.calibrated = false
+	if "--uitest" in args:
+		add_child(load("res://scripts/dev_ui.gd").new())
+	elif to_title:
+		menus.show_title()
+	else:
+		_start(get_tree().has_meta("load_save"))
 	for a in args:
 		if a.begins_with("--screenshot="):
 			# dev: save what the window shows (film look included)
@@ -57,6 +89,26 @@ func _ready() -> void:
 			await RenderingServer.frame_post_draw
 			get_viewport().get_texture().get_image().save_png(a.substr(13))
 			get_tree().quit()
+
+
+## Start (or continue) the game under the menus.
+func _start(from_save: bool) -> void:
+	if from_save and SaveGame.exists():
+		get_tree().set_meta("load_save", true)
+	elif get_tree().has_meta("load_save"):
+		get_tree().remove_meta("load_save")
+	game = load(game_path).instantiate()
+	game.process_mode = Node.PROCESS_MODE_PAUSABLE
+	sub.add_child(game)
+	menus.game = game
+
+
+func set_gamma(g: float) -> void:
+	mat.set_shader_parameter("gamma", g)
+
+
+func _route_sound(n: Node) -> void:
+	GameSettings.route(n)
 
 
 func _layout() -> void:

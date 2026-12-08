@@ -85,7 +85,7 @@ func _ready() -> void:
 	head.position.y = 1.55
 	add_child(head)
 	camera = Camera3D.new()
-	camera.fov = FOV
+	camera.fov = GameSettings.fov
 	camera.near = 0.05
 	camera.far = 40.0
 	head.add_child(camera)
@@ -169,8 +169,9 @@ func _unhandled_input(event: InputEvent) -> void:
 		if hands != null and hands.steals_look():
 			hands.drag_mouse(rel)
 			return
-		yaw -= rel.x * SENS
-		pitch = clampf(pitch - rel.y * SENS, -1.35, 1.35)
+		var sens := GameSettings.look_speed()
+		yaw -= rel.x * sens
+		pitch = clampf(pitch - rel.y * sens * (-1.0 if GameSettings.invert_y else 1.0), -1.35, 1.35)
 		if hidden != "" and not walk_in:
 			# you can only look out the way the gap faces
 			yaw = _hide_yaw + clampf(angle_difference(_hide_yaw, yaw), -0.9, 0.9)
@@ -213,7 +214,7 @@ func _physics_process(delta: float) -> void:
 		input = Input.get_vector("move_left", "move_right", "move_forward", "move_back")
 	# hold Alt: A / D lean round a corner instead of stepping
 	var lean_want := 0.0
-	if enabled and not crawling and Input.is_physical_key_pressed(KEY_ALT):
+	if enabled and not crawling and Input.is_action_pressed("lean"):
 		lean_want = input.x
 		input.x = 0.0
 	crouched = enabled and (crouch_on or Input.is_action_pressed("crouch"))
