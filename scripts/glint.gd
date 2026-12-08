@@ -33,18 +33,46 @@ func _exit_tree() -> void:
 	all.erase(self)
 
 
+static var _tex: ImageTexture
+
+
+## A four-pointed sparkle with a bright core, white fading to warm.
+static func _star() -> ImageTexture:
+	if _tex != null:
+		return _tex
+	var n := 32
+	var img := Image.create(n, n, false, Image.FORMAT_RGBA8)
+	var c := (n - 1) * 0.5
+	for y in n:
+		for x in n:
+			var dx := absf(x - c) / c
+			var dy := absf(y - c) / c
+			var core := clampf(1.0 - sqrt(dx * dx + dy * dy) * 1.8, 0.0, 1.0)
+			var ray := maxf(clampf(1.0 - dx, 0.0, 1.0) * clampf(1.0 - dy * 6.0, 0.0, 1.0), clampf(1.0 - dy, 0.0, 1.0) * clampf(1.0 - dx * 6.0, 0.0, 1.0))
+			var a := clampf(core + ray * 0.9, 0.0, 1.0)
+			img.set_pixel(x, y, Color(1.0, 0.96, 0.85, a))
+	_tex = ImageTexture.create_from_image(img)
+	return _tex
+
+
 func _ready() -> void:
 	_phase = randf() * TAU
-	_rate = randf_range(0.45, 0.75)
+	_rate = randf_range(0.5, 0.8)
 	var q := QuadMesh.new()
-	q.size = Vector2(0.06, 0.06)
+	q.size = Vector2(0.3, 0.3)
 	_m = MeshInstance3D.new()
 	_m.mesh = q
 	_mat = StandardMaterial3D.new()
 	_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	_mat.billboard_mode = BaseMaterial3D.BILLBOARD_ENABLED
 	_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	_mat.no_depth_test = false
+	_mat.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
+	_mat.albedo_texture = _star()
+	_mat.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR
+	# drawn over what it sits in (a drawer bottom, the nest twigs): whether
+	# you can see it at all is the line-of-sight check below
+	_mat.no_depth_test = true
+	_mat.render_priority = 10
 	_mat.albedo_color = Color(1.0, 0.95, 0.8, 0.0)
 	_m.material_override = _mat
 	_m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
@@ -60,13 +88,17 @@ func _process(delta: float) -> void:
 		var d := to.length()
 		var f: Vector3 = -player.flashlight.global_basis.z
 		var cosang: float = f.dot(to / maxf(d, 0.001))
-		var cone: float = cos(deg_to_rad(player.flashlight.spot_angle * 0.8))
+		var cone: float = cos(deg_to_rad(player.flashlight.spot_angle))
 		if d < RANGE and cosang > cone and _clear(cam.global_position):
-			# a sharp flash every second or two, brighter close and dead centre
-			var pulse := pow(maxf(sin(_phase), 0.0), 18.0)
+			# a steady little shimmer while the beam is on it, and a bright
+			# flare every second or so
+			var flare := pow(maxf(sin(_phase), 0.0), 6.0)
 			var centre := clampf((cosang - cone) / (1.0 - cone), 0.0, 1.0)
-			a = pulse * (0.4 + 0.6 * centre) * clampf(1.4 - d / RANGE, 0.0, 1.0) * player.battery
-			_m.scale = Vector3.ONE * (0.6 + pulse * 1.2) * (1.0 + d / RANGE)
+			var near := clampf(1.3 - d / RANGE, 0.3, 1.0)
+			a = (0.35 + 0.65 * flare) * (0.5 + 0.5 * centre) * near * clampf(player.battery * 2.0, 0.3, 1.0)
+			# keep it a few pixels wide however far away it is
+			_m.scale = Vector3.ONE * (0.5 + flare * 0.8) * (0.6 + d * 0.45)
+			_m.rotation.z = _phase * 0.05
 	_mat.albedo_color.a = a
 
 
