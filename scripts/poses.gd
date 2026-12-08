@@ -494,7 +494,8 @@ static func plant() -> Dictionary:
 	var legs := []
 	var arms := []
 	for s in [-1.0, 1.0]:
-		legs.append(leg(pelvis + Vector3(s * 0.11, -0.03, 0), Vector3(s * 0.1, 0.06, -0.08), Vector3(s * 0.15, 1, 0.35), Vector3(s * 0.2, -0.1, -1)))
+		# feet planted straight down inside the pot: nothing pokes out under it
+		legs.append(leg(pelvis + Vector3(s * 0.11, -0.03, 0), Vector3(s * 0.1, 0.04, 0.08), Vector3(s * 0.15, 1, 0.35), Vector3(-s * 0.2, -1, 0.1)))
 	var targets := [Vector3(-0.14, 0.48, 0.05), Vector3(0.13, 0.5, -0.04)]
 	for i in 2:
 		var s := -1.0 if i == 0 else 1.0
@@ -507,20 +508,24 @@ static func plant() -> Dictionary:
 	var cl := []
 	for i in 6:
 		var a := TAU * i / 6.0 + 0.3
-		cl.append(Vector3(cos(a) * 0.62, 1.0, sin(a) * 0.62))
+		# the real plant's leaves rise, then arch out and over, wide
+		cl.append(Vector3(cos(a), 0.85, sin(a)))
 	p.cloak = cl
-	p.cloak_len = 0.85
-	p.cloak_o = chest + Vector3(0, -0.22, 0)
-	p.web_sag = 0.45
-	# blows its belly bladder up round its folded legs into the pot
-	_sac(p, 0, Vector3(0, 0.28, -0.02), Vector3(0.27, 0.29, 0.27))
+	p.cloak_len = 0.95
+	p.cloak_o = chest + Vector3(0, -0.1, 0)
+	p.rib_curl = 0.2
+	p.web_sag = 0.5
+	# blows its belly bladder up round its folded legs into the pot: taut,
+	# flat-topped and straight-sided like the real clay pot
+	_sac(p, 0, Vector3(0, 0.28, -0.02), Vector3(0.26, 0.28, 0.26))
+	p.sac_box = 0.45
 	# hand webs spread: two broad leaves low in the foliage
 	p.hand_web = [1.0, 1.0]
 	p.spread = [1.3, 1.3]
 	# and raises every spine on its back as a frond
 	p.quills = 1.0
 	p.quill_up = 0.85
-	p.quill_fan = 0.85
+	p.quill_fan = 1.0
 	p.quill_len = 0.4
 	return p
 
@@ -592,10 +597,20 @@ static func armchair() -> Dictionary:
 	_sac(p, 1, Vector3(0, 0.74, -0.3), Vector3(0.39, 0.29, 0.1))
 	_sac(p, 3, Vector3(-0.39, 0.5, 0.02), Vector3(0.085, 0.13, 0.35))
 	_sac(p, 4, Vector3(0.39, 0.5, 0.02), Vector3(0.085, 0.13, 0.35))
-	# ...then pulls the skin of its cloak over the lot as the dust sheet
+	# the throat sac blown up flat across the top of the back: with the
+	# hands propped up at its ends they are the wings of a wing chair
+	_sac(p, 2, Vector3(0, 0.96, -0.3), Vector3(0.36, 0.1, 0.085))
+	for s in 2:
+		var sx := -1.0 if s == 0 else 1.0
+		var sh: Vector3 = chest + Vector3(sx * 0.24, -0.05, 0)
+		p.arms[s] = arm(sh, Vector3(sx * 0.39, 0.8, -0.16), Vector3(sx, 0.2, -0.2), Vector3(0, 1, 0.2))
+	# ...then pulls the skin of its cloak over the lot as the dust sheet,
+	# big enough to spill out over the floor round it like the real one's
 	p.sac_box = 1.0
 	p.sheet = 1.0
-	p.sheet_box = [Vector3(-0.48, 0, -0.42), Vector3(0.48, 0, 0.42)]
+	p.sheet_box = [Vector3(-0.66, 0, -0.56), Vector3(0.66, 0, 0.68)]
+	p.sheet_drop = 3.0
+	p.sheet_ragged = 1.0
 	return p
 
 

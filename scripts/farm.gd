@@ -155,6 +155,14 @@ func slab(x0: float, z0: float, x1: float, z1: float, ytop: float, mat: String, 
 ## faces +z); axis "z" runs along Z at x = c (neg faces -x, pos faces +x).
 ## openings: [centre, width, bottom, top] measured from y0; bottom > 0 makes
 ## a window (still solid to walk into).
+## A thin skin (lino, painted ceiling) over x0..x1, z0..z1 at height y, with
+## a rectangular hole [hx0, hz0, hx1, hz1] left open (stairwells).
+func _sheet_cut(x0: float, z0: float, x1: float, z1: float, y: float, mat: String, h: Array) -> void:
+	for r in [[x0, z0, h[0], z1], [h[2], z0, x1, z1], [h[0], z0, h[2], h[1]], [h[0], h[3], h[2], z1]]:
+		if r[2] - r[0] > 0.01 and r[3] - r[1] > 0.01:
+			Props.box(root, Vector3(r[2] - r[0], 0.02, r[3] - r[1]), Vector3((r[0] + r[2]) * 0.5, y, (r[1] + r[3]) * 0.5), m(mat))
+
+
 func wall(axis: String, c: float, a0: float, a1: float, y0: float, h: float, neg, pos, openings := []) -> void:
 	var ops := openings.duplicate()
 	ops.sort_custom(func(p, q): return p[0] < q[0])
@@ -417,7 +425,8 @@ func _house() -> void:
 	room("living", 1.2, -5.0, 6.0, 0.0, 0.0)
 	room("study", 1.2, -9.0, 6.0, -5.0, 0.0)
 	room("bath", 1.2, -12.0, 6.0, -9.0, 0.0)
-	Props.box(root, Vector3(2.4, 0.02, 12.0), Vector3(0, 0.011, -6.0), m("floor_tile"))
+	# hall runner, cut round the cellar stairwell
+	_sheet_cut(-1.2, -12.0, 1.2, 0.0, 0.011, "floor_tile", [-1.1, -7.8, -0.1, -4.6])
 	# kitchen lino, cut round the trapdoor
 	var hk: Array = HATCH_KITCHEN
 	for r in [[-6.0, -12.0, hk[0], -6.0], [hk[2], -12.0, -1.2, -6.0], [hk[0], -12.0, hk[2], hk[1]], [hk[0], hk[3], hk[2], -6.0]]:
@@ -591,7 +600,7 @@ func _cellar() -> void:
 	var y := CELLAR
 	slab(-6.0, -12.0, 6.0, 0.0, y, "concrete")
 	# its ceiling is the underside of the ground floor; paint it
-	Props.box(root, Vector3(7.2, 0.02, 12.0), Vector3(2.4, -0.21, -6.0), m("ceiling"))
+	_sheet_cut(-1.2, -12.0, 6.0, 0.0, -0.21, "ceiling", [-1.1, -7.8, -0.1, -4.6])
 	wall("x", 0.0, -6.0, 6.0, y, H, "concrete", null, [])
 	# the north wall: a door through to the foot of the back stair,
 	# bolted on this side
@@ -1280,22 +1289,10 @@ func _outdoor() -> void:
 ## crossbar, sacking head, straw hat, straw hands. The creature's version
 ## is the same size and shape (Poses.scarecrow).
 func _scarecrow(pos: Vector3, yaw: float) -> void:
-	var n := Node3D.new()
+	var n := Props.build("scarecrow")
 	root.add_child(n)
 	n.position = pos
 	n.rotation.y = yaw
-	Props.box(n, Vector3(0.09, 2.0, 0.09), Vector3(0, 1.0, -0.02), m("wood"))
-	for sx in [-1.0, 1.0]:
-		Props.box(n, Vector3(0.09, 1.1, 0.1), Vector3(sx * 0.055, 0.62, 0.02), m("coat"))
-	Props.box(n, Vector3(0.42, 0.72, 0.24), Vector3(0, 1.55, 0), m("coat"))
-	Props.box(n, Vector3(0.5, 0.5, 0.04), Vector3(0, 1.1, -0.13), m("coat"), Vector3(0.15, 0, 0))
-	Props.box(n, Vector3(2.2, 0.13, 0.13), Vector3(0, 1.88, 0), m("coat"))
-	for sx in [-1.0, 1.0]:
-		Props.box(n, Vector3(0.08, 0.22, 0.08), Vector3(sx * 1.12, 1.74, 0), m("hay"))
-	Props.sphere(n, 0.13, Vector3(0.03, 2.02, 0.12), m("burlap"))
-	Props.cyl(n, 0.3, 0.3, 0.03, Vector3(0.03, 2.13, 0.1), m("wicker"), 12)
-	Props.cyl(n, 0.13, 0.15, 0.14, Vector3(0.03, 2.21, 0.1), m("wicker"), 10)
-	Props.collider(n, Vector3(0.3, 2.2, 0.3), Vector3(0, 1.1, 0))
 
 
 ## A heap under a tarpaulin: a low block with two humps.

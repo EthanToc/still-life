@@ -522,13 +522,14 @@ func _poses() -> void:
 ## Each disguise beside the real thing: front, side, and the same pose in
 ## bare flesh so you can see what the body is doing.
 func _match() -> void:
-	for k in ["lamp", "plant", "coat_rack", "armchair"]:
+	for k in ["lamp", "plant", "coat_rack", "armchair", "scarecrow"]:
 		for p in props:
 			p.queue_free()
 		props.clear()
 		_prop(k, Vector3(-0.6, 0, -2.2))
 		body.apply(Poses.get_pose(k))
 		_place(Vector3(0.6, 0, -2.2), 0.0)
+		body.set_disguise(k)  # it throws the real thing's shadow, as in the game
 		for sk in ["skin", "flesh"]:
 			_skin(k if sk == "skin" else "flesh")
 			_drain(0.0 if sk == "skin" else 1.0)

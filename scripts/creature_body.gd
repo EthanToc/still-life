@@ -346,22 +346,34 @@ static func _ball_m(r: Vector3) -> SphereMesh:
 func _make_proxy(kind: String) -> Node3D:
 	var n := Node3D.new()
 	n.name = "ShadowProxy"
+	var model := "lamp" if kind == "lamp_lit" else kind
+	if model in PROXY_SCALE:
+		# the real thing's own mesh: its shadow is exactly the real one's
+		n.add_child(Props.model_shadow(model))
+	else:
+		_shadow_shapes(n, kind)
+	if n.get_child_count() == 0:
+		# wall light, lure, hiding: nothing it pretends to be throws much
+		n.free()
+		return null
+	# inside its own skin, so the stand-in never shades the surface you
+	# actually see: a real mesh is pulled in narrower than it is tall (its
+	# shadow on a wall keeps its height and outline), the plain shapes all
+	# round (low, soft things most of all)
+	n.scale = PROXY_SCALE.get(model, Vector3.ONE * 0.8)
+	return n
+
+
+const PROXY_SCALE := {"lamp": Vector3(0.7, 0.94, 0.7), "plant": Vector3(0.75, 0.92, 0.75),
+	"coat_rack": Vector3(0.6, 0.94, 0.6), "scarecrow": Vector3(0.85, 0.94, 0.6)}
+
+
+## Plain stand-in shapes for the disguises with no modelled mesh, and for
+## the armchair: pulled in toward its middle, the real one's backrest would
+## come forward through the seat and shade it, and a covered chair throws a
+## low blob anyway.
+static func _shadow_shapes(n: Node3D, kind: String) -> void:
 	match kind:
-		"lamp", "lamp_lit":
-			_shadow_mesh(n, _cyl_m(0.05, 0.06, 1.62), Vector3(0, 0.83, 0))
-			_shadow_mesh(n, _cyl_m(0.2, 0.2, 0.04), Vector3(0, 0.03, 0))
-			# an open shade: the light only spills out of the top and bottom
-			_shadow_mesh(n, _cyl_m(0.2, 0.36, 0.36, false), Vector3(0, 1.9, 0.03))
-		"plant":
-			_shadow_mesh(n, _cyl_m(0.27, 0.2, 0.55), Vector3(0, 0.28, 0))
-			for i in 7:
-				var a := TAU * i / 7.0
-				_shadow_mesh(n, _box_m(Vector3(0.14, 0.7, 0.02)), Vector3(cos(a) * 0.22, 1.0, sin(a) * 0.22),
-					Vector3(sin(a) * 0.5, -a, -cos(a) * 0.5))
-		"coat_rack":
-			_shadow_mesh(n, _cyl_m(0.03, 0.04, 1.8), Vector3(0, 0.9, 0))
-			_shadow_mesh(n, _ball_m(Vector3(0.2, 0.42, 0.2)), Vector3(0.06, 1.35, 0.05))
-			_shadow_mesh(n, _ball_m(Vector3(0.16, 0.34, 0.16)), Vector3(-0.1, 1.4, -0.05))
 		"armchair":
 			_shadow_mesh(n, _box_m(Vector3(0.82, 0.44, 0.76)), Vector3(0, 0.22, 0.02))
 			_shadow_mesh(n, _box_m(Vector3(0.82, 0.62, 0.2)), Vector3(0, 0.72, -0.31))
@@ -373,22 +385,9 @@ func _make_proxy(kind: String) -> Node3D:
 			_shadow_mesh(n, _ball_m(Vector3(0.3, 0.38, 0.3)), Vector3(0, 0.36, 0))
 		"covered_table":
 			_shadow_mesh(n, _box_m(Vector3(0.7, 0.04, 0.55)), Vector3(0, 0.68, 0))
-		"scarecrow":
-			_shadow_mesh(n, _cyl_m(0.06, 0.06, 1.2), Vector3(0, 0.6, 0))
-			_shadow_mesh(n, _box_m(Vector3(0.4, 0.7, 0.22)), Vector3(0, 1.55, 0))
-			_shadow_mesh(n, _box_m(Vector3(2.3, 0.12, 0.12)), Vector3(0, 1.9, 0))
-			_shadow_mesh(n, _cyl_m(0.3, 0.3, 0.05), Vector3(0, 2.1, 0.1))
 		"tarp":
 			_shadow_mesh(n, _ball_m(Vector3(0.7, 0.3, 0.4)), Vector3(-0.08, 0.2, 0))
 			_shadow_mesh(n, _cyl_m(0.38, 0.42, 0.66), Vector3(0, 0.34, 0))
-		_:
-			# wall light, lure, hiding: nothing it pretends to be throws much
-			n.free()
-			return null
-	# a bit inside its own skin, so the stand-in never shades the surface
-	# you actually see (low, soft things most of all)
-	n.scale = Vector3.ONE * (0.92 if kind in ["lamp", "lamp_lit", "plant", "coat_rack", "scarecrow"] else 0.8)
-	return n
 
 
 func eye_points() -> Array:

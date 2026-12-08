@@ -58,6 +58,10 @@ const MATS := {
 	"tablecloth": [Color(0.74, 0.7, 0.62), Color(0.6, 0.3, 0.28), 2],
 	"car": [Color(0.3, 0.34, 0.4), Color(0.25, 0.28, 0.33), 0],
 	"paper": [Color(0.82, 0.78, 0.66), Color(0.74, 0.7, 0.58), 0],
+	# you: bare hands, an old canvas work jacket, the flashlight's lens
+	"hand_skin": [Color(0.62, 0.47, 0.39), Color(0.55, 0.4, 0.33), 0],
+	"jacket": [Color(0.36, 0.3, 0.21), Color(0.3, 0.25, 0.17), 5],
+	"lens": [Color(0.95, 0.92, 0.8), Color(0.88, 0.85, 0.72), 0],
 	"wall_casey": [Color(0.4, 0.44, 0.36), Color(0.35, 0.39, 0.32), 2],
 	"wall_attic": [Color(0.4, 0.32, 0.22), Color(0.33, 0.26, 0.17), 1],
 	"soil": [Color(0.22, 0.16, 0.11), Color(0.17, 0.12, 0.08), 0],
@@ -197,49 +201,52 @@ const EYES := {
 }
 
 
+## Props with a modelled mesh in art/props/<type>.glb: [collider size, centre].
+const MODELS := {
+	"lamp": [Vector3(0.45, 2.0, 0.45), Vector3(0, 1.0, 0)],
+	"plant": [Vector3(0.8, 1.6, 0.8), Vector3(0, 0.8, 0)],
+	"armchair": [Vector3(0.95, 1.0, 0.82), Vector3(0, 0.5, 0)],
+	"coat_rack": [Vector3(0.5, 1.85, 0.4), Vector3(0, 0.92, 0)],
+	"scarecrow": [Vector3(0.3, 2.2, 0.3), Vector3(0, 1.1, 0)],
+}
+static var _scenes := {}
+
+
+## The modelled mesh, each surface given the game's own material of the
+## same name (Props.MATS), so it shades like everything else.
+static func _model(n: Node3D, type: String, ctx) -> void:
+	if not _scenes.has(type):
+		_scenes[type] = load("res://art/props/%s.glb" % type)
+	var inst: Node3D = (_scenes[type] as PackedScene).instantiate()
+	for mi in inst.find_children("*", "MeshInstance3D", true, false):
+		var mesh: Mesh = (mi as MeshInstance3D).mesh
+		for i in mesh.get_surface_count():
+			(mi as MeshInstance3D).set_surface_override_material(i, _m(mesh.surface_get_material(i).resource_name, ctx))
+	n.add_child(inst)
+
+
+## The modelled mesh as a shadow only: what a disguise throws on the walls
+## instead of its own body's spikes (CreatureBody.set_disguise).
+static func model_shadow(type: String) -> Node3D:
+	if not _scenes.has(type):
+		_scenes[type] = load("res://art/props/%s.glb" % type)
+	var inst: Node3D = (_scenes[type] as PackedScene).instantiate()
+	for mi in inst.find_children("*", "MeshInstance3D", true, false):
+		(mi as MeshInstance3D).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY
+	return inst
+
+
 static func build(type: String, ctx = null, layer := LAYER_WORLD) -> Node3D:
 	var n := Node3D.new()
 	n.name = type
 	n.set_meta("prop", type)  # the name gets a number when there are two
+	if type in MODELS:
+		# modelled in Blender (tools/blender/build_props.py), to the same size
+		# and outline as the shapes it replaced, which the disguises copy
+		_model(n, type, ctx)
+		collider(n, MODELS[type][0], MODELS[type][1], layer)
+		return n
 	match type:
-		"lamp":
-			# a tall floor lamp: splayed feet, a thick turned column, a deep shade
-			for i in 3:
-				var a := TAU * i / 3.0
-				blade(n, Vector3(0, 0.12, 0), Vector3(cos(a), -0.35, sin(a)), 0.3, 0.05, _m("brass", ctx))
-			cyl(n, 0.06, 0.08, 1.6, Vector3(0, 0.85, 0), _m("brass", ctx), 8)
-			sphere(n, 0.08, Vector3(0, 0.95, 0), _m("brass", ctx))
-			cyl(n, 0.2, 0.38, 0.36, Vector3(0, 1.82, 0), _m("shade", ctx), 12)
-			collider(n, Vector3(0.45, 2.0, 0.45), Vector3(0, 1.0, 0), layer)
-		"plant":
-			# a big floor plant: a tall pot, a few woody stems and a fan of
-			# long leaves. A whole body could squat in the pot and fan out.
-			cyl(n, 0.27, 0.2, 0.55, Vector3(0, 0.275, 0), _m("pot", ctx), 12)
-			for st in [[-0.06, 0.04, -0.15], [0.07, -0.03, 0.12], [0.0, 0.06, 0.02]]:
-				blade(n, Vector3(st[0], 0.5, st[1]), Vector3(st[2], 1, st[1]), 0.55, 0.03, _m("pot", ctx))
-			for i in 7:
-				var a := TAU * i / 7.0 + 0.2
-				var d := Vector3(cos(a) * 0.55, 1.0, sin(a) * 0.55)
-				blade(n, Vector3(0, 1.02, 0) + d.normalized() * 0.05, d, 0.72, 0.16, _m("leaf", ctx))
-			for i in 5:
-				var a := TAU * i / 5.0 + 0.9
-				blade(n, Vector3(0, 1.0, 0), Vector3(cos(a) * 0.3, 1.0, sin(a) * 0.3), 0.45, 0.1, _m("leaf", ctx))
-			collider(n, Vector3(0.8, 1.6, 0.8), Vector3(0, 0.8, 0), layer)
-		"armchair":
-			# Mrs Penner keeps her armchairs under dust sheets
-			var f := _m("dust_sheet", ctx)
-			box(n, Vector3(0.8, 0.42, 0.75), Vector3(0, 0.21, 0.02), f)
-			box(n, Vector3(0.8, 0.62, 0.18), Vector3(0, 0.72, -0.31), f)
-			box(n, Vector3(0.15, 0.24, 0.72), Vector3(-0.4, 0.54, 0.02), f)
-			box(n, Vector3(0.15, 0.24, 0.72), Vector3(0.4, 0.54, 0.02), f)
-			collider(n, Vector3(0.95, 1.0, 0.82), Vector3(0, 0.5, 0), layer)
-		"coat_rack":
-			cyl(n, 0.2, 0.22, 0.05, Vector3(0, 0.025, 0), _m("wood", ctx))
-			cyl(n, 0.03, 0.03, 1.75, Vector3(0, 0.9, 0), _m("wood", ctx), 6)
-			sphere(n, 0.05, Vector3(0, 1.8, 0), _m("wood", ctx))
-			capsule(n, 0.16, 0.85, Vector3(-0.1, 1.28, 0.04), _m("coat", ctx))
-			capsule(n, 0.14, 0.7, Vector3(0.12, 1.35, -0.02), _m("coat2", ctx))
-			collider(n, Vector3(0.5, 1.85, 0.4), Vector3(0, 0.92, 0), layer)
 		"boxes":
 			box(n, Vector3(0.55, 0.4, 0.42), Vector3(0, 0.2, 0), _m("card", ctx))
 			box(n, Vector3(0.42, 0.32, 0.36), Vector3(0.03, 0.56, 0.01), _m("card", ctx), Vector3(0, 0.25, 0))
