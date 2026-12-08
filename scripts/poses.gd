@@ -481,9 +481,13 @@ static func lure() -> Dictionary:
 	return p
 
 
-## Big floor plant: squats right down with its knees to its chest (the pot),
-## raises its long arms up and out as stems with the fingers spread as twigs,
-## and spreads the cloak up round them as the leaves. Head tucked in the middle.
+## Big floor plant, a stout palm in a round-bellied pot: squats right down,
+## its belly bladder blown up round its hips as the pot, its knees drawn
+## straight up beside its chest as two cut cane stumps, its long arms up and
+## back as two thin canes with the fingers spread as fans of leaves, and the
+## cloak spread up round them as the star of broad leaves. Head tucked in the
+## middle. The real plant (tools/blender/build_props.py) is made to this.
+## Its tell: the real pot stands in a saucer.
 static func plant() -> Dictionary:
 	var pelvis := Vector3(0, 0.22, -0.05)
 	var spine := _chain(pelvis, [Vector3(0, 1, 0.05), Vector3(0, 1, 0), Vector3(0, 1, -0.05)], SPINE)
@@ -497,8 +501,9 @@ static func plant() -> Dictionary:
 	var legs := []
 	var arms := []
 	for s in [-1.0, 1.0]:
-		# feet planted straight down inside the pot: nothing pokes out under it
-		legs.append(leg(pelvis + Vector3(s * 0.11, -0.03, 0), Vector3(s * 0.1, 0.04, 0.08), Vector3(s * 0.15, 1, 0.35), Vector3(-s * 0.2, -1, 0.1)))
+		# knees drawn straight up the chest inside the urn's neck, feet tucked
+		# up off the floor inside the belly: nothing pokes out of the pot
+		legs.append(leg(pelvis + Vector3(s * 0.11, -0.03, 0), Vector3(s * 0.13, 0.2, 0.11), Vector3(s * 0.2, 1, 0), Vector3(-s * 0.5, 0.3, -0.4)))
 	var targets := [Vector3(-0.14, 0.48, 0.05), Vector3(0.13, 0.5, -0.04)]
 	for i in 2:
 		var s := -1.0 if i == 0 else 1.0
@@ -525,17 +530,12 @@ static func plant() -> Dictionary:
 	# hand webs spread: two broad leaves low in the foliage
 	p.hand_web = [1.0, 1.0]
 	p.spread = [1.3, 1.3]
-	# and raises every spine on its back as a frond
-	p.quills = 1.0
-	p.quill_up = 0.85
-	p.quill_fan = 1.0
-	p.quill_len = 0.4
 	return p
 
 
 ## Coat rack with an old coat thrown over it: stands as the lamp does (the
 ## pole), its head bowed on top as the knob and the frill opened flat round
-## it, short, as the crown of pegs. The cloak's ribs hang down round its
+## it as the brim of a hat hung on the rack. The cloak's ribs hang down round its
 ## shoulders and chest with the skin between: the coat, draped over the top.
 ## Its arms hang just outside it with the forearm bladders blown up long
 ## round them: the sleeves. The real rack (tools/blender/build_props.py) is
@@ -1113,7 +1113,7 @@ static func report() -> void:
 ## Collision footprint per disguise: [size, centre].
 const FOOTPRINT := {
 	"lamp": [Vector3(0.45, 2.0, 0.45), Vector3(0, 1.0, 0)],
-	"plant": [Vector3(0.8, 1.6, 0.8), Vector3(0, 0.8, 0)],
+	"plant": [Vector3(0.8, 1.95, 0.8), Vector3(0, 0.975, 0)],
 	"coat_rack": [Vector3(0.62, 2.2, 0.5), Vector3(0, 1.1, 0)],
 	"armchair": [Vector3(0.95, 1.0, 0.85), Vector3(0, 0.5, -0.05)],
 	"laundry": [Vector3(0.9, 0.5, 0.8), Vector3(0, 0.25, 0)],

@@ -445,45 +445,78 @@ def coat_rack():
 
 
 def plant():
-    """Big floor plant (props.gd "plant"): a 0.55 m pot, woody stems, a fan
-    of long arching leaves to about 1.6 m."""
+    """Big floor plant (props.gd "plant"): a stout palm in a round-bellied
+    pot, drawn around the creature folded into it (Poses.plant, measured
+    from tools/dump_creature.gd --disguises), 1.95 m to the top tufts:
+      belly bladder blown up round the folded legs -> the round-bellied pot
+      chest squatting on it                         -> the stout scaly trunk
+      knees drawn up beside the chest               -> two cut cane stumps
+      cloak ribs with the skin between, raised      -> six broad leaves in a star,
+                                                       six short ones between
+      arms raised up and back, hands spread         -> two thin canes, each with
+                                                       a fan of narrow leaves
+    Its one tell from the front: the real pot stands in a saucer."""
     rnd = random.Random(4)
     parts = []
-    pot = [(0.0, 0.0), (0.19, 0.0), (0.2, 0.02), (0.235, 0.3), (0.26, 0.47), (0.285, 0.48), (0.29, 0.55),
-           (0.265, 0.56), (0.255, 0.5), (0.0, 0.5)]
-    parts.append(lathe(pot, 24, None, "pot", "pot"))
-    parts.append(lathe([(0.0, 0.5), (0.255, 0.5), (0.25, 0.515), (0.0, 0.515)], 20,
-                       lambda a, z, r: r * (1 + 0.02 * math.sin(a * 5)), "soil", "soil"))
-    tops = []
-    for st in ((-0.06, 0.04, 0.95, 0.15), (0.07, -0.03, 1.05, -0.1), (0.0, 0.05, 1.12, 0.05)):
-        base = Vector((st[0], st[1], 0.5))
-        top = Vector((st[0] * 2.2 + st[3], st[1] * 1.5, st[2]))
-        pts = curve_pts([base, base.lerp(top, 0.5) + Vector((0.02, 0, 0)), top], 5)
-        parts.append(tube(pts, [0.02 - 0.008 * k / len(pts) for k in range(len(pts))], 6, "stem", "pot"))
-        tops.append(top)
-    # leaves: long blades that rise and arch over, drooping at the tips
-    for i in range(16):
-        a = TAU * i / 16 + rnd.uniform(-0.15, 0.15)
-        top = tops[i % 3]
-        d = Vector((math.cos(a), math.sin(a), 0))
-        L = rnd.uniform(0.55, 0.8)
-        rise = rnd.uniform(0.25, 0.55)
-        ctrl = [top, top + d * L * 0.3 + Vector((0, 0, rise * 0.8)), top + d * L * 0.65 + Vector((0, 0, rise)),
-                top + d * L + Vector((0, 0, rise * 0.45))]
+    parts.append(lathe([(0.0, 0.0), (0.27, 0.0), (0.285, 0.012), (0.285, 0.026), (0.26, 0.022), (0.0, 0.022)], 28,
+                       None, "saucer", "pot"))
+    pot = [(0.0, 0.01), (0.19, 0.01), (0.245, 0.05), (0.268, 0.15), (0.272, 0.3), (0.262, 0.42), (0.23, 0.5),
+           (0.19, 0.545), (0.18, 0.56), (0.19, 0.575), (0.175, 0.58), (0.16, 0.55), (0.0, 0.55)]
+    o = lathe(pot, 28, None, "pot", "pot")
+    o.location = (0, 0.02, 0)
+    parts.append(o)
+    parts.append(lathe([(0.0, 0.55), (0.165, 0.55), (0.16, 0.56), (0.0, 0.56)], 20, None, "soil", "soil"))
+    # the trunk: as wide as the squatting chest, rough with old leaf scars
+    trunk = lathe([(0.07, 0.54), (0.1, 0.57), (0.13, 0.61), (0.155, 0.67), (0.155, 0.76), (0.14, 0.84), (0.1, 0.9),
+                   (0.05, 0.94), (0.0, 0.95)], 16,
+                  lambda a, z, r: r * (1.0 + 0.06 * math.sin(z * 90 + 3 * math.sin(a * 5))), "trunk", "pot")
+    trunk.location = (0, 0.05, 0)
+    parts.append(trunk)
+    # two cut cane stumps where its knees come up beside the chest
+    for s in (-1, 1):
+        pts = curve_pts([(s * 0.15, -0.03, 0.54), (s * 0.2, -0.05, 0.68), (s * 0.24, -0.05, 0.8)], 4)
+        parts.append(tube(pts, 0.05, 10, "cane", "pot", wobble=lambda a, k: 1.0 + 0.05 * math.sin(k * 2.7)))
+        cap = lathe([(0.0, 0.0), (0.04, 0.0), (0.045, 0.01), (0.0, 0.012)], 10, None, "cut", "soil")
+        cap.location = (s * 0.24, -0.05, 0.8)
+        parts.append(cap)
+    # six broad leaves along the fake's ribs, six short ones in the sag between
+    base = Vector((0, 0.05, 0.84))
+    for i in range(12):
+        a = TAU * i / 12 + 0.3
+        big = i % 2 == 0
+        d = Vector((math.cos(a), -math.sin(a), 0.85 if big else 0.45)).normalized()
+        L = 0.95 if big else 0.62
+        tip = base + d * L
+        ctrl = [base, base + d * L * 0.35 + Vector((0, 0, 0.05)), base + d * L * 0.7 + Vector((0, 0, 0.03)), tip]
         pts = curve_pts(ctrl, 4)
         n = len(pts)
-        w = [0.07 * math.sin(math.pi * min(0.15 + k / (n - 1), 0.98)) + 0.004 for k in range(n)]
-        parts.append(blade(pts, w, Vector((0, 0, 1)), "leaf", "leaf", fold=0.3))
-    # a few young leaves standing up in the middle
-    for i in range(5):
-        a = TAU * i / 5 + 0.9
+        wmax = 0.17 if big else 0.11
+        w = [wmax * math.sin(math.pi * min(0.12 + 0.88 * k / (n - 1), 0.97)) ** 0.8 + 0.004 for k in range(n)]
+        parts.append(blade(pts, w, Vector((0, 0, 1)), "leaf", "leaf", fold=0.15))
+    # a few furled leaves in the middle, where the fake's head is tucked
+    for i in range(4):
+        a = TAU * i / 4 + 0.5
         d = Vector((math.cos(a), math.sin(a), 0))
-        top = tops[2]
-        pts = curve_pts([top, top + d * 0.08 + Vector((0, 0, 0.25)), top + d * 0.2 + Vector((0, 0, 0.42))], 4)
-        n = len(pts)
-        parts.append(blade(pts, [0.04 * math.sin(math.pi * min(0.15 + k / (n - 1), 0.98)) + 0.003 for k in range(n)],
-                           Vector((0, 0, 1)), "leaf", "leaf", fold=0.4))
-    return join(parts, "plant")
+        pts = curve_pts([base, base + d * 0.04 + Vector((0, 0, 0.12)), base + d * 0.08 + Vector((0, 0, 0.22))], 3)
+        parts.append(blade(pts, [0.03, 0.025, 0.015, 0.008, 0.004, 0.002, 0.002][:len(pts)], Vector((0, 0, 1)),
+                           "leaf", "leaf", fold=0.6))
+    # two thin canes up and back along its arms, a fan of narrow leaves on each
+    for arm in ([(-0.18, 0.06, 0.86), (-0.29, 0.5, 1.23), (-0.14, 0.0, 1.42)],
+                [(0.18, 0.06, 0.86), (0.3, 0.55, 1.16), (0.13, 0.09, 1.44)]):
+        pts = curve_pts(arm, 5)
+        parts.append(tube(pts, [0.035 - 0.012 * k / len(pts) for k in range(len(pts))], 8, "cane", "pot"))
+        top = Vector(arm[-1])
+        side = 1 if top.x > 0 else -1
+        for j in range(7):
+            f = (j - 3) / 3.0
+            d = Vector((f * 0.45 + side * 0.15, rnd.uniform(-0.15, 0.15), 1.0)).normalized()
+            L = rnd.uniform(0.45, 0.55) * (1.0 - 0.25 * abs(f))
+            pts = curve_pts([top, top + d * L * 0.5, top + d * L + Vector((f * 0.05, 0, -0.03))], 3)
+            n = len(pts)
+            parts.append(blade(pts, [0.035 * math.sin(math.pi * min(0.15 + 0.85 * k / (n - 1), 0.97)) + 0.003
+                                     for k in range(n)], Vector((0, -1, 0)), "leaf", "leaf", fold=0.3))
+    o = join(parts, "plant")
+    return o
 
 
 def scarecrow():
