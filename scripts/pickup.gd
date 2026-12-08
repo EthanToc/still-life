@@ -36,6 +36,8 @@ static func make(parent: Node, label_: String, size: Vector3, mat: Material, on_
 	cs.position = Vector3(0, cs_size.y * 0.5, 0)
 	b.add_child(cs)
 	p.tag(b)
+	# a key item catches your torch
+	Glint.attach(p, Vector3(0, cs_size.y + 0.015, 0))
 	return p
 
 

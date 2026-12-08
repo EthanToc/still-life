@@ -63,6 +63,7 @@ func _build() -> void:
 	_body.add_child(cs)
 	add_child(_body)
 	tag(_body)
+	_body.set_meta("notice", "One brick sits proud of the others.")
 	_grind = HandSfx.loop(self, "slide_loop", 2.5)
 
 

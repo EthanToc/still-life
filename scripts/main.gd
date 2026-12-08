@@ -670,6 +670,7 @@ var hands: Hands
 
 func _hands_setup(world: Node3D) -> void:
 	hands = Hands.new(player)
+	Glint.player = player
 	add_child(hands)
 	hands.noise = make_sound
 	hands.hint = func(text: String): hud.say(text, 4.0)

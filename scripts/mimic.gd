@@ -138,6 +138,9 @@ func height() -> float:
 	return 0.75 if moving() else Props.HEIGHT.get(kind, 1.0)
 
 
+var _bait: Glint = null
+
+
 func _set_kind(k: String) -> void:
 	if k == kind and body != null:
 		return
@@ -152,6 +155,13 @@ func _set_kind(k: String) -> void:
 		collider.queue_free()
 	# the same body, refolded and reskinned
 	creature.set_skin(Poses.skin(kind))
+	# as a coat on a rack it holds something shiny in a "pocket": bait. A coat
+	# that wasn't there before, glinting, should make you think twice.
+	if _bait != null:
+		_bait.queue_free()
+		_bait = null
+	if kind == "coat_rack":
+		_bait = Glint.attach(self, Vector3(0.14, 1.15, 0.16))
 	motion.snap(Poses.get_pose(kind))
 	mats = creature.mats
 	var fp: Array = Poses.FOOTPRINT[kind]

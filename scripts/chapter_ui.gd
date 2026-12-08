@@ -182,6 +182,13 @@ func say(text: String, secs := 3.5) -> void:
 
 func set_prompt(text: String) -> void:
 	prompt.text = (GameSettings.key_text("interact") + "  " + text) if text != "" else ""
+	prompt.modulate = Color(0.9, 0.86, 0.74)
+
+
+## Something worth a closer look, out of reach: no key, fainter.
+func set_notice(text: String) -> void:
+	prompt.text = text
+	prompt.modulate = Color(0.75, 0.72, 0.64, 0.8)
 
 
 func read(title: String, text: String) -> void:

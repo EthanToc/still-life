@@ -18,6 +18,7 @@ var _fly_t := -1.0
 var _path: Array = []
 var _idle_t := 4.0
 var _head: Node3D
+var _glint: Glint
 
 
 static func make(parent: Node3D, beam_top: Vector3, floor_y_: float) -> Jackdaw:
@@ -43,6 +44,7 @@ func _build() -> void:
 	# the glint on the rim: a little brass key
 	key_mesh = Props.box(nest, Vector3(0.06, 0.012, 0.022), Vector3(0.14, 0.15, 0.06), Props.mat("brass"))
 	key_mesh.rotation.y = 0.7
+	_glint = Glint.attach(nest, key_mesh.position + Vector3(0, 0.02, 0))
 	# something to hit (thrown things only: it's out of the walker's way)
 	var b := StaticBody3D.new()
 	b.collision_layer = Grabbable.LAYER_GRAB
@@ -55,6 +57,7 @@ func _build() -> void:
 	b.add_child(cs)
 	nest.add_child(b)
 	b.set_meta("hit", self)
+	b.set_meta("notice", self)
 	# the bird: grey nape, black body, a pale eye
 	bird = Node3D.new()
 	add_child(bird)
@@ -77,6 +80,11 @@ func _build() -> void:
 		Props.box(w, Vector3(0.2, 0.012, 0.16), Vector3(s * 0.1, 0, 0.02), black)
 		w.rotation.z = s * 0.15
 		_wings.append([w, s])
+
+
+## Looking up at it from the floor.
+func notice() -> String:
+	return "" if gone else "A jackdaw's nest, up on the beam. Something in it glints."
 
 
 ## A thrown thing hit the nest.
@@ -107,6 +115,7 @@ func startle() -> void:
 func _drop_key() -> void:
 	var from := key_mesh.global_position
 	key_mesh.visible = false
+	_glint.on = false
 	var spin := Node3D.new()
 	get_parent().add_child(spin)
 	spin.global_position = from
@@ -140,6 +149,7 @@ func set_gone(key_taken: bool) -> void:
 	nest.rotation.x = 1.2
 	nest.position.z = 0.12
 	key_mesh.visible = false
+	_glint.on = false
 	if not key_taken:
 		var from := key_mesh.global_position
 		_lay_key(Vector3(from.x + 0.25, floor_y + 0.01, from.z + 0.35))

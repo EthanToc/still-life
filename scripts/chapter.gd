@@ -114,6 +114,8 @@ func _ready() -> void:
 	add_child(hands)
 	hands.noise = func(pos: Vector3, reach: float, kind: String): player.made_sound.emit(pos, reach, kind)
 	hands.hint = func(text: String): ui.say(text, 5.0)
+	Grabbable.tell = func(text: String): ui.say(text, 3.5)
+	Glint.player = player
 	FarmHands.build(self, world, info, "--open" in args)
 	add_child(load("res://scripts/looks.gd").new())
 	ui = ChapterUI.new()
@@ -385,6 +387,8 @@ func _find_focus() -> void:
 			best = dot
 			focus = it
 	ui.set_prompt(focus.prompt if focus != null else "")
+	if focus == null and hands.notice != "":
+		ui.set_notice(hands.notice)
 	if player.enabled and Input.mouse_mode == Input.MOUSE_MODE_VISIBLE:
 		ui.set_prompt("Click to look around")
 

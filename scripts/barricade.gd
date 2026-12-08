@@ -25,6 +25,12 @@ var speed := SPEED
 var loud := 1.0              # how far the scrape carries (x)
 ## Prompt words: [toward b, toward a] ("across the door", "clear")
 var words := ["across the door", "clear"]
+## Seen from further off, while it's across (b): "The feed bin's on a trapdoor."
+var notice_text := ""
+
+
+func notice() -> String:
+	return notice_text if t > 0.45 else ""
 
 
 static func make(parent: Node3D, clear_at: Vector3, block_at: Vector3, yaw: float, door_: PhysDoor, label_ := "the dresser", prop_: Node3D = null) -> Barricade:
