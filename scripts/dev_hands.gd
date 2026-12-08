@@ -235,6 +235,8 @@ func _puzzles(which: String) -> void:
 		get_viewport().get_texture().get_image().save_png("/tmp/puz_brick.png")
 		await _take_near("a folded note")
 		print("casey note: ", c.has("casey_brick"))
+		await _frames(75)
+		c.ui.close_paper()
 		p.enabled = true
 	if all or which == "puz_win":
 		# the hammer through the mudroom's west window, and climb out
@@ -247,9 +249,10 @@ func _puzzles(which: String) -> void:
 			rq.exclude = [p.get_rid()]
 			var hit := p.get_world_3d().direct_space_state.intersect_ray(rq)
 			print("ray hits ", hit.get("position"), " ", hit.get("collider"), " grab=", hit.get("collider").has_meta("grab") if hit.has("collider") else "-", " cam ", p.camera.global_position)
+			await _frames(25)
 			print("window focus: ", h.prompt_text(), " ", h.press())
 			h.release()
-			await _frames(20)
+			await _frames(50)
 			await RenderingServer.frame_post_draw
 			get_viewport().get_texture().get_image().save_png("/tmp/puz_win_%d.png" % int(spot[0].x))
 			h._physics_process(0.0)
@@ -266,7 +269,7 @@ func _puzzles(which: String) -> void:
 		tin.grab(Vector3.ZERO, p.camera)
 		await _frames(5)
 		tin.throw(p.camera)
-		await _frames(40)
+		await _frames(60)
 		var broken := []
 		for g in Grabbable.all:
 			if g is SmashWindow:
