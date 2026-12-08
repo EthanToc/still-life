@@ -102,6 +102,9 @@ func _act() -> void:
 func hit_by(_thing: Node, speed: float) -> void:
 	if not broken and speed > 3.5:
 		_break(true)
+		# thrown from across the room: look at what you did
+		if Glint.player != null and is_instance_valid(Glint.player):
+			Glint.player.nudge_to(_centre, 0.8)
 
 
 func _break(fresh: bool) -> void:

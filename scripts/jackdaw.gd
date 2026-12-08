@@ -121,6 +121,9 @@ func _drop_key() -> void:
 	spin.global_position = from
 	Props.box(spin, Vector3(0.06, 0.012, 0.022), Vector3.ZERO, Props.mat("brass"))
 	var land := Vector3(from.x + 0.25, floor_y + 0.01, from.z + 0.35)
+	# your eyes follow it down to where it lands
+	if Glint.player != null and is_instance_valid(Glint.player):
+		Glint.player.nudge_to(land, 1.0)
 	var tw := create_tween()
 	tw.tween_property(spin, "global_position", land, 0.75).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
 	tw.parallel().tween_property(spin, "rotation", Vector3(7.0, 4.0, 2.0), 0.75)
