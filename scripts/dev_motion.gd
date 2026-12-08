@@ -529,6 +529,7 @@ func _match() -> void:
 		_prop(k, Vector3(-0.6, 0, -2.2))
 		body.apply(Poses.get_pose(k))
 		_place(Vector3(0.6, 0, -2.2), 0.0)
+		body.set_disguise(k)  # it throws the real thing's shadow, as in the game
 		for sk in ["skin", "flesh"]:
 			_skin(k if sk == "skin" else "flesh")
 			_drain(0.0 if sk == "skin" else 1.0)

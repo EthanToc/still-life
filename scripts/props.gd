@@ -225,6 +225,17 @@ static func _model(n: Node3D, type: String, ctx) -> void:
 	n.add_child(inst)
 
 
+## The modelled mesh as a shadow only: what a disguise throws on the walls
+## instead of its own body's spikes (CreatureBody.set_disguise).
+static func model_shadow(type: String) -> Node3D:
+	if not _scenes.has(type):
+		_scenes[type] = load("res://art/props/%s.glb" % type)
+	var inst: Node3D = (_scenes[type] as PackedScene).instantiate()
+	for mi in inst.find_children("*", "MeshInstance3D", true, false):
+		(mi as MeshInstance3D).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY
+	return inst
+
+
 static func build(type: String, ctx = null, layer := LAYER_WORLD) -> Node3D:
 	var n := Node3D.new()
 	n.name = type
