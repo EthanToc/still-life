@@ -264,6 +264,27 @@ func _glint() -> void:
 			get_viewport().get_texture().get_image().save_png("/tmp/glint_drawer.png")
 			print("glinting: ", lit, " at frame ", k)
 			break
+	# through the wall from the next room: nothing
+	var lit_wall := 0
+	for spot in [Vector3(-3.3, 0.05, -13.2), Vector3(-0.6, 0.05, -11.0)]:
+		await _at(spot, kd.global_position)
+		for k in 40:
+			await get_tree().physics_frame
+			for gl in Glint.all:
+				if gl._mat.albedo_color.a > 0.05 and gl.global_position.distance_to(kd.global_position) < 0.6:
+					lit_wall += 1
+	print("glint through the wall: ", lit_wall, " frames lit (want 0)")
+	# shut the drawer: nothing
+	kd.quick(p.camera)
+	await _frames(40)
+	await _at(Vector3(-3.4, 0.05, -10.5), kd.global_position)
+	var lit_shut := 0
+	for k in 40:
+		await get_tree().physics_frame
+		for gl in Glint.all:
+			if gl._mat.albedo_color.a > 0.05 and gl.global_position.distance_to(kd.global_position) < 0.6:
+				lit_shut += 1
+	print("drawer shut (x %.2f): glint lit frames " % kd.x, lit_shut, " (want 0)")
 	await _at(Vector3(-1.5, 0.05, -23.2), c.info.jackdaw.global_position + Vector3(0, 0.15, 0))
 	await _frames(10)
 	h._physics_process(0.0)
@@ -509,10 +530,11 @@ func _hide() -> void:
 ## Hand on the front door, then just walk: in, it swings open ahead of you;
 ## back, it follows you shut.
 func _holdwalk() -> void:
-	await _at(Vector3(0.15, 0.05, 1.2), Vector3(0.35, 1.0, 0.0))
+	# Ethan: anywhere on the leaf will do, even up by the hinge
+	await _at(Vector3(0.0, 0.05, 0.85), Vector3(-0.3, 1.75, 0.0))
 	await _frames(15)
 	h._physics_process(0.0)
-	print("holdwalk focus: ", h.prompt_text(), " ", h.press())
+	print("holdwalk focus (aiming high by the hinge): ", h.prompt_text(), " ", h.press())
 	var door: PhysDoor = h.held
 	await _walk(Vector3(0.15, 0, 0.2), 40)
 	print("walked in holding it: angle %.2f held=%s" % [door.angle, door.held])

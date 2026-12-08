@@ -233,7 +233,7 @@ func _physics_process(_delta: float) -> void:
 		elif not held.held:
 			held = null
 			_sticky = false
-		elif not (held is Carry) and not in_reach(held.hand_point(), 0.25):
+		elif not (held is Carry) and not in_reach(held.hand_point(), 0.5 if (held is PhysDoor and not held.small) else 0.25):
 			# walked off, or it pulled away from you (a carried thing is in
 			# your hand wherever you look, even straight up to throw)
 			release()
@@ -248,7 +248,9 @@ func _physics_process(_delta: float) -> void:
 	if not player.enabled or (player.hidden != "" and not player.walk_in):
 		return
 	_look_for()
-	if (focus != null or focus_mimic != null) and not in_reach(_focus_at):
+	# a door is one thing you can take anywhere you look at it, as long as
+	# some of it is within your arm (the hand goes to a part that is)
+	if (focus != null or focus_mimic != null) and not in_reach(_focus_at, 0.45 if (focus is PhysDoor and not focus.small) else 0.0):
 		focus = null
 		focus_mimic = null
 	if focus == null and focus_mimic == null:
