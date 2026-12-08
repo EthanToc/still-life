@@ -46,7 +46,7 @@ func _ready() -> void:
 		c.info.inter.append({"id": s[0], "pos": s[1], "r": 1.6, "prompt": s[2]})
 	_marks = _count_marks()
 	_lines = int(c.flags.get("journal_lines", 0))
-	if SaveGame.exists():
+	if SaveGame.exists() and not c.has_node("Opening"):   # not over the drive in
 		c.ui.say("F6 (or Esc, then \"Go back to your last save\"): carry on from your last save.", 6.0)
 
 

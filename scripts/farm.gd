@@ -42,6 +42,11 @@ const HATCH_DINING := [-5.55, -5.4, -4.85, -4.7]
 const HATCH_KITCHEN := [-4.95, -8.95, -4.25, -8.25]
 const VENT_Z := -1.5     # the vent in the west foundation wall
 const HOLE_Z := -10.0    # the gap in the stem wall, down into the cellar
+## The lane you drive in on: its centre line from the gate out into the
+## dark, between tall hedges. Only the opening drive goes all the way.
+const LANE := [Vector3(0, 0, 15.0), Vector3(0, 0, 27.0), Vector3(-2.0, 0, 38.0), Vector3(-6.5, 0, 50.0),
+	Vector3(-10.0, 0, 63.0), Vector3(-11.0, 0, 78.0), Vector3(-11.0, 0, 92.0)]
+const CAR_AT := Vector3(6.4, 0, 10.5)
 
 var root: Node3D
 var info := {
@@ -53,8 +58,8 @@ var info := {
 	"glow": [],           # Walt's marks, only seen with the torch off
 	"rooms": [],          # {id, rect, y0, y1, lit}
 	"windows": [],        # {axis, c, a, b, y0, y1}: glazed openings (looks.gd)
-	"start_pos": Vector3(3.6, 0.05, 12.4),
-	"start_yaw": 0.25,
+	"start_pos": Vector3(5.9, 0.05, 9.1),   # beside your car's door
+	"start_yaw": 0.1,
 	"gate_pos": Vector3(0, 1.5, 15.0),
 	"nav": {"points": {}, "links": []},  # creature waypoints; a link's 3rd entry names the shortcut that must be open
 	"spots": [],          # {pos, kinds, view, room}: where it can sit as a prop, flatten or hide
@@ -354,10 +359,7 @@ func _yard() -> void:
 	_hedge(Vector3(hx1, 0, hz0), Vector3(hx1, 0, hz1), hh)
 	_hedge(Vector3(hx0, 0, hz1), Vector3(-3.4, 0, hz1), hh)
 	_hedge(Vector3(3.4, 0, hz1), Vector3(hx1, 0, hz1), hh)
-	# the lane outside the gate: a short dead end in the dark
-	_hedge(Vector3(-3.4, 0, hz1), Vector3(-3.4, 0, hz1 + 11.0), hh)
-	_hedge(Vector3(3.4, 0, hz1), Vector3(3.4, 0, hz1 + 11.0), hh)
-	_hedge(Vector3(-3.4, 0, hz1 + 11.0), Vector3(3.4, 0, hz1 + 11.0), hh)
+	_lane(hh)
 	# the gate: two tall leaves on steel posts, open when you arrive
 	for s in [-1.0, 1.0]:
 		boxc(Vector3(0.3, 4.2, 0.3), Vector3(s * 3.2, 2.1, hz1), "steel")
@@ -379,19 +381,13 @@ func _yard() -> void:
 	info.keypad_led = led
 	inter("keypad", Vector3(4.2, 1.35, hz1 - 1.8), "Use the keypad")
 	inter("gate", Vector3(0, 1.4, hz1 - 1.0), "Look at the gate", 2.6)
-	# your car, parked in the yard
-	var car := Node3D.new()
-	root.add_child(car)
-	car.position = Vector3(6.0, 0, 9.8)
-	car.rotation.y = 0.15
-	Props.box(car, Vector3(1.8, 0.75, 4.4), Vector3(0, 0.65, 0), m("car"))
-	Props.box(car, Vector3(1.6, 0.6, 2.2), Vector3(0, 1.3, -0.2), m("car"))
-	Props.box(car, Vector3(1.5, 0.45, 0.04), Vector3(0, 1.32, 0.91), m("black"))
-	for wx in [-0.85, 0.85]:
-		for wz in [-1.4, 1.4]:
-			Props.cyl(car, 0.33, 0.33, 0.25, Vector3(wx, 0.33, wz), m("black")).rotation.z = PI * 0.5
-	Props.collider(car, Vector3(1.9, 1.6, 4.5), Vector3(0, 0.8, 0))
-	inter("car", Vector3(5.2, 1.0, 9.3), "Your car")
+	# your car, pulled in on the gravel beside the drive, nose to the east,
+	# the driver's door toward the house (the opening drive ends here)
+	var car: Dictionary = Car.build(root)
+	car.node.position = CAR_AT
+	car.node.rotation.y = PI * 0.5
+	info.car = car
+	inter("car", Vector3(6.4, 1.0, 9.5), "Your car")
 	# a yard lamp on a pole by the drive
 	boxc(Vector3(0.12, 4.0, 0.12), Vector3(2.4, 2.0, 7.0), "wood_dark")
 	Props.box(root, Vector3(0.4, 0.15, 0.3), Vector3(2.4, 4.0, 6.85), m("metal"))
@@ -412,6 +408,68 @@ func _hedge(a: Vector3, b: Vector3, h: float) -> void:
 	for i in n:
 		var p := a.lerp(b, (i + 0.5) / n)
 		Props.sphere(root, 1.0 + fmod(i * 0.37, 0.5), p + Vector3(0, h - 0.2 + fmod(i * 0.61, 0.4), 0), m("hedge"))
+
+
+## The lane: gravel between two tall hedges that wind away from the gate,
+## telephone poles carrying the line in, a mailbox by the gate, a few trees
+## standing up over the hedges. A dead end out past the last bend.
+func _lane(hh: float) -> void:
+	slab(-40, 50, 25, 100, 0.0, "grass")
+	var pts: Array = LANE
+	for i in pts.size() - 1:
+		var a: Vector3 = pts[i]
+		var b: Vector3 = pts[i + 1]
+		var d := (b - a).normalized()
+		var side := Vector3(-d.z, 0, d.x)
+		var ext := 0.0 if i == 0 else 1.2
+		for sgn in [-1.0, 1.0]:
+			_seg(a + side * sgn * 3.4 - d * ext, b + side * sgn * 3.4 + d * 1.2, hh, "hedge", 1.6)
+		# the gravel, and the grass strip down its middle
+		var mid := (a + b) * 0.5
+		var yaw := atan2(d.x, d.z)
+		Props.box(root, Vector3(3.2, 0.02, a.distance_to(b) + 1.0), mid + Vector3(0, 0.012, 0), m("gravel"), Vector3(0, yaw, 0))
+		Props.box(root, Vector3(0.5, 0.025, a.distance_to(b) + 1.0), mid + Vector3(0, 0.014, 0), m("grass"), Vector3(0, yaw, 0))
+	var last: Vector3 = pts[pts.size() - 1]
+	_seg(last + Vector3(-3.6, 0, 0), last + Vector3(3.6, 0, 0), hh, "hedge", 1.6)
+	# the line in: poles along the east side of the lane, the wire sagging between
+	var poles := [Vector3(4.6, 0, 22.0), Vector3(3.2, 0, 34.0), Vector3(-1.0, 0, 46.0), Vector3(-5.2, 0, 58.0), Vector3(-7.4, 0, 71.0), Vector3(-8.0, 0, 85.0)]
+	for i in poles.size():
+		var p: Vector3 = poles[i]
+		Props.cyl(root, 0.11, 0.14, 7.0, p + Vector3(0, 3.5, 0), m("wood_dark"), 6)
+		Props.box(root, Vector3(1.2, 0.1, 0.1), p + Vector3(0, 6.6, 0), m("wood_dark"))
+		if i > 0:
+			var q: Vector3 = poles[i - 1]
+			for off in [-0.5, 0.5]:
+				var a2 := q + Vector3(off, 6.65, 0)
+				var b2 := p + Vector3(off, 6.65, 0)
+				var mid2 := (a2 + b2) * 0.5 - Vector3(0, 0.35, 0)
+				Props.blade(root, a2, (mid2 - a2).normalized(), a2.distance_to(mid2), 0.02, m("black"))
+				Props.blade(root, mid2, (b2 - mid2).normalized(), mid2.distance_to(b2), 0.02, m("black"))
+	# a mailbox on a post, just outside the gate
+	Props.box(root, Vector3(0.1, 1.1, 0.1), Vector3(4.6, 0.55, 16.4), m("wood_dark"))
+	Props.box(root, Vector3(0.24, 0.24, 0.48), Vector3(4.6, 1.2, 16.4), m("metal"))
+	# trees standing up over the hedges
+	for t in [Vector3(-8.0, 0, 30.0), Vector3(6.0, 0, 41.0), Vector3(-13.0, 0, 44.0), Vector3(1.0, 0, 57.0),
+			Vector3(-17.0, 0, 60.0), Vector3(-4.0, 0, 74.0), Vector3(-17.0, 0, 82.0), Vector3(9.0, 0, 26.0)]:
+		Props.cyl(root, 0.22, 0.32, 6.0, t + Vector3(0, 3.0, 0), m("wood_dark"), 6)
+		Props.sphere(root, 2.6, t + Vector3(0.4, 6.6, 0.2), m("hedge"))
+		Props.sphere(root, 2.0, t + Vector3(-1.2, 5.6, -0.6), m("hedge"))
+
+
+## A straight run of hedge (or wall) from a to b at any angle, solid.
+func _seg(a: Vector3, b: Vector3, h: float, mat: String, th: float) -> void:
+	var d := b - a
+	var n := Node3D.new()
+	root.add_child(n)
+	n.position = (a + b) * 0.5
+	n.rotation.y = atan2(d.x, d.z)
+	var len := d.length()
+	Props.box(n, Vector3(th, h, len), Vector3(0, h * 0.5, 0), m(mat))
+	Props.collider(n, Vector3(th, h, len), Vector3(0, h * 0.5, 0))
+	var k := int(len / 2.2)
+	for i in k:
+		var p := Vector3(0, h - 0.2 + fmod(i * 0.61, 0.4), -len * 0.5 + (i + 0.5) * len / k)
+		Props.sphere(n, 1.0 + fmod(i * 0.37, 0.5), p, m(mat))
 
 
 # ------------------------------------------------------------ farmhouse: ground floor

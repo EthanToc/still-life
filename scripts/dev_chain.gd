@@ -19,7 +19,7 @@ func _ready() -> void:
 			out = a.substr(6)
 	if "--introfilm" in OS.get_cmdline_user_args():
 		DirAccess.make_dir_recursive_absolute(out)
-		for i in 15 * 16:
+		for i in 15 * 32:
 			await _snap()
 		get_tree().quit()
 		return

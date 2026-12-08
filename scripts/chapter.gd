@@ -160,6 +160,7 @@ func _ready() -> void:
 		# the drive up the lane (scripts/ch1_opening.gd); dev runs skip it
 		if args.is_empty() or "--intro" in args:
 			var op = load("res://scripts/ch1_opening.gd").new()
+			op.name = "Opening"
 			add_child(op)
 			op.setup(self)
 			if "--introfilm" in args:

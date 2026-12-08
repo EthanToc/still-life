@@ -1,82 +1,77 @@
 extends Node
 ## Chapter 1's opening (Ethan, 2026-12-08): the title over black, then you
-## drive up the lane at dusk, in through the open gate, and pull up in the
-## yard, in first person from the driver's seat. The engine dies, and you
-## are standing beside the car. About 12 seconds, through the same film as
-## everything else. E, Space, Escape or a click skips it.
+## drive the last stretch of the lane at dusk from the driver's seat, between
+## tall hedges, under the telephone line, round the bends to the farm gate.
+## You slow through the gate, swing in onto the gravel and stop beside the
+## drive. The engine dies, the lights go off, you look round at the house,
+## open the door and climb out, and the game is yours, standing by the car.
+## No cut away from your eyes. E, Space, Escape or a click skips it.
+## The car is Car (scripts/car.gd) until the modelled one replaces it.
 ## Played on a new game only. Dev: `-- --intro` forces it, `--introfilm
 ## --out=DIR` saves its frames.
 
 signal finished
 
-const DRIVE_SECS := 9.0
-## The car's path: up the lane, through the gate, round onto the gravel.
-## It ends nosed in beside the drive, facing the house.
-const PATH := [Vector3(0.0, 0, 25.0), Vector3(0.0, 0, 19.5), Vector3(0.3, 0, 15.0),
-	Vector3(2.4, 0, 12.9), Vector3(5.3, 0, 11.9), Vector3(6.0, 0, 9.8)]
+const CRUISE := 6.0      # m/s down the lane
+const GATE_SPEED := 2.4  # through the gate and onto the gravel
+const BRAKE := 1.6       # m/s^2
 
 var c: Node
-var car: Node3D
+var car: Dictionary
 var cam: Camera3D
 var curve := Curve3D.new()
 var _t := -1.0
+var _s := 0.0            # distance along the path
+var _v := 0.0
+var _stop_t := -1.0      # seconds since the car stopped
+var _gate_s := 0.0       # where the gate is along the path
+var _look := Vector3.ZERO
 var _done := false
+var _creaked := false
 var _engine: AudioStreamPlayer3D
-var _extra: Array = []        # dashboard, lamps: taken away after
-var _hidden: Array = []       # the car's black windscreen panel (you're looking through it)
-var _car_xf: Transform3D
 
 
 func setup(chapter: Node) -> void:
 	c = chapter
-	for n in c.world.get_children():
-		if n is Node3D and (n as Node3D).position.distance_to(Vector3(6.0, 0, 9.8)) < 0.05:
-			car = n
-	if car == null:
-		_finish()
+	if not c.info.has("car"):
+		_finish(true)
 		return
-	_car_xf = car.transform
-	for i in PATH.size():
-		var p: Vector3 = PATH[i]
-		var a: Vector3 = PATH[maxi(i - 1, 0)]
-		var b: Vector3 = PATH[mini(i + 1, PATH.size() - 1)]
-		var tan := (b - a) * 0.25
+	car = c.info.car
+	var pts: Array = []
+	var lane: Array = Farm.LANE
+	for i in range(lane.size() - 2, 0, -1):
+		pts.append(lane[i])
+	pts.append_array([Vector3(0, 0, 15.5), Vector3(0.3, 0, 13.0), Vector3(1.8, 0, 11.1),
+		Vector3(3.9, 0, 10.5), Farm.CAR_AT])
+	for i in pts.size():
+		var p: Vector3 = pts[i]
+		var a: Vector3 = pts[maxi(i - 1, 0)]
+		var b: Vector3 = pts[mini(i + 1, pts.size() - 1)]
+		var tan := (b - a) * 0.22
 		curve.add_point(p, -tan, tan)
-	# inside: the dashboard and wheel, the headlights
-	var dark: Material = Props.mat("black")
-	# just the top of the dashboard along the bottom of the view
-	_extra.append(Props.box(car, Vector3(1.6, 0.05, 0.45), Vector3(0, 0.98, 0.78), dark))
-	for x in [-0.6, 0.6]:
-		var l := SpotLight3D.new()
-		l.light_color = Color(1.0, 0.92, 0.75)
-		l.light_energy = 2.4
-		l.spot_range = 20.0
-		l.spot_angle = 28.0
-		l.spot_attenuation = 0.8
-		car.add_child(l)
-		l.position = Vector3(x, 0.72, 2.25)
-		l.rotation = Vector3(-0.06, PI, 0)
-		_extra.append(l)
-	for k in car.get_children():
-		if k is MeshInstance3D and (k as MeshInstance3D).position.distance_to(Vector3(0, 1.32, 0.91)) < 0.05:
-			k.visible = false
-			_hidden.append(k)
+	_gate_s = curve.get_closest_offset(Vector3(0, 0, 15.0))
+	for s in car.shell:
+		s.visible = false
+	for l in car.lamps:
+		l.visible = true
 	cam = Camera3D.new()
-	cam.fov = 62.0
-	car.add_child(cam)
-	cam.position = Vector3(-0.38, 1.3, 0.15)
-	cam.rotation = Vector3(-0.05, PI, 0)
+	cam.fov = 64.0
+	c.add_child(cam)
 	cam.current = true
 	_engine = AudioStreamPlayer3D.new()
 	_engine.stream = Sfx._wav(_rumble(), true)
 	_engine.unit_size = 6.0
-	_engine.volume_db = -6.0
-	car.add_child(_engine)
+	_engine.volume_db = -4.0
+	car.node.add_child(_engine)
 	_engine.position = Vector3(0, 0.6, 1.6)
 	_engine.play()
 	c.player.enabled = false
 	c.player.visible = false
+	_s = 0.0
+	_v = CRUISE
 	_place(0.0)
+	_look = car.eye.global_position + _fwd() * 10.0
+	_aim(1.0, 0.0)
 	c.ui.title_card("Penner farm", "Harlow County, December. Dusk.\nCasey's last postcard came from here.", 3.0)
 	_t = 0.0
 
@@ -85,28 +80,89 @@ func _process(delta: float) -> void:
 	if _t < 0.0 or _done:
 		return
 	_t += delta
-	var drive := clampf((_t - 1.2) / DRIVE_SECS, 0.0, 1.0)
-	# rolling in, easing off to a stop
-	var u := 1.0 - pow(1.0 - drive, 2.2)
-	_place(u)
-	_engine.pitch_scale = 0.75 + 0.4 * (1.0 - drive)
-	# the car rocks a little on the gravel
-	cam.position.y = 1.3 + sin(_t * 9.0) * 0.006 * (1.0 - drive) + sin(_t * 2.3) * 0.004
-	if drive >= 1.0 and _t > 1.2 + DRIVE_SECS + 0.6:
-		_engine.stop()
-		c._play(c.snd.click, -8.0)
-		_finish()
-
-
-func _place(u: float) -> void:
 	var len := curve.get_baked_length()
-	var off := len * u
-	var p := curve.sample_baked(off)
-	var q := curve.sample_baked(minf(off + 0.6, len))
+	if _stop_t < 0.0:
+		# cruise, ease off for the gate, crawl in, brake to a stop
+		var want := CRUISE
+		var to_gate := _gate_s - _s
+		if to_gate < 22.0:
+			want = lerpf(GATE_SPEED, CRUISE, clampf(to_gate / 22.0, 0.0, 1.0))
+		var left := len - _s
+		want = minf(want, sqrt(2.0 * BRAKE * maxf(left - 0.1, 0.0)) + 0.05)
+		_v = move_toward(_v, want, delta * (2.5 if want < _v else 1.2))
+		var yaw0: float = car.node.rotation.y
+		_s = minf(_s + _v * delta, len)
+		_place(_s)
+		var turn := angle_difference(yaw0, car.node.rotation.y) / maxf(delta, 0.001)
+		car.wheel.rotation.z = lerp_angle(car.wheel.rotation.z, clampf(turn * 1.6, -2.4, 2.4), minf(delta * 4.0, 1.0))
+		for w in car.wheels:
+			w.rotation.x += _v * delta / 0.33
+		_engine.pitch_scale = 0.7 + 0.08 * _v
+		_aim(delta, _v)
+		if left < 0.05 or (_v < 0.02 and left < 0.6):
+			_stop_t = 0.0
+			_engine.stop()
+			c._play(c.snd.click, -8.0)
+		return
+	_stop_t += delta
+	_step_out()
+
+
+func _fwd() -> Vector3:
+	return car.node.global_transform.basis.z.normalized()
+
+
+## Where the driver looks: down the road a little ahead of the car, into
+## the bends, with the small sway of the suspension.
+func _aim(delta: float, v: float) -> void:
+	var len := curve.get_baked_length()
+	var ahead := curve.sample_baked(minf(_s + 9.0, len)) + Vector3(0, 1.15, 0)
+	if _s + 9.0 > len:
+		ahead = ahead.lerp(car.eye.global_position + _fwd() * 9.0 - Vector3(0, 0.3, 0), clampf((_s + 9.0 - len) / 6.0, 0.0, 1.0))
+	_look = _look.lerp(ahead, minf(delta * 2.5, 1.0))
+	var eye: Vector3 = car.eye.global_position + Vector3(0, sin(_t * 8.5) * 0.006 * minf(v, 3.0) / 3.0 + sin(_t * 1.9) * 0.004, 0)
+	cam.global_position = eye
+	cam.look_at(_look)
+
+
+func _place(s: float) -> void:
+	var len := curve.get_baked_length()
+	var p := curve.sample_baked(s)
+	var q := curve.sample_baked(minf(s + 0.8, len))
 	if q.distance_to(p) < 0.05:
-		q = p + (p - curve.sample_baked(maxf(off - 0.6, 0.0)))
-	car.position = p
-	car.rotation.y = atan2(q.x - p.x, q.z - p.z)
+		q = p + (p - curve.sample_baked(maxf(s - 0.8, 0.0)))
+	car.node.global_position = p
+	car.node.rotation.y = atan2(q.x - p.x, q.z - p.z)
+
+
+## Parked: lights off, a look round at the house, the door, out.
+func _step_out() -> void:
+	var t := _stop_t
+	if t > 0.6 and car.lamps[0].visible:
+		for l in car.lamps:
+			l.visible = false
+	var side: Vector3 = car.node.global_transform.basis.x.normalized()   # the driver's side
+	var eye: Vector3 = car.eye.global_position
+	var house := eye + side * 6.0 + Vector3(0, 0.7, 0)
+	if t < 2.3:
+		# turn to look out of the side window, at the house; the door opens
+		var u := smoothstep(0.6, 1.6, t)
+		cam.global_position = eye
+		cam.look_at(_look.lerp(house, u))
+		var d := smoothstep(1.6, 2.2, t)
+		car.door.rotation.y = -1.15 * d
+		if d > 0.0 and not _creaked:
+			_creaked = true
+			c._play(c.snd.creak, -6.0, car.door.global_position)
+	elif t < 3.9:
+		# swing your legs out and stand up beside the car
+		var u := smoothstep(2.3, 3.8, t)
+		var stand: Vector3 = c.info.start_pos + Vector3(0, 1.55, 0)
+		cam.global_position = eye.lerp(stand, u) + Vector3(0, -sin(u * PI) * 0.18, 0)
+		var ahead: Vector3 = stand + Vector3(sin(c.info.start_yaw) * -6.0, -0.4, cos(c.info.start_yaw) * -6.0)
+		cam.look_at(house.lerp(ahead, u))
+	else:
+		_finish(false)
 
 
 func _unhandled_input(event: InputEvent) -> void:
@@ -119,37 +175,47 @@ func _unhandled_input(event: InputEvent) -> void:
 		skip = true
 	if skip:
 		get_viewport().set_input_as_handled()
-		_place(1.0)
+		_place(curve.get_baked_length())
 		_engine.stop()
-		_finish()
+		_finish(true)
 
 
-func _finish() -> void:
+func _finish(cut: bool) -> void:
 	if _done:
 		return
 	_done = true
-	var tw := create_tween()
-	tw.tween_property(c.ui.fade, "color:a", 1.0, 0.45)
-	tw.tween_callback(func():
-		for e in _extra:
-			e.queue_free()
-		for h in _hidden:
-			h.visible = true
+	var hand := func():
+		if car.has("shell"):
+			for s in car.shell:
+				s.visible = true
+			for l in car.lamps:
+				l.visible = false
 		if cam:
 			cam.queue_free()
 		c.player.visible = true
 		c.player.camera.current = true
 		c.player.reset(c.info.start_pos, c.info.start_yaw)
-		c.player.enabled = true)
-	tw.tween_interval(0.3)
-	tw.tween_property(c.ui.fade, "color:a", 0.0, 0.8)
+		c.player.enabled = true
+		# you push the door shut behind you
+		if car.has("door") and absf(car.door.rotation.y) > 0.1:
+			var tw2 := create_tween()
+			tw2.tween_interval(0.5)
+			tw2.tween_property(car.door, "rotation:y", 0.0, 0.35).set_ease(Tween.EASE_IN)
+			tw2.tween_callback(func(): c._play(c.snd.knock, -8.0, car.door.global_position))
+	var tw := create_tween()
+	if cut:
+		tw.tween_property(c.ui.fade, "color:a", 1.0, 0.35)
+		tw.tween_callback(hand)
+		tw.tween_property(c.ui.fade, "color:a", 0.0, 0.6)
+	else:
+		tw.tween_callback(hand)
+	tw.tween_interval(1.0)
 	tw.tween_callback(func():
 		c.ui.say("Casey's last postcard is in your pocket (Tab).", 4.0)
-		finished.emit()
-		queue_free())
+		finished.emit())
 
 
-## A tired old engine at idle: a low uneven chug.
+## A tired old engine: a low uneven chug.
 func _rumble() -> PackedFloat32Array:
 	var rate: int = Sfx.RATE
 	var n := rate * 2
