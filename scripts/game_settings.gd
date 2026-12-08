@@ -18,7 +18,7 @@ const KEYS := [
 	["move_right", "Step right"],
 	["sprint", "Run"],
 	["crouch", "Crouch / hold breath"],
-	["lean", "Lean (with left / right)"],
+	["lean", "Lean round a corner"],
 	["interact", "Use, open, take"],
 	["flashlight", "Torch on / off"],
 	["burst", "Torch burst"],

@@ -9,12 +9,17 @@ extends Control
 const RES := Vector2i(320, 180)
 
 var sub: SubViewport
+## Menus, papers and prompts: drawn at the window's own resolution (laid out
+## in the same 320x180 coordinates) so paper and handwriting stay sharp, then
+## laid over the game inside the film shader so they get the same grain.
+var ui_sub: SubViewport
 var screen: TextureRect
 var mat: ShaderMaterial
 var film := true
 var menus: Menus
 var game_path := "res://chapter1.tscn"
 var game: Node
+var title_scene: Node3D
 
 
 func _ready() -> void:
@@ -33,6 +38,16 @@ func _ready() -> void:
 	sub.audio_listener_enable_3d = true
 	sub.physics_object_picking = false
 	add_child(sub)
+	ui_sub = SubViewport.new()
+	ui_sub.size = RES
+	ui_sub.transparent_bg = true
+	ui_sub.size_2d_override = RES
+	ui_sub.size_2d_override_stretch = true
+	ui_sub.render_target_update_mode = SubViewport.UPDATE_ALWAYS
+	ui_sub.disable_3d = true
+	ui_sub.audio_listener_enable_2d = false
+	add_child(ui_sub)
+	get_tree().set_meta("ui_host", ui_sub)
 	screen = TextureRect.new()
 	screen.texture = sub.get_texture()
 	screen.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
@@ -42,6 +57,7 @@ func _ready() -> void:
 	mat = ShaderMaterial.new()
 	mat.shader = load("res://shaders/film.gdshader")
 	screen.material = mat
+	mat.set_shader_parameter("ui_tex", ui_sub.get_texture())
 	add_child(screen)
 	if "--nofilm" in OS.get_cmdline_user_args():
 		film = false
@@ -51,13 +67,13 @@ func _ready() -> void:
 	GameSettings.ensure_loaded()
 	set_gamma(GameSettings.brightness)
 	get_tree().node_added.connect(_route_sound, CONNECT_DEFERRED)
-	# the menus sit in the game picture, under the game in the tree so the
-	# game sees Esc first (to put down a paper) before it pauses
+	# the menus sit on the sharp layer; the game sees Esc before they do (to
+	# put down a paper) and only an Esc nobody used pauses (_input)
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	menus = Menus.new()
 	menus.set_gamma = set_gamma
 	menus.start_game.connect(_start)
-	sub.add_child(menus)
+	ui_sub.add_child(menus)
 	var args := OS.get_cmdline_user_args()
 	game_path = get_tree().get_meta("boot_scene", "res://chapter1.tscn")
 	for a in args:
@@ -79,7 +95,7 @@ func _ready() -> void:
 	if "--uitest" in args:
 		add_child(load("res://scripts/dev_ui.gd").new())
 	elif to_title:
-		menus.show_title()
+		_show_title()
 	else:
 		_start(get_tree().has_meta("load_save"))
 	for a in args:
@@ -91,8 +107,18 @@ func _ready() -> void:
 			get_tree().quit()
 
 
+## The title: the farm at dusk from your car, under the title menu.
+func _show_title() -> void:
+	title_scene = TitleScene.new()
+	sub.add_child(title_scene)
+	menus.show_title()
+
+
 ## Start (or continue) the game under the menus.
 func _start(from_save: bool) -> void:
+	if title_scene != null and is_instance_valid(title_scene):
+		title_scene.queue_free()
+		title_scene = null
 	if from_save and SaveGame.exists():
 		get_tree().set_meta("load_save", true)
 	elif get_tree().has_meta("load_save"):
@@ -123,10 +149,21 @@ func _layout() -> void:
 	mat.set_shader_parameter("out_px", screen.size)
 	mat.set_shader_parameter("strength", 1.0 if film else 0.0)
 	screen.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	ui_sub.size = Vector2i(sz.floor())
 
 
 func _input(event: InputEvent) -> void:
-	# hand everything to the game, with mouse positions in game pixels
+	get_viewport().set_input_as_handled()
+	# the sharp layer first (menus, papers): its own pixels
+	var ui_ev := event
+	if event is InputEventMouse:
+		ui_ev = event.duplicate()
+		ui_ev.position = event.position - screen.position
+		ui_ev.global_position = ui_ev.position
+	ui_sub.push_input(ui_ev, true)
+	if ui_sub.is_input_handled():
+		return
+	# then the game, with mouse positions in game pixels
 	var ev := event
 	if event is InputEventMouse:
 		ev = event.duplicate()
@@ -134,4 +171,7 @@ func _input(event: InputEvent) -> void:
 		ev.position = (event.position - screen.position) / s
 		ev.global_position = ev.position
 	sub.push_input(ev, true)
-	get_viewport().set_input_as_handled()
+	if sub.is_input_handled():
+		return
+	# an Esc nothing in the game wanted pauses
+	menus.unhandled(event)

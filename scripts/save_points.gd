@@ -45,6 +45,7 @@ func _ready() -> void:
 	for s in SPOTS:
 		c.info.inter.append({"id": s[0], "pos": s[1], "r": 1.6, "prompt": s[2]})
 	_marks = _count_marks()
+	_lines = int(c.flags.get("journal_lines", 0))
 	if SaveGame.exists():
 		c.ui.say("F6 (or Esc, then \"Go back to your last save\"): carry on from your last save.", 6.0)
 
@@ -79,6 +80,7 @@ func _process(delta: float) -> void:
 		if _t >= WRITE_SECS:
 			var line: String = LINES[mini(_lines, LINES.size() - 1)]
 			_lines += 1
+			c.flags["journal_lines"] = _lines   # the pause menu shows them
 			var ok: bool = c.save_game()
 			_stop(("\"" + line + "\"  (Saved)") if ok else "The pen won't write. (Couldn't save)")
 		return

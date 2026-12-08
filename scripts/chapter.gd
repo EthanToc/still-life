@@ -119,7 +119,15 @@ func _ready() -> void:
 	FarmHands.build(self, world, info, "--open" in args)
 	add_child(load("res://scripts/looks.gd").new())
 	ui = ChapterUI.new()
-	add_child(ui)
+	ui.chapter = self
+	# drawn on the sharp layer when there is one (screen.gd)
+	var host = get_tree().get_meta("ui_host", null)
+	if host != null and is_instance_valid(host):
+		ui.process_mode = Node.PROCESS_MODE_PAUSABLE
+		host.add_child(ui)
+		tree_exiting.connect(ui.queue_free)
+	else:
+		add_child(ui)
 	ambience = Ambience.new()
 	add_child(ambience)
 	ambience.setup(player, func() -> bool: return not _indoors(), _room_lit)
@@ -555,7 +563,7 @@ func has(id: String) -> bool:
 
 func _read(id: String) -> void:
 	var n: Array = NOTES[id] if NOTES.has(id) else Ch1Story.NOTES[id]
-	ui.read(n[0], n[1])
+	ui.read(n[0], n[1], id)
 	player.enabled = false
 	_play(snd.cloth, -10.0)
 
