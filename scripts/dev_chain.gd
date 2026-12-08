@@ -17,6 +17,12 @@ func _ready() -> void:
 	for a in OS.get_cmdline_user_args():
 		if a.begins_with("--out="):
 			out = a.substr(6)
+	if "--introfilm" in OS.get_cmdline_user_args():
+		DirAccess.make_dir_recursive_absolute(out)
+		for i in 15 * 16:
+			await _snap()
+		get_tree().quit()
+		return
 	await get_tree().create_timer(5.0).timeout
 	s = c.story
 	if "--ch1reveal" in OS.get_cmdline_user_args():
@@ -76,6 +82,9 @@ func _chain() -> void:
 	await _at(Vector3(0, 0.05, 2.0), Vector3(0, 1.0, -3.0))
 	await _wait(0.5)
 	ok(f.get("gate_closed", false), "the gate shuts as you reach the porch")
+	await _wait(1.3)
+	var to_gate: Vector3 = c.info.gate_pos - c.player.camera.global_position
+	ok(c.player.forward().dot(to_gate.normalized()) > 0.9, "your view is eased round to the closing gate")
 	print("  goal: ", s.goal())
 	await _use("chairs")
 	ok(c.ui.message.text.contains("Seven"), "seven chairs before the power cut")

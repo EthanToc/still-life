@@ -97,6 +97,8 @@ func _start(from_save: bool) -> void:
 		get_tree().set_meta("load_save", true)
 	elif get_tree().has_meta("load_save"):
 		get_tree().remove_meta("load_save")
+	# straight in (dev runs, loading a save): the title is built visible
+	menus.title.visible = false
 	game = load(game_path).instantiate()
 	game.process_mode = Node.PROCESS_MODE_PAUSABLE
 	sub.add_child(game)

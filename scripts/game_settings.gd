@@ -34,6 +34,7 @@ const SENS_BASE := 0.0022   # radians per mouse pixel at sensitivity 1.0
 
 static var sensitivity := 1.0     # 0.2 .. 3.0
 static var invert_y := false
+static var nudge := true          # big moments ease your view toward them
 static var fov := 72.0            # 60 .. 95
 static var brightness := 1.0      # gamma, 0.6 .. 1.8
 static var calibrated := false    # the brightness check has been done
@@ -54,6 +55,7 @@ static func ensure_loaded() -> void:
 	if cf.load(PATH) == OK:
 		sensitivity = clampf(float(cf.get_value("look", "sensitivity", sensitivity)), 0.2, 3.0)
 		invert_y = bool(cf.get_value("look", "invert_y", invert_y))
+		nudge = bool(cf.get_value("look", "nudge", nudge))
 		fov = clampf(float(cf.get_value("look", "fov", fov)), 60.0, 95.0)
 		brightness = clampf(float(cf.get_value("picture", "brightness", brightness)), 0.6, 1.8)
 		calibrated = bool(cf.get_value("picture", "calibrated", false))
@@ -70,6 +72,7 @@ static func save() -> void:
 	var cf := ConfigFile.new()
 	cf.set_value("look", "sensitivity", sensitivity)
 	cf.set_value("look", "invert_y", invert_y)
+	cf.set_value("look", "nudge", nudge)
 	cf.set_value("look", "fov", fov)
 	cf.set_value("picture", "brightness", brightness)
 	cf.set_value("picture", "calibrated", calibrated)

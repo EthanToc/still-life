@@ -37,6 +37,7 @@ var _seen_t := 0.0
 var _sfx_t := 0.0
 var _snd := {}
 var _banged := []
+var _nudged := false
 
 
 func setup(chapter: Node, at: Vector3) -> void:
@@ -118,6 +119,10 @@ func _process(delta: float) -> void:
 				if _sfx_t <= 0.0:
 					_sfx_t = randf_range(0.35, 0.7)
 					_play("cracks" if randf() < 0.6 else "creak", -8.0)
+				# half out: the house creaks behind you and your eyes go to it
+				if _u > 0.45 and not _nudged:
+					_nudged = true
+					c.player.nudge_to(body.global_position + Vector3(0, 1.3, 0), 1.0)
 				if _u >= 1.0:
 					# all the way out and you still haven't turned: it waits,
 					# facing your back, breathing

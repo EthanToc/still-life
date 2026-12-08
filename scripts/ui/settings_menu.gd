@@ -47,6 +47,8 @@ func _ready() -> void:
 		func(v): GameSettings.sensitivity = v, func(v): return "%.2f" % v)
 	_toggle("Invert mouse up / down", func(): return GameSettings.invert_y,
 		func(on): GameSettings.invert_y = on)
+	_toggle("Turn my view toward big moments", func(): return GameSettings.nudge,
+		func(on): GameSettings.nudge = on)
 	_slider("Field of view", 60.0, 95.0, 1.0, GameSettings.fov,
 		func(v): GameSettings.fov = v, func(v): return "%d" % int(v))
 	_head("Picture")

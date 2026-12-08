@@ -292,6 +292,8 @@ func _tick_phone(delta: float, p: Vector3) -> void:
 			_ringing = 0.0
 			if not f.get("rang", false):
 				f.rang = true
+				if _ground(p) and p.distance_to(_ring.global_position) < 11.0:
+					c.player.nudge_to(_ring.global_position)
 				c.ui.say("The telephone is ringing. The line was dead.", 4.0)
 		return
 	_ringing += delta
@@ -374,6 +376,7 @@ func use(id: String) -> bool:
 				c.player.made_sound.emit(Vector3(-0.8, 1.5, -1.2), 30.0, "bang")
 				c.ui.say("You wind it. It strikes, far too loud. Something drops inside the case: a key.", 5.0)
 				c._give("cellar_key", "Cellar key", "item", "A heavy key, newer than the house.")
+				c.player.nudge_to(Vector3(-0.75, 0.3, -1.2), 0.7)   # the key, dropping in the case
 				if reveal != null and not reveal.started():
 					reveal.start(0.6)
 			elif f.get("wound", false):
@@ -504,6 +507,7 @@ func _lower_ladder() -> void:
 func _ladder_down(slow := false) -> void:
 	if slow:
 		create_tween().tween_property(_ladder, "position:y", 0.0, 4.4).set_trans(Tween.TRANS_SINE)
+		c.player.nudge_to(Vector3(2.9, 2.2, -27.85), 1.0)
 	else:
 		_ladder.position.y = 0.0
 	_inter("loft_ladder", Vector3(2.9, 1.3, -27.85), "Climb the ladder", 1.7)
@@ -638,7 +642,7 @@ func _open_steel(quiet := false) -> void:
 		return
 	var tw := create_tween()
 	tw.tween_interval(1.5)
-	tw.tween_callback(func(): c._play(c.snd.knock, 4.0, _steel.global_position))
+	tw.tween_callback(func(): c._play(c.snd.knock, 4.0, _steel.global_position); c.player.nudge_to(_steel.global_position + Vector3(0, 0.2, 0)))
 	tw.tween_property(_steel, "position:x", _steel.position.x + 1.15, 2.5).set_trans(Tween.TRANS_SINE)
 
 

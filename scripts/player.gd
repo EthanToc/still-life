@@ -50,6 +50,13 @@ var _flare := 0.0
 var hidden := ""          # id of the hiding place you're in, or ""
 var walk_in := false      # hidden by shutting yourself in (a wardrobe): you still move
 var _hide_yaw := 0.0
+## A view nudge (nudge_to): your eyes eased toward something that just
+## happened, about a second, then the mouse is yours again. Any real mouse
+## movement cancels it at once.
+var _nudge_t := -1.0
+var _nudge_len := 1.0
+var _nudge_from := Vector2.ZERO
+var _nudge_to := Vector2.ZERO
 var _eye_h := 1.55
 var crouched := false
 var crouch_on := false    # C / Ctrl toggles crouch (holding it works too)
@@ -169,6 +176,8 @@ func _unhandled_input(event: InputEvent) -> void:
 		if hands != null and hands.steals_look():
 			hands.drag_mouse(rel)
 			return
+		if _nudge_t >= 0.0 and rel.length() > 2.0:
+			_nudge_t = -1.0   # you looked yourself: it's yours
 		var sens := GameSettings.look_speed()
 		yaw -= rel.x * sens
 		pitch = clampf(pitch - rel.y * sens * (-1.0 if GameSettings.invert_y else 1.0), -1.35, 1.35)
@@ -198,7 +207,40 @@ func _unhandled_input(event: InputEvent) -> void:
 			interact_requested.emit()
 
 
+## Ease the view toward `point` over `secs` (Ethan: nudge the player toward
+## what just happened: a key dropping, a sound outside). Small turns are
+## quicker; nothing happens while you're hiding, in a menu or holding a
+## door, or with the setting off. Returns true if it nudged.
+func nudge_to(point: Vector3, secs := 0.9) -> bool:
+	if not GameSettings.nudge or not enabled or hidden != "" or (hands != null and hands.steals_look()):
+		return false
+	var to := point - camera.global_position
+	if to.length() < 0.2:
+		return false
+	var want := Vector2(atan2(-to.x, -to.z), clampf(atan2(to.y, Vector2(to.x, to.z).length()), -1.2, 1.2))
+	var turn := absf(angle_difference(yaw, want.x)) + absf(want.y - pitch)
+	if turn < 0.12:
+		return false   # you're already looking at it
+	_nudge_from = Vector2(yaw, pitch)
+	_nudge_to = want
+	_nudge_len = secs * clampf(turn / 1.6, 0.45, 1.0)
+	_nudge_t = 0.0
+	return true
+
+
+func _tick_nudge(delta: float) -> void:
+	if _nudge_t < 0.0:
+		return
+	_nudge_t += delta
+	var u := smoothstep(0.0, 1.0, minf(_nudge_t / _nudge_len, 1.0))
+	yaw = _nudge_from.x + angle_difference(_nudge_from.x, _nudge_to.x) * u
+	pitch = lerpf(_nudge_from.y, _nudge_to.y, u)
+	if _nudge_t >= _nudge_len:
+		_nudge_t = -1.0
+
+
 func _physics_process(delta: float) -> void:
+	_tick_nudge(delta)
 	rotation.y = yaw
 	head.rotation.x = pitch
 	if walk_in:

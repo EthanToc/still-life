@@ -149,7 +149,15 @@ func _ready() -> void:
 	else:
 		SaveGame.taken.clear()
 		_give("postcard", "Postcard from Casey", "note")
-		ui.title_card("Penner farm", "Harlow County, December. Dusk.\nCasey's last postcard came from here.", 3.5)
+		# the drive up the lane (scripts/ch1_opening.gd); dev runs skip it
+		if args.is_empty() or "--intro" in args:
+			var op = load("res://scripts/ch1_opening.gd").new()
+			add_child(op)
+			op.setup(self)
+			if "--introfilm" in args:
+				add_child(load("res://scripts/dev_chain.gd").new())
+		else:
+			ui.title_card("Penner farm", "Harlow County, December. Dusk.\nCasey's last postcard came from here.", 3.5)
 	save_points = SavePoints.new()
 	add_child(save_points)
 	# once the power's gone, it comes onto the farm (scripts/farm_hunt.gd)
@@ -173,7 +181,7 @@ func _ready() -> void:
 		add_child(load("res://scripts/dev_hunt.gd").new())
 	if "--savetest" in args:
 		add_child(load("res://scripts/dev_save.gd").new())
-	if "--ch1chain" in args or "--ch1reveal" in args:
+	if "--ch1chain" in args or ("--ch1reveal" in args):
 		add_child(load("res://scripts/dev_chain.gd").new())
 	if "--ch1walk" in args:
 		add_child(load("res://scripts/dev_walk.gd").new())
@@ -1082,6 +1090,7 @@ func _close_gate() -> void:
 	_gate_audio.stream = snd.drone
 	_gate_audio.play()
 	ui.say("Behind you, a motor whines. The gate is closing.", 4.0)
+	player.nudge_to(info.gate_pos + Vector3(0, -0.3, 0), 1.1)
 
 
 func _tick_gate(delta: float) -> void:
