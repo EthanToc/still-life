@@ -19,6 +19,8 @@ const LABEL_W := 64.0
 
 var _main: Control          # the settings spread
 var _keys: Control          # the keys spread
+var _looks: Control         # looks to try (hiding the creature)
+var _looks_first: Control
 var _main_first: Control
 var _keys_first: Control
 var _note: Label
@@ -36,6 +38,8 @@ func _ready() -> void:
 	_build_main()
 	_build_keys()
 	_keys.visible = false
+	_build_looks()
+	_looks.visible = false
 
 
 func _build_main() -> void:
@@ -49,6 +53,7 @@ func _build_main() -> void:
 	_toggle(left, "Invert mouse", func(): return GameSettings.invert_y,
 		func(on): GameSettings.invert_y = on)
 	_action(left, "Keys", "change...", func(): _show_keys())
+	_action(left, "Looks to try", "change...", func(): _show_looks())
 	_head(left, "View")
 	_slider(left, "Field of view", 60.0, 95.0, 1.0, GameSettings.fov,
 		func(v): GameSettings.fov = v, func(v): return "%d" % int(v))
@@ -84,6 +89,32 @@ func _display_text() -> String:
 func refresh_display() -> void:
 	if _display != null:
 		_display.text = _display_text()
+
+
+## Looks to try (Ethan, 2026-12-10): ways to hide the creature. Each its own
+## switch so they can be compared; all off by default.
+func _build_looks() -> void:
+	_looks = _spread()
+	var pages := PaperArt.journal(_looks)
+	var left := _column(pages[0])
+	var right := _column(pages[1])
+	_head(left, "Looks to try")
+	_looks_first = _toggle(left, "PS1 look", func(): return GameSettings.ps1,
+		func(on): GameSettings.ps1 = on; GameSettings.apply())
+	_toggle(left, "Tight torch", func(): return GameSettings.tight_torch,
+		func(on): GameSettings.tight_torch = on; GameSettings.apply())
+	_toggle(left, "Edge dither", func(): return GameSettings.edge_dither,
+		func(on): GameSettings.edge_dither = on; GameSettings.apply())
+	_toggle(left, "Clutter", func(): return GameSettings.clutter,
+		func(on): GameSettings.clutter = on; GameSettings.apply())
+	_toggle(left, "Matching skin", func(): return GameSettings.skin_match,
+		func(on): GameSettings.skin_match = on; GameSettings.apply())
+	_toggle(left, "Heavy lens", func(): return GameSettings.lens,
+		func(on): GameSettings.lens = on; GameSettings.apply())
+	_head(right, "")
+	var back := UIKit.button(pages[1], "Back", func(): _show_main())
+	back.position = Vector2(96, 134)
+	back.add_theme_font_size_override("font_size", 13)
 
 
 func _build_keys() -> void:
@@ -136,7 +167,7 @@ func close() -> void:
 	if _waiting != "":
 		_cancel_wait()
 		return
-	if _keys.visible:
+	if _keys.visible or _looks.visible:
 		_show_main()
 		return
 	GameSettings.save()
@@ -147,8 +178,16 @@ func close() -> void:
 func _show_main() -> void:
 	_cancel_wait()
 	_keys.visible = false
+	_looks.visible = false
 	_main.visible = true
 	_main_first.grab_focus()
+
+
+func _show_looks() -> void:
+	_main.visible = false
+	_looks.visible = true
+	if _looks_first != null:
+		_looks_first.grab_focus()
 
 
 func _show_keys() -> void:
@@ -231,11 +270,12 @@ func _slider(col: VBoxContainer, text: String, lo: float, hi: float, step: float
 	return s
 
 
-func _toggle(col: VBoxContainer, text: String, get_on: Callable, set_on: Callable) -> void:
+func _toggle(col: VBoxContainer, text: String, get_on: Callable, set_on: Callable) -> Button:
 	var b: Button
 	b = _action(col, text, "yes" if get_on.call() else "no", func():
 		set_on.call(not get_on.call())
 		b.text = "yes" if get_on.call() else "no")
+	return b
 
 
 func _action(col: VBoxContainer, text: String, button_text: String, on_press: Callable,

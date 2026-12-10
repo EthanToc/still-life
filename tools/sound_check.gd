@@ -15,7 +15,7 @@ const PLAYER := ["step_wood", "step_grass", "step_dirt", "step_mud", "crawl", "g
 const PLAYER_ONE := ["breath_in_1", "breath_in_2", "breath_in_3", "breath_out_1", "breath_out_2", "breath_out_3", "heart_1"]
 const HANDS := ["latch", "slam", "bump", "thud", "clink", "shove"]
 const HAND_LOOPS := {"creak_loop": 1.6, "slide_loop": 1.2, "rummage_loop": 1.4, "scrape_loop": 2.0}
-const LIMB := ["joint", "pop", "skitter", "wood", "settle"]
+const LIMB := ["joint", "pop", "skitter", "wood", "settle", "tap"]
 const SHOTS := ["settle", "pipes", "tap", "dog", "owl", "tin", "thunder"]
 ## loops and the length the game's timing needs (s)
 const LOOPS := {"house/tick": 2.0, "house/knock": 3.0, "house/ambience": 16.0, "house/ring": 3.0, "house/radio": 4.0,

@@ -61,6 +61,8 @@ func _ready() -> void:
 	add_child(screen)
 	if "--nofilm" in OS.get_cmdline_user_args():
 		film = false
+	if "--freezefilm" in OS.get_cmdline_user_args():
+		mat.set_shader_parameter("frame_lock", 3.0)
 	get_tree().root.size_changed.connect(_layout)
 	_layout()
 	# settings first: keys, volumes, brightness (scripts/game_settings.gd)
@@ -131,6 +133,23 @@ func _start(from_save: bool) -> void:
 	game.process_mode = Node.PROCESS_MODE_PAUSABLE
 	sub.add_child(game)
 	menus.game = game
+
+
+const PS1_RES := Vector2i(256, 144)
+
+
+## Looks to try (GameSettings): the PS1 look draws the game smaller (nearest
+## upscale, 256x144, colour depth 32 levels per channel) and the heavy lens
+## raises grain, vignette and the soft edges. Everything else is in the shaders.
+func _process(_d: float) -> void:
+	var want := PS1_RES if GameSettings.ps1 else RES
+	if sub.size != want:
+		sub.size = want
+	mat.set_shader_parameter("color_levels", 32.0 if GameSettings.ps1 else 0.0)
+	mat.set_shader_parameter("grain", 0.16 if GameSettings.lens else 0.1)
+	mat.set_shader_parameter("vignette", 0.6 if GameSettings.lens else 0.42)
+	mat.set_shader_parameter("edge_blur", 1.6 if GameSettings.lens else 1.0)
+	mat.set_shader_parameter("lens_radius", 2.6 if GameSettings.lens else 1.0)
 
 
 func set_gamma(g: float) -> void:

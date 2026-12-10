@@ -40,6 +40,15 @@ static var brightness := 1.0      # gamma, 0.6 .. 1.8
 static var fullscreen := true     # borderless full screen (Alt+Enter toggles)
 static var smooth_light := true   # torch/lamp light shades smoothly, no dither (shaders read the global)
 static var smooth_night := false  # true: the no-torch night vision loses its dither too
+## Looks to try (Ethan, 2026-12-10): ways to hide the creature again now the
+## light is smooth and the disguises truer. Tight torch and edge dither on by default (Ethan, 2026-12-10), the rest off; scripts/looks.gd
+## and scripts/screen.gd read them every frame.
+static var ps1 := false           # PS1 look: low res, vertex snap, affine warp, colour depth, short sight
+static var tight_torch := true   # narrow beam, light gone past ~4 m
+static var edge_dither := true   # dither only where light gives out and on the creature's dim parts
+static var clutter := false       # clutter and extra shadows round the hiding spots
+static var skin_match := false    # the creature's hide matches what it copies, tells only up close
+static var lens := false          # stronger grain and vignette, off-centre lens blur
 static var calibrated := false    # the brightness check has been done
 static var volume := {"Master": 1.0, "Effects": 1.0, "Ambience": 1.0}
 static var keys := {}             # action -> [physical keycodes]; empty = project defaults
@@ -66,6 +75,12 @@ static func ensure_loaded() -> void:
 		fullscreen = bool(cf.get_value("picture", "fullscreen", fullscreen))
 		smooth_light = bool(cf.get_value("picture", "smooth_light", smooth_light))
 		smooth_night = bool(cf.get_value("picture", "smooth_night", smooth_night))
+		ps1 = bool(cf.get_value("looks", "ps1", ps1))
+		tight_torch = bool(cf.get_value("looks", "tight_torch", tight_torch))
+		edge_dither = bool(cf.get_value("looks", "edge_dither", edge_dither))
+		clutter = bool(cf.get_value("looks", "clutter", clutter))
+		skin_match = bool(cf.get_value("looks", "skin_match", skin_match))
+		lens = bool(cf.get_value("looks", "lens", lens))
 		for b in volume:
 			volume[b] = clampf(float(cf.get_value("sound", b, 1.0)), 0.0, 1.0)
 		for k in KEYS:
@@ -86,6 +101,12 @@ static func save() -> void:
 	cf.set_value("picture", "fullscreen", fullscreen)
 	cf.set_value("picture", "smooth_light", smooth_light)
 	cf.set_value("picture", "smooth_night", smooth_night)
+	cf.set_value("looks", "ps1", ps1)
+	cf.set_value("looks", "tight_torch", tight_torch)
+	cf.set_value("looks", "edge_dither", edge_dither)
+	cf.set_value("looks", "clutter", clutter)
+	cf.set_value("looks", "skin_match", skin_match)
+	cf.set_value("looks", "lens", lens)
 	for b in volume:
 		cf.set_value("sound", b, volume[b])
 	for a in keys:
@@ -96,6 +117,15 @@ static func save() -> void:
 static func apply() -> void:
 	RenderingServer.global_shader_parameter_set("smooth_light", 1.0 if smooth_light else 0.0)
 	RenderingServer.global_shader_parameter_set("smooth_night", 1.0 if smooth_night else 0.0)
+	var g := RenderingServer.global_shader_parameter_set
+	g.call("ps1", 1.0 if ps1 else 0.0)
+	g.call("ps1_snap", 1.0)
+	g.call("ps1_affine", 0.6)
+	g.call("fog_end", 11.0 if ps1 else 0.0)
+	g.call("torch_cone", 19.0 if tight_torch else 27.0)
+	g.call("torch_fall", 4.2 if tight_torch else 0.0)
+	g.call("edge_dither", 1.0 if edge_dither else 0.0)
+	g.call("skin_match", 1.0 if skin_match else 0.0)
 	apply_audio()
 	apply_keys()
 
