@@ -986,6 +986,7 @@ func _garage() -> void:
 	# Walt's truck, up on blocks
 	var tr := Node3D.new()
 	root.add_child(tr)
+	tr.name = "Truck"
 	tr.position = Vector3(14.0, 0.35, -5.0)
 	tr.rotation.y = PI * 0.5
 	Props.box(tr, Vector3(2.0, 0.9, 5.0), Vector3(0, 0.8, 0), m("fabric_green"))
@@ -1641,5 +1642,6 @@ func _creature_data() -> void:
 			["coop", "coop", Vector3(-13.0, 0, -25.5)], ["casey_closet", "casey", Vector3(-3.4, U, -5.6)],
 			["grass_west", "yard", Vector3(-19.0, 0, -15.0)], ["grass_barn", "yard", Vector3(-1.0, 0, -57.6)],
 			["grass_east", "yard", Vector3(19.6, 0, -20.0)], ["grass_coop", "yard", Vector3(-13.0, 0, -29.0)],
+			["garage_locker", "garage", Vector3(10.55, 0, -7.6)], ["garage_cabinet", "garage", Vector3(16.0, 0, -8.5)],
 			["crawl_nook_n", "crawlspace", Vector3(-5.2, CRAWL_Y, -11.4)], ["crawl_nook_s", "crawlspace", Vector3(-1.55, CRAWL_Y, -0.95)]]:
 		info.hides.append({"id": h[0], "room": h[1], "pos": h[2]})

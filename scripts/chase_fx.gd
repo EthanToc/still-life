@@ -676,13 +676,14 @@ func _screen(delta: float) -> void:
 		m.set_shader_parameter("close_in", close)
 		m.set_shader_parameter("smear", _smear if absf(_smear) > 0.5 else 0.0)
 	# the torch shakes in your hand, worse when you run
+	p.torch_shake = Basis()
 	if on.torch and state != "idle" and arousal > 0.05:
 		var a := (0.012 + 0.03 * lv) * (1.8 if p.noise() >= 2.0 else 1.0) * maxf(arousal, lv)
 		var t := Time.get_ticks_msec() * 0.001
 		var rx := (sin(t * 23.0) * 0.6 + sin(t * 37.0 + 1.3) * 0.4) * a
 		var ry := (sin(t * 19.0 + 0.7) * 0.6 + sin(t * 31.0) * 0.4) * a
-		var fl := p.flashlight
-		fl.global_transform = fl.global_transform * Transform3D(Basis.from_euler(Vector3(rx, ry, 0.0)), Vector3.ZERO)
+		# the hand carries it: FpArms turns the beam by this
+		p.torch_shake = Basis.from_euler(Vector3(rx, ry, 0.0))
 
 
 func _creature(delta: float) -> void:

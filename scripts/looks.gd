@@ -20,6 +20,7 @@ const SHADOW_TRIM := 0.85
 
 
 func _ready() -> void:
+	process_priority = 70
 	var p := get_parent()
 	player = p.player
 	info = p.info if "info" in p and p.info is Dictionary else {}

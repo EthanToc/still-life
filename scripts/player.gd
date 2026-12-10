@@ -27,6 +27,8 @@ const RECOVER := 1.0 / 160.0  # recovers slowly while off
 var head: Node3D
 var camera: Camera3D
 var flashlight: SpotLight3D
+var arms_drive := false    # FpArms sets the beam from the torch in the hand each frame
+var torch_shake := Basis()
 var step_player: AudioStreamPlayer
 var click_player: AudioStreamPlayer
 ## What's underfoot: "wood", "grass", "dirt" or "mud" (the level sets it).
@@ -461,8 +463,11 @@ func _process(delta: float) -> void:
 	_flare = maxf(_flare - delta * 2.5, 0.0)
 	flashlight.light_energy = e + _flare * 14.0
 	flashlight.spot_angle = 27.0 + _flare * 20.0
-	flashlight.global_transform = flashlight.global_transform.interpolate_with(
-		_flashlight_target(), minf(delta * 14.0, 1.0))
+	if arms_drive and hidden == "":
+		arms_drive = false   # the hand has set it this frame
+	else:
+		flashlight.global_transform = flashlight.global_transform.interpolate_with(
+			_flashlight_target(), minf(delta * 14.0, 1.0))
 	shake = maxf(shake - delta * 1.5, 0.0)
 	blind = maxf(blind - delta * 0.55, 0.0)
 	camera.h_offset = randf_range(-1, 1) * shake * 0.08

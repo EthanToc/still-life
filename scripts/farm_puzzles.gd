@@ -77,25 +77,20 @@ static func _brick(c: Node, world: Node3D) -> void:
 		return p
 
 
-## The windows that break, each a new way in or out: the mudroom's two
-## (north to the yard, west to the side of the house, the back door being
-## nailed shut), the study's east window (out to the garage breezeway) and
-## the living room's front window (out on to the porch).
-const WINDOWS := [["x", Farm.REAR, -4.6], ["z", -6.0, -14.6], ["z", 6.0, -7.0], ["x", 0.0, 3.6]]
-
-
+## Every window in the house breaks, by the same rules and with no sign of
+## which: the claw hammer in your hand, or something thrown hard at it. Glass is
+## the loudest thing you can do, so it's always a gamble. The ground-floor ones
+## are ways in and out; upstairs ones are a long drop.
 static func _windows(c: Node, world: Node3D, info: Dictionary) -> void:
-	for want in WINDOWS:
-		for w in info.windows:
-			if w.axis == want[0] and absf(w.c - want[1]) < 0.01 and absf((w.a + w.b) * 0.5 - want[2]) < 0.01 and absf(w.floor) < 0.01:
-				var sw := SmashWindow.make(world, w)
-				sw.has_tool = func(): return c.held("claw_hammer")
-				sw.say = func(text: String):
-					if c.has("claw_hammer") and not c.held("claw_hammer"):
-						text += "\nThe hammer's in your pocket: take it out (%s)." % GameSettings.key_text("inventory")
-					c.ui.say(text, 4.5)
-				sw.climb = func(to: Vector3): c._fade_to(to)
-				sw.hook_up()
+	for w in info.windows:
+		var sw := SmashWindow.make(world, w)
+		sw.has_tool = func(): return c.held("claw_hammer")
+		sw.say = func(text: String):
+			if c.has("claw_hammer") and not c.held("claw_hammer"):
+				text += "\nThe hammer's in your pocket: take it out (%s)." % GameSettings.key_text("inventory")
+			c.ui.say(text, 4.5)
+		sw.climb = func(to: Vector3): c._fade_to(to)
+		sw.hook_up()
 
 
 ## A spare battery that falls out of something you knocked down; nothing once

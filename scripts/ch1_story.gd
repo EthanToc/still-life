@@ -184,7 +184,7 @@ func _build() -> void:
 	_tl = Ch1Tells.build(world)
 	_make_winch()
 	# someone's already been at the winch: the ladder is a third of the way down
-	_winch.preset(1.3)
+	_winch.preset(0.5)
 	# first clue of each chain catches the torch; the greenhouse tin shows its corner
 	_glint("casey_desk", Vector3(-3.0, up + 0.82, -0.5))
 	_glint("sitter_letter", Vector3(4.3, up + 0.8, -0.55))
@@ -415,9 +415,21 @@ func _wound() -> void:
 ## The winch's crank: each turn lets the loft ladder down a little, and
 ## every clack of the ratchet carries across the yard.
 func _make_winch() -> void:
-	_winch = CrankWheel.make(world, Vector3(2.21, 0.3, -51.6), Vector3(1, 0, 0), 0.12, 4.0, "the winch", Props.mat("steel"))
+	# Ethan 2026-12-10: slow and very loud, so you're committed and exposed.
+	# Eight full turns (was four), every clack a gunshot across the yard
+	# (48 m, was 28), the rungs groan as they come down, and the ladder
+	# hits the boards hard. Even E (fast) takes 1 s a turn.
+	_winch = CrankWheel.make(world, Vector3(2.21, 0.3, -51.6), Vector3(1, 0, 0), 0.12, 8.0, "the winch", Props.mat("steel"))
 	_winch.noise = c.hands.noise
-	_winch.click_reach = 28.0
+	_winch.click_reach = 48.0
+	_winch.clack_sfx = "slam"
+	_winch.clack_db = 4.0
+	_winch.clack_pitch = 0.55
+	_winch.quick_pace = 1.0
+	_winch.on_clack = func(n: int):
+		if n % 2 == 0 and not f.get("ladder_down", false):
+			HandSfx.play(_ladder, "clink", _ladder.global_position, -2.0, 0.5, 7.0)
+			c.player.made_sound.emit(_ladder.global_position, 30.0, "bang")
 	_winch.on_turn = func(p: float):
 		if not f.get("ladder_down", false):
 			_ladder.position.y = 2.75 * (1.0 - p)
@@ -425,8 +437,24 @@ func _make_winch() -> void:
 		if not f.get("ladder_down", false):
 			f.ladder_down = true
 			_ladder_down(false)
+			HandSfx.play(_ladder, "slam", Vector3(2.9, 0.3, -51.85), 6.0, 0.6, 10.0)
+			c.player.made_sound.emit(Vector3(2.9, 0.3, -51.85), 55.0, "bang")
 			c.player.nudge_to(Vector3(2.9, 1.2, -51.85), 0.8)
-			c.ui.say("The ladder bumps down onto the boards.", 3.0)
+			c.ui.say("The ladder slams down onto the boards.", 3.0)
+
+
+## Taking the cutters off Walt's pegboard wakes the truck: it turns over by
+## itself, the lamps blaze, the horn jams on. See TruckEvent.
+func _truck_event() -> void:
+	if f.get("truck_went", false):
+		return
+	f.truck_went = true
+	var truck := world.find_child("Truck", true, false) as Node3D
+	if truck == null:
+		return
+	await c.get_tree().create_timer(2.4).timeout
+	var te := TruckEvent.start(truck)
+	te.noise.connect(func(pos: Vector3, reach: float, kind: String): c.player.made_sound.emit(pos, reach, kind))
 
 
 func _grille_out() -> void:
@@ -867,6 +895,7 @@ func use(id: String) -> bool:
 				c._give("bolt_cutters", "Bolt cutters", "item", "Long-handled bolt cutters off Walt's pegboard.")
 				f.rain_due = true   # by the time you're back out, it's pouring (rain.gd)
 				c.ui.say("Chalked under the hand drill: PLUGS, DRILL DRAWER. You take the bolt cutters.", 6.0)
+				_truck_event()
 			else:
 				c.ui.say("Chalked under the hand drill: PLUGS, DRILL DRAWER.", 5.0)
 			f.saw_pegboard = true

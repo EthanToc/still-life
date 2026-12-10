@@ -28,6 +28,7 @@ var _rel_inv := Transform3D()
 var _rel := Transform3D()
 var _bones := {}        # name -> {i, parent, h0, d0, u0, rest}
 var _order: Array = []  # names, parents first
+const TORCH_REST := Vector3(-0.08, 0.06, -1)
 var _torch: Node3D
 var _spill: OmniLight3D
 # per hand (0 left, 1 right): smoothed wrist, finger direction, back of hand, curls
@@ -56,6 +57,7 @@ func setup(p: Player, h: Hands) -> void:
 	hands = h
 	name = "FPArms"
 	p.camera.add_child(self)
+	process_priority = 60   # after the player and the chase shake: the beam is driven from the hand
 	var inst: Node3D = (load(ARMS) as PackedScene).instantiate()
 	add_child(inst)
 	_skel = inst.find_children("*", "Skeleton3D", true, false)[0]
@@ -126,7 +128,9 @@ func _want(s: int) -> Array:
 	if s == 1:
 		# the flashlight, gripped in a fist, thumb along the top
 		var low := 0.0 if player.light_on else 0.05
-		return [Vector3(0.14, -0.2 - low, -0.24), Vector3(-0.08, 0.06, -1), Vector3(0.95, 0.35, 0.1),
+		# the wrist swings after a turn of the head: the hand's aim lags with it,
+		# and the beam is the torch's, so it lags the same way
+		return [Vector3(0.14, -0.2 - low, -0.24), TORCH_REST + Vector3(_sway.x, _sway.y, 0) * 5.0, Vector3(0.95, 0.35, 0.1),
 			[0.55, 0.95, 1.0, 1.0, 1.0], 10.0]
 	var held: Grabbable = hands.held if hands != null and is_instance_valid(hands.held) else null
 	var kind := demo
@@ -277,7 +281,8 @@ func _pose() -> void:
 			var head: Vector3 = W + rot * ((b1.h0 as Vector3) - (hand.h0 as Vector3))
 			var fd: Vector3 = rot * (b1.d0 as Vector3)
 			var fu: Vector3 = rot * (b1.u0 as Vector3)
-			var axis := fu.cross(fd).normalized()   # turning fd about this folds it toward the palm
+			var axis := fu.cross(fd)   # turning fd about this folds it toward the palm
+			axis = axis.normalized() if axis.length_squared() > 1e-8 else Vector3.RIGHT   # never a zero axis (it spammed the log)
 			for k in 3:
 				var nm := "%s_%s%d" % [side, f, k + 1]
 				var b: Dictionary = _bones[nm]
@@ -300,18 +305,33 @@ func _pose() -> void:
 		_skel.set_bone_pose(b.i, pg.affine_inverse() * g)
 
 
-## The flashlight sits in the right fist, pointing where the beam goes.
+## The flashlight sits in the right fist, and the beam comes out of it: the
+## real SpotLight is driven from the torch's muzzle, so the light, the model
+## and the hand all share the same sway and lag.
 func _place_torch() -> void:
 	var hf: Vector3 = _f[1]
 	var hu: Vector3 = _u[1]
 	var hb := _frame(hf, hu)
 	# across the palm, under the curled fingers
-	var grip: Vector3 = (_w[1] as Vector3) + hf * 0.055 - hb.z * 0.03 - hb.x * 0.0
-	var beam := to_local(player.flashlight.global_position - player.flashlight.global_transform.basis.z) \
-		- to_local(player.flashlight.global_position)
-	_torch.transform = Transform3D(Basis.looking_at(beam.normalized(), Vector3.UP), grip)
-	_spill.position = grip + beam.normalized() * 0.13
+	var grip: Vector3 = (_w[1] as Vector3) + hf * 0.055 - hb.z * 0.03
+	# aim at a point out ahead of you, shifted by how far the hand has swung
+	var far := Vector3(0, 0, -10) + (hf - TORCH_REST.normalized()) * 10.0
+	var dir := (player.torch_shake * (far - grip)).normalized()
+	var muzzle := grip + dir * 0.13
+	_torch.transform = Transform3D(Basis.looking_at(dir, Vector3.UP), grip)
+	_spill.position = grip + dir * 0.13
 	_spill.visible = player.beam_on()
+	# the light's origin is the muzzle, but never inside a wall you're hugging
+	var from := player.camera.global_position
+	var at := to_global(muzzle)
+	var q := PhysicsRayQueryParameters3D.create(from, at, Hands.MASK)
+	q.exclude = [player.get_rid()]
+	var h := player.get_world_3d().direct_space_state.intersect_ray(q)
+	if not h.is_empty():
+		at = h.position + (from - h.position).normalized() * 0.04
+	var gd := (global_transform.basis * dir).normalized()
+	player.flashlight.global_transform = Transform3D(Basis.looking_at(gd, Vector3.UP), at)
+	player.arms_drive = true
 
 
 ## What you took out of your pockets, in the left fist (ItemModels, the

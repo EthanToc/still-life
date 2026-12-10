@@ -57,7 +57,6 @@ func hook_up() -> void:
 		tag(glass_body)
 		glass_body.set_meta("hit", self)
 		glass_body.set_meta("notice", self)
-	_dress(best if best < 1.0 else 0.01)
 	for n in get_tree().root.find_children("Moonlight", "Node3D", true, false):
 		for m in n.get_children():
 			if m is MeshInstance3D and (m as Node3D).global_position.distance_to(_centre) < 0.05:
@@ -67,33 +66,10 @@ func hook_up() -> void:
 					_bars.append(m)
 
 
-## The tell: these panes are already cracked (a spider of cracks off one
-## corner, a strip of old tape across it) and the putty has fallen out, so
-## they read as the weak ones before you've tried them.
-var _cracks: Node3D
-
-
-func _dress(thick: float) -> void:
-	_cracks = Node3D.new()
-	add_child(_cracks)
-	var along := Vector3.RIGHT if win.axis == "x" else Vector3.BACK
-	var wid: float = win.b - win.a
-	var hgt: float = win.y1 - win.y0
-	var hit := _centre + along * wid * 0.2 - Vector3.UP * hgt * 0.18
-	for side in [-1.0, 1.0]:
-		var face: Vector3 = _normal * side * (thick * 0.5 + 0.004)
-		Tells.glass_cracks(_cracks, hit + face, _normal * side, minf(wid, hgt) * 0.45, 8, 40)
-		var tape := Props.box(_cracks, Vector3(0.05, minf(hgt, 0.5) * 0.7, 0.002), Vector3.ZERO, Props.mat("card"))
-		tape.global_position = hit + face * 1.4 + along * 0.05
-		tape.global_rotation = Vector3(0, 0 if win.axis == "x" else PI * 0.5, 0.5)
-	# bare frame where the putty's gone: pale wood along the bottom edge
-	var strip := Props.box(_cracks, Vector3(wid * 0.8, 0.02, thick + 0.03), Vector3.ZERO, Tells.pale())
-	strip.global_position = _centre - Vector3.UP * (hgt * 0.5 - 0.012)
-	strip.global_rotation.y = 0.0 if win.axis == "x" else PI * 0.5
-
-
+## No hint that a pane will go: every window is the same, so you find out by
+## trying (a held hammer, or something thrown hard).
 func notice() -> String:
-	return "" if broken else "The glass is cracked, and loose in its frame."
+	return ""
 
 
 func save_state() -> Dictionary:
@@ -110,7 +86,9 @@ func prompt() -> String:
 		return ""
 	if not broken and has_tool.is_valid() and has_tool.call():
 		return "Smash it with the hammer"
-	return "Climb through the window" if broken else "Smash the window"
+	if broken:
+		return "Look down" if win.floor > 0.5 else "Climb through the window"
+	return "Smash the window"
 
 
 func grab(_at: Vector3, _cam: Camera3D) -> void:
@@ -124,6 +102,10 @@ func quick(_cam: Camera3D) -> void:
 
 func _act() -> void:
 	if broken:
+		if win.floor > 0.5:
+			if say.is_valid():
+				say.call("A long way down.")
+			return
 		_climb()
 	elif has_tool.is_valid() and has_tool.call():
 		_break(true)
@@ -142,8 +124,6 @@ func hit_by(_thing: Node, speed: float) -> void:
 
 func _break(fresh: bool) -> void:
 	broken = true
-	if _cracks != null:
-		_cracks.visible = false
 	if pane != null:
 		pane.visible = false
 	if glass_body != null:
@@ -181,8 +161,16 @@ func _break(fresh: bool) -> void:
 			sh.global_position = Vector3(_centre.x, win.floor + 0.005, _centre.z) + along * randf_range(-0.5, 0.5) * wid + _normal * side * randf_range(0.15, 0.9)
 			sh.global_rotation.y = randf() * TAU
 	if fresh:
-		HandSfx.play(self, "shatter", _centre, 6.0, randf_range(0.9, 1.05), 10.0)
-		make_noise(_centre, 22.0, "smash")
+		# every pane has its own voice: a big one is deeper and carries further,
+		# and the shards go on falling for a moment after
+		var area: float = (win.b - win.a) * (win.y1 - win.y0)
+		var big := clampf(area / 2.0, 0.3, 1.4)
+		var tone := clampf(1.25 - big * 0.3 + float(hash(str(_centre)) % 100) / 100.0 * 0.15, 0.85, 1.3)
+		HandSfx.play(self, "shatter", _centre, 5.0 + big * 2.0, tone, 10.0)
+		make_noise(_centre, 18.0 + big * 8.0, "smash")
+		for k in 4:
+			get_tree().create_timer(0.12 + k * randf_range(0.1, 0.3)).timeout.connect(func():
+				HandSfx.play(self, "clink", _centre - Vector3.UP * 0.5, -6.0 - k * 2.0, randf_range(1.5, 2.3), 3.0))
 
 
 ## Climbing through: you put your hands on the sill, get a knee up into the

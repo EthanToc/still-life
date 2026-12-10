@@ -203,6 +203,8 @@ func _ready() -> void:
 		add_child(load("res://scripts/dev_corn.gd").new())
 	if "--ch1chain" in args or ("--ch1reveal" in args) or ("--ch1glimpse" in args):
 		add_child(load("res://scripts/dev_chain.gd").new())
+	if "--tense" in args:
+		add_child(load("res://scripts/dev_tense.gd").new())
 	if "--ch1walk" in args:
 		add_child(load("res://scripts/dev_walk.gd").new())
 	if "--ch1tour" in args:

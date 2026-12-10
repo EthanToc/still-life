@@ -229,6 +229,10 @@ static func _hideaways(c: Node, world: Node3D) -> void:
 	Hideaway.wardrobe(world, Vector3(-2.2, U, Farm.REAR + 1.0), Vector3(0, 0, 1), "back_wardrobe", 1.2, 0.9, 2.1)
 	# Casey's closet: a door on it now (its back is the false panel into Orla's)
 	Hideaway.closet(world, Vector3(-3.4, U, -5.27), Vector3(0, 0, 1), "casey_closet", 0.9, 0.62, 2.05, false)
+	# the garage: Walt's tall tool locker by the way in, and a paint cabinet
+	# on the back wall. Somewhere to be when the truck goes off.
+	Hideaway.closet(world, Vector3(10.1, 0, -7.6), Vector3(1, 0, 0), "garage_locker", 0.9, 0.7, 2.0, true)
+	Hideaway.wardrobe(world, Vector3(16.0, 0, -8.05), Vector3(0, 0, 1), "garage_cabinet", 1.1, 0.8, 1.9)
 	for hw in Hideaway.all:
 		hw.player = c.player
 		hw.entered.connect(func(): c.player.set_walk_in(hw.id))

@@ -16,6 +16,11 @@ var angle := 0.0           # radians turned so far
 var on_turn := Callable()  # (progress: float)
 var on_done := Callable()
 var click_reach := 18.0    # how far the creature hears each clack
+var clack_sfx := "latch"   # what each clack sounds like (HandSfx)
+var clack_db := 2.0
+var clack_pitch := 0.9
+var quick_pace := 0.6      # seconds per turn when E cranks it round
+var on_clack := Callable() # (n: int) each quarter turn
 var done := false
 var _arm: Node3D
 var _hand_pos := Vector2.ZERO   # where your hand is on the circle (screen units)
@@ -128,7 +133,7 @@ func spin_out() -> void:
 		return
 	var tw := create_tween()
 	var left := turns * TAU - angle
-	tw.tween_method(func(a: float): _turn(a - angle), angle, angle + left, maxf(left / TAU * 0.6, 0.3))
+	tw.tween_method(func(a: float): _turn(a - angle), angle, angle + left, maxf(left / TAU * quick_pace, 0.3))
 
 
 func _turn(d: float) -> void:
@@ -137,8 +142,10 @@ func _turn(d: float) -> void:
 	var n := int(angle / (PI * 0.5))
 	while _clacks < n:
 		_clacks += 1
-		HandSfx.play(self, "latch", global_position, 2.0, 0.9 + randf() * 0.2, 5.0)
+		HandSfx.play(self, clack_sfx, global_position, clack_db, clack_pitch + randf() * 0.2, 9.0 if clack_db > 3.0 else 5.0)
 		make_noise(global_position, click_reach, "bang")
+		if on_clack.is_valid():
+			on_clack.call(_clacks)
 	if on_turn.is_valid():
 		on_turn.call(progress())
 	if not done and angle >= turns * TAU:
