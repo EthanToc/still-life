@@ -327,6 +327,51 @@ static func recorded_one(name: String, fallback: AudioStream, folder := "player"
 	return load(path) if ResourceLoader.exists(path) else fallback
 
 
+## The creature's limb sounds for the disguise folds, which move one limb at a
+## time like an insect or a marionette. One call per limb move:
+##   "joint"   a jointed limb taking weight: a short dry creak (5 variants)
+##   "pop"     a knuckle or joint seating: a hard click (4)
+##   "skitter" chitin on a hard floor: a quick burst of tiny scratches (5)
+##   "wood"    a long wooden creak, as if the limb were timber (4)
+##   "settle"  wood letting go of the weight (3)
+##   "freeze"  the beat of silence between moves: no sound (returns null; ask
+##             limb_freeze_time() how long to hold it)
+## Recordings only (res://audio/limb/, built from CC0 files by
+## tools/audio_build/limbs.mjs, sources in docs/audio_sources.md); returns
+## null if a phase has none, never a synthesized stand-in.
+static var _limb := {}
+const LIMB_FREEZE := Vector2(0.25, 0.7)
+
+
+static func creature_limb(phase: String) -> AudioStream:
+	if phase == "freeze":
+		return null
+	if not _limb.has(phase):
+		_limb[phase] = recorded(phase, null, "limb")
+	return _limb[phase]
+
+
+## How long to hold still between limb moves (s), a little different each time.
+static func limb_freeze_time() -> float:
+	return randf_range(LIMB_FREEZE.x, LIMB_FREEZE.y)
+
+
+## Fire one limb sound at `pos` under `parent` (freed when done); "freeze" and
+## missing phases do nothing.
+static func creature_limb_play(parent: Node, phase: String, pos: Vector3, db := -6.0, unit := 4.0) -> void:
+	var st := creature_limb(phase)
+	if st == null or parent == null or not parent.is_inside_tree():
+		return
+	var p := AudioStreamPlayer3D.new()
+	p.stream = st
+	p.volume_db = db
+	p.unit_size = unit
+	parent.add_child(p)
+	p.global_position = pos
+	p.play()
+	p.finished.connect(p.queue_free)
+
+
 ## A recorded loop, res://audio/<folder>/<name>.wav, cut to the length the
 ## synth loop had (tick: 2 s, knock: 3 s, ring: 3 s, radio: 4 s, kettle: 2 s,
 ## alarm and dial tone: 1 s) so the game's timing holds; else the synthesized
