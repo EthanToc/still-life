@@ -8,6 +8,7 @@ extends Grabbable
 var radius := 0.05
 var code: Array = [4, 7, 1, 9]
 var on_open := Callable()
+var on_grab := Callable()
 var open := false
 var angle := 0.0
 var entered: Array = []
@@ -67,6 +68,8 @@ func prompt() -> String:
 
 func grab(_at: Vector3, _cam: Camera3D) -> void:
 	held = true
+	if entered.is_empty() and on_grab.is_valid():
+		on_grab.call()
 	_refresh()
 
 

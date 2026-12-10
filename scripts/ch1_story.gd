@@ -265,6 +265,7 @@ func _build_gates() -> void:
 	_safe = SafeDial.make(world, _key_nail.position + Vector3(-0.15, 0.11, 0), Vector3(-1, 0, 0), 0.05, SAFE_CODE, Props.mat("brass"))
 	_safe.noise = c.hands.noise
 	_safe.on_open = _open_safe
+	_safe.on_grab = func(): if not f.get("garage_key", false): c.ui.say("The money box dial." + DemoHints.add("safe"), 5.0)
 	_glint("safe", _key_nail.position + Vector3(-0.15, 0.2, 0))
 	# the code, pencilled in the kitchen calendar's margin (a different floor)
 	_inter("calendar", Vector3(-5.4, 1.5, -9.2), "The calendar", 1.6)
@@ -797,14 +798,14 @@ func use(id: String) -> bool:
 				_open_garage()
 				c.ui.say("The padlock gives. You haul the door up on its rollers, and the garage breathes out.", 4.0)
 			else:
-				c.ui.say("Rolled shut. Padlocked.", 4.0)
+				c.ui.say("Rolled shut. Padlocked." + DemoHints.add("garage_door"), 6.0)
 			return true
 		"barn_door":
 			if c.held("bolt_cutters"):
 				_open_barn()
 				c.ui.say("The cutters bite through the chain. It drops in the dust, and the doors swing out on their own.", 4.5)
 			else:
-				c.ui.say("Chained shut. A heavy padlock.", 5.0)
+				c.ui.say("Chained shut. A heavy padlock." + (DemoHints.add("barn_door") if not c.has("bolt_cutters") else ""), 6.0)
 			return true
 		"spade":
 			c._give("shovel", "Spade", "item", "A spade, the blade worn bright. Earth dried on it.")
@@ -846,9 +847,9 @@ func use(id: String) -> bool:
 			elif f.get("wound", false):
 				c.ui.say("Ticking. Ten past two.")
 			elif f.get("phone_answered", false):
-				c.ui.say("Stopped at ten past two. It needs winding.", 4.5)
+				c.ui.say("Stopped at ten past two. It needs winding." + DemoHints.add("clock_wind" if c.has("crank") else "clock_crank"), 6.0)
 			else:
-				c.ui.say("Stopped at ten past two. It needs winding.")
+				c.ui.say("Stopped at ten past two. It needs winding." + DemoHints.add("clock_wind" if c.has("crank") else "clock_crank"), 6.0)
 			return true
 		"chairs":
 			f.counted = f.get("counted", 0) + 1
@@ -913,7 +914,7 @@ func use(id: String) -> bool:
 			if f.get("tin", false):
 				c.ui.say("The hole where Casey's tin was.")
 			elif not c.held("shovel"):
-				c.ui.say("Packed earth in a pot-sized ring. You'd need to dig.", 4.5)
+				c.ui.say("Packed earth in a pot-sized ring. You'd need to dig." + DemoHints.add("gh_ring"), 6.0)
 			else:
 				# Ethan (2026-12-08): find it, take it. The dug soil is the tell.
 				f.tin = true
@@ -952,7 +953,7 @@ func use(id: String) -> bool:
 			if f.get("steel_open", false):
 				_descend()
 			else:
-				c.ui.say("Steel door. No handle on this side.", 4.0)
+				c.ui.say("Steel door. No handle on this side." + DemoHints.add("steel_door"), 6.0)
 			return true
 	return false
 
@@ -1012,7 +1013,7 @@ func _generator() -> void:
 		f.saw_gen = true
 		f.saw_keynail = true
 		var what := " and ".join(miss)
-		c.ui.say("A generator. " + what.left(1).to_upper() + what.substr(1) + ".", 4.5)
+		c.ui.say("A generator. " + what.left(1).to_upper() + what.substr(1) + "." + (DemoHints.add("gen_fuel") if not f.get("fueled", false) and not c.has("fuel_can") else "") + (DemoHints.add("gen_plug") if not f.get("plugged", false) and not c.has("spark_plug") else ""), 7.0)
 		return
 	# three pulls: the first two cough, the third catches. All of them loud.
 	f.pulls = f.get("pulls", 0) + 1
@@ -1108,12 +1109,12 @@ func _panel_use() -> void:
 			c._play(c.snd.click, -2.0)
 			c.ui.say("The fifth switch has no handle. Casey's fits.", 4.5)
 		else:
-			c.ui.say("The fifth switch has no handle.", 4.0)
+			c.ui.say("The fifth switch has no handle." + DemoHints.add("panel_handle"), 6.0)
 			f.saw_panel = true
 		return
 	if not f.get("gen_on", false):
 		c._play(c.snd.click, -2.0)
-		c.ui.say("The fifth goes over and drops straight back. There's no power to the panel. The generator first.", 4.0)
+		c.ui.say("The fifth goes over and drops straight back. There's no power to the panel." + DemoHints.add("panel_power"), 6.0)
 		return
 	_flip(4)
 

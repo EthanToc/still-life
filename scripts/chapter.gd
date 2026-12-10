@@ -825,7 +825,7 @@ func _use(id: String) -> void:
 			if flags.get("open", false) or flags.get("open_attic", false) or held("attic_key"):
 				_fade_to(info.attic_up)
 			else:
-				ui.say("A hatch in the ceiling. Bolted from above. There must be another way up here.", 5.0)
+				ui.say("A hatch in the ceiling. Bolted from above. There must be another way up here." + DemoHints.add("attic_hatch"), 6.0)
 		"attic_down":
 			if not flags.get("open_attic", false):
 				flags.open_attic = true
