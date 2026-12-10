@@ -62,7 +62,11 @@ func _initialize() -> void:
 		_fail("chase steps / drag / bangs still synth")
 	fx.free()
 	var doc := FileAccess.get_file_as_string("res://docs/audio_sources.md")
-	for dir in ["creature", "house", "player", "ambience", "hands"]:
+	for k in ["house/hum", "house/drone", "house/generator", "creature/dread", "creature/bowed",
+			"truck/crank", "truck/run", "truck/horn"]:
+		if Sfx.recorded_loop(k.get_file(), null, k.get_base_dir()) == null:
+			_fail("no recorded loop " + k)
+	for dir in ["creature", "house", "player", "ambience", "hands", "truck"]:
 		for f in DirAccess.get_files_at("res://audio/" + dir):
 			if f.ends_with(".wav") or f.ends_with(".ogg"):
 				if not ("audio/%s/%s" % [dir, f]) in doc:

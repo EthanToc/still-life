@@ -12,7 +12,7 @@ const DB_ON := -26.0
 
 var _hums := []         # [{node, player, on}]
 var _stream: AudioStreamWAV
-var _click: AudioStreamWAV
+var _click: AudioStream
 
 
 static func _hum_stream() -> AudioStreamWAV:
@@ -36,8 +36,8 @@ static func _click_stream() -> AudioStreamWAV:
 
 
 func setup(lights: Array) -> void:
-	_stream = _hum_stream()
-	_click = _click_stream()
+	_stream = Sfx.recorded_loop("hum", _hum_stream())
+	_click = Sfx.recorded("switch", _click_stream(), "house")
 	for l in lights:
 		var n: Node3D = l.node
 		var p := AudioStreamPlayer3D.new()

@@ -400,7 +400,8 @@ func _set_open(v: bool) -> void:
 		# the cursor can be out of step with the window after capture mode
 		# (the editor's embedded game view): put it in a known place
 		await get_tree().process_frame
-		Input.warp_mouse(Vector2(get_tree().root.size) * 0.5)
+		if Bg.may_grab():
+			Input.warp_mouse(Vector2(get_tree().root.size) * 0.5)
 		var fb := _first_button(panel)
 		if fb != null:
 			fb.grab_focus()
