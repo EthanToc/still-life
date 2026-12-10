@@ -196,7 +196,10 @@ func say(text: String, secs := 3.5) -> void:
 
 func set_prompt(text: String) -> void:
 	# E or a click both do it (Ethan)
-	prompt.text = (GameSettings.key_text("interact") + " / Click  " + text) if text != "" else ""
+	if text.begins_with("Hold and drag"):
+		prompt.text = text      # drawers: hand-drag only, no E / click
+	else:
+		prompt.text = (GameSettings.key_text("interact") + " / Click  " + text) if text != "" else ""
 	prompt.modulate = Color(0.9, 0.86, 0.74)
 
 

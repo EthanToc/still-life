@@ -87,7 +87,7 @@ func hold(n: Node3D, at: Vector3) -> void:
 func prompt() -> String:
 	if held:
 		return ""
-	return ("Open " if x < travel * 0.4 else "Close ") + label
+	return ("Hold and drag to open " if x < travel * 0.4 else "Hold and drag to close ") + label
 
 
 func hand_point() -> Vector3:
@@ -109,10 +109,10 @@ func drag(move: Vector3, _cam: Camera3D) -> void:
 	_push += move.dot(out)
 
 
-## E: yanked all the way out (or shoved shut): the runners rasp and it
-## knocks at the end. Dragging by hand is the quiet way.
+## Ethan (2026-12-10): E or a tap does NOT slam a drawer open or shut (a
+## missed item in an open drawer shut it). Drawers only move by hand-drag.
 func quick(_cam: Camera3D) -> void:
-	_auto = travel if x < travel * 0.5 else 0.0
+	pass
 
 
 func _physics_process(delta: float) -> void:

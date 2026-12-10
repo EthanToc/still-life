@@ -11,13 +11,14 @@ func _ready() -> void:
 	await get_tree().create_timer(5.0).timeout
 	c.player.light_on = true
 	c.player.drain = 0.0
+	c.story._open_barn(true)
 	var views := [
-		["yard", Vector3(-1.0, 0.05, -19.5), Vector3(-1.0, 1.4, -30.0)],
-		["path1", Vector3(-1.0, 0.05, -25.0), Vector3(6.5, 1.2, -31.0)],
-		["path2", Vector3(6.5, 0.05, -34.5), Vector3(-6.5, 1.2, -39.5)],
-		["door", Vector3(-6.5, 0.05, -41.5), Vector3(0.0, 1.5, -46.0)],
-		["barn_front", Vector3(0.0, 0.05, -43.0), Vector3(0.0, 2.0, -46.0)],
-		["off_path", Vector3(10.0, 0.05, -30.0), Vector3(2.0, 1.2, -36.0)],
+		["living_door", Vector3(3.5, 0.05, -4.2), Vector3(6.5, 1.3, -4.2)],
+		["corridor", Vector3(6.6, 0.05, -4.8), Vector3(10.0, 1.3, -5.0)],
+		["kitchen_gh", Vector3(-3.0, 0.05, -7.3), Vector3(-9.0, 1.2, -7.3)],
+		["gh_in", Vector3(-8.0, 0.05, -7.3), Vector3(-12.0, 1.0, -8.5)],
+		["barn_doors", Vector3(0.0, 0.05, -41.0), Vector3(0.0, 2.0, -46.0)],
+		["barn_side", Vector3(6.0, 0.05, -42.0), Vector3(-2.5, 2.0, -46.0)],
 	]
 	for v in views:
 		var p: Player = c.player

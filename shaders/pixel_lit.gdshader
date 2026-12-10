@@ -302,6 +302,15 @@ void light() {
 	vec3 to_torch = normalize((VIEW_MATRIX * vec4(flash_pos - wpos, 0.0)).xyz);
 	if (!LIGHT_IS_DIRECTIONAL && dot(to_torch, LIGHT) > 0.9995) {
 		c *= torch_cookie(wpos);
+		// Up close the torch must not blow surfaces out (open drawers, notes,
+		// walls at arm's length): ease it down inside ~2 m and soft-limit what
+		// is left so the hot spot and rim ring stay below white.
+		float td = length(flash_pos - wpos);
+		c *= mix(0.4, 1.0, smoothstep(0.2, 2.2, td));
+		float tm = max(c.r, max(c.g, c.b));
+		if (tm > 0.0001) {
+			c *= (1.4 * tm / (tm + 1.0)) / tm;   // soft limit: ~1.4 at most
+		}
 	}
 	float i = max(c.r, max(c.g, c.b));
 	vec2 uv = face_uv(opos, tnrm) / texel_size;
