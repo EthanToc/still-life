@@ -1083,8 +1083,8 @@ func _dressing() -> void:
 	Props.cyl(root, 0.05, 0.035, 0.2, Vector3(3.3, 0.55, -2.3), m("pot"), 8)
 	Props.cyl(root, 0.06, 0.06, 0.02, Vector3(3.95, 0.46, -2.2), m("glass"), 8)
 	# kitchen: a calendar, a shelf of jars and plates, a kettle and a bread bin
-	d.call(Vector3(0.012, 0.42, 0.3), Vector3(-5.89, 1.5, -7.2), "paper")
-	d.call(Vector3(0.014, 0.12, 0.3), Vector3(-5.885, 1.66, -7.2), "fabric_red")
+	d.call(Vector3(0.012, 0.42, 0.3), Vector3(-5.89, 1.5, -9.2), "paper")
+	d.call(Vector3(0.014, 0.12, 0.3), Vector3(-5.885, 1.66, -9.2), "fabric_red")
 	# (on the west wall: the back wall has the door to the mudroom now)
 	d.call(Vector3(0.24, 0.03, 1.4), Vector3(-5.78, 1.65, -11.0), "wood")
 	for k in 4:

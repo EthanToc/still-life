@@ -260,8 +260,8 @@ func _build_gates() -> void:
 	_safe.on_open = _open_safe
 	_glint("safe", _key_nail.position + Vector3(-0.15, 0.2, 0))
 	# the code, pencilled in the kitchen calendar's margin (a different floor)
-	_inter("calendar", Vector3(-5.5, 1.5, -7.2), "The calendar", 1.6)
-	_glint("calendar", Vector3(-5.86, 1.5, -7.2))
+	_inter("calendar", Vector3(-5.4, 1.5, -9.2), "The calendar", 1.6)
+	_glint("calendar", Vector3(-5.86, 1.5, -9.2))
 	# --- the spade, leaning in the eaves storage, up the back stair
 	_spade = Node3D.new()
 	world.add_child(_spade)
