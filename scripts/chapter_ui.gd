@@ -26,7 +26,7 @@ var photo_cap: Label
 var dot: ColorRect
 var hand_icon: Control          # replaces the dot over something you can take hold of
 var item_label: Label           # the name of what you just took out, fading
-var save_icon: Control          # a small journal that fades in at saves
+var save_icon: Control          # a floppy disk that fades in at saves
 var _item_t := 0.0
 var _save_t := 0.0
 
@@ -216,7 +216,7 @@ func show_item(text: String) -> void:
 	_item_t = 2.2
 
 
-## A small journal fades in: the game has just been saved.
+## A small floppy disk fades in: the game has just been saved.
 func flash_save() -> void:
 	_save_t = 2.4
 
@@ -370,10 +370,12 @@ class HandIcon extends Control:
 			draw_rect(Rect2(Vector2(0, 5) + o, Vector2(1, 2)), col)   # thumb
 
 
-## A tiny closed journal with a ribbon.
+## A tiny 3.5-inch floppy disk: the game has saved.
 class JournalIcon extends Control:
 	func _draw() -> void:
-		draw_rect(Rect2(1, 1, 9, 11), Color(0, 0, 0, 0.6))
-		draw_rect(Rect2(0, 0, 9, 11), Color(0.85, 0.8, 0.65))
-		draw_rect(Rect2(0, 0, 2, 11), Color(0.5, 0.42, 0.3))
-		draw_rect(Rect2(5, 0, 1, 7), Color(0.6, 0.15, 0.12))
+		draw_rect(Rect2(1, 1, 11, 11), Color(0, 0, 0, 0.6))
+		draw_rect(Rect2(0, 0, 11, 11), Color(0.22, 0.24, 0.3))             # body
+		draw_rect(Rect2(2, 0, 7, 4), Color(0.75, 0.76, 0.78))              # metal shutter
+		draw_rect(Rect2(6, 1, 2, 2), Color(0.22, 0.24, 0.3))               # shutter slot
+		draw_rect(Rect2(2, 6, 7, 5), Color(0.88, 0.86, 0.78))              # label
+		draw_rect(Rect2(3, 8, 5, 1), Color(0.45, 0.4, 0.35))
