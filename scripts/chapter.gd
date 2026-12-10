@@ -205,6 +205,8 @@ func _ready() -> void:
 		add_child(load("res://scripts/dev_chain.gd").new())
 	if "--tense" in args:
 		add_child(load("res://scripts/dev_tense.gd").new())
+	if "--hudcheck" in args:
+		add_child(load("res://scripts/dev_hudcheck.gd").new())
 	if "--ch1walk" in args:
 		add_child(load("res://scripts/dev_walk.gd").new())
 	if "--ch1tour" in args:
@@ -411,7 +413,7 @@ func _find_focus() -> void:
 		return
 	var hp := hands.prompt_text()
 	if hp != "":
-		ui.set_prompt(hp)
+		ui.set_prompt(hp, true)
 		return
 	var eye := player.camera.global_position
 	var fwd := player.forward()
@@ -628,6 +630,7 @@ func equip(id: String) -> void:
 		hands.tool = equipped
 	if equipped != "":
 		_play(snd.cloth, -14.0)
+		ui.show_item(String(TOOL_NAMES.get(equipped, equipped)))
 
 
 ## In your hand right now (not just somewhere in a pocket).
@@ -1339,7 +1342,10 @@ func load_state(d: Dictionary) -> void:
 
 ## Save now (a save point calls this). False if it couldn't write.
 func save_game() -> bool:
-	return SaveGame.write(self)
+	var ok := SaveGame.write(self)
+	if ok:
+		ui.flash_save()
+	return ok
 
 
 ## Rebuild the chapter and continue from the last save.

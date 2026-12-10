@@ -24,6 +24,11 @@ var photo: TextureRect
 var photo_frame: ColorRect
 var photo_cap: Label
 var dot: ColorRect
+var hand_icon: Control          # replaces the dot over something you can take hold of
+var item_label: Label           # the name of what you just took out, fading
+var save_icon: Control          # a small journal that fades in at saves
+var _item_t := 0.0
+var _save_t := 0.0
 
 var reading := false
 var inv_open := false
@@ -63,6 +68,22 @@ func _ready() -> void:
 	# every mouse-look motion
 	dot.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	root.add_child(dot)
+	dot.visible = false      # only there while you're looking at something to use
+	hand_icon = HandIcon.new()
+	hand_icon.position = Vector2(156, 85)
+	hand_icon.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	hand_icon.visible = false
+	root.add_child(hand_icon)
+	item_label = _label(root, 8, Vector2(0, 126))
+	item_label.size = Vector2(320, 12)
+	item_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	item_label.add_theme_font_override("font", PaperArt.font("typed"))
+	item_label.modulate = Color(0.9, 0.86, 0.74, 0)
+	save_icon = JournalIcon.new()
+	save_icon.position = Vector2(303, 164)
+	save_icon.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	save_icon.modulate.a = 0.0
+	root.add_child(save_icon)
 
 	prompt = _label(root, 8, Vector2(0, 164))
 	prompt.size = Vector2(320, 12)
@@ -189,12 +210,27 @@ func _rect(parent: Control, c: Color) -> ColorRect:
 	return r
 
 
+## The name of what's now in your hand, faint and brief.
+func show_item(text: String) -> void:
+	item_label.text = text
+	_item_t = 2.2
+
+
+## A small journal fades in: the game has just been saved.
+func flash_save() -> void:
+	_save_t = 2.4
+
+
 func say(text: String, secs := 3.5) -> void:
 	message.text = text
 	_msg_t = secs
 
 
-func set_prompt(text: String) -> void:
+func set_prompt(text: String, grab := false) -> void:
+	# the crosshair is a dot only while there's something to use, a hand if you can grab it
+	var show := text != "" and not text.begins_with("Click to look")
+	dot.visible = show and not grab
+	hand_icon.visible = show and grab
 	# E or a click both do it (Ethan)
 	if text.begins_with("Hold and drag"):
 		prompt.text = text      # drawers: hand-drag only, no E / click
@@ -205,6 +241,8 @@ func set_prompt(text: String) -> void:
 
 ## Something worth a closer look, out of reach: no key, fainter.
 func set_notice(text: String) -> void:
+	dot.visible = text != ""
+	hand_icon.visible = false
 	prompt.text = text
 	prompt.modulate = Color(0.75, 0.72, 0.64, 0.8)
 
@@ -308,5 +346,34 @@ func title_card(t: String, sub: String, secs := 4.0) -> void:
 func _process(delta: float) -> void:
 	_msg_t -= delta
 	message.modulate.a = clampf(_msg_t, 0.0, 1.0)
+	_item_t -= delta
+	item_label.modulate.a = clampf(_item_t, 0.0, 1.0) * 0.85
+	_save_t -= delta
+	save_icon.modulate.a = clampf(minf(_save_t, 2.4 - _save_t) * 2.0, 0.0, 1.0) * 0.7
 	# the photo is see-through when you hold it up, so you can line it up
 	photo_frame.modulate.a = 0.78
+
+
+## A tiny open hand, drawn in pixels (the screen is 320x180).
+class HandIcon extends Control:
+	func _draw() -> void:
+		var c := Color(1, 1, 1, 0.75)
+		var sh := Color(0, 0, 0, 0.6)
+		for pass_i in 2:
+			var o := Vector2(1, 1) if pass_i == 0 else Vector2.ZERO
+			var col := sh if pass_i == 0 else c
+			draw_rect(Rect2(Vector2(1, 3) + o, Vector2(1, 4)), col)   # fingers
+			draw_rect(Rect2(Vector2(3, 1) + o, Vector2(1, 5)), col)
+			draw_rect(Rect2(Vector2(5, 0) + o, Vector2(1, 6)), col)
+			draw_rect(Rect2(Vector2(7, 1) + o, Vector2(1, 5)), col)
+			draw_rect(Rect2(Vector2(1, 6) + o, Vector2(7, 3)), col)   # palm
+			draw_rect(Rect2(Vector2(0, 5) + o, Vector2(1, 2)), col)   # thumb
+
+
+## A tiny closed journal with a ribbon.
+class JournalIcon extends Control:
+	func _draw() -> void:
+		draw_rect(Rect2(1, 1, 9, 11), Color(0, 0, 0, 0.6))
+		draw_rect(Rect2(0, 0, 9, 11), Color(0.85, 0.8, 0.65))
+		draw_rect(Rect2(0, 0, 2, 11), Color(0.5, 0.42, 0.3))
+		draw_rect(Rect2(5, 0, 1, 7), Color(0.6, 0.15, 0.12))

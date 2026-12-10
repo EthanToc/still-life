@@ -53,6 +53,7 @@ var shake := 0.0
 var blind := 0.0
 var _last_step := 0
 var _flicker_t := 0.0
+var _base_col := Color(0, 0, 0, 0)
 var _dip := false
 var _flare := 0.0
 var hidden := ""          # id of the hiding place you're in, or ""
@@ -444,7 +445,12 @@ func _process(delta: float) -> void:
 		else:
 			battery = minf(battery + recover * delta, 1.0)
 	# the beam weakens and stutters when the battery is low
-	var e := 3.2
+	# a draining battery shows in the beam itself: warmer, narrower, dimmer
+	if _base_col == Color(0, 0, 0, 0):
+		_base_col = flashlight.light_color
+	var w := clampf(1.0 - battery / 0.5, 0.0, 1.0)
+	flashlight.light_color = _base_col.lerp(Color(1.0, 0.55, 0.2), w * 0.85)
+	var e := 3.2 * lerpf(1.0, 0.72, w)
 	var _was_dip := _dip
 	_dip = false
 	if not light_on or battery <= 0.0:
@@ -454,7 +460,7 @@ func _process(delta: float) -> void:
 		if _flicker_t <= 0.0:
 			_flicker_t = randf_range(0.05, 0.4)
 			flashlight.set_meta("dip", randf() < (0.2 - battery) * 4.0)
-		e = lerpf(0.9, 3.2, battery / 0.2)
+		e = lerpf(0.9, 2.3, battery / 0.2)
 		if flashlight.get_meta("dip", false):
 			e *= 0.1
 			if not _was_dip and _fizz.stream != null and not _fizz.playing:
@@ -462,7 +468,7 @@ func _process(delta: float) -> void:
 			_dip = true
 	_flare = maxf(_flare - delta * 2.5, 0.0)
 	flashlight.light_energy = e + _flare * 14.0
-	flashlight.spot_angle = 27.0 + _flare * 20.0
+	flashlight.spot_angle = 27.0 * lerpf(1.0, 0.72, w) + _flare * 20.0
 	if arms_drive and hidden == "":
 		arms_drive = false   # the hand has set it this frame
 	else:

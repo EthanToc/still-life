@@ -31,6 +31,8 @@ var _order: Array = []  # names, parents first
 const TORCH_REST := Vector3(-0.08, 0.06, -1)
 var _torch: Node3D
 var _spill: OmniLight3D
+var _gauge: MeshInstance3D       # the charge lamp on the torch casing
+var _gauge_mat: StandardMaterial3D
 # per hand (0 left, 1 right): smoothed wrist, finger direction, back of hand, curls
 var _w := [Vector3.ZERO, Vector3.ZERO]
 var _f := [Vector3.FORWARD, Vector3.FORWARD]
@@ -82,6 +84,22 @@ func setup(p: Player, h: Hands) -> void:
 		m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		for i in m.mesh.get_surface_count():
 			m.set_surface_override_material(i, Props.mat(m.mesh.surface_get_material(i).resource_name))
+	# the charge lamp on the casing: green when full, amber, red, out. You read
+	# it by glancing down at the torch (no meter on the screen)
+	_gauge_mat = StandardMaterial3D.new()
+	_gauge_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	_gauge_mat.emission_enabled = true
+	_gauge = MeshInstance3D.new()
+	var bulb := SphereMesh.new()
+	bulb.radius = 0.0065
+	bulb.height = 0.013
+	bulb.radial_segments = 8
+	bulb.rings = 4
+	_gauge.mesh = bulb
+	_gauge.material_override = _gauge_mat
+	_gauge.position = Vector3(0, 0.031, 0.045)
+	_gauge.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	_torch.add_child(_gauge)
 	# the beam's own spill: lights the hand that holds it, and the other one
 	# when it comes near
 	_spill = OmniLight3D.new()
@@ -321,6 +339,7 @@ func _place_torch() -> void:
 	_torch.transform = Transform3D(Basis.looking_at(dir, Vector3.UP), grip)
 	_spill.position = grip + dir * 0.13
 	_spill.visible = player.beam_on()
+	_update_gauge()
 	# the light's origin is the muzzle, but never inside a wall you're hugging
 	var from := player.camera.global_position
 	var at := to_global(muzzle)
@@ -359,3 +378,17 @@ func _place_tool() -> void:
 	# the models stand upright in the pockets view: tip them so they point
 	# out past the knuckles, toward what you're going to use them on
 	_tool.transform = Transform3D(Basis.looking_at((_f[0] as Vector3) + Vector3(0, 0.35, 0), Vector3.UP), grip)
+
+
+## Charge lamp: green (full) to amber to red, a stuttering red near the end,
+## and dark when the battery is dead.
+func _update_gauge() -> void:
+	var b := player.battery
+	var c := Color(0.15, 1.0, 0.3).lerp(Color(1.0, 0.65, 0.1), clampf(1.0 - b / 0.6, 0.0, 1.0))
+	c = c.lerp(Color(1.0, 0.1, 0.05), clampf(1.0 - b / 0.2, 0.0, 1.0))
+	var glow := 1.0 if b > 0.0 else 0.0
+	if b < 0.15 and b > 0.0:
+		glow = 0.5 + 0.5 * sin(_t * (6.0 + (0.15 - b) * 60.0))
+	_gauge_mat.albedo_color = c * (0.08 + 0.92 * glow)
+	_gauge_mat.emission = c
+	_gauge_mat.emission_energy_multiplier = 1.2 * glow
