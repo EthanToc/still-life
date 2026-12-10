@@ -167,7 +167,7 @@ func _door() -> void:
 func _drawerlook() -> void:
 	for g in Grabbable.all:
 		if g is PhysDrawer and g.label == "the kitchen drawer":
-			g.quick(p.camera)
+			g._auto = g.travel
 			await _frames(40)
 			for d in [0.45, 0.75]:
 				await _at(g.hand_point() + Vector3(0.0, -g.hand_point().y + 0.05, d), g.global_position + Vector3(0, -0.1, 0.0))
