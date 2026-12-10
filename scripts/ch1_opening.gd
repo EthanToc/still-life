@@ -60,7 +60,7 @@ func setup(chapter: Node) -> void:
 	c.add_child(cam)
 	cam.current = true
 	_engine = AudioStreamPlayer3D.new()
-	_engine.stream = Sfx._wav(_rumble(), true)
+	_engine.stream = Sfx.recorded_loop("run", Sfx._wav(_rumble(), true), "truck")
 	_engine.unit_size = 6.0
 	_engine.volume_db = -4.0
 	car.node.add_child(_engine)

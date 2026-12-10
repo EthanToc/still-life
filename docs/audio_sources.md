@@ -173,3 +173,30 @@ weight (low thump, high-passed ~40 Hz) + air (breath/cloth tail).
 | audio/hands/thud_1.wav | [Bathroom door slam shut_more air.wav](https://freesound.org/people/tlcolbe/sounds/406635/) by tlcolbe; [Door slamming hard](https://freesound.org/people/NachtmahrTV/sounds/571797/) by NachtmahrTV; [Wooden door knock.wav](https://freesound.org/people/775noise/sounds/494569/) by 775noise | CC0 1.0 | none needed (thanks: tlcolbe, NachtmahrTV, 775noise) |
 | audio/hands/thud_2.wav | [Bathroom door slam shut_more air.wav](https://freesound.org/people/tlcolbe/sounds/406635/) by tlcolbe; [Door slamming hard](https://freesound.org/people/NachtmahrTV/sounds/571797/) by NachtmahrTV; [Wooden door knock.wav](https://freesound.org/people/775noise/sounds/494569/) by 775noise | CC0 1.0 | none needed (thanks: tlcolbe, NachtmahrTV, 775noise) |
 | audio/hands/thud_3.wav | [Bathroom door slam shut_more air.wav](https://freesound.org/people/tlcolbe/sounds/406635/) by tlcolbe; [Door slamming hard](https://freesound.org/people/NachtmahrTV/sounds/571797/) by NachtmahrTV; [Wooden door knock.wav](https://freesound.org/people/775noise/sounds/494569/) by 775noise | CC0 1.0 | none needed (thanks: tlcolbe, NachtmahrTV, 775noise) |
+| audio/house/switch_1.wav | [Switch Light 06.wav](https://freesound.org/people/tbrook/sounds/348224/) by tbrook | CC0 1.0 | none needed (thanks: tbrook) |
+| audio/house/fuse_1.wav | [Electric zap.wav](https://freesound.org/people/michael_grinnell/sounds/512471/) by michael_grinnell | CC0 1.0 | none needed (thanks: michael_grinnell) |
+| audio/house/hum.wav | [Fluorescent Light Hum](https://freesound.org/people/deleted_user_7146007/sounds/383657/) by deleted_user_7146007 | CC0 1.0 | none needed (thanks: deleted_user_7146007) |
+| audio/house/drone.wav | [Dark Atmospheric Drone (Time-Stretched, Seamless Loop)](https://freesound.org/people/kkenny101/sounds/865550/) by kkenny101 | CC0 1.0 | none needed (thanks: kkenny101) |
+| audio/creature/dread.wav | [Dark Atmospheric Drone (Time-Stretched, Seamless Loop)](https://freesound.org/people/kkenny101/sounds/865550/) by kkenny101 | CC0 1.0 | none needed (thanks: kkenny101) |
+| audio/creature/bowed.wav | [BowedCymbal.wav](https://freesound.org/people/thecoug/sounds/436678/) by thecoug | CC0 1.0 | none needed (thanks: thecoug) |
+| audio/truck/crank.wav | [Engine Crank and Start](https://freesound.org/people/chazznf/sounds/203162/) by chazznf | CC0 1.0 | none needed (thanks: chazznf) |
+| audio/truck/run.wav | [G14-16-Old Truck with Sputtering Idle.wav](https://freesound.org/people/craigsmith/sounds/438085/) by craigsmith | CC0 1.0 | none needed (thanks: craigsmith) |
+| audio/truck/horn.wav | [Kèn Xe Xưa Ngắn](https://freesound.org/people/SieuAmThanh/sounds/615566/) by SieuAmThanh | CC0 1.0 | none needed (thanks: SieuAmThanh) |
+| audio/house/generator.wav | [gen_loop.wav](https://freesound.org/people/simplen00b/sounds/182329/) by simplen00b | CC0 1.0 | none needed (thanks: simplen00b) |
+| audio/creature/pop_1.wav | [Knuckles Bone Crack 1_2](https://freesound.org/people/Joao_Janz/sounds/477640/) by Joao_Janz | CC0 1.0 | none needed (thanks: Joao_Janz) |
+| audio/creature/exhale_1.wav | [Female exhale_JLD](https://freesound.org/people/jladuca/sounds/710369/) by jladuca | CC0 1.0 | none needed (thanks: jladuca) |
+| audio/creature/held_1.wav | [Dying Rasp](https://freesound.org/people/metrostock99/sounds/147078/) by metrostock99 | CC0 1.0 | none needed (thanks: metrostock99) |
+| audio/creature/rev_short_1.wav | [Reverse Swell 2.5s](https://freesound.org/people/Qvantor/sounds/877966/) by Qvantor | CC0 1.0 | none needed (thanks: Qvantor) |
+| audio/creature/rev_long_1.wav | [Reverse Swell 2.5s](https://freesound.org/people/Qvantor/sounds/877966/) by Qvantor | CC0 1.0 | none needed (thanks: Qvantor) |
+| audio/creature/sub_1.wav | [sub bass 2 secondsssss.wav](https://freesound.org/people/uzerx/sounds/59538/) by uzerx | CC0 1.0 | none needed (thanks: uzerx) |
+| audio/creature/cluster_1.wav | [dissonant violin](https://freesound.org/people/tapochqa/sounds/528076/) by tapochqa | CC0 1.0 | none needed (thanks: tapochqa) |
+| audio/creature/cluster_low_1.wav | [dissonant violin](https://freesound.org/people/tapochqa/sounds/528076/) by tapochqa | CC0 1.0 | none needed (thanks: tapochqa) |
+| audio/creature/whisper_1.wav | [Creepy Whispering](https://freesound.org/people/RaspberryTickle/sounds/234044/) by RaspberryTickle | CC0 1.0 | none needed (thanks: RaspberryTickle) |
+| audio/creature/rasp_in_1.wav | [Masked_Breathing_Raspy_Loop](https://freesound.org/people/Mediasaur/sounds/788055/) by Mediasaur | CC0 1.0 | none needed (thanks: Mediasaur) |
+| audio/creature/rasp_out_1.wav | [Masked_Breathing_Raspy_Loop](https://freesound.org/people/Mediasaur/sounds/788055/) by Mediasaur | CC0 1.0 | none needed (thanks: Mediasaur) |
+| audio/creature/jaw_1.wav | [Teeth clack 1](https://freesound.org/people/hollandm/sounds/691908/) by hollandm | CC0 1.0 | none needed (thanks: hollandm) |
+| audio/hands/caw_1.wav | [Crow Caw](https://freesound.org/people/Jofae/sounds/361470/) by Jofae | CC0 1.0 | none needed (thanks: Jofae) |
+| audio/hands/caw_2.wav | [Corvids - American Crow, Single](https://freesound.org/people/TheKingOfGeeks360/sounds/860982/) by TheKingOfGeeks360 | CC0 1.0 | none needed (thanks: TheKingOfGeeks360) |
+| audio/hands/caw_3.wav | [Crow Cawing](https://freesound.org/people/tripjazz/sounds/509103/) by tripjazz | CC0 1.0 | none needed (thanks: tripjazz) |
+| audio/hands/screech_1.wav | [Crow Cawing](https://freesound.org/people/tripjazz/sounds/509103/) by tripjazz; [Corvids - American Crow, Single](https://freesound.org/people/TheKingOfGeeks360/sounds/860982/) by TheKingOfGeeks360; [Crow Caw](https://freesound.org/people/Jofae/sounds/361470/) by Jofae | CC0 1.0 | none needed (thanks: tripjazz, TheKingOfGeeks360, Jofae) |
+| audio/hands/shatter_1.wav | [Glass Break](https://freesound.org/people/unfa/sounds/221528/) by unfa | CC0 1.0 | none needed (thanks: unfa) |

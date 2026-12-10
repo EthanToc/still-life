@@ -73,9 +73,9 @@ func _ready() -> void:
 		return
 	randomize()
 	# recorded where there are files in res://audio/ (docs/audio_sources.md), else the synth
-	snd = {"click": Sfx.click(), "ring": Sfx.recorded_loop("ring", Sfx.ring()), "drone": Sfx.drone(),
+	snd = {"click": Sfx.recorded("switch", Sfx.click(), "house"), "ring": Sfx.recorded_loop("ring", Sfx.ring()), "drone": Sfx.recorded_loop("drone", Sfx.drone()),
 		"knock": Sfx.recorded_loop("knock", Sfx.knock()), "creak": Sfx.recorded("door", Sfx.creak(), "house"), "board": Sfx.recorded("settle", Sfx.creak(), "ambience"),
-		"pop": Sfx.pop(), "dial": Sfx.recorded_loop("dial", Sfx.dial_tone()), "cloth": Sfx.recorded("cloth", Sfx.cloth(), "house"),
+		"pop": Sfx.recorded("fuse", Sfx.pop(), "house"), "dial": Sfx.recorded_loop("dial", Sfx.dial_tone()), "cloth": Sfx.recorded("cloth", Sfx.cloth(), "house"),
 		"tick": Sfx.recorded_loop("tick", Sfx.tick()), "step": Sfx.recorded("step", Sfx.step())}
 	env = Environment.new()
 	env.background_mode = Environment.BG_COLOR
@@ -450,7 +450,7 @@ func _find_focus() -> void:
 		ui.set_prompt("Use " + String(TOOL_NAMES[equipped]))
 	if focus == null and hands.notice != "":
 		ui.set_notice(hands.notice)
-	if player.enabled and Input.mouse_mode == Input.MOUSE_MODE_VISIBLE:
+	if player.enabled and Bg.may_grab() and Input.mouse_mode == Input.MOUSE_MODE_VISIBLE:
 		ui.set_prompt("Click to look around")
 
 
@@ -510,6 +510,8 @@ func _unhandled_input(event: InputEvent) -> void:
 # Capture the mouse for looking. Some hosts (the editor's embedded Game view)
 # refuse capture; then hide and confine it instead, which still sends motion.
 func _grab_mouse() -> void:
+	if not Bg.may_grab():
+		return
 	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 	await get_tree().process_frame
 	if Input.mouse_mode != Input.MOUSE_MODE_CAPTURED:

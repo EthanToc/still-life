@@ -11,6 +11,12 @@ uniform vec3 alt_color : source_color = vec3(0.4);
 uniform int pattern = 0;
 uniform float texel_size = 0.0625; // metres per texel (16 texels per metre)
 uniform float light_levels = 6.0;
+// CC0 photo detail (art/cc0/tex, see scripts/cc0.gd): grey around 0.5 that
+// multiplies the material's own colour, one tile every `detail_m` metres.
+// 0 = none, the pattern above is drawn instead.
+uniform sampler2D detail : filter_nearest_mipmap, repeat_enable, hint_default_white;
+uniform float detail_m = 0.0;
+uniform float detail_turn = 0.0;   // 1 = turned a quarter, for board direction
 
 // Mimic controls. A mimic's disguise faces `mimic_face` (world space).
 // Everything behind the cut plane is hide/flesh, so the prop only reads
@@ -148,7 +154,11 @@ void fragment() {
 	// as they shrink below a couple of pixels, instead of all switching
 	// off at one distance (Ethan saw a hard "blurry" line on the hall tiles)
 	float far = smoothstep(1.2, 4.5, px);
-	if (pattern == 0) {
+	if (detail_m > 0.0 && pattern != 2) {
+		vec2 at = uv * texel_size;
+		if (detail_turn > 0.5) at = at.yx;
+		col = mix(base_color, alt_color, 0.4) * texture(detail, at / detail_m).r * 2.0;
+	} else if (pattern == 0) {
 		col = mix(base_color, alt_color, step(0.72, h) * 0.8 + h * 0.15);
 		col *= 0.9 + 0.2 * vnoise(cell * 0.07 + 3.0);
 	} else if (pattern == 1) {
@@ -211,6 +221,8 @@ void fragment() {
 		col = mix(col, vec3(lum0) * 1.12, wear * 0.45);
 		col *= 1.0 - 0.22 * smoothstep(0.7, 0.8, age);
 	}
+	// wallpaper keeps its printed stripes, over a photographed paper surface
+	if (pattern == 2 && detail_m > 0.0) col *= texture(detail, uv * texel_size / detail_m).r * 2.0;
 	// grime: walls and furniture darken toward the floor and into the
 	// ceiling corner, like dirt and soot that a box world doesn't have
 	if (abs(onrm.y) < 0.5 && pattern != 4) {

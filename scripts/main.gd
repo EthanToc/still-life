@@ -282,7 +282,7 @@ func start_night(n: int) -> void:
 	spawn_times = [0.0]
 	brain.reset_night()
 	state = PLAYING
-	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED if Bg.may_grab() else Input.MOUSE_MODE_VISIBLE
 
 
 func _process(delta: float) -> void:
@@ -385,7 +385,7 @@ func _unhandled_input(event: InputEvent) -> void:
 				if hud.screen.visible:
 					start_night(night)
 			PLAYING:
-				Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+				Input.mouse_mode = Input.MOUSE_MODE_CAPTURED if Bg.may_grab() else Input.MOUSE_MODE_VISIBLE
 
 
 # ---------------------------------------------------------------- seeing
