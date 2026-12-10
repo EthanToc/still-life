@@ -1426,8 +1426,10 @@ func _hunt(delta: float) -> void:
 	_amb_cd -= delta
 	if goal_kind == "ambush" and not _amb_waiting and path_i >= path.size():
 		_amb_waiting = true
-		_amb_t = 25.0
+		_amb_t = 45.0 if _amb_hatch != "" else 25.0
 		lunge_t = -1.0
+		if _amb_hatch != "" and game.has_method("hatch_ambush_begin"):
+			game.hatch_ambush_begin(self, _amb_hatch)
 		_breath_t = 2.0
 		_frame_t = 3.0
 		if game.has_method("_note"):
@@ -1648,6 +1650,7 @@ func _pick_goal() -> void:
 		if not a.is_empty():
 			_amb_door = a.door
 			_amb_spot = a.spot
+			_amb_hatch = a.get("hatch", "")
 			_go(a.spot, "ambush")
 			if game.has_method("_note"):
 				game._note("it: going to wait at a doorway on your likely route (%s)" % game._where(a.door))
@@ -1835,6 +1838,8 @@ func _break_cover() -> void:
 ## it, it withdraws (and won't do this again for a minute). If you come
 ## through with your back to it, one low breath, then it comes.
 func _ambush_wait(delta: float) -> bool:
+	if _amb_hatch != "":
+		return _hatch_wait(delta)
 	_amb_t -= delta
 	var me := global_position
 	var pp: Vector3 = game.player.global_position
@@ -1892,6 +1897,24 @@ func _ambush_wait(delta: float) -> bool:
 	return true
 
 
+## Lying flat under a trapdoor (HatchAmbush does the lid, breath, eyes and the
+## grab). It only has to keep still, and give up after a while.
+func _hatch_wait(delta: float) -> bool:
+	_amb_t -= delta
+	var me := global_position
+	if me.distance_to(_amb_spot) > 0.05:
+		_advance(_amb_spot, minf(0.5 * delta, me.distance_to(_amb_spot)))
+	motion.drive(delta, Poses.hide_under(), 1.0)
+	var d: float = game.flat_dist(me, game.player.global_position)
+	if _amb_t <= 0.0 or d > 30.0:
+		_amb_waiting = false
+		_amb_hatch = ""
+		_amb_cd = 45.0
+		goal_kind = ""
+		_pick_goal()
+	return true
+
+
 # ------------------------------------------------------------ graded hearing
 
 const ALERT_HEAR := 0.2         # it stops and turns its head
@@ -1904,6 +1927,7 @@ const TAIL_AGE := 2.5           # it follows the way you went, this many seconds
 var alert := 0.0
 var _amb_door := Vector3.ZERO   # lying in wait beside this doorway
 var _amb_spot := Vector3.ZERO
+var _amb_hatch := ""          # lying under this trapdoor (hatch_ambush.gd), not beside a doorway
 var _amb_t := 0.0
 var _amb_cd := 0.0
 var _amb_waiting := false

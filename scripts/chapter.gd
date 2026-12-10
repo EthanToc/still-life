@@ -210,6 +210,8 @@ func _ready() -> void:
 		add_child(load("res://scripts/dev_chain.gd").new())
 	if "--tense" in args:
 		add_child(load("res://scripts/dev_tense.gd").new())
+	if "--hatchamb" in args:
+		add_child(load("res://scripts/dev_hatchamb.gd").new())
 	if "--keycheck" in args:
 		add_child(load("res://scripts/dev_key.gd").new())
 	if "--crawlcheck" in args:
@@ -972,6 +974,8 @@ func _use(id: String) -> void:
 		"dining_hatch", "kitchen_hatch", "rug_hatch":
 			var which := id.split("_")[0]
 			if not flags.get("open_hatch_" + which, false):
+				if hunt != null and hunt.hatch_ambush_opened(which):
+					return   # it was right under the lid
 				_open_hatch(which)
 				if not flags.get("hatch_found_" + which, false):
 					flags["hatch_found_" + which] = true
