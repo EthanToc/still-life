@@ -23,6 +23,8 @@ var _grab_blocked := 0
 var views := {}          # name -> bool: the debug views
 var _rings: Array = []   # [pos, reach, age] noise events drawn as expanding rings
 var _env_saved := {}
+var scroll: ScrollContainer
+var view_grid: GridContainer
 var bot: Node = null
 var log_label: Label
 var _prev_state := ""
@@ -152,6 +154,10 @@ func _auto(name: String) -> void:
 			_apply_view(0)
 			await get_tree().create_timer(1.0).timeout
 			_set_watch(false)
+		"menu":
+			_set_open(true)
+			await get_tree().create_timer(1.0).timeout
+			get_tree().root.get_texture().get_image().save_png("/tmp/dbg_menu_%d.png" % get_tree().root.size.x)
 		"bot":
 			_toggle_bot(true)
 			Engine.time_scale = 4.0
@@ -178,11 +184,15 @@ func _auto(name: String) -> void:
 
 func _build_panel() -> void:
 	panel = PanelContainer.new()
-	panel.position = Vector2(20, 40)
+	panel.position = Vector2(12, 12)
 	panel.visible = false
 	layer.add_child(panel)
+	scroll = ScrollContainer.new()
+	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	panel.add_child(scroll)
 	var box := VBoxContainer.new()
-	panel.add_child(box)
+	box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	scroll.add_child(box)
 	var title := Label.new()
 	title.text = "Creature test menu   (` or Esc to close)"
 	box.add_child(title)
@@ -204,6 +214,7 @@ func _build_panel() -> void:
 	_btn(grid, "Remove creature", _remove)
 	_section(box, "Views")
 	var vg := GridContainer.new()
+	view_grid = vg
 	vg.columns = 3
 	box.add_child(vg)
 	for v in [["fullbright", "Fullbright, no film"], ["cone", "Its vision cone + line of sight"],
@@ -212,7 +223,7 @@ func _build_panel() -> void:
 			["xray", "See creature through walls"]]:
 		var cb := CheckButton.new()
 		cb.text = v[1]
-		cb.focus_mode = Control.FOCUS_NONE
+		cb.focus_mode = Control.FOCUS_ALL
 		cb.toggled.connect(func(on: bool): _set_view(v[0], on))
 		vg.add_child(cb)
 	_section(box, "You")
@@ -237,14 +248,14 @@ func _build_panel() -> void:
 	box.add_child(row2)
 	var god := CheckButton.new()
 	god.text = "God mode"
-	god.focus_mode = Control.FOCUS_NONE
+	god.focus_mode = Control.FOCUS_ALL
 	god.toggled.connect(func(on: bool):
 		g.god = on
 		_say("God mode " + ("on: it can grab you, but you carry on" if on else "off")))
 	row2.add_child(god)
 	var fly := CheckButton.new()
 	fly.text = "Fly / noclip"
-	fly.focus_mode = Control.FOCUS_NONE
+	fly.focus_mode = Control.FOCUS_ALL
 	fly.toggled.connect(func(on: bool):
 		c.player.fly = on
 		c.player.collision_mask = 0 if on else (1 | 2)
@@ -261,7 +272,7 @@ func _build_panel() -> void:
 	box.add_child(row3)
 	var bt := CheckButton.new()
 	bt.text = "Bot player (autopilot)"
-	bt.focus_mode = Control.FOCUS_NONE
+	bt.focus_mode = Control.FOCUS_ALL
 	bt.toggled.connect(_toggle_bot)
 	row3.add_child(bt)
 	for sp in [0.25, 1.0, 2.0, 4.0]:
@@ -270,7 +281,26 @@ func _build_panel() -> void:
 			_say("Speed %sx" % sp))
 	status = Label.new()
 	status.text = ""
+	status.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	status.custom_minimum_size.x = 300.0
 	box.add_child(status)
+	get_tree().root.size_changed.connect(_fit)
+	_fit()
+
+
+## The window can be any size (and the editor's embedded game view is
+## small): the menu is sized to it, scrolls, and uses a font that fits.
+func _fit() -> void:
+	if panel == null:
+		return
+	var win := Vector2(get_tree().root.size)
+	var th := Theme.new()
+	th.default_font_size = int(clampf(win.y / 50.0, 11.0, 18.0))
+	panel.theme = th
+	view_grid.columns = 3 if win.x >= 1100.0 else 2
+	scroll.custom_minimum_size = Vector2(minf(win.x - 30.0, 820.0), minf(win.y - 30.0, 700.0))
+	panel.reset_size()
+	panel.position = Vector2(12, 12)
 
 
 func _section(box: Control, text: String) -> void:
@@ -283,7 +313,7 @@ func _section(box: Control, text: String) -> void:
 func _btn(parent: Control, text: String, cb: Callable) -> void:
 	var b := Button.new()
 	b.text = text
-	b.focus_mode = Control.FOCUS_NONE
+	b.focus_mode = Control.FOCUS_ALL
 	b.pressed.connect(cb)
 	parent.add_child(b)
 
@@ -316,6 +346,16 @@ func _unhandled_input(event: InputEvent) -> void:
 		watch_h = clampf(watch_h + (-4.0 if event.keycode in [KEY_EQUAL, KEY_KP_ADD] else 4.0), 8.0, 60.0)
 
 
+func _first_button(n: Node) -> Control:
+	for ch in n.get_children():
+		if ch is Button and not (ch is OptionButton):
+			return ch
+		var r := _first_button(ch)
+		if r != null:
+			return r
+	return null
+
+
 func _set_open(v: bool) -> void:
 	_open = v
 	panel.visible = v
@@ -325,6 +365,14 @@ func _set_open(v: bool) -> void:
 		c.player.enabled = false
 		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 		_show_readout = true
+		_fit()
+		# the cursor can be out of step with the window after capture mode
+		# (the editor's embedded game view): put it in a known place
+		await get_tree().process_frame
+		Input.warp_mouse(Vector2(get_tree().root.size) * 0.5)
+		var fb := _first_button(panel)
+		if fb != null:
+			fb.grab_focus()
 	else:
 		c.player.enabled = _was_enabled and spec == 0
 		c._grab_mouse()
