@@ -130,6 +130,7 @@ static func _storage(c: Node, world: Node3D) -> void:
 	var dd := PhysDrawer.make(world, Vector3(4.95, 0.66, -8.0), Vector3(0, 0, 1), 0.5, 0.12, 0.5, dark, "the desk drawer")
 	_thing(c, dd, Vector3(-0.1, 0, -0.15), "the cheque stubs", Vector3(0.16, 0.03, 0.08), "paper", "stubs")
 	_thing(c, dd, Vector3(0.12, 0, -0.2), "a folded sketch", Vector3(0.12, 0.01, 0.16), "white", "sketch")
+	_thing(c, dd, Vector3(-0.12, 0, -0.1), "a brass gear", Vector3(0.1, 0.012, 0.1), "brass", "crank", "cyl_flat")   # the hall clock's
 	_junk(dd, Vector3(0.0, 0, -0.38), Vector3(0.16, 0.02, 0.02), "black")       # pencil
 	# Orla's nightstand
 	var nd := PhysDrawer.make(world, Vector3(-3.3, up + 0.44, -11.5), Vector3(0, 0, 1), 0.38, 0.12, 0.34, dark, "the nightstand drawer")

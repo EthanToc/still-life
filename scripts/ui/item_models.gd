@@ -13,10 +13,11 @@ static func build(id: String, photo: Texture2D = null) -> Node3D:
 			_key(n, _mat(Color(0.72, 0.56, 0.24), 0.7, 0.35), 0.55)
 		"crank":
 			var brass := _mat(Color(0.7, 0.55, 0.25), 0.8, 0.3)
-			_cyl(n, 0.012, 0.012, 0.16, Vector3(0, 0, 0), brass, Vector3(0, 0, PI * 0.5))
-			_cyl(n, 0.01, 0.01, 0.07, Vector3(0.08, 0.035, 0), brass)
-			_cyl(n, 0.016, 0.016, 0.045, Vector3(0.08, 0.08, 0), _mat(Color(0.18, 0.1, 0.06), 0.0, 0.6))
-			_box(n, Vector3(0.02, 0.02, 0.02), Vector3(-0.08, 0, 0), brass)
+			_cyl(n, 0.05, 0.05, 0.012, Vector3.ZERO, brass, Vector3(PI * 0.5, 0, 0))
+			for k in 10:
+				var a := TAU * k / 10.0
+				_box(n, Vector3(0.022, 0.014, 0.012), Vector3(cos(a) * 0.056, sin(a) * 0.056, 0), brass, Vector3(0, 0, a))
+			_cyl(n, 0.012, 0.012, 0.03, Vector3.ZERO, _mat(Color(0.18, 0.1, 0.06), 0.0, 0.6), Vector3(PI * 0.5, 0, 0))
 		"claw_hammer":
 			_cyl(n, 0.014, 0.017, 0.26, Vector3(0, -0.02, 0), _mat(Color(0.45, 0.3, 0.17), 0.0, 0.7))
 			var steel := _mat(Color(0.32, 0.32, 0.33), 0.8, 0.4)

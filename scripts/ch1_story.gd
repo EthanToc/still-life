@@ -8,7 +8,7 @@ extends Node
 ##
 ## The chain (milestone 2 of the build plan):
 ##   power dies at the bureau  ->  the dead phone rings: ticking down the line
-##   crank (kitchen drawer) -> wind the hall clock -> chime, the cellar key
+##   gear (Walt's desk drawer) -> wind the hall clock -> chime, the cellar key
 ##     drops out, and the lamp in the hall unfolds behind you (the reveal)
 ##   the cellar shows four problems:
 ##     generator dry        -> barn: winch the loft ladder down (loud), fuel can
@@ -29,13 +29,13 @@ extends Node
 
 const NOTES := {
 	"casey_notes": ["Casey's notebook",
-		"3rd. took the handle off the 5th switch. buried it in a tin, by the greenhouse bench where the big pot stands. need the spade from the eaves."],
+		"3rd. took the handle off the 5th switch. buried it in a tin where the big pot stands. need a spade."],
 	"sitter_1987": ["A letter, never sent",
 		"If the chairs come out wrong, don't sit down. Go up to bed."],
 	"album_1966": ["Likeness album, 1966",
 		"TRUNK 6012"],
 	"wiring": ["Walt's wiring map",
-		"PANEL, CELLAR. 1 UP  2 CELLAR  3 YARD  4 DOWN  5 = gate + steel door.\n5 won't go over unless the genny's running.\n\nGENNY: petrol in the barn LOFT (wind the ladder down). Spare PLUG in the DRILL DRAWER, garage."],
+		"PANEL, CELLAR. 1 UP  2 CELLAR  3 YARD  4 DOWN  5 = gate + steel door.\n5 won't go over unless the genny's running.\n\nGENNY: petrol, and a spare PLUG."],
 	"carbon": ["A carbon copy, typed",
 		"HARLOW FIELD STATION  14 May 1958\nParlour, 11 items listed. Count 12."],
 	"farm_map": ["Walt's map, pencil",
@@ -219,6 +219,8 @@ func _build() -> void:
 	_inter("crawl_grille", Vector3(gx - 0.35, Farm.CRAWL_Y + 0.3, Farm.HOLE_Z), "A grille in the wall", 1.4)
 	_panel_ui()
 	_build_gates()
+	_build_clock_case()
+	tells_sync()
 
 ## What keeps you going in and out of the house (Ethan, 2026-12-10): the
 ## garage is shut (key on a nail in the cellar), the barn is chained (cutters
@@ -422,15 +424,15 @@ func _wound() -> void:
 	_light_t = randf_range(70.0, 110.0)
 	c._play(c.snd.ring, 4.0, Vector3(-0.8, 1.5, -1.2))
 	c.player.made_sound.emit(Vector3(-0.8, 1.5, -1.2), 30.0, "bang")
-	c.ui.say("It catches and starts to tick. Then it strikes, far too loud. Something drops inside the case: a key.", 5.0)
-	_key_falls()
-	c.player.nudge_to(Vector3(-0.75, 0.3, -1.2), 0.7)   # the key, dropping in the case
+	c.ui.say("It catches and starts to tick. Then it strikes, far too loud. The case swings open.", 5.0)
+	_case_open()
+	c.player.nudge_to(Vector3(-0.68, 0.95, -1.2), 0.7)   # the key, in its case
 
 
 # the cellar key: a brass key that falls out of the clock case, clinks on the
 # boards and lies there (a glint in the torch). You pick it up by hand.
-const KEY_AT := Vector3(-0.42, 0.03, -1.15)
 var _key: Node3D
+var _case: Node3D
 
 
 func _make_key() -> Node3D:
@@ -445,23 +447,32 @@ func _make_key() -> Node3D:
 	return k
 
 
-func _key_falls() -> void:
+## The cellar key hangs behind the clock case's glass from the start (a
+## glint, out of reach). Winding the clock swings the case open.
+func _build_clock_case() -> void:
+	_case = Node3D.new()
+	world.add_child(_case)
+	_case.position = Vector3(-0.665, 0.95, -1.34)
+	Props.box(_case, Vector3(0.012, 0.72, 0.28), Vector3(0, 0, 0.13), Props.mat("glass"))
+	for sy in [-1.0, 1.0]:
+		Props.box(_case, Vector3(0.02, 0.03, 0.3), Vector3(0, sy * 0.36, 0.13), Props.mat("wood_dark"))
+	for sz in [0.0, 0.27]:
+		Props.box(_case, Vector3(0.02, 0.72, 0.03), Vector3(0, 0, sz), Props.mat("wood_dark"))
+	Props.box(_case, Vector3(0.024, 0.05, 0.025), Vector3(0, 0, 0.255), Props.mat("brass"))   # the little lock
 	_key = _make_key()
-	_key.position = Vector3(-0.62, 1.0, -1.15)
-	_key.rotation = Vector3(0.4, 0.9, 1.2)
-	var tw := create_tween()
-	tw.tween_property(_key, "position:y", KEY_AT.y, 0.45).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
-	tw.parallel().tween_property(_key, "rotation", Vector3(0, 1.6, 0), 0.45)
-	tw.tween_callback(func():
-		HandSfx.play(c, "clink", KEY_AT, 2.0, 1.1, 5.0)
-		c.player.made_sound.emit(KEY_AT, 9.0, "clink")
-		_key_lies())
+	_key.position = Vector3(-0.654, 1.0, -1.2)
+	_key.rotation = Vector3(PI * 0.5, 0, 0)
+	_inter("clock_key", Vector3(-0.72, 0.98, -1.2), "A key behind glass", 1.6)
+	_glint("clock_key", Vector3(-0.67, 1.0, -1.2))
 
 
-func _key_lies() -> void:
-	_inter("clock_key", KEY_AT + Vector3(0, 0.1, 0), "Pick up the key", 1.6)
-	_glint("clock_key", KEY_AT + Vector3(0, 0.05, 0))
-
+func _case_open(quiet := false) -> void:
+	f.case_open = true
+	if quiet:
+		_case.rotation.y = 1.9
+		return
+	HandSfx.play(c, "clink", Vector3(-0.66, 0.95, -1.2), 2.0, 0.8, 5.0)
+	create_tween().tween_property(_case, "rotation:y", 1.9, 0.9).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_OUT)
 
 
 ## The winch's crank: each turn lets the loft ladder down a little, and
@@ -713,7 +724,7 @@ func _tick_phone(delta: float, p: Vector3) -> void:
 		# wait until you've been somewhere else and come back down
 		if _ground(p):
 			_down_t += delta
-		if (f.get("went_up", false) and _down_t > 4.0) or _down_t > 75.0:
+		if (f.get("went_up", false) and _down_t > 2.0) or _down_t > 14.0:
 			_ring_t = 1.5
 		if p.y > 2.0:
 			f.went_up = true
@@ -867,6 +878,9 @@ func use(id: String) -> bool:
 			_car()
 			return true
 		"clock_key":
+			if not f.get("case_open", false):
+				c.ui.say("A key hangs behind the glass. The case is locked.", 4.0)
+				return true
 			_drop("clock_key")
 			if _key != null:
 				_key.queue_free()
@@ -894,10 +908,11 @@ func use(id: String) -> bool:
 			elif c.held("crank") and not f.get("wound", false):
 				# fit the crank; then you turn it by hand (CrankWheel)
 				f.crank_fitted = true
+				tells_sync()
 				c.items = c.items.filter(func(it): return it.id != "crank")
 				_fit_clock_crank()
 				c._play(c.snd.click, -2.0, Vector3(-0.64, 1.53, -1.2))
-				c.ui.say("The crank slots into the keyhole. Hold it and turn.", 4.0)
+				c.ui.say("The gear drops onto its spindle. Hold it and turn.", 4.0)
 			elif f.get("wound", false):
 				c.ui.say("Ticking. Ten past two.")
 			elif f.get("phone_answered", false):
@@ -957,10 +972,10 @@ func use(id: String) -> bool:
 			if not c.has("bolt_cutters"):
 				c._give("bolt_cutters", "Bolt cutters", "item", "Long-handled bolt cutters off Walt's pegboard.")
 				f.rain_due = true   # by the time you're back out, it's pouring (rain.gd)
-				c.ui.say("Chalked under the hand drill: PLUGS, DRILL DRAWER. You take the bolt cutters.", 6.0)
+				c.ui.say("Chalked under the hand drill: PLUGS. You take the bolt cutters.", 6.0)
 				_truck_event()
 			else:
-				c.ui.say("Chalked under the hand drill: PLUGS, DRILL DRAWER.", 5.0)
+				c.ui.say("Chalked under the hand drill: PLUGS.", 5.0)
 			f.saw_pegboard = true
 			tells_sync()
 			return true
@@ -1050,6 +1065,7 @@ func _generator() -> void:
 	if not f.get("fueled", false):
 		if c.held("fuel_can"):
 			f.fueled = true
+			tells_sync()
 			c.items = c.items.filter(func(it): return it.id != "fuel_can")
 			c._play(c.snd.cloth, -6.0)
 			c.ui.say("You tip the can in. It glugs for a long time.", 3.0)
@@ -1058,6 +1074,7 @@ func _generator() -> void:
 	if not f.get("plugged", false):
 		if c.held("spark_plug"):
 			f.plugged = true
+			tells_sync()
 			c.items = c.items.filter(func(it): return it.id != "spark_plug")
 			c._play(c.snd.click, -4.0)
 			c.ui.say("You thread the spark plug in and push the lead back on.", 3.0)
@@ -1372,6 +1389,11 @@ func tells_sync() -> void:
 	_tl.cutters.visible = not c.has("bolt_cutters")
 	_tl.album.visible = not c.has("album_1966")
 	_tl.fifth.visible = f.get("handle_fitted", false)
+	for n in _tl.clock_gap:
+		n.visible = f.get("power_cut", false) and not f.get("crank_fitted", false)
+	_tl.lead.visible = not f.get("plugged", false)
+	_tl.plug_in.visible = f.get("plugged", false)
+	_tl.needle.rotation.z = -1.15 if f.get("fueled", false) else 1.15
 
 
 ## After chapter.load_state has set the flags: put the world back.
@@ -1383,11 +1405,12 @@ func restore() -> void:
 		_fit_clock_crank()
 	if f.get("wound", false) and _clock_crank != null:
 		_clock_crank.done = true
-	if f.get("wound", false) and not c.has("cellar_key") and not f.get("open", false) and _key == null:
-		_key = _make_key()      # the key still lies where it fell
-		_key.position = KEY_AT
-		_key.rotation = Vector3(0, 1.6, 0)
-		_key_lies()
+	if f.get("case_open", false) or f.get("wound", false):
+		_case_open(true)
+	if (c.has("cellar_key") or f.get("open", false)) and _key != null:
+		_drop("clock_key")
+		_key.queue_free()
+		_key = null
 	if f.get("ladder_down", false):
 		_winch.done = true
 	if f.get("ladder_down", false):

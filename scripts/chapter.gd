@@ -16,7 +16,7 @@ const NOTES := {
 	"stubs": ["Cheque stubs, in Walt's hand",
 		"Monthly stubs, 1966 to 1994. Nothing else on them."],
 	"sketch": ["Pencil sketch, Walt's hand",
-		"Panel in the CELLAR.\nGarage key: money box, Orla's room."],
+		"Panel in the CELLAR."],
 	"casey_bag": ["Casey's bag",
 		"Half packed. A jumper, a charger, a torch with no batteries.\n\nBiro on an envelope: A. 9pm every night. hall phone NOT kitchen"],
 	"casey_brick": ["A note in Casey's writing",
@@ -631,7 +631,7 @@ func has(id: String) -> bool:
 # torch keeps the other.
 
 ## What each tool is called in a prompt.
-const TOOL_NAMES := {"crank": "the crank", "cellar_key": "the cellar key", "attic_key": "the attic key",
+const TOOL_NAMES := {"crank": "the gear", "cellar_key": "the cellar key", "attic_key": "the attic key",
 	"glovebox_key": "the little key", "claw_hammer": "the hammer", "bolt_cutters": "the bolt cutters",
 	"fuel_can": "the fuel can", "spark_plug": "the spark plug", "breaker_handle": "the switch handle",
 	"garage_key": "the garage key", "shovel": "the spade"}
@@ -771,10 +771,8 @@ func _use(id: String) -> void:
 			_give("fridge", "House rules (fridge)", "note")
 			_read("fridge")
 		"drawer":
-			if not has("crank"):
-				_give("crank", "Clock crank", "item", "A brass crank, for winding something.")
-				_find_battery("drawer")
-				ui.say("Cutlery, string, a box of matches. A brass crank, and a battery.")
+			if _find_battery("drawer"):
+				ui.say("Cutlery, string, matches, and a battery.")
 			else:
 				ui.say("Cutlery, string, matches.")
 		"bath_cabinet":
@@ -809,7 +807,7 @@ func _use(id: String) -> void:
 			elif flags.get("wound", false):
 				ui.say("Ticking now. Ten past two, it says. It isn't.")
 			else:
-				ui.say("Stopped at ten past two. The winding crank isn't in the case.")
+				ui.say("Stopped at ten past two. A gear is missing from its side.")
 		"bureau":
 			_give("envelopes", "Envelopes, P.O. Box 19", "note")
 			_read("envelopes")
@@ -1064,8 +1062,8 @@ func _take(id: String) -> void:
 		return
 	match id:
 		"crank":
-			_give("crank", "Clock crank", "item", "A brass crank, for winding something.")
-			ui.say("A brass crank, for winding something.", 3.0)
+			_give("crank", "Clock gear", "item", "A brass gear, worn smooth on one side.")
+			ui.say("A brass gear.", 3.0)
 		"stubs":
 			_give("stubs", "Cheque stubs", "note")
 			_read("stubs")
@@ -1420,6 +1418,7 @@ func _tick_gate(delta: float) -> void:
 ## The lights go, all of them: the house, the yard, the keypad.
 func _power_cut() -> void:
 	flags.power_cut = true
+	story.tells_sync()
 	var tw := create_tween()
 	for i in 3:
 		tw.tween_callback(func(): _set_power(false))

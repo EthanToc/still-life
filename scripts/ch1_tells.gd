@@ -60,8 +60,17 @@ static func build(world: Node3D) -> Dictionary:
 
 	# --- hall clock (face on x -0.65, facing +x): a brass keyhole with the
 	# black lacquer scratched pale all round it from years of winding
-	Props.box(world, Vector3(0.004, 0.03, 0.02), Vector3(-0.638, 1.53, -1.2), dark)
-	Props.cyl(world, 0.022, 0.022, 0.004, Vector3(-0.643, 1.53, -1.2), brass, 10).rotation.z = PI * 0.5
+	# after the power cut a gear is missing: a bare spindle in a dark socket,
+	# a pale ring where the gear used to sit
+	var gap: Array = []
+	gap.append(Props.cyl(world, 0.075, 0.075, 0.004, Vector3(-0.648, 1.53, -1.2), dark, 14))
+	gap[0].rotation.z = PI * 0.5
+	gap.append(Props.cyl(world, 0.014, 0.014, 0.04, Vector3(-0.66, 1.53, -1.2), brass, 8))
+	gap[1].rotation.z = PI * 0.5
+	for k in 12:
+		var ra := TAU * k / 12.0
+		gap.append(Props.box(world, Vector3(0.003, 0.012, 0.012), Vector3(-0.647, 1.53 + sin(ra) * 0.085, -1.2 + cos(ra) * 0.085), Tells.pale(), Vector3(ra, 0, 0)))
+	out.clock_gap = gap
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 11
 	for k in 9:
@@ -78,6 +87,35 @@ static func build(world: Node3D) -> Dictionary:
 	Props.box(world, Vector3(0.16, 0.035, 0.035), Vector3(1.75, C + 0.72, -10.12), red)
 	Props.box(world, Vector3(0.006, 0.006, 0.08), Vector3(1.75, C + 0.72, -10.13), dark)
 	Props.box(world, Vector3(0.26, 0.16, 0.004), Vector3(1.75, C + 0.72, -10.149), worn)
+	# a dry fuel gauge on the front: needle on the red
+	var gauge := Props.cyl(world, 0.07, 0.07, 0.008, Vector3(2.3, C + 0.78, -10.15), Tells.pale(), 14)
+	gauge.rotation.x = PI * 0.5
+	Props.box(world, Vector3(0.05, 0.016, 0.004), Vector3(2.25, C + 0.78, -10.158), red)
+	var piv := Node3D.new()
+	world.add_child(piv)
+	piv.position = Vector3(2.3, C + 0.78, -10.16)
+	Props.box(piv, Vector3(0.006, 0.055, 0.004), Vector3(0, 0.027, 0), dark)
+	piv.rotation.z = 1.15
+	out.needle = piv
+	# the spark plug's socket on top: an empty hex hole, the lead hanging loose over the edge
+	var sock := Node3D.new()
+	world.add_child(sock)
+	sock.position = Vector3(1.7, C + 1.0, -10.4)
+	Props.cyl(sock, 0.03, 0.03, 0.02, Vector3(0, 0.01, 0), steel, 6)
+	Props.cyl(sock, 0.016, 0.016, 0.022, Vector3(0, 0.012, 0), dark, 8)
+	var lead := Node3D.new()
+	world.add_child(lead)
+	lead.position = Vector3(1.7, C + 1.0, -10.4)
+	Props.box(lead, Vector3(0.012, 0.012, 0.28), Vector3(0, -0.02, 0.14), dark, Vector3(0.5, 0, 0))
+	Props.cyl(lead, 0.02, 0.02, 0.04, Vector3(0, -0.14, 0.24), dark, 8)
+	out.lead = lead
+	var plug_in := Node3D.new()
+	world.add_child(plug_in)
+	plug_in.position = Vector3(1.7, C + 1.0, -10.4)
+	Props.cyl(plug_in, 0.014, 0.014, 0.04, Vector3(0, 0.03, 0), brass, 8)
+	Props.cyl(plug_in, 0.02, 0.02, 0.025, Vector3(0, 0.06, 0), dark, 8)
+	plug_in.visible = false
+	out.plug_in = plug_in
 	Props.cyl(world, 0.22, 0.26, 0.004, Vector3(2.3, C + 0.003, -9.95), Tells.mat("oil_floor", Color(0.16, 0.13, 0.1), Color(0.2, 0.17, 0.13)), 12)
 
 	# --- breaker panel (front face z -11.775): five switches; four

@@ -157,7 +157,9 @@ func _chain() -> void:
 			break
 	print("  crank angle after circling: ", s._clock_crank.angle, " dir ", s._clock_crank._dir)
 	await _wait(0.3)
-	ok(f.get("wound", false) and c.has("cellar_key"), "wind the clock: chime, cellar key")
+	ok(f.get("wound", false) and f.get("case_open", false) and not c.has("cellar_key"), "wind the clock: chime, the case swings open")
+	await _use("clock_key")
+	ok(c.has("cellar_key"), "the cellar key, from inside the case")
 	ok(f.get("lamp_vanished", false) and s.reveal == null and not f.get("reveal_done", false), "cranking the clock, your back to it: the lamp is gone when you turn round")
 	print("  goal: ", s.goal())
 	# some time later a light comes on in the sitting room
@@ -214,7 +216,7 @@ func _chain() -> void:
 	await _wait(3.0)
 	# garage: bolt cutters and the plug (the pegboard is behind the shut door)
 	await _use("pegboard")
-	ok(c.ui.message.text.contains("DRILL DRAWER") and c.has("bolt_cutters"), "pegboard: bolt cutters, chalk sends you to the drill drawer")
+	ok(c.ui.message.text.contains("PLUGS") and c.has("bolt_cutters"), "pegboard: bolt cutters, chalk says plugs")
 	ok(c.info.garage_drawers[1].label.contains("drill"), "the drill drawer is labelled")
 	c._take("spark_plug")
 	ok(c.has("spark_plug"), "the spark plug from the drill drawer")
