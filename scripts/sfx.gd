@@ -334,6 +334,7 @@ static func recorded_one(name: String, fallback: AudioStream, folder := "player"
 ##   "skitter" chitin on a hard floor: a quick burst of tiny scratches (5)
 ##   "wood"    a long wooden creak, as if the limb were timber (4)
 ##   "settle"  wood letting go of the weight (3)
+##   "auto"    LimbSfx picks one of the above from the move (see creature_limb_play)
 ##   "freeze"  the beat of silence between moves: no sound (returns null; ask
 ##             limb_freeze_time() how long to hold it)
 ## Recordings only (res://audio/limb/, built from CC0 files by
@@ -357,19 +358,12 @@ static func limb_freeze_time() -> float:
 
 
 ## Fire one limb sound at `pos` under `parent` (freed when done); "freeze" and
-## missing phases do nothing.
-static func creature_limb_play(parent: Node, phase: String, pos: Vector3, db := -6.0, unit := 4.0) -> void:
-	var st := creature_limb(phase)
-	if st == null or parent == null or not parent.is_inside_tree():
-		return
-	var p := AudioStreamPlayer3D.new()
-	p.stream = st
-	p.volume_db = db
-	p.unit_size = unit
-	parent.add_child(p)
-	p.global_position = pos
-	p.play()
-	p.finished.connect(p.queue_free)
+## missing phases do nothing. Give it the move (speed rad/s, angle swept rad,
+## duration s) and the sound follows it: quiet short ticks for small slow
+## moves, long creaks that last as long as a long slow move, sharp pops for
+## fast snaps; phase "auto" chooses the sound from the move. See LimbSfx.
+static func creature_limb_play(parent: Node, phase: String, pos: Vector3, db := -6.0, speed := -1.0, amount := -1.0, duration := -1.0, unit := 4.0) -> void:
+	LimbSfx.play(parent, phase, pos, db, speed, amount, duration, unit)
 
 
 ## A recorded loop, res://audio/<folder>/<name>.wav, cut to the length the
