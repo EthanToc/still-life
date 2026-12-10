@@ -158,6 +158,24 @@ func _auto(name: String) -> void:
 			_set_open(true)
 			await get_tree().create_timer(1.0).timeout
 			get_tree().root.get_texture().get_image().save_png("/tmp/dbg_menu_%d.png" % get_tree().root.size.x)
+		"flee":
+			_toggle_bot(true)
+			Engine.time_scale = 3.0
+			for trial in 7:
+				var m := _fresh(-1, 9.0, 16.0)
+				if m == null:
+					break
+				m.state = Mimic.State.CRAWLING
+				m.set_exposed(1.0)
+				m._caught_out()
+				bot.mode = "flee"
+				bot.mode_t = 7.0
+				bot._flee_goal(m)
+				print("DBG trial ", trial, " habit before %.1f dist %.1f" % [g.brain.flee_habit, c.player.global_position.distance_to(m.global_position)])
+				await get_tree().create_timer(4.5).timeout
+				print("DBG   after: state ", Mimic.State.keys()[m.state], " goal ", m.goal_kind, " habit %.1f" % g.brain.flee_habit)
+				await get_tree().create_timer(6.0).timeout
+				g.state = FarmHunt.PLAYING
 		"bot":
 			_toggle_bot(true)
 			Engine.time_scale = 4.0
@@ -266,6 +284,15 @@ func _build_panel() -> void:
 		c.batteries += 3
 		_say("Torch full, +3 batteries"))
 	_btn(row2, "Spectate: off / follow / top-down", _cycle_spectate)
+	_btn(row2, "Lights: off / on", _toggle_lights)
+	_btn(row2, "Night now", func():
+		c.t = maxf(c.t, 130.0)
+		c.night = 1.0
+		_say("Night"))
+	_btn(row2, "Dusk now (darkens again in ~2 min)", func():
+		c.night = 0.0
+		c.t = 0.0
+		_say("Dusk"))
 	_btn(row2, "Readout on/off", func(): _show_readout = not _show_readout)
 	_btn(row2, "Creature log", func(): _say("Log: " + ProjectSettings.globalize_path(FarmHunt.LOG_PATH)))
 	var row3 := HBoxContainer.new()
@@ -524,6 +551,18 @@ func _grab_wall() -> void:
 	_grab_probe = 6.0
 	_grab_blocked = 0
 	_say("It charges from 2.7 m below you for 6 s. You should NOT be grabbed." if cellar != null else "Charging from below you (no cellar found).")
+
+
+## Off: the real scripted power cut (flicker, then dark, the story's own
+## flags). On: the power back and the cut flag cleared.
+func _toggle_lights() -> void:
+	if c.flags.get("power_cut", false):
+		c.flags.power_cut = false
+		c._set_power(true)
+		_say("Lights on")
+	else:
+		c._power_cut()
+		_say("Lights off (power cut)")
 
 
 func _toggle_off() -> void:

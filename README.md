@@ -161,3 +161,4 @@ outlines.
 - **Watch view:** backslash (\\) = clean top-down view (bot on, fullbright, no film/HUD, building sliced above the watched floor incl. cellar/attic, actors ringed: cyan bot, red creature). `]` switches both/bot/creature, +/- zoom. Dev: `--dbgscenario=watch`.
 - Grab scare is pre-warmed at chapter start (GrabScare.warm: sounds + creature body), so a catch no longer stalls ~1 s.
 - **View switching:** with the bot on, `[` cycles top-down / through the bot's eyes / through the creature's eyes (starts the watch view if it is not on). Dev: `--dbgscenario=povs`.
+- **Flee learning:** Brain.flee_habit (+1 each time you run the moment you see it, once per 10 s; -1 per 2 min). 2+: it follows/chases a runner within 12 m (5+ within 16 m, any within 5 m); 3+: otherwise it hunts after your sound and trail; recognition freeze shrinks from 1.3 s to 0.9 s. Capped at 1.5 while easing. Decision log: `it: you ran ...`. Test menu: Lights off/on, Night now, Dusk now.

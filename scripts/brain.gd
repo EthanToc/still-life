@@ -46,6 +46,8 @@ var unlocks: Array = []
 var night := {}
 var uses := {}         # trick -> times you've used it, ever
 var wise: Array = []   # tricks it has stopped falling for
+var flee_habit := 0.0  # how often you run the moment you see it (decays while you don't)
+var _flee_cd := 0.0
 
 
 func _init() -> void:
@@ -64,11 +66,23 @@ func reset_night() -> void:
 
 
 func observe(delta: float, light_on: bool, in_lit_room := false) -> void:
+	_flee_cd = maxf(_flee_cd - delta, 0.0)
+	flee_habit = maxf(flee_habit - delta / 120.0, 0.0)
 	night.time += delta
 	if light_on:
 		night.light += delta
 	if in_lit_room:
 		night.lit_room += delta
+
+
+## You saw it and ran. Counted once per ten seconds; wears off by about one
+## per two minutes of not doing it, so a player who stops running is left alone.
+func on_fled() -> bool:
+	if _flee_cd > 0.0:
+		return false
+	_flee_cd = 10.0
+	flee_habit = minf(flee_habit + 1.0, 8.0)
+	return true
 
 
 func on_quick_turn() -> void:
@@ -158,13 +172,14 @@ func forget() -> void:
 	unlocks = []
 	uses = {}
 	wise = []
+	flee_habit = 0.0
 	save()
 
 
 func save() -> void:
 	var f := FileAccess.open(PATH, FileAccess.WRITE)
 	if f:
-		f.store_string(JSON.stringify({"weights": weights, "unlocks": unlocks, "uses": uses, "wise": wise}))
+		f.store_string(JSON.stringify({"weights": weights, "unlocks": unlocks, "uses": uses, "wise": wise, "flee": flee_habit}))
 
 
 func _load() -> void:
@@ -178,3 +193,4 @@ func _load() -> void:
 		for k in data.get("uses", {}).keys():
 			uses[k] = int(data.uses[k])
 		wise = data.get("wise", [])
+		flee_habit = float(data.get("flee", 0.0))

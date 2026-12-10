@@ -502,6 +502,10 @@ func bt_follow_path() -> bool:
 ## Frozen, half unfolded, eyes on you.
 func bt_frozen() -> bool:
 	act_t -= _dt
+	if _fleeing_now() and _dist > 2.0 and game.brain.on_fled():
+		_note_flee()
+		if _pursue(_dist):
+			return true
 	if act_t <= 0.0:
 		_after_caught(_dist)
 	return true
@@ -1184,14 +1188,64 @@ func _caught_out() -> void:
 		game.spot_owner.erase(target_spot)
 	errand = ""
 	state = State.CAUGHT_OUT
-	act_t = 1.3
+	# the more you've run from it, the quicker it knows what it's looking at
+	act_t = clampf(1.3 - 0.1 * game.brain.flee_habit, 0.9, 1.3)
 	game.play_at(game.snd["hiss"], global_position + Vector3(0, 0.6, 0))
 	game.on_caught_in_act()
+
+
+## Running away the moment you see it, fast and straight away from it.
+func _fleeing_now() -> bool:
+	var v: Vector3 = game.player.velocity
+	v.y = 0.0
+	if v.length() < 1.8:
+		return false
+	var away: Vector3 = game.player.global_position - global_position
+	away.y = 0.0
+	return away.length() > 0.1 and v.normalized().dot(away.normalized()) > 0.5
+
+
+func _note_flee() -> void:
+	if game.has_method("_note"):
+		game._note("it: you ran (habit %.1f) at %.1f m" % [game.brain.flee_habit, _dist])
+
+
+## "Walking away works" is something it learns to stop believing. Each time
+## you run the moment you see it, it commits a little more to what a runner
+## gives off (a loud, straight line): from 2 flees it follows you if you're
+## near; from 3 it goes after your sound and trail (it hunts, tailing you);
+## from 5 it chases you from across the room. Up to date with a fair
+## streak: the habit wears off, and it's capped when you're struggling.
+func _pursue(dist: float) -> bool:
+	var h: float = game.brain.flee_habit
+	if "_easing" in game and game._easing:
+		h = minf(h, 1.5)
+	if h < 2.0:
+		return false
+	var why := ""
+	if dist < 5.0 or (h < 3.0 and dist < 12.0) or (h >= 5.0 and dist < 16.0):
+		_start_chase()
+		why = "chasing the runner"
+	else:
+		_start_hunt()
+		hunt_t = maxf(hunt_t, 25.0)
+		alert = 1.2
+		_last_ear = game.player.global_position
+		_go(game.player.global_position, "track")
+		growl.play()
+		why = "following the runner's sound and trail"
+	if game.has_method("_note"):
+		game._note("it: %s (habit %.1f)" % [why, h])
+	return true
 
 
 ## After the stare: refold right there (pretending you didn't see that),
 ## bolt for somewhere dark, or, if you're close, come for you.
 func _after_caught(dist: float) -> void:
+	if _fleeing_now() and dist > 2.0 and game.brain.on_fled():
+		_note_flee()
+	if _fleeing_now() and dist > 2.0 and _pursue(dist):
+		return
 	var near_spot := -1
 	for i in game.spots.size():
 		if game.spot_usable(i) and global_position.distance_to(game.spots[i].pos) < 2.5:
