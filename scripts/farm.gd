@@ -93,6 +93,8 @@ static func build(r: Node3D) -> Dictionary:
 	f._cornfield()
 	f._dressing()
 	f._creature_data()
+	FarmDress.run(f)
+	FarmSky.add(r)
 	return f.info
 
 

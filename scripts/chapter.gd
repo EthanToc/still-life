@@ -6,25 +6,25 @@ extends Node3D
 
 const NOTES := {
 	"postcard": ["Postcard, from Casey",
-		"Hiya from Harlow County (the cow is the best bit)\n\nGot it!! Winter help for an old lady, Mrs Penner. Money's stupid & they didn't even interview me. She makes me count the chairs every night ha.\n\nFunny, I feel completely at home here.\n\nDon't tell Mum yet. Ring you Sun.\nC x"],
-	"fridge": ["Typed card, taped to the fridge",
-		"FOR THE GUEST. PLEASE READ.\n\n1. Count the dining chairs before bed. There are six.\n2. If there are not six do not sit down in there. Shut the door and count again in the morning.\n3. Likenesses are taken in January from the marks on the floor. Please do not move the camxra camera.\n4. Do not tell anybody who calls to make themselves at home.\n5. Lights off by ten.\n6. Nobody to go below the cellar.\n\nCoal comes Tuesdays. Eggs in the pantry are for using.\nO. Penner"],
+		"Got the job. Mrs Penner's, for the winter. Don't tell Mum yet.\nC x"],
+	"fridge": ["Card, taped to the fridge",
+		"Lights off by ten.\nCount the dining chairs before bed. There should be six."],
 	"polaroid_1": ["Polaroid, in Casey's writing",
-		"day 1. 7 chairs??\ncounted twice"],
+		"day 1. 7 chairs??"],
 	"envelopes": ["A bundle of envelopes",
-		"All typed to Mrs O. Penner. On every back flap: P.O. Box 19, Harlow. The oldest is 1967, the newest came last week.\n\nEach holds the same printed slip:\nLIKENESSES RECEIVED, 12 OF 12. THANK YOU.\n\nPencilled on the newest, Orla's hand:\nrang re Nov cheque, no answer. Fri again, no answer."],
+		"Typed envelopes to Mrs O. Penner, all the same."],
 	"stubs": ["Cheque stubs, in Walt's hand",
-		"HARLOW AGRICULTURAL TRUST, No. 2 acct.\n\n3/66   Maint.   60.00   W.P.\n4/66   Maint.   60.00   W.P.\n5/66   Maint.   do.\n(28 years of them, the sum creeping up)\n10/94   Maint.   410.00   W.P.\n11/94   Maint.   410.00   W.P.   signed, never torn out\n\nInside the cover: If late, Mr Ashby. Not before 9."],
+		"Monthly stubs, 1966 to 1994. Nothing else on them."],
 	"sketch": ["Pencil sketch, Walt's hand",
-		"HOUSE: mains off the pole by the lane. Panel in CELLAR, 4 circuits.\n\nGATE: NOT on the house. Seperate feed. Comes UP thru the cellar floor, back of the coal bin.\n\n5TH is theirs. Dont trace it.\n\nBarn tunnel: old workings off it, bricked up 68. GAS. Keep locked.\n\nGARAGE: kept shut. Key's in Orla's room, with her pins and buttons.\n\nW.P. Aug 71. (after the blackout, 3 nights)"],
+		"Panel in the CELLAR.\nGarage key: lockbox, Orla's room. Code: where she counted days."],
 	"casey_bag": ["Casey's bag",
-		"Half packed. A jumper, a phone charger, a torch with no batteries.\n\nA typed envelope to Casey, at home. Postmarked 3 OCT. Back flap: P.O. Box 19, Harlow.\nInside, a used rail ticket for the 28th, and a slip:\nThank you. No interview will be necessary.\n\nBiro on the envelope, Casey's:\nA. 9pm every night. hall phone NOT kitchen"],
-	"casey_brick": ["A note, folded small, in Casey's writing",
-		"coal bin, back left. flat folder, 66 to 71. got it. didn't read it (read some)\n\nno 58 stuff in it. W. must of kept that somewhere else. attic??\n\n5th handle's with the pots. not yet.\n\n7 again tonight.\n\nif I'm not back by the 12th burn this. I mean it"],
+		"Half packed. A jumper, a charger, a torch with no batteries.\n\nBiro on an envelope: A. 9pm every night. hall phone NOT kitchen"],
+	"casey_brick": ["A note in Casey's writing",
+		"5th handle's with the pots. not yet."],
 	"glovebox": ["Walt's glovebox",
-		"A torch, dead. Two batteries in a sandwich bag. The truck's papers, and in with them a card in Walt's capitals:\n\nORLA\nGATE SHUT ON ME AGAIN TUES. SAT IN THE TRUCK TILL IT GOT LIGHT. NOBODY CAME.\nIF IT SHUTS WITH YOU OUT HERE DONT WAIT ON IT. GO IN AND KEEP THE LIGHTS ON.\nW."],
+		"A torch, dead. Two batteries in a sandwich bag."],
 	"inventory": ["Orla's ledger: sitting room",
-		"1986  Settee. Armchairs 2. Standard lamp. Fern (large). Footstool.\n1987  Same.\n1988  Same. Armchairs 3, no 2, Walt says 2.\n1989  Same less footstool (church sale).\n1990  Same. Far armchair wants recovering. Warm to sit in by the window even with no fire on."],
+		"Settee. Armchairs 2. Standard lamp. Fern. Footstool."],
 }
 
 var player: Player
@@ -187,6 +187,8 @@ func _ready() -> void:
 		add_child(load("res://scripts/dev_creature.gd").new())
 	if "--looks" in args:
 		add_child(load("res://scripts/dev_looks.gd").new())
+	if "--dress" in args:
+		add_child(load("res://scripts/dev_dress.gd").new())
 	if "--hands" in args:
 		add_child(load("res://scripts/dev_hands.gd").new())
 	if "--doorshot" in args:
@@ -814,14 +816,14 @@ func _use(id: String) -> void:
 			_give("inventory", "Orla's ledger page", "note")
 			_read("inventory")
 		"camera":
-			ui.say("A big wooden camera on a tripod. A card tied to it: LIKENESS. DO NOT MOVE THE FEET.", 4.5)
+			ui.say("A big wooden camera on a tripod.", 4.5)
 		"landing_window":
-			ui.say("Out past the yard, a light is burning in the barn.", 4.0)
+			ui.say("A light is burning in the barn.", 4.0)
 		"attic_hatch":
 			if flags.get("open", false) or flags.get("open_attic", false) or held("attic_key"):
 				_fade_to(info.attic_up)
 			else:
-				ui.say("A hatch in the ceiling. It won't give: bolted from above. There must be another way up into the roof, from the back of the house.", 5.0)
+				ui.say("A hatch in the ceiling. Bolted from above. There must be another way up here.", 5.0)
 		"attic_down":
 			if not flags.get("open_attic", false):
 				flags.open_attic = true
@@ -834,7 +836,7 @@ func _use(id: String) -> void:
 		"generator":
 			ui.say("A generator. The fuel gauge reads empty.")
 		"breaker":
-			ui.say("Five switches. The labels have been crossed out and rewritten. The fifth has no handle.", 4.0)
+			ui.say("Five switches. The fifth has no handle.", 4.0)
 		"steel_door":
 			ui.say("Steel, newer than anything else down here. No handle on this side.")
 		"chute":
@@ -842,14 +844,14 @@ func _use(id: String) -> void:
 			_fade_to(info.chute_out)
 		"barn_bench":
 			if _find_battery("barn_bench"):
-				ui.say("A work lamp left burning over Walt's bench. Someone was here not long ago. A battery in the tray.", 4.0)
+				ui.say("A work lamp over Walt's bench. A battery in the tray.", 4.0)
 			else:
-				ui.say("A work lamp left burning over Walt's bench. Someone was here not long ago.", 4.0)
+				ui.say("A work lamp over Walt's bench.", 4.0)
 		"winch":
 			ui.say("A winch for the loft ladder. The ladder's been hauled up. It'll be loud.")
 		"truck":
 			if flags.get("glovebox_open", false):
-				ui.say("Walt's truck, up on blocks. The glovebox hangs open, empty now.")
+				ui.say("Walt's truck. The glovebox is open.")
 			elif held("glovebox_key"):
 				flags.glovebox_open = true
 				ui.say("The little brass key fits the glovebox.", 3.0)
@@ -858,7 +860,7 @@ func _use(id: String) -> void:
 				_give("glovebox", "Walt's card (glovebox)", "note")
 				_read("glovebox")
 			else:
-				ui.say("Walt's truck, up on blocks. The glovebox is locked: a little brass lock, the key long gone.")
+				ui.say("Walt's truck. The glovebox is locked.")
 		"pegboard":
 			if not has("bolt_cutters"):
 				_give("bolt_cutters", "Bolt cutters", "item", "Long-handled bolt cutters off Walt's pegboard.")
@@ -869,7 +871,7 @@ func _use(id: String) -> void:
 		"hammer":
 			if not has("claw_hammer"):
 				_give("claw_hammer", "Claw hammer", "item", "Walt's claw hammer. Good for pulling nails.")
-				ui.say("Walt's bench. A claw hammer lies on it, the only thing in the garage not put away.", 4.0)
+				ui.say("A claw hammer on the bench.", 4.0)
 			else:
 				ui.say("Sawdust, and a jar of bent nails.")
 		"back_door":
@@ -879,7 +881,7 @@ func _use(id: String) -> void:
 				ui.say("You get the claw under each board and lean. The nails shriek coming out. The door opens on the dark behind the house.", 5.0)
 				_open_back()
 			else:
-				ui.say("Boards nailed across it from this side, big nails driven deep. You'd need something to pry them off.", 4.0)
+				ui.say("Boards nailed across it.", 4.0)
 		"storm_doors":
 			if player.global_position.y < -0.4:
 				ui.say("Storm doors, overhead. You push. A chain rattles on the other side.")
@@ -887,7 +889,7 @@ func _use(id: String) -> void:
 				ui.say("The cutters bite through the chain. You haul the doors open on steps going down under the house.", 4.5)
 				_open_storm()
 			else:
-				ui.say("Storm doors over the cellar steps, chained and padlocked. The chain is newer than the doors.", 4.0)
+				ui.say("Storm doors over the cellar steps. Chained.", 4.0)
 		"foot_door":
 			if player.global_position.z < -12.0:
 				ui.say("Bolted from the other side.")
@@ -906,7 +908,7 @@ func _use(id: String) -> void:
 			ui.say("You fold yourself into the chute feet first and let go. A long, dark drop, and then coal.", 4.5)
 			_fade_to(info.chute_land)
 		"coal_bin":
-			ui.say("Behind the bin, a gap in the bricks, swept clean. Something flat was kept in there, and taken out not long ago.", 5.0)
+			ui.say("Behind the bin, a gap in the bricks. Empty.", 5.0)
 		"crawl_panel":
 			ui.say("You push the panel up. A crawl space under the roof boards, running back toward the main attic.", 4.0)
 			_fade_to(info.attic_crawl)
@@ -914,24 +916,24 @@ func _use(id: String) -> void:
 			_fade_to(info.eaves_in)
 		"tunnel_ladder":
 			if _bin_on_trap():
-				ui.say("You climb and push. The trapdoor lifts a finger's width and drops back: something heavy is sitting on it.", 4.0)
+				ui.say("The trapdoor won't lift. Something heavy is on it.", 4.0)
 				_play(snd.get("thud", snd.cloth), -6.0)
 			else:
 				ui.say("You climb. The trapdoor lifts on straw and lamplight: the barn.", 3.5)
 				_fade_to(info.tunnel_top)
 		"barn_trap":
 			if _bin_on_trap():
-				ui.say("A trapdoor under the straw, with the feed bin standing square on it. You'd have to drag the bin off.", 4.0)
+				ui.say("A trapdoor under the straw, with the feed bin on top of it.", 4.0)
 			else:
 				ui.say("A trapdoor under the straw. A ladder goes down into a brick tunnel, running toward the house.", 4.0)
 				_fade_to(info.tunnel_bottom)
 		"freezer":
-			ui.say("A chest freezer. Empty, and scrubbed very clean.")
+			ui.say("A chest freezer. Empty.")
 		"pantry_shelves":
 			if _find_battery("pantry"):
-				ui.say("Jars and tins, every label dated in Orla's hand. A battery behind the peaches.", 4.0)
+				ui.say("Jars and tins. A battery behind the peaches.", 4.0)
 			else:
-				ui.say("Jars and tins, every label dated in Orla's hand. The newest are this year's.", 4.0)
+				ui.say("Jars and tins.", 4.0)
 		"back_wardrobe":
 			ui.say("Empty hangers, and a man's suit bag, empty too.")
 		"garage_drawers":
@@ -970,9 +972,9 @@ func _use(id: String) -> void:
 				ui.say("You lift the grating, drop into the well and wriggle in through the vent.", 3.5)
 				_fade_to(info.crawl.vent_in, true)
 			else:
-				ui.say("A grating over a little well dug beside the wall. At the bottom, a vent grille into the dark under the house, screwed in from the other side.", 5.0)
+				ui.say("A grating over a little well beside the wall.", 5.0)
 		"potting_bench":
-			ui.say("Seed trays, labels in Orla's hand. Everything in here is dead except the big plants.", 4.0)
+			ui.say("Seed trays. Everything in here is dead but the big plants.", 4.0)
 
 
 func _open_door(id: String) -> void:
@@ -1040,14 +1042,14 @@ func _take(id: String) -> void:
 			_read("sketch")
 		"glovebox_key":
 			_give("glovebox_key", "Small brass key", "item", "A little brass key. The jackdaw had it in its nest.")
-			ui.say("A little brass key, warm from the nest. Too small for a door.", 3.5)
+			ui.say("A little brass key.", 3.5)
 		"casey_brick":
 			_give("casey_brick", "Casey's note (behind the brick)", "note")
 			_read("casey_brick")
 		"coat_hall":
-			ui.say("Casey's coat. Gloves in one pocket, a pencil stub in the other. She'd never go out in December without it.", 5.0)
+			ui.say("Casey's coat. Gloves and a pencil stub in the pockets.", 5.0)
 		"coat_mud":
-			ui.say("Walt's work coat, stiff with dirt. Baler twine and a folded seed receipt.", 4.0)
+			ui.say("Walt's work coat. Baler twine in the pockets.", 4.0)
 
 
 ## The feed bin still standing on the barn trapdoor?

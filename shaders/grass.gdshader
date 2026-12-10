@@ -66,6 +66,10 @@ void vertex() {
 	float hw = max(w.y - MODEL_MATRIX[3].y, 0.0);
 	// a breath of wind, slow and small: the grass is mostly still
 	vec3 o = vec3(sin(TIME * 0.9 + w.x * 0.6 + w.z * 0.4), 0.0, cos(TIME * 0.7 + w.z * 0.5)) * 0.035 * k;
+	// tall corn rides the wind in slow gusts, heads leaning together
+	float gust = smoothstep(1.3, 2.4, hw);
+	float wave = 0.55 + 0.45 * sin(TIME * 0.45 - w.z * 0.12 + w.x * 0.08);
+	o += vec3(sin(TIME * 1.1 + w.x * 0.3 + w.z * 0.2) * 0.5 + 0.7, 0.0, cos(TIME * 0.9 + w.z * 0.25) * 0.4) * 0.13 * gust * wave;
 	// and nothing pokes into your eye: blades near the camera lean further
 	// away, so up close you look over or between them, never through
 	vec3 cam = CAMERA_POSITION_WORLD;

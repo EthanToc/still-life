@@ -65,6 +65,8 @@ func _ready() -> void:
 	_layout()
 	# settings first: keys, volumes, brightness (scripts/game_settings.gd)
 	GameSettings.ensure_loaded()
+	if OS.get_cmdline_user_args().is_empty():   # dev runs keep their window
+		GameSettings.apply_display()
 	set_gamma(GameSettings.brightness)
 	get_tree().node_added.connect(_route_sound, CONNECT_DEFERRED)
 	# the menus sit on the sharp layer; the game sees Esc before they do (to
@@ -154,6 +156,10 @@ func _layout() -> void:
 
 func _input(event: InputEvent) -> void:
 	get_viewport().set_input_as_handled()
+	if event is InputEventKey and event.pressed and not event.echo and event.keycode in [KEY_ENTER, KEY_KP_ENTER] and event.alt_pressed:
+		GameSettings.toggle_fullscreen()
+		menus.settings.refresh_display()
+		return
 	# the sharp layer first (menus, papers): its own pixels
 	var ui_ev := event
 	if event is InputEventMouse:

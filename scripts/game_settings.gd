@@ -37,6 +37,7 @@ static var invert_y := false
 static var nudge := true          # big moments ease your view toward them
 static var fov := 72.0            # 60 .. 95
 static var brightness := 1.0      # gamma, 0.6 .. 1.8
+static var fullscreen := true     # borderless full screen (Alt+Enter toggles)
 static var calibrated := false    # the brightness check has been done
 static var volume := {"Master": 1.0, "Effects": 1.0, "Ambience": 1.0}
 static var keys := {}             # action -> [physical keycodes]; empty = project defaults
@@ -60,6 +61,7 @@ static func ensure_loaded() -> void:
 		fov = clampf(float(cf.get_value("look", "fov", fov)), 60.0, 95.0)
 		brightness = clampf(float(cf.get_value("picture", "brightness", brightness)), 0.6, 1.8)
 		calibrated = bool(cf.get_value("picture", "calibrated", false))
+		fullscreen = bool(cf.get_value("picture", "fullscreen", fullscreen))
 		for b in volume:
 			volume[b] = clampf(float(cf.get_value("sound", b, 1.0)), 0.0, 1.0)
 		for k in KEYS:
@@ -77,6 +79,7 @@ static func save() -> void:
 	cf.set_value("look", "fov", fov)
 	cf.set_value("picture", "brightness", brightness)
 	cf.set_value("picture", "calibrated", calibrated)
+	cf.set_value("picture", "fullscreen", fullscreen)
 	for b in volume:
 		cf.set_value("sound", b, volume[b])
 	for a in keys:
@@ -87,6 +90,26 @@ static func save() -> void:
 static func apply() -> void:
 	apply_audio()
 	apply_keys()
+
+
+## Full screen or a plain window. Godot's fullscreen mode is borderless at
+## the desktop size on Windows, which keeps the mouse capture and alt-tab
+## happy; screen.gd rescales the picture to the largest whole number.
+static func apply_display() -> void:
+	var mode := DisplayServer.WINDOW_MODE_FULLSCREEN if fullscreen else DisplayServer.WINDOW_MODE_WINDOWED
+	if DisplayServer.window_get_mode() == mode:
+		return
+	DisplayServer.window_set_mode(mode)
+	if not fullscreen:
+		DisplayServer.window_set_size(Vector2i(1280, 720))
+		var scr := DisplayServer.screen_get_size(DisplayServer.window_get_current_screen())
+		DisplayServer.window_set_position((scr - Vector2i(1280, 720)) / 2)
+
+
+static func toggle_fullscreen() -> void:
+	fullscreen = not fullscreen
+	apply_display()
+	save()
 
 
 ## Radians of turn per pixel of mouse travel.

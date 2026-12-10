@@ -111,7 +111,7 @@ func _chain() -> void:
 	# upstairs: the lamp is placed, Casey's desk
 	await _at(Vector3(-3.0, Farm.UP + 0.05, -1.6), Vector3(-3.0, Farm.UP + 0.8, -0.5))
 	await _wait(0.3)
-	ok(f.get("lamp_placed", false) and s.reveal != null, "a second tall lamp stands in the hall once you've gone up")
+	ok(not f.get("lamp_placed", false), "no second lamp yet: it waits for the phone call")
 	await _use("casey_desk")
 	ok(c.has("polaroid_gh") and c.has("casey_notes"), "Casey's desk: notebook pages and the greenhouse Polaroid")
 	await _use("sitter_letter")
@@ -123,6 +123,8 @@ func _chain() -> void:
 	print("  goal: ", s.goal())
 	await _use("phone")
 	ok(f.get("phone_answered", false), "answered: ticking down the line")
+	await _wait(0.3)
+	ok(f.get("lamp_placed", false) and s.reveal != null, "after the call a second tall lamp stands in the hall")
 	print("  goal: ", s.goal())
 	await _use("chairs")
 	ok(c.ui.message.text.contains("Eight"), "eight chairs after the power cut")
@@ -156,20 +158,30 @@ func _chain() -> void:
 	print("  crank angle after circling: ", s._clock_crank.angle, " dir ", s._clock_crank._dir)
 	await _wait(0.3)
 	ok(f.get("wound", false) and c.has("cellar_key"), "wind the clock: chime, cellar key")
-	ok(s.reveal != null and not s.reveal.started(), "the chime no longer sets the lamp off: it waits for the glimpse")
+	ok(f.get("lamp_vanished", false) and s.reveal == null and not f.get("reveal_done", false), "cranking the clock, your back to it: the lamp is gone when you turn round")
 	print("  goal: ", s.goal())
-	# outside: after a few seconds a bolt of lightning shows something in a window
-	await _at(Vector3(6.0, 0.05, 6.0), Vector3(3.6, 1.5, -0.9))
-	await _wait(9.0)
-	ok(f.get("glimpsed", false), "outside, a lamp comes on in a window with the power out")
-	await _wait(3.5)
-	await _shot("glimpse_lit")
-	await _wait(3.8)
-	await _shot("glimpse_unfold")
-	await _wait(2.5)
-	await _shot("glimpse_walk")
-	await _wait(5.0)
-	ok(f.get("reveal_done", false) and s.reveal == null, "the lamp stood up and walked off: it is loose now")
+	# some time later a light comes on in the sitting room
+	ok(s._light_t > 60.0, "the light waits a minute or more after the chime")
+	s._light_t = 0.5
+	await _at(Vector3(0.0, 0.05, -8.0), Vector3(0.8, 1.2, -10.0))
+	await _wait(1.5)
+	ok(f.get("light_on", false) and s.light != null, "a light comes on in the sitting room")
+	await _at(Vector3(6.0, 0.05, 6.0), Vector3(5.4, 1.2, -2.95))
+	await _wait(0.5)
+	await _shot("light_outside")
+	ok(not f.get("reveal_done", false), "from outside it does nothing: it waits for you to walk in")
+	if c.hunt != null:
+		c.hunt.god = true   # the rest of the test teleports about
+	await _at(Vector3(2.0, 0.05, -2.4), Vector3(5.4, 1.2, -2.95))
+	await _wait(1.0)
+	await _shot("light_unfold")
+	await _wait(2.0)
+	await _shot("light_up")
+	await _wait(2.0)
+	ok(f.get("reveal_done", false) and s.light == null, "walk in: it stands up, turns to you, and the real creature takes over")
+	if c.hunt != null:
+		print("  mimic state: ", c.hunt.mimics[0].state if not c.hunt.mimics.is_empty() else -1)
+		ok(not c.hunt.mimics.is_empty() and not c.hunt.mimics[0].bt_is_chasing() and c.hunt.mimics[0].state != Mimic.State.HIDING, "it goes looking for you: no automatic chase")
 	# cellar
 	await _use("cellar_door")
 	await _at(Vector3(2.0, Farm.CELLAR + 0.05, -9.2), Vector3(2.0, Farm.CELLAR + 0.6, -10.6))
@@ -180,8 +192,14 @@ func _chain() -> void:
 	ok(not f.get("steel_open", false), "the steel door is shut")
 	# the nail beside the generator, the shut garage, the chained barn
 	await _at(Vector3(-2.8, Farm.UP + 0.05, -7.4), Vector3(-1.8, Farm.UP + 1.0, -7.35))
-	ok(s._key_nail.visible, "a saucer of keys on Orla's dresser")
-	await _use("garage_key")
+	ok(s._safe != null and not s._safe.open, "a lockbox on Orla's dresser")
+	await _use("calendar")
+	s._safe.enter(1); s._safe.enter(2); s._safe.enter(3); s._safe.enter(4)
+	ok(not c.has("garage_key"), "a wrong code leaves the lockbox shut")
+	var bats: int = c.batteries
+	for dg in [4, 7, 1, 9]:
+		s._safe.enter(dg)
+	ok(c.batteries == bats + 2, "the lockbox gives two batteries")
 	ok(c.has("garage_key"), "the garage key")
 	print("  goal: ", s.goal())
 	await _at(Vector3(8.6, 0.05, -5.0), Vector3(10.0, 1.2, -5.0))

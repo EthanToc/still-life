@@ -23,6 +23,7 @@ var _main_first: Control
 var _keys_first: Control
 var _note: Label
 var _key_buttons := {}      # action -> Button
+var _display: Button
 var _waiting := ""          # action waiting for a key press
 
 
@@ -62,9 +63,23 @@ func _build_main() -> void:
 		_slider(right, b[1], 0.0, 1.0, 0.1, GameSettings.volume[bus],
 			func(v): GameSettings.volume[bus] = v; GameSettings.apply_audio(),
 			func(v): return "%d" % roundi(v * 10.0))
+	_head(right, "Display")
+	_display = _action(right, "Screen", _display_text(), func():
+		GameSettings.fullscreen = not GameSettings.fullscreen
+		GameSettings.apply_display()
+		refresh_display())
 	var back := UIKit.button(pages[1], "Back", close)
 	back.position = Vector2(96, 134)
 	back.add_theme_font_size_override("font_size", 13)
+
+
+func _display_text() -> String:
+	return "full screen" if GameSettings.fullscreen else "window"
+
+
+func refresh_display() -> void:
+	if _display != null:
+		_display.text = _display_text()
 
 
 func _build_keys() -> void:
