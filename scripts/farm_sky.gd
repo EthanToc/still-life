@@ -86,9 +86,10 @@ func _band(r: float, segs: int, height_of: Callable, y0: float) -> ArrayMesh:
 func _process(_dt: float) -> void:
 	if chapter == null:
 		var w := get_parent()
-		chapter = w.get_parent() if w else null
-		if chapter == null or not ("night" in chapter) or not ("player" in chapter):
+		var c = w.get_parent() if w else null
+		if c == null or not ("night" in c) or not ("player" in c):
 			return
+		chapter = c
 	var night: float = chapter.night
 	sky_mat.set_shader_parameter("night", night)
 	var p: Player = chapter.player

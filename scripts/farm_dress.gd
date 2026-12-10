@@ -31,6 +31,10 @@ func dress() -> void:
 	_sewing()
 	_bath_up()
 	_landing()
+	_garage()
+	_barn()
+	_greenhouse()
+	_rear()
 	_curtains()
 	_pendants()
 	_tints()
@@ -397,9 +401,9 @@ func _curtains() -> void:
 		var bb: float = w.b
 		var axis: String = w.axis
 		var ok := false
-		if axis == "x" and (is_equal_approx(c, 0.0) or is_equal_approx(c, -12.0)) and a >= -6.01 and bb <= 6.01:
+		if axis == "x" and (is_equal_approx(c, 0.0) or is_equal_approx(c, -12.0) or is_equal_approx(c, -17.2)) and a >= -6.01 and bb <= 6.01:
 			ok = true
-		if axis == "z" and (is_equal_approx(c, -6.0) or is_equal_approx(c, 6.0)) and a >= -12.01 and bb <= 0.01:
+		if axis == "z" and (is_equal_approx(c, -6.0) or is_equal_approx(c, 6.0)) and a >= -17.21 and bb <= 0.01:
 			ok = true
 		if not ok:
 			continue
@@ -445,7 +449,7 @@ func _pendants() -> void:
 	for l in f.info.lights:
 		var n: OmniLight3D = l.node
 		var p := n.position
-		if absf(p.x) > 6.0 or p.z > 0.0 or p.z < -12.0:
+		if absf(p.x) > 6.0 or p.z > 0.0 or p.z < -17.2 or p.y < 1.0:
 			continue
 		var floor_y := 0.0 if p.y < 3.0 else UP
 		var top := floor_y + 2.6
@@ -459,6 +463,8 @@ const TINTS := {
 	"living": Color(1.0, 0.72, 0.46), "study": Color(0.84, 0.92, 0.62), "bath": Color(0.78, 0.9, 1.0),
 	"landing": Color(0.95, 0.82, 0.66), "casey": Color(0.86, 0.84, 1.0), "orla": Color(1.0, 0.72, 0.62),
 	"sewing": Color(1.0, 0.92, 0.62), "bath_up": Color(0.72, 0.92, 0.9),
+	"mudroom": Color(0.9, 0.95, 0.78), "pantry": Color(1.0, 0.85, 0.58), "back_stair": Color(0.95, 0.82, 0.66),
+	"back_bedroom": Color(0.9, 0.84, 1.0), "back_stair_up": Color(0.95, 0.82, 0.66), "eaves": Color(1.0, 0.78, 0.52),
 }
 
 
@@ -572,6 +578,9 @@ func _room_side(axis: String, c: float, along: float) -> float:
 ## Places beside the new real lamps, plants, racks and chairs where it can
 ## stand in as a second one, and corners the new furniture makes.
 func _spots() -> void:
+	f._spot("greenhouse", Vector3(-16.2, 0, -7.4), ["plant", "lamp", "scarecrow"], Vector3(-11.0, 0, -7.5))
+	f._spot("garage", Vector3(15.4, 0, -2.3), ["laundry", "tarp"], Vector3(13.0, 0, -3.0))
+	f._spot("barn", Vector3(-1.9, 0, -53.6), ["laundry", "feed_sack"], Vector3(0.0, 0, -48.5))
 	f._spot("kitchen", Vector3(-2.85, 0, -6.75), ["plant", "lamp", "laundry"], Vector3(-3.6, 0, -9.5))
 	f._spot("study", Vector3(5.55, 0, -7.2), ["coat_rack", "lamp", "plant"], Vector3(3.0, 0, -6.5))
 	f._spot("sewing", Vector3(2.4, UP, -1.9), ["lamp", "coat_rack", "plant"], Vector3(4.0, UP, -4.2))
@@ -579,3 +588,206 @@ func _spots() -> void:
 	f._spot("bath_up", Vector3(5.5, UP, -9.9), ["laundry", "plant"], Vector3(2.8, UP, -10.0))
 	f._spot("bath", Vector3(5.5, 0, -10.2), ["laundry", "plant"], Vector3(2.6, 0, -10.5))
 	f._spot("casey", Vector3(-5.5, UP, -3.3), ["laundry", "plant"], Vector3(-3.0, UP, -3.3))
+
+
+# ------------------------------------------------------------ outbuildings
+
+## A plain shelving unit with tins, jars and boxes along it.
+func shelving(pos: Vector3, yaw: float, w: float, h: float, d: float, shelves := 4) -> void:
+	var n := node(pos, yaw)
+	b(Vector3(0.04, h, d), Vector3(-w * 0.5 + 0.02, h * 0.5, 0), "wood_dark", Vector3.ZERO, n)
+	b(Vector3(0.04, h, d), Vector3(w * 0.5 - 0.02, h * 0.5, 0), "wood_dark", Vector3.ZERO, n)
+	b(Vector3(w, h, 0.02), Vector3(0, h * 0.5, -d * 0.5 + 0.01), "wood", Vector3.ZERO, n)
+	var gap := (h - 0.1) / shelves
+	for k in shelves + 1:
+		var y := 0.08 + k * gap
+		b(Vector3(w - 0.06, 0.03, d - 0.02), Vector3(0, y, 0.0), "wood", Vector3.ZERO, n)
+		if k == shelves:
+			continue
+		var x := -w * 0.5 + 0.1
+		while x < w * 0.5 - 0.12:
+			var kind := rng.randi() % 3
+			var sz := rng.randf_range(0.08, 0.18)
+			if kind == 0:
+				cy(sz * 0.5, sz * 0.5, sz * 1.2, Vector3(x, y + 0.015 + sz * 0.6, 0.0), pick(["metal", "fabric_green", "pot", "brass"]), n, 8)
+			elif kind == 1:
+				b(Vector3(sz * 1.3, sz * 1.1, d * 0.6), Vector3(x, y + 0.015 + sz * 0.55, 0.0), pick(["card", "wood", "coat"]), Vector3.ZERO, n)
+			else:
+				cy(sz * 0.35, sz * 0.4, sz * 1.5, Vector3(x, y + 0.015 + sz * 0.75, 0.0), "glass", n, 8)
+			x += sz + rng.randf_range(0.04, 0.16)
+	solid(n, Vector3(w, h, d), Vector3(0, h * 0.5, 0))
+
+
+func drum(pos: Vector3, mat: String) -> void:
+	var n := node(pos)
+	cy(0.28, 0.28, 0.85, Vector3(0, 0.425, 0), mat, n, 12)
+	for y in [0.2, 0.65]:
+		cy(0.295, 0.295, 0.03, Vector3(0, y, 0), "black", n, 12)
+	solid(n, Vector3(0.58, 0.85, 0.58), Vector3(0, 0.425, 0))
+
+
+func crate_stack(pos: Vector3, yaw: float, n_high := 2) -> void:
+	var n := node(pos, yaw)
+	for k in n_high:
+		b(Vector3(0.5, 0.3, 0.4), Vector3(rng.randf_range(-0.02, 0.02), 0.15 + k * 0.3, 0), "wood", Vector3(0, rng.randf_range(-0.1, 0.1), 0), n)
+		b(Vector3(0.52, 0.03, 0.04), Vector3(0, 0.1 + k * 0.3, 0.2), "wood_dark", Vector3.ZERO, n)
+	solid(n, Vector3(0.52, n_high * 0.3, 0.42), Vector3(0, n_high * 0.15, 0))
+
+
+func _garage() -> void:
+	# the south wall: shelving, drums, a stack of tyres, a mower
+	shelving(Vector3(13.8, 0, -1.3), PI, 2.2, 1.9, 0.4)
+	drum(Vector3(16.9, 0, -1.55), "fabric_green")
+	drum(Vector3(16.25, 0, -1.4), "metal")
+	var tn := node(Vector3(10.75, 0, -1.65))
+	for k in 3:
+		cy(0.34, 0.34, 0.2, Vector3(rng.randf_range(-0.02, 0.02), 0.1 + k * 0.2, 0), "black", tn, 12)
+	solid(tn, Vector3(0.7, 0.6, 0.7), Vector3(0, 0.3, 0))
+	var mw := node(Vector3(12.0, 0, -1.65), 0.3)
+	b(Vector3(0.5, 0.2, 0.7), Vector3(0, 0.3, 0), "fabric_red", Vector3.ZERO, mw)
+	cy(0.07, 0.07, 0.12, Vector3(0, 0.46, -0.1), "metal", mw, 8)
+	for x in [-0.22, 0.22]:
+		cy(0.09, 0.09, 0.05, Vector3(x, 0.09, 0.28), "black", mw, 8).rotation.z = PI * 0.5
+		cy(0.09, 0.09, 0.05, Vector3(x, 0.09, -0.28), "black", mw, 8).rotation.z = PI * 0.5
+	b(Vector3(0.03, 0.8, 0.03), Vector3(-0.2, 0.7, -0.4), "metal", Vector3(0.35, 0, 0), mw)
+	b(Vector3(0.03, 0.8, 0.03), Vector3(0.2, 0.7, -0.4), "metal", Vector3(0.35, 0, 0), mw)
+	b(Vector3(0.5, 0.03, 0.03), Vector3(0, 1.08, -0.55), "metal", Vector3.ZERO, mw)
+	solid(mw, Vector3(0.6, 0.6, 1.0), Vector3(0, 0.3, -0.1))
+	# a ladder against the east wall, jerry cans and a tarp heap, crates
+	for z in [-7.15, -7.65]:
+		b(Vector3(0.04, 2.3, 0.05), Vector3(17.75, 1.15, z), "wood", Vector3(0, 0, 0.1))
+	for k in 7:
+		b(Vector3(0.03, 0.03, 0.5), Vector3(17.77 - k * 0.0, 0.3 + k * 0.3, -7.4), "wood")
+	crate_stack(Vector3(17.4, 0, -8.5), 0.0, 3)
+	# on Walt's bench: tins, a vice, a jar of nails
+	for x in [11.6, 11.95, 12.9]:
+		cy(0.05, 0.05, 0.12, Vector3(x, 0.96, -8.55), pick(["metal", "brass", "fabric_green"]), null, 8)
+	b(Vector3(0.14, 0.12, 0.12), Vector3(13.3, 0.96, -8.5), "steel")
+	cy(0.06, 0.06, 0.16, Vector3(12.4, 0.98, -8.7), "glass", null, 8)
+	b(Vector3(1.2, 0.012, 0.9), Vector3(13.2, 0.012, -4.9), "stain")      # oil under the truck
+	b(Vector3(0.5, 0.012, 0.4), Vector3(11.0, 0.012, -2.6), "stain", Vector3(0, 0.6, 0))
+	frame(Vector3(14.5, 1.6, -8.88), 0.0, 0.5, 0.35)     # a calendar from a feed merchant
+	frame(Vector3(15.2, 1.7, -0.92), PI, 0.3, 0.4, 0.05)
+
+
+func _barn() -> void:
+	# along the south wall over the bench: tool outlines, a harness, a lantern hook
+	b(Vector3(1.8, 0.05, 0.05), Vector3(-3.6, 1.65, -46.12), "wood_dark")
+	for k in 4:
+		b(Vector3(0.05, 0.4, 0.04), Vector3(-4.3 + k * 0.5, 1.4, -46.12), "metal", Vector3(0, 0, 0.05 * (k - 2)))
+	b(Vector3(0.5, 0.45, 0.06), Vector3(-2.6, 1.35, -46.12), "coat2")                 # a horse collar
+	for x in [-4.4, -3.9, -3.4]:
+		cy(0.05, 0.05, 0.12, Vector3(x, 0.96, -46.95), pick(["metal", "brass", "fabric_green"]), null, 8)
+	b(Vector3(0.14, 0.12, 0.12), Vector3(-3.0, 0.96, -47.1), "steel")
+	# a wheelbarrow, milk cans under the loft, a feed barrel
+	var wb := node(Vector3(-2.8, 0, -52.6), 0.5)
+	b(Vector3(0.6, 0.3, 0.8), Vector3(0, 0.45, 0.1), "metal", Vector3(0.12, 0, 0), wb)
+	cy(0.17, 0.17, 0.06, Vector3(0, 0.17, 0.55), "black", wb, 10).rotation.z = PI * 0.5
+	b(Vector3(0.03, 0.03, 0.9), Vector3(-0.28, 0.5, -0.55), "wood", Vector3.ZERO, wb)
+	b(Vector3(0.03, 0.03, 0.9), Vector3(0.28, 0.5, -0.55), "wood", Vector3.ZERO, wb)
+	solid(wb, Vector3(0.7, 0.6, 1.5), Vector3(0, 0.35, -0.1))
+	for k in 3:
+		var mc := node(Vector3(-1.3 + k * 0.45, 0, -55.4))
+		cy(0.14, 0.17, 0.6, Vector3(0, 0.3, 0), "metal", mc, 10)
+		cy(0.09, 0.14, 0.12, Vector3(0, 0.66, 0), "metal", mc, 10)
+		solid(mc, Vector3(0.36, 0.72, 0.36), Vector3(0, 0.36, 0))
+	var br := node(Vector3(-5.5, 0, -47.1))
+	cy(0.3, 0.32, 0.9, Vector3(0, 0.45, 0), "wood", br, 12)
+	for y in [0.2, 0.7]:
+		cy(0.325, 0.325, 0.03, Vector3(0, y, 0), "metal", br, 12)
+	solid(br, Vector3(0.64, 0.9, 0.64), Vector3(0, 0.45, 0))
+	# a pitchfork on the west wall: tines and all
+	b(Vector3(0.035, 1.8, 0.035), Vector3(-5.82, 0.95, -53.0), "wood", Vector3(0, 0, -0.08))
+	for k in 3:
+		b(Vector3(0.025, 0.28, 0.025), Vector3(-5.86 + 0.0, 1.95, -53.0 + (k - 1) * 0.06), "steel", Vector3(0, 0, -0.08))
+	b(Vector3(0.03, 0.03, 0.2), Vector3(-5.86, 1.82, -53.0), "steel")
+	# stalls: troughs and trodden hay
+	for zc in [-55.0, -52.75, -50.25, -47.5]:
+		b(Vector3(0.35, 0.3, 1.2), Vector3(5.7, 0.55, zc), "wood_dark")
+		b(Vector3(1.0, 0.1, 1.0), Vector3(4.9, 0.06, zc), "hay", Vector3(0, rng.randf_range(0, 1), 0))
+	for k in 6:
+		b(Vector3(rng.randf_range(0.5, 1.0), 0.02, rng.randf_range(0.4, 0.8)), Vector3(rng.randf_range(-4.0, -2.4), 0.02, rng.randf_range(-54.0, -50.0)), "hay", Vector3(0, rng.randf_range(0, 3), 0))
+	b(Vector3(1.0, 0.012, 0.8), Vector3(-1.0, 0.012, -48.0), "stain", Vector3(0, 0.3, 0))
+
+
+func _greenhouse() -> void:
+	# pots and dead stalks on the long bench, a second bench on the south side
+	for k in 8:
+		var x := -14.6 + k * 0.62
+		cy(0.1, 0.075, 0.14, Vector3(x, 0.87, -11.0 + rng.randf_range(-0.1, 0.1)), "pot", null, 8)
+		for j in 3:
+			b(Vector3(0.012, rng.randf_range(0.2, 0.5), 0.012), Vector3(x + rng.randf_range(-0.04, 0.04), 1.1, -11.0 + rng.randf_range(-0.04, 0.04)), "wood_dark", Vector3(rng.randf_range(-0.4, 0.4), 0, rng.randf_range(-0.4, 0.4)))
+	var bn := node(Vector3(-15.2, 0, -4.65))
+	b(Vector3(2.4, 0.06, 0.5), Vector3(0, 0.78, 0), "wood", Vector3.ZERO, bn)
+	for x in [-1.1, 1.1]:
+		b(Vector3(0.06, 0.78, 0.46), Vector3(x, 0.39, 0), "wood", Vector3.ZERO, bn)
+	for k in 5:
+		cy(0.09, 0.07, 0.13, Vector3(-0.9 + k * 0.45, 0.88, 0), "pot", bn, 8)
+	solid(bn, Vector3(2.4, 0.82, 0.5), Vector3(0, 0.41, 0))
+	# rain barrel in the corner, soil sacks, a watering can
+	var rb := node(Vector3(-16.4, 0, -11.35))
+	cy(0.34, 0.37, 0.95, Vector3(0, 0.475, 0), "wood", rb, 12)
+	for y in [0.25, 0.75]:
+		cy(0.38, 0.38, 0.03, Vector3(0, y, 0), "metal", rb, 12)
+	solid(rb, Vector3(0.76, 0.95, 0.76), Vector3(0, 0.475, 0))
+	for k in 3:
+		b(Vector3(0.5, 0.22, 0.32), Vector3(-16.2, 0.11 + k * 0.2, -10.3 + k * 0.0), "burlap", Vector3(0, 0.1 * k, 0))
+	Props.collider(f.root, Vector3(0.55, 0.64, 0.4), Vector3(-16.2, 0.32, -10.3))
+	b(Vector3(0.22, 0.2, 0.15), Vector3(-9.9, 0.9, -11.0), "metal")
+	cy(0.015, 0.02, 0.22, Vector3(-9.75, 0.96, -11.0), "metal", null, 6).rotation.z = -0.9
+	# hanging planters, dead, on chains from the roof bars
+	for hp in [Vector3(-8.6, 0, -4.8), Vector3(-8.6, 0, -11.2), Vector3(-15.5, 0, -4.9), Vector3(-12.0, 0, -4.8)]:
+		b(Vector3(0.012, 0.6, 0.012), Vector3(hp.x, 2.05, hp.z), "metal")
+		cy(0.16, 0.1, 0.14, Vector3(hp.x, 1.7, hp.z), "pot", null, 8)
+		for j in 4:
+			b(Vector3(0.014, 0.5, 0.014), Vector3(hp.x + rng.randf_range(-0.12, 0.12), 1.4, hp.z + rng.randf_range(-0.12, 0.12)), "hay", Vector3(rng.randf_range(-0.5, 0.5), 0, rng.randf_range(-0.5, 0.5)))
+	# dried leaves, moss on the brick sills, a broken pane's glass on the floor
+	for k in 7:
+		var lx := rng.randf_range(-16.5, -7.8)
+		var lz := rng.randf_range(-11.6, -4.4)
+		if Vector2(lx, lz).distance_to(Vector2(-11.6, -9.2)) < 1.4:
+			continue
+		b(Vector3(rng.randf_range(0.3, 0.7), 0.012, rng.randf_range(0.3, 0.6)), Vector3(lx, 0.02, lz), "hay", Vector3(0, rng.randf_range(0, 3), 0))
+	for k in 5:
+		b(Vector3(rng.randf_range(0.4, 0.9), 0.35, 0.01), Vector3(-16.0 + k * 2.2, 0.4, -4.09), "mold")
+	b(Vector3(0.4, 0.01, 0.3), Vector3(-9.2, 0.03, -5.4), "glass", Vector3(0, 0.5, 0.05))
+
+
+func _rear() -> void:
+	var y := UP
+	# mudroom: a mat, boots, a bucket and mop, paint tins on a shelf over the freezer
+	b(Vector3(1.0, 0.012, 0.6), Vector3(-2.6, 0.026, -16.3), "fabric_red")
+	for k in 2:
+		b(Vector3(0.12, 0.26, 0.28), Vector3(-5.6 + k * 0.3, 0.13, -14.4), "black", Vector3(0, 0.3 * k, 0))
+	var bk := node(Vector3(-5.55, 0, -15.5))
+	cy(0.17, 0.13, 0.28, Vector3(0, 0.14, 0), "metal", bk, 10)
+	b(Vector3(0.03, 1.3, 0.03), Vector3(0.12, 0.7, 0.05), "wood", Vector3(0, 0, -0.15), bk)
+	solid(bk, Vector3(0.36, 0.3, 0.36), Vector3(0, 0.15, 0))
+	b(Vector3(1.1, 0.04, 0.25), Vector3(-4.0, 1.55, -12.22), "wood")
+	for k in 4:
+		cy(0.07, 0.07, 0.12, Vector3(-4.4 + k * 0.27, 1.63, -12.22), pick(["metal", "fabric_green", "fabric_red"]), null, 8)
+	frame(Vector3(-5.88, 1.6, -15.4), PI * 0.5, 0.3, 0.4, 0.04)
+	# pantry: jars along the front of the north shelves, onions, a barrel, crates
+	for k in 8:
+		cy(0.05, 0.05, 0.16, Vector3(1.95 + k * 0.3, 1.0 + (k % 2) * 0.5, -16.7), pick(["glass", "glass", "pot"]), null, 8)
+	for k in 6:
+		Props.sphere(f.root, 0.06, Vector3(2.4 + k * 0.07, 1.8 - (k % 2) * 0.1, -16.95), m("shade"))
+	var bl := node(Vector3(4.7, 0, -13.0))
+	cy(0.3, 0.32, 0.8, Vector3(0, 0.4, 0), "wicker", bl, 12)
+	cy(0.31, 0.31, 0.03, Vector3(0, 0.82, 0), "metal", bl, 12)
+	solid(bl, Vector3(0.64, 0.82, 0.64), Vector3(0, 0.41, 0))
+	crate_stack(Vector3(4.4, 0, -16.35), 0.0, 2)
+	# back bedroom: a dresser, a rug, a nightstand, pictures
+	f.prop("dresser", Vector3(-5.65, y, -13.55), PI * 0.5)
+	b(Vector3(1.6, 0.012, 1.2), Vector3(-4.6, y + 0.018, -15.0), "fabric_blue")
+	cabinet(Vector3(-3.35, y, -16.85), 0.0, 0.4, 0.5, 0.4, "wood_dark", 1)
+	frame(Vector3(-5.88, y + 1.6, -15.9), PI * 0.5, 0.34, 0.44)
+	frame(Vector3(-3.0, y + 1.7, -17.08), 0.0, 0.5, 0.36, -0.04)
+	# eaves: a steamer trunk, rolled rug, suitcases, a stopped cot
+	trunk(Vector3(3.8, y, -16.75), 0.0)
+	cy(0.15, 0.15, 1.5, Vector3(1.55, y + 0.75, -15.5), "fabric_red", null, 10).rotation.z = 0.08
+	Props.collider(f.root, Vector3(0.32, 1.5, 0.32), Vector3(1.55, y + 0.75, -15.5))
+	for k in 2:
+		b(Vector3(0.6, 0.18, 0.4), Vector3(3.2, y + 0.09 + k * 0.18, -14.9), "wicker", Vector3(0, 0.2 * k, 0))
+	Props.collider(f.root, Vector3(0.62, 0.36, 0.42), Vector3(3.2, y + 0.18, -14.9))
+	b(Vector3(1.4, 0.012, 1.0), Vector3(3.2, y + 0.017, -14.0), "stain", Vector3(0, 0.3, 0))     # where the roof leaks
