@@ -33,6 +33,9 @@ func _ready() -> void:
 		elif a.begins_with("--fold="):
 			fold_kind = a.substr(7)
 			fold_only = true
+	if "--smooth" in OS.get_cmdline_user_args():
+		GameSettings.smooth_light = true
+		GameSettings.apply()
 	DirAccess.make_dir_recursive_absolute(out)
 	await get_tree().create_timer(9.0).timeout
 	c.flags.open = true
