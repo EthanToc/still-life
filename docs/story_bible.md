@@ -74,6 +74,7 @@ ending ids are the ones `Ch1Story.record()` tracks finds for.
 | wiring | Walt, 1983 | pencil map | Panel's real order; the fifth is theirs | Generator: petrol in the barn loft, plug in the drill drawer | Escape |
 | carbon | R.D., station staff, 14 May 58 | typed carbon | It was a trial, it was counted, Ashby was there | | The truth |
 | casey_tin | Casey, 4 Dec 94 | scratched lid | She was holding out on A. | The handle | The truth |
+| farm_map | Walt, 1983 | pencil list | Where everything is kept | Generator parts, cutters, spade, key (demo) | Escape |
 | money_note | Orla, 1980s | folded slip | Walt kept forgetting the number | Money box code is on the kitchen calendar | Escape |
 
 ## How each person writes
@@ -143,6 +144,7 @@ The lint reads this block. Dates are when the note was written (year-month).
     "wiring":      {"author": "walt",  "written": "1983-06", "must": ["5", "PETROL", "LOFT", "PLUG", "DRILL DRAWER"]},
     "carbon":      {"author": "lab",   "written": "1958-05", "lab": true, "must": ["1958", "Ashby", "12"]},
     "casey_tin":   {"author": "casey", "written": "1994-12", "must": ["NOT YET"]},
+    "farm_map":    {"author": "walt",  "written": "1983-06", "must": ["PETROL", "PLUG"]},
     "money_note":  {"author": "orla",  "written": "1985-03", "must": ["money box", "calendar"]}
   },
   "canon": {

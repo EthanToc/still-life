@@ -44,6 +44,7 @@ const NOTE_LOOK := {
 	"album_1966":  {"paper": "rag", "hand": "hand", "w": 240, "h": 158, "tilt": -0.6},
 	"wiring":      {"paper": "graph", "hand": "pencil", "w": 250, "h": 160, "tilt": 0.8},
 	"carbon":      {"paper": "carbon", "hand": "carbon", "w": 250, "h": 164, "tilt": -0.5},
+	"farm_map":    {"paper": "graph", "hand": "pencil", "w": 230, "h": 160, "tilt": 1.0},
 	"money_note":  {"paper": "slip", "hand": "hand", "w": 220, "h": 140, "tilt": -1.2},
 	"casey_tin":   {"paper": "rag", "hand": "typed", "w": 220, "h": 140, "tilt": 1.0},
 }

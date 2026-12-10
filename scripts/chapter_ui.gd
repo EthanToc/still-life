@@ -74,7 +74,7 @@ func _ready() -> void:
 	hand_icon.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	hand_icon.visible = false
 	root.add_child(hand_icon)
-	item_label = _label(root, 8, Vector2(0, 126))
+	item_label = _label(root, 8, Vector2(0, 120))
 	item_label.size = Vector2(320, 12)
 	item_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	item_label.add_theme_font_override("font", PaperArt.font("typed"))
@@ -211,9 +211,9 @@ func _rect(parent: Control, c: Color) -> ColorRect:
 
 
 ## The name of what's now in your hand, faint and brief.
-func show_item(text: String) -> void:
+func show_item(text: String, secs := 2.2) -> void:
 	item_label.text = text
-	_item_t = 2.2
+	_item_t = secs
 
 
 ## A small floppy disk fades in: the game has just been saved.
