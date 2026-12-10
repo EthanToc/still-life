@@ -62,6 +62,10 @@ moon={
 "value": 0.0
 }
 
+smooth_light={
+"type": "float",
+"value": 0.0
+}
 dark_adapt={
 "type": "float",
 "value": 0.0

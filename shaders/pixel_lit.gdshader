@@ -40,6 +40,7 @@ uniform vec3 eye_fwd = vec3(0.0, 0.0, 1.0);   // where its head faces (world)
 // 0 = your eyes are set for the flashlight (everything else is black),
 // 1 = adjusted to the dark (faint grey moonlight, no colour).
 global uniform float dark_adapt;
+global uniform float smooth_light;   // 1 = smooth light, no ordered dither (Settings > Smooth light)
 // the torch, in world space (scripts/looks.gd keeps these up to date);
 // light() knows the torch's light because it comes from flash_pos.
 global uniform vec3 flash_pos;
@@ -85,6 +86,7 @@ vec2 face_uv(vec3 p, vec3 n) {
 // levels a surface is 0, 25, 50 or 75% the brighter one, never a sparse
 // grid of lone dots (those read as specks and glistened, Ethan 2026-12-07).
 float dstep(float v, float b) {
+	if (smooth_light > 0.5) return v;   // smooth light: no steps, no dither
 	float f = fract(v);
 	f = floor(f * 4.0 + 0.5) / 4.0;
 	return floor(v) + step(b, f - 0.001) * step(0.001, f);

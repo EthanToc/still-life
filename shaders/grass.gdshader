@@ -10,6 +10,7 @@ uniform vec3 tip_color : source_color = vec3(0.44, 0.42, 0.25);
 uniform float light_levels = 6.0;
 
 global uniform float dark_adapt;
+global uniform float smooth_light;   // 1 = smooth light, no ordered dither (Settings > Smooth light)
 global uniform vec4 grass_push_a;
 global uniform vec4 grass_push_b;
 
@@ -27,6 +28,7 @@ float bayer4(vec2 c) {
 }
 
 float dstep(float v, float b) {
+	if (smooth_light > 0.5) return v;   // smooth light: no steps, no dither
 	float f = fract(v);
 	f = floor(f * 4.0 + 0.5) / 4.0;
 	return floor(v) + step(b, f - 0.001) * step(0.001, f);

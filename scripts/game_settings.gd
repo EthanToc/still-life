@@ -38,6 +38,7 @@ static var nudge := true          # big moments ease your view toward them
 static var fov := 72.0            # 60 .. 95
 static var brightness := 1.0      # gamma, 0.6 .. 1.8
 static var fullscreen := true     # borderless full screen (Alt+Enter toggles)
+static var smooth_light := false  # no dithered light: smooth shading (shaders read the global)
 static var calibrated := false    # the brightness check has been done
 static var volume := {"Master": 1.0, "Effects": 1.0, "Ambience": 1.0}
 static var keys := {}             # action -> [physical keycodes]; empty = project defaults
@@ -62,6 +63,7 @@ static func ensure_loaded() -> void:
 		brightness = clampf(float(cf.get_value("picture", "brightness", brightness)), 0.6, 1.8)
 		calibrated = bool(cf.get_value("picture", "calibrated", false))
 		fullscreen = bool(cf.get_value("picture", "fullscreen", fullscreen))
+		smooth_light = bool(cf.get_value("picture", "smooth_light", smooth_light))
 		for b in volume:
 			volume[b] = clampf(float(cf.get_value("sound", b, 1.0)), 0.0, 1.0)
 		for k in KEYS:
@@ -80,6 +82,7 @@ static func save() -> void:
 	cf.set_value("picture", "brightness", brightness)
 	cf.set_value("picture", "calibrated", calibrated)
 	cf.set_value("picture", "fullscreen", fullscreen)
+	cf.set_value("picture", "smooth_light", smooth_light)
 	for b in volume:
 		cf.set_value("sound", b, volume[b])
 	for a in keys:
@@ -88,6 +91,7 @@ static func save() -> void:
 
 
 static func apply() -> void:
+	RenderingServer.global_shader_parameter_set("smooth_light", 1.0 if smooth_light else 0.0)
 	apply_audio()
 	apply_keys()
 

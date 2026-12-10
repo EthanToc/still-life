@@ -61,6 +61,9 @@ func _run() -> void:
 	p.light_on = true
 	p.drain = 0.0
 	p.battery = 1.0
+	if "--smooth" in OS.get_cmdline_user_args():
+		GameSettings.smooth_light = true
+		GameSettings.apply()
 	c.t = 140.0
 	c.flags.gate_closed = true
 	match part:
@@ -74,6 +77,8 @@ func _run() -> void:
 			await _window()
 		"dark":
 			await _dark()
+		"look":
+			await _look_shots()
 	print("TENSE done ", part, " frames=", n)
 	get_tree().quit()
 
@@ -143,3 +148,14 @@ func _dark() -> void:
 		get_viewport().get_texture().get_image().save_png("%s/%s_off.png" % [out, sp[0]])
 		p.light_on = true
 		await _frames(10)
+
+
+## Stills for comparing the dithered and smooth light.
+func _look_shots() -> void:
+	var views := [["hall", Vector3(0.0, 0.05, -3.0), Vector3(0.0, 1.2, -9.0)], ["pegboard", Vector3(17.1, 0.05, -5.0), Vector3(17.8, 1.45, -5.0)],
+		["garage", Vector3(11.0, 0.05, -2.0), Vector3(15.0, 1.0, -7.0)]]
+	for v in views:
+		await _at(v[1], v[2])
+		await _frames(25)
+		await RenderingServer.frame_post_draw
+		get_viewport().get_texture().get_image().save_png("%s/%s.png" % [out, v[0]])
