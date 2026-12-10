@@ -1,0 +1,40 @@
+{
+  "textures": {
+    "floor_boards": {"id": "wood_floor_worn", "metres": 2},
+    "wood": {"id": "wood_table_001", "metres": 1.5},
+    "wood_dark": {"id": "dark_wood", "metres": 1.5},
+    "siding": {"id": "weathered_plank_siding", "metres": 2},
+    "planks": {"id": "weathered_planks", "metres": 2},
+    "floor_tile": {"id": "floor_tiles_06", "metres": 2, "spread": 0.17},
+    "wallpaper": {"id": "decrepit_wallpaper", "metres": 2, "spread": 0.035},
+    "plaster": {"id": "painted_plaster_wall", "metres": 2, "spread": 0.035},
+    "bath_tile": {"id": "square_tiled_wall", "metres": 2, "spread": 0.15},
+    "ceiling": {"id": "white_plaster_rough_01", "metres": 2, "spread": 0.03},
+    "roof": {"id": "roof_slates_02", "metres": 2},
+    "brick": {"id": "brick_wall_001", "metres": 1.5},
+    "concrete": {"id": "concrete_floor_worn_001", "metres": 2.5, "spread": 0.07},
+    "gravel": {"id": "gravel_floor", "metres": 2},
+    "soil": {"id": "farm_soil", "metres": 2},
+    "grass": {"id": "leafy_grass", "metres": 2},
+    "cloth": {"id": "fabric_pattern_07", "metres": 0.8},
+    "burlap": {"id": "fabric_pattern_05", "metres": 0.8},
+    "metal": {"id": "rusty_metal_02", "metres": 1.5},
+    "thatch": {"id": "thatch_roof_angled", "metres": 1.5}
+  },
+  "models": {
+    "barrel": {"id": "Barrel_01", "tris": 300, "mats": ["wood"]},
+    "basket": {"id": "wicker_basket_01", "tris": 400, "mats": ["wicker"]},
+    "bed": {"id": "old_bed_frame", "tris": 900, "mats": ["metal"]},
+    "brass_pot": {"id": "brass_pot_01", "tris": 250, "mats": ["brass"]},
+    "bucket": {"id": "wooden_bucket_01", "tris": 300, "mats": ["wood_dark"]},
+    "carton": {"id": "cardboard_box_01", "tris": 150, "mats": ["card"]},
+    "clock": {"id": "mantel_clock_01", "tris": 350, "mats": ["wood_dark", "white"]},
+    "crate": {"id": "wooden_crate_02", "tris": 300, "mats": ["wood"]},
+    "frame_a": {"id": "hanging_picture_frame_01", "tris": 150, "mats": ["card", "card", "wood_dark"]},
+    "frame_b": {"id": "hanging_picture_frame_02", "tris": 150, "mats": ["card", "wood_dark", "card"]},
+    "oil_lamp": {"id": "vintage_oil_lamp", "tris": 450, "mats": ["shade", "brass", "black"]},
+    "pot": {"id": "pot_enamel_01", "tris": 250, "mats": ["white"]},
+    "stove": {"id": "electric_stove", "tris": 500, "mats": ["white", "black"]},
+    "vase": {"id": "ceramic_vase_01", "tris": 200, "mats": ["pot"]}
+  }
+}

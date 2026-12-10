@@ -45,8 +45,8 @@ func _go() -> void:
 		l.position = Vector3(x, 0.95, -2.55)
 		l.rotation = Vector3(-0.05, 0, 0)   # -z is forward for a SpotLight3D
 		_lamps.append(l)
-	_engine = _player(_crank_loop(), -2.0, 8.0)
-	_horn = _player(_horn_loop(), 3.0, 14.0)
+	_engine = _player(Sfx.recorded_loop("crank", _crank_loop(), "truck"), -2.0, 8.0)
+	_horn = _player(Sfx.recorded_loop("horn", _horn_loop(), "truck"), 3.0, 14.0)
 	_engine.play()
 
 
@@ -112,7 +112,7 @@ static var _run: AudioStreamWAV
 
 static func _run_stream() -> AudioStreamWAV:
 	if _run == null:
-		_run = _engine_loop()
+		_run = Sfx.recorded_loop("run", _engine_loop(), "truck")
 	return _run
 
 

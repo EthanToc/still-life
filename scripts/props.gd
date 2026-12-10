@@ -88,6 +88,7 @@ static func new_mat(mname: String) -> ShaderMaterial:
 	m.set_shader_parameter("base_color", spec[0])
 	m.set_shader_parameter("alt_color", spec[1])
 	m.set_shader_parameter("pattern", spec[2])
+	Cc0.detail(m, mname)
 	return m
 
 
@@ -250,64 +251,42 @@ static func build(type: String, ctx = null, layer := LAYER_WORLD) -> Node3D:
 			box(n, Vector3(0.42, 0.32, 0.36), Vector3(0.03, 0.56, 0.01), _m("card", ctx), Vector3(0, 0.25, 0))
 			collider(n, Vector3(0.58, 0.75, 0.45), Vector3(0, 0.37, 0), layer)
 		"sofa":
-			var s := _m("fabric_red", ctx)
-			box(n, Vector3(2.0, 0.42, 0.85), Vector3(0, 0.21, 0), s)
-			box(n, Vector3(2.0, 0.5, 0.2), Vector3(0, 0.67, -0.33), s)
-			box(n, Vector3(0.18, 0.22, 0.85), Vector3(-0.92, 0.53, 0), s)
-			box(n, Vector3(0.18, 0.22, 0.85), Vector3(0.92, 0.53, 0), s)
+			Cc0.kenney(n, "loungeSofa", Vector3(2.0, 0.92, 0.85), Vector3(0, 0.46, 0), ctx)
 			collider(n, Vector3(2.0, 0.9, 0.85), Vector3(0, 0.45, 0), layer)
 		"coffee_table":
-			box(n, Vector3(1.1, 0.06, 0.6), Vector3(0, 0.42, 0), _m("wood", ctx))
-			for x in [-0.48, 0.48]:
-				for z in [-0.24, 0.24]:
-					box(n, Vector3(0.05, 0.4, 0.05), Vector3(x, 0.2, z), _m("wood", ctx))
+			Cc0.kenney(n, "tableCoffee", Vector3(1.1, 0.45, 0.6), Vector3(0, 0.225, 0), ctx)
 			collider(n, Vector3(1.1, 0.45, 0.6), Vector3(0, 0.22, 0), layer)
 		"tv":
 			box(n, Vector3(1.3, 0.5, 0.42), Vector3(0, 0.25, 0), _m("wood_dark", ctx))
-			box(n, Vector3(0.9, 0.6, 0.35), Vector3(0, 0.8, -0.02), _m("black", ctx))
+			Cc0.kenney(n, "televisionVintage", Vector3(0.9, 0.6, 0.35), Vector3(0, 0.8, -0.02), ctx)
 			collider(n, Vector3(1.3, 1.1, 0.42), Vector3(0, 0.55, 0), layer)
 		"fridge":
-			box(n, Vector3(0.75, 1.85, 0.68), Vector3(0, 0.925, 0), _m("white", ctx))
-			box(n, Vector3(0.04, 0.4, 0.04), Vector3(0.3, 1.2, 0.36), _m("metal", ctx))
+			Cc0.kenney(n, "kitchenFridge", Vector3(0.75, 1.85, 0.68), Vector3(0, 0.925, 0), ctx)
 			collider(n, Vector3(0.75, 1.85, 0.68), Vector3(0, 0.925, 0), layer)
 		"table":
-			box(n, Vector3(1.4, 0.06, 0.9), Vector3(0, 0.74, 0), _m("wood", ctx))
-			for x in [-0.62, 0.62]:
-				for z in [-0.38, 0.38]:
-					box(n, Vector3(0.06, 0.72, 0.06), Vector3(x, 0.36, z), _m("wood", ctx))
+			Cc0.kenney(n, "table", Vector3(1.4, 0.77, 0.9), Vector3(0, 0.385, 0), ctx)
 			for side in [-1.0, 1.0]:
-				box(n, Vector3(0.42, 0.05, 0.42), Vector3(0, 0.45, side * 0.72), _m("wood_dark", ctx))
-				box(n, Vector3(0.42, 0.5, 0.05), Vector3(0, 0.72, side * 0.92), _m("wood_dark", ctx))
+				Cc0.kenney(n, "chair", Vector3(0.44, 0.95, 0.46), Vector3(0, 0.475, side * 0.72), ctx, PI if side > 0.0 else 0.0)
 			collider(n, Vector3(1.4, 0.8, 1.9), Vector3(0, 0.4, 0), layer)
 		"bed":
 			# raised on legs: there's room to lie underneath
-			box(n, Vector3(1.6, 0.14, 2.1), Vector3(0, 0.28, 0), _m("wood_dark", ctx))
-			for lx in [-0.74, 0.74]:
-				for lz in [-0.98, 0.98]:
-					box(n, Vector3(0.08, 0.22, 0.08), Vector3(lx, 0.11, lz), _m("wood_dark", ctx))
-			box(n, Vector3(1.62, 0.2, 0.02), Vector3(0, 0.38, 1.06), _m("sheet", ctx))
+			Cc0.model(n, "bed", Vector3(1.64, 1.0, 2.12), Vector3(0, 0.5, 0), 0.0, ctx)
 			box(n, Vector3(1.5, 0.15, 2.0), Vector3(0, 0.42, 0.02), _m("sheet", ctx))
-			box(n, Vector3(1.6, 0.9, 0.08), Vector3(0, 0.45, -1.04), _m("wood_dark", ctx))
 			box(n, Vector3(0.6, 0.12, 0.35), Vector3(-0.38, 0.55, -0.78), _m("white", ctx))
 			box(n, Vector3(0.6, 0.12, 0.35), Vector3(0.38, 0.55, -0.78), _m("white", ctx))
 			box(n, Vector3(1.55, 0.08, 1.2), Vector3(0, 0.53, 0.38), _m("fabric_blue", ctx))
 			collider(n, Vector3(1.6, 0.6, 2.1), Vector3(0, 0.3, 0), layer)
 		"dresser":
-			box(n, Vector3(1.0, 1.0, 0.48), Vector3(0, 0.5, 0), _m("wood", ctx))
-			for y in [0.22, 0.52, 0.82]:
-				box(n, Vector3(0.9, 0.24, 0.02), Vector3(0, y, 0.25), _m("wood_dark", ctx))
+			Cc0.kenney(n, "cabinetBedDrawer", Vector3(1.0, 1.0, 0.48), Vector3(0, 0.5, 0), ctx)
 			collider(n, Vector3(1.0, 1.0, 0.48), Vector3(0, 0.5, 0), layer)
 		"toilet":
-			box(n, Vector3(0.4, 0.4, 0.5), Vector3(0, 0.2, 0.05), _m("white", ctx))
-			box(n, Vector3(0.45, 0.45, 0.2), Vector3(0, 0.62, -0.2), _m("white", ctx))
+			Cc0.kenney(n, "toilet", Vector3(0.45, 0.85, 0.65), Vector3(0, 0.425, 0), ctx)
 			collider(n, Vector3(0.45, 0.85, 0.65), Vector3(0, 0.42, 0), layer)
 		"sink":
-			box(n, Vector3(0.6, 0.85, 0.45), Vector3(0, 0.425, 0), _m("white", ctx))
-			cyl(n, 0.02, 0.02, 0.2, Vector3(0, 0.95, -0.15), _m("metal", ctx), 6)
+			Cc0.kenney(n, "bathroomSink", Vector3(0.6, 1.0, 0.45), Vector3(0, 0.5, 0), ctx)
 			collider(n, Vector3(0.6, 0.9, 0.45), Vector3(0, 0.45, 0), layer)
 		"phone_table":
-			box(n, Vector3(0.45, 0.04, 0.45), Vector3(0, 0.8, 0), _m("wood", ctx))
-			box(n, Vector3(0.06, 0.78, 0.06), Vector3(0, 0.39, 0), _m("wood", ctx))
+			Cc0.kenney(n, "sideTable", Vector3(0.45, 0.82, 0.45), Vector3(0, 0.41, 0), ctx)
 			box(n, Vector3(0.22, 0.08, 0.16), Vector3(0, 0.86, 0), _m("black", ctx))
 			box(n, Vector3(0.24, 0.05, 0.06), Vector3(0, 0.93, -0.04), _m("black", ctx))
 			collider(n, Vector3(0.45, 0.95, 0.45), Vector3(0, 0.47, 0), layer)

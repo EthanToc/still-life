@@ -641,11 +641,7 @@ func _chair(p: Vector3, yaw: float) -> Node3D:
 	root.add_child(n)
 	n.position = p
 	n.rotation.y = yaw
-	Props.box(n, Vector3(0.42, 0.05, 0.42), Vector3(0, 0.45, 0), m("wood"))
-	Props.box(n, Vector3(0.42, 0.5, 0.05), Vector3(0, 0.72, -0.19), m("wood"))
-	for lx in [-0.18, 0.18]:
-		for lz in [-0.18, 0.18]:
-			Props.box(n, Vector3(0.04, 0.45, 0.04), Vector3(lx, 0.225, lz), m("wood"))
+	Cc0.kenney(n, "chair", Vector3(0.44, 0.95, 0.46), Vector3(0, 0.475, 0))
 	Props.collider(n, Vector3(0.44, 0.9, 0.44), Vector3(0, 0.45, 0))
 	return n
 
@@ -655,8 +651,7 @@ func _frame(pos: Vector3, yaw: float, w: float, h: float) -> void:
 	root.add_child(n)
 	n.position = pos
 	n.rotation.y = yaw
-	Props.box(n, Vector3(w, h, 0.03), Vector3.ZERO, m("wood_dark"))
-	Props.box(n, Vector3(w - 0.06, h - 0.06, 0.035), Vector3.ZERO, m("paper"))
+	Cc0.frame(n, w, h)
 
 
 # ------------------------------------------------------------ cellar
