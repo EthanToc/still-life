@@ -334,6 +334,7 @@ static func recorded_one(name: String, fallback: AudioStream, folder := "player"
 ##   "skitter" chitin on a hard floor: a quick burst of tiny scratches (5)
 ##   "wood"    a long wooden creak, as if the limb were timber (4)
 ##   "settle"  wood letting go of the weight (3)
+##   "tap"     one soft joint tap per footfall (4); also "creak_loop" (a loop)
 ##   "auto"    LimbSfx picks one of the above from the move (see creature_limb_play)
 ##   "freeze"  the beat of silence between moves: no sound (returns null; ask
 ##             limb_freeze_time() how long to hold it)
