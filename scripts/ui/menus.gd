@@ -20,6 +20,10 @@ var bright: BrightnessCheck
 var notes: NotesArchive
 var _title_buttons: VBoxContainer
 var _confirm: VBoxContainer
+var _del_title: VBoxContainer
+var _del_pause: VBoxContainer
+var _del_title_all: CheckBox
+var _del_pause_all: CheckBox
 var _pause_buttons: VBoxContainer
 var _load_button: Button
 var _entries: Label
@@ -36,6 +40,10 @@ func _ready() -> void:
 	add_child(settings)
 	settings.visible = false
 	settings.closed.connect(func(): _back())
+	settings.on_apply = func():
+		set_gamma.call(GameSettings.brightness)
+		_apply_to_game()
+		GameSettings.save()
 	settings.brightness.connect(func():
 		settings.visible = false
 		_open_bright("settings"))
@@ -68,8 +76,9 @@ func _open_title() -> void:
 	_confirm.visible = false
 	_title_buttons.visible = true
 	for b in _title_buttons.get_children():
-		if b.name == "Continue":
+		if b.name == "Continue" or b.name == "Delete":
 			b.visible = SaveGame.exists()
+	_del_title.visible = false
 	for b in _title_buttons.get_children():
 		if b.visible:
 			b.grab_focus()
@@ -119,7 +128,17 @@ func _build_title() -> void:
 		else:
 			_start(false))
 	UIKit.button(_title_buttons, "Settings", func(): _open_settings("title"))
+	UIKit.button(_title_buttons, "Delete save", func():
+		_title_buttons.visible = false
+		_del_title.visible = true
+		_del_title_all.button_pressed = false
+		_del_title.get_child(2).grab_focus()).name = "Delete"
 	UIKit.button(_title_buttons, "Quit", func(): get_tree().quit())
+	_del_title = _delete_panel(title, Vector2(16, 90), func(all):
+		SaveGame.delete(all)
+		_open_title(),
+		func(): _open_title())
+	_del_title_all = _del_title.get_meta("all")
 	_confirm = VBoxContainer.new()
 	_confirm.position = Vector2(16, 96)
 	_confirm.custom_minimum_size.x = 110
@@ -172,6 +191,11 @@ func _build_pause() -> void:
 		_from = "pause"
 		notes.open(_papers(), game.story.goal() if game != null and game.get("story") != null else ""))
 	UIKit.button(_pause_buttons, "Settings", func(): _open_settings("pause"))
+	UIKit.button(_pause_buttons, "Delete my save", func():
+		_pause_buttons.visible = false
+		_del_pause.visible = true
+		_del_pause_all.button_pressed = false
+		_del_pause.get_child(2).grab_focus()).name = "Delete"
 	_load_button = UIKit.button(_pause_buttons, "Go back to my last save", func():
 		get_tree().paused = false
 		pause.visible = false
@@ -183,6 +207,44 @@ func _build_pause() -> void:
 	UIKit.button(_pause_buttons, "Quit the game", func(): get_tree().quit())
 	for b in _pause_buttons.get_children():
 		b.add_theme_font_size_override("font_size", 12)
+	_del_pause = _delete_panel(pages[1], Vector2(14, 24), func(all):
+		var br = game.get("brain") if game != null else null
+		SaveGame.delete(all, br)
+		_show_pause_buttons(),
+		func(): _show_pause_buttons())
+	_del_pause_all = _del_pause.get_meta("all")
+	_del_pause.visible = false
+
+
+func _show_pause_buttons() -> void:
+	_del_pause.visible = false
+	_pause_buttons.visible = true
+	_load_button.visible = SaveGame.exists()
+	_pause_buttons.get_node("Delete").visible = SaveGame.exists()
+	_pause_buttons.get_child(0).grab_focus()
+
+
+## "Delete the save?" with a tick box for also forgetting what the creature
+## learned and what you found. on_yes(everything: bool), on_no().
+func _delete_panel(parent: Control, at: Vector2, on_yes: Callable, on_no: Callable) -> VBoxContainer:
+	var v := VBoxContainer.new()
+	v.position = at
+	v.custom_minimum_size.x = 118
+	v.add_theme_constant_override("separation", 1)
+	v.visible = false
+	parent.add_child(v)
+	var q := Label.new()
+	q.text = "Delete your save?\nChapter progress and\ncheckpoints, gone."
+	q.add_theme_font_size_override("font_size", 8 if parent == title else 10)
+	v.add_child(q)
+	var cb := CheckBox.new()
+	cb.text = "Also forget what it\nlearned and what I found"
+	cb.add_theme_font_size_override("font_size", 8)
+	v.add_child(cb)
+	v.set_meta("all", cb)
+	UIKit.button(v, "Delete it", func(): on_yes.call(cb.button_pressed))
+	UIKit.button(v, "Back", on_no)
+	return v
 
 
 ## What's written in the journal so far (SavePoints.LINES, one per save).
@@ -208,8 +270,7 @@ func open_pause() -> void:
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 	pause.visible = true
 	_entries.text = _journal_text()
-	_load_button.visible = SaveGame.exists()
-	_pause_buttons.get_child(0).grab_focus()
+	_show_pause_buttons()
 
 
 func resume() -> void:

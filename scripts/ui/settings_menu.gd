@@ -10,6 +10,10 @@ extends Control
 signal closed
 signal brightness
 
+## (what changed) -> push live settings into the running game: the film
+## shader's brightness and the camera's field of view. Set by Menus.
+var on_apply := Callable()
+
 const ROW := 14.0
 const LABEL_W := 64.0
 
@@ -47,7 +51,9 @@ func _build_main() -> void:
 	_head(left, "View")
 	_slider(left, "Field of view", 60.0, 95.0, 1.0, GameSettings.fov,
 		func(v): GameSettings.fov = v, func(v): return "%d" % int(v))
-	_action(left, "Brightness", "check...", func(): brightness.emit())
+	_slider(left, "Brightness", 0.6, 1.8, 0.1, GameSettings.brightness,
+		func(v): GameSettings.brightness = v; GameSettings.calibrated = true,
+		func(v): return "%d" % roundi((v - 0.6) / 1.2 * 10.0))
 	_toggle(left, "Guide my eyes", func(): return GameSettings.nudge,
 		func(on): GameSettings.nudge = on)
 	_head(right, "Sound")
@@ -200,6 +206,8 @@ func _slider(col: VBoxContainer, text: String, lo: float, hi: float, step: float
 	r.add_child(v)
 	s.value_changed.connect(func(x):
 		on_change.call(x)
+		if on_apply.is_valid():
+			on_apply.call()
 		v.text = show.call(x))
 	return s
 

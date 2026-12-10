@@ -125,6 +125,8 @@ void fragment() {
 	col += glow * bloom;
 	// the player's brightness setting: lifts the darks, black stays black
 	col = pow(max(col, vec3(0.0)), vec3(1.0 / gamma));
+	// above 1.0 the blacks lift too, or a pitch-dark yard would stay black
+	col += max(gamma - 1.0, 0.0) * 0.05;
 	// the sharp layer (menus, papers) goes on before the grade and grain, so
 	// it sits in the same old print as the game
 	vec4 ui = texture(ui_tex, UV);

@@ -25,6 +25,22 @@ static func exists() -> bool:
 	return FileAccess.file_exists(PATH)
 
 
+## Delete the save (the manual journal saves and the auto checkpoints both
+## live in this one slot). With `everything` it also forgets what the
+## creature learned (user://still_life_brain.json) and what you found
+## (user://playthrough.cfg). `brain` is a running game's Brain, if any.
+static func delete(everything := false, brain = null) -> void:
+	taken = []
+	if FileAccess.file_exists(PATH):
+		DirAccess.remove_absolute(ProjectSettings.globalize_path(PATH))
+	if everything:
+		for p in ["user://playthrough.cfg", "user://still_life_brain.json"]:
+			if FileAccess.file_exists(p):
+				DirAccess.remove_absolute(ProjectSettings.globalize_path(p))
+		if brain != null and brain.has_method("forget"):
+			brain.forget()
+
+
 static func write(chapter: Node) -> bool:
 	var grabs := {}
 	for g in Grabbable.all:
