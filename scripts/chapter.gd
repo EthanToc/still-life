@@ -208,6 +208,8 @@ func _ready() -> void:
 		add_child(load("res://scripts/dev_chain.gd").new())
 	if "--tense" in args:
 		add_child(load("res://scripts/dev_tense.gd").new())
+	if "--keycheck" in args:
+		add_child(load("res://scripts/dev_key.gd").new())
 	if "--crawlcheck" in args:
 		add_child(load("res://scripts/dev_crawl.gd").new())
 	if "--hudcheck" in args:
@@ -599,6 +601,10 @@ func _give(id: String, name: String, kind: String, desc := "") -> void:
 		if it.id == id:
 			return
 	items.append({"id": id, "name": name, "kind": kind, "desc": desc})
+	if kind == "item" and not _loading and ui != null:
+		# a key or tool joins your pockets: a clink and its name, faint on the screen
+		ui.show_item(name, 3.5)
+		HandSfx.play(self, "clink", player.global_position + Vector3(0, 1.0, 0), -4.0, 1.0, 4.0)
 	if hunt != null and hunt.director != null:
 		hunt.director.on_progress()   # getting somewhere: the creature needn't ease off
 
@@ -835,7 +841,7 @@ func _use(id: String) -> void:
 			if flags.get("open", false) or flags.get("open_attic", false) or held("attic_key"):
 				_fade_to(info.attic_up)
 			else:
-				ui.say("A hatch in the ceiling. Bolted from above. There must be another way up here." + DemoHints.add("attic_hatch"), 6.0)
+				ui.say("A hatch in the ceiling. Bolted from above. There must be another way up here.", 6.0)
 		"attic_down":
 			if not flags.get("open_attic", false):
 				flags.open_attic = true
