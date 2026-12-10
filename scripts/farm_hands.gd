@@ -121,7 +121,7 @@ static func _storage(c: Node, world: Node3D) -> void:
 	var up: float = Farm.UP
 	# kitchen: the drawer in the counter under the window
 	var kd := PhysDrawer.make(world, Vector3(-3.4, 0.79, -11.3), Vector3(0, 0, 1), 0.6, 0.14, 0.48, wood, "the kitchen drawer")
-	_thing(c, kd, Vector3(-0.13, 0, -0.14), "the brass crank", Vector3(0.035, 0.2, 0.0), "brass", "crank", "cyl_flat")
+	# (the hall clock's gear is in Walt's desk drawer, not here: one source only)
 	_thing(c, kd, Vector3(0.15, 0, -0.1), "a battery", Vector3(0.035, 0.07, 0.0), "metal", "bat:drawer", "cyl_flat")
 	_junk(kd, Vector3(0.05, 0, -0.32), Vector3(0.12, 0.03, 0.06), "card")       # matches
 	_junk(kd, Vector3(-0.15, 0, -0.33), Vector3(0.22, 0.012, 0.03), "metal")    # cutlery

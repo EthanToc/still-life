@@ -724,7 +724,6 @@ func _drawer() -> void:
 	h.press()
 	await _drag(Vector2(0, 3.0), 40)
 	h.release()
-	await _take_near("the brass crank")
 	await _frames(25)
 	await _take_near("a battery")
 	await _frames(40)

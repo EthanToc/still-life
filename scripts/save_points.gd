@@ -20,8 +20,12 @@ const SPOTS := [
 ]
 ## A solved puzzle, as the item it gives or the flag it sets. Add new
 ## puzzles here and they get a checkpoint.
+## A tool that gets used up needs its "done" flag here too, or the count
+## would drop when it's spent and the next checkpoint would be missed.
 const MARKS := ["item:cellar_key", "item:bolt_cutters", "item:claw_hammer",
-	"flag:open_back", "flag:open_storm", "flag:open_attic", "flag:wound", "flag:crawled"]
+	"flag:open_back", "flag:open_storm", "flag:open_attic", "flag:wound", "flag:crawled",
+	"item:garage_key", "item:spark_plug", "flag:plugged", "item:fuel_can", "flag:fueled",
+	"item:shovel", "item:breaker_handle", "flag:handle_fitted", "flag:gen_on", "flag:steel_open"]
 ## Lines Casey's journal gets, in your hand, one per save.
 const LINES := [
 	"Got here. Nobody home. Casey's bed made like a hotel's.",
@@ -85,9 +89,9 @@ func _process(delta: float) -> void:
 			_stop(("\"" + line + "\"  (Saved)") if ok else "The pen won't write. (Couldn't save)")
 		return
 	var n := _count_marks()
-	if n > _marks:
+	if n != _marks:
+		_pending = _pending or n > _marks
 		_marks = n
-		_pending = true
 	if _pending and not _danger() and not c.ui.reading and c.player.enabled:
 		_pending = false
 		c.save_game()

@@ -208,6 +208,8 @@ func _ready() -> void:
 		add_child(load("res://scripts/dev_corn.gd").new())
 	if "--ch1chain" in args or ("--ch1reveal" in args) or ("--ch1glimpse" in args):
 		add_child(load("res://scripts/dev_chain.gd").new())
+	if "--ch1breaks" in args:
+		add_child(load("res://scripts/dev_breaks.gd").new())
 	if "--tense" in args:
 		add_child(load("res://scripts/dev_tense.gd").new())
 	if "--hatchamb" in args:
@@ -442,7 +444,7 @@ func _find_focus() -> void:
 	for it in info.inter:
 		var to: Vector3 = it.pos - eye
 		var d := to.length()
-		if d > it.r:
+		if d > it.r or story.blocked(it.id):
 			continue
 		var dot := fwd.dot(to / maxf(d, 0.01))
 		var need := 0.9 if d > 0.9 else 0.6
