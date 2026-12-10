@@ -354,28 +354,18 @@ func _process(delta: float) -> void:
 	photo_frame.modulate.a = 0.78
 
 
-## A tiny open hand, drawn in pixels (the screen is 320x180).
+## A tiny open hand (Kenney Cursor Pixel Pack, CC0; the screen is 320x180).
 class HandIcon extends Control:
+	const HAND := preload("res://art/cc0/ui/hand.png")
+
 	func _draw() -> void:
-		var c := Color(1, 1, 1, 0.75)
-		var sh := Color(0, 0, 0, 0.6)
-		for pass_i in 2:
-			var o := Vector2(1, 1) if pass_i == 0 else Vector2.ZERO
-			var col := sh if pass_i == 0 else c
-			draw_rect(Rect2(Vector2(1, 3) + o, Vector2(1, 4)), col)   # fingers
-			draw_rect(Rect2(Vector2(3, 1) + o, Vector2(1, 5)), col)
-			draw_rect(Rect2(Vector2(5, 0) + o, Vector2(1, 6)), col)
-			draw_rect(Rect2(Vector2(7, 1) + o, Vector2(1, 5)), col)
-			draw_rect(Rect2(Vector2(1, 6) + o, Vector2(7, 3)), col)   # palm
-			draw_rect(Rect2(Vector2(0, 5) + o, Vector2(1, 2)), col)   # thumb
+		draw_texture(HAND, Vector2(-4, -3), Color(1, 1, 1, 0.8))
 
 
-## A tiny 3.5-inch floppy disk: the game has saved.
+## A tiny floppy disk (Kenney Game Icons, CC0): the game has saved.
 class JournalIcon extends Control:
+	const SAVE := preload("res://art/cc0/ui/save.png")
+
 	func _draw() -> void:
-		draw_rect(Rect2(1, 1, 11, 11), Color(0, 0, 0, 0.6))
-		draw_rect(Rect2(0, 0, 11, 11), Color(0.22, 0.24, 0.3))             # body
-		draw_rect(Rect2(2, 0, 7, 4), Color(0.75, 0.76, 0.78))              # metal shutter
-		draw_rect(Rect2(6, 1, 2, 2), Color(0.22, 0.24, 0.3))               # shutter slot
-		draw_rect(Rect2(2, 6, 7, 5), Color(0.88, 0.86, 0.78))              # label
-		draw_rect(Rect2(3, 8, 5, 1), Color(0.45, 0.4, 0.35))
+		draw_texture(SAVE, Vector2(1, 1), Color(0, 0, 0, 0.6))
+		draw_texture(SAVE, Vector2.ZERO, Color(0.86, 0.84, 0.78))

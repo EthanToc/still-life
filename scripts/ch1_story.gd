@@ -118,7 +118,7 @@ func _build() -> void:
 	_ring.global_position = Vector3(0.8, 0.9, -10.0)
 	_gen = AudioStreamPlayer3D.new()
 	_gen.unit_size = 4.0
-	_gen.stream = _engine()
+	_gen.stream = Sfx.recorded_loop("generator", _engine())
 	add_child(_gen)
 	_gen.global_position = Vector3(2.0, Farm.CELLAR + 0.6, -10.6)
 	# --- cellar: the panel is close up now (one switch at a time is too
@@ -378,7 +378,7 @@ func _leave() -> void:
 	c.ui.say("You tip the can in and thread the plug. The key turns. It catches. You don't look at the house.", 5.0)
 	var eng := AudioStreamPlayer3D.new()
 	eng.unit_size = 10.0
-	eng.stream = _engine()
+	eng.stream = Sfx.recorded_loop("run", _engine(), "truck")
 	add_child(eng)
 	eng.global_position = c.info.car.node.global_position
 	eng.play()

@@ -112,7 +112,9 @@ var v := {}                       # voice samples by name
 ## Voice samples that take recorded layers: v key -> file name in res://audio/creature/
 const RECORDED := {"grab": "grab", "shriek": "shriek", "cracks": "cracks", "tear": "tear", "scream": "scream",
 	"hunt_in": "breath", "hunt_out": "breath", "snuffle": "snuffle", "click": "click", "ribs": "nails",
-	"creak": "creak"}
+	"creak": "creak", "pop": "pop", "exhale": "exhale", "held": "held", "rev_short": "rev_short",
+	"rev_long": "rev_long", "sub": "sub", "cluster": "cluster", "cluster_low": "cluster_low",
+	"whisper": "whisper", "rasp_in": "rasp_in", "rasp_out": "rasp_out", "jaw": "jaw", "listen": "click"}
 var _voice_was := ""
 var _vt := 1.0
 var _vt2 := 2.0
@@ -191,8 +193,8 @@ func _arm() -> void:
 	ambience.play()
 	breath = _player2d(null, "ChaseFx", -8.0)
 	heart = _player2d(null, "ChaseFx", -30.0)
-	drone = _player2d(_drone_loop(), "ChaseFx", -80.0)
-	scrape = _player2d(_scrape_loop(), "ChaseFx", -80.0)
+	drone = _player2d(Sfx.recorded_loop("dread", _drone_loop(), "creature"), "ChaseFx", -80.0)
+	scrape = _player2d(Sfx.recorded_loop("bowed", _scrape_loop(), "creature"), "ChaseFx", -80.0)
 	step3d = _player3d()
 	drag3d = _player3d()
 	bang3d = _player3d()

@@ -119,11 +119,14 @@ func trunk(pos: Vector3, yaw: float) -> void:
 
 func cabinet(pos: Vector3, yaw: float, w: float, h: float, d: float, mat: String, drawers: int) -> Node3D:
 	var n := node(pos, yaw)
-	b(Vector3(w, h, d), Vector3(0, h * 0.5, 0), mat, Vector3.ZERO, n)
-	for k in drawers:
-		var y := h * (k + 0.5) / drawers
-		b(Vector3(w - 0.06, h / drawers - 0.05, 0.02), Vector3(0, y, d * 0.5 + 0.005), "black" if mat == "metal" else "wood_dark", Vector3.ZERO, n)
-		b(Vector3(0.1, 0.02, 0.03), Vector3(0, y, d * 0.5 + 0.025), "brass", Vector3.ZERO, n)
+	if mat == "metal":
+		b(Vector3(w, h, d), Vector3(0, h * 0.5, 0), mat, Vector3.ZERO, n)
+		for k in drawers:
+			var y := h * (k + 0.5) / drawers
+			b(Vector3(w - 0.06, h / drawers - 0.05, 0.02), Vector3(0, y, d * 0.5 + 0.005), "black", Vector3.ZERO, n)
+			b(Vector3(0.1, 0.02, 0.03), Vector3(0, y, d * 0.5 + 0.025), "brass", Vector3.ZERO, n)
+	else:
+		Cc0.kenney(n, "cabinetBedDrawer", Vector3(w, h, d), Vector3(0, h * 0.5, 0))
 	solid(n, Vector3(w, h, d), Vector3(0, h * 0.5, 0))
 	return n
 
@@ -194,14 +197,7 @@ func sheeted_piano(pos: Vector3, yaw: float) -> void:
 
 func stove(pos: Vector3, yaw: float) -> void:
 	var n := node(pos, yaw)
-	b(Vector3(0.62, 0.88, 0.62), Vector3(0, 0.44, 0), "black", Vector3.ZERO, n)
-	b(Vector3(0.66, 0.04, 0.66), Vector3(0, 0.9, 0), "metal", Vector3.ZERO, n)
-	for x in [-0.14, 0.14]:
-		for z in [-0.14, 0.14]:
-			cy(0.1, 0.1, 0.012, Vector3(x, 0.93, z), "black", n, 10)
-	b(Vector3(0.48, 0.4, 0.02), Vector3(0, 0.38, 0.32), "metal", Vector3.ZERO, n)
-	b(Vector3(0.4, 0.02, 0.04), Vector3(0, 0.62, 0.34), "metal", Vector3.ZERO, n)
-	cy(0.07, 0.09, 0.14, Vector3(0.14, 1.0, -0.14), "metal", n, 8)
+	Cc0.model(n, "stove", Vector3(0.64, 0.93, 0.64), Vector3(0, 0.465, 0))
 	solid(n, Vector3(0.64, 0.95, 0.64), Vector3(0, 0.47, 0))
 
 
@@ -211,13 +207,11 @@ func frame(pos: Vector3, yaw: float, w: float, h: float, tilt := 0.0) -> void:
 	var n := node(pos, yaw)
 	n.rotation.z = tilt
 	n.position = pos
-	Props.box(n, Vector3(w, h, 0.03), Vector3.ZERO, m("wood_dark"))
-	Props.box(n, Vector3(w - 0.06, h - 0.06, 0.035), Vector3.ZERO, m(pick(["paper", "paper", "fabric_green", "fabric_blue"])))
+	Cc0.frame(n, w, h)
 
 
 func lamp_small(pos: Vector3) -> void:
-	cy(0.03, 0.05, 0.22, pos + Vector3(0, 0.11, 0), "brass", null, 8)
-	cy(0.07, 0.12, 0.17, pos + Vector3(0, 0.3, 0), "shade", null, 10)
+	Cc0.model(f.root, "oil_lamp", Vector3(0.17, 0.44, 0.17), pos + Vector3(0, 0.22, 0))
 
 
 # ------------------------------------------------------------ rooms
@@ -244,7 +238,7 @@ func _dining() -> void:
 	var sb := cabinet(Vector3(-4.95, 0, -5.675), 0.0, 1.6, 0.9, 0.45, "wood", 2)
 	b(Vector3(1.0, 0.012, 0.28), Vector3(0, 0.906, 0.0), "tablecloth", Vector3.ZERO, sb)
 	cy(0.05, 0.035, 0.28, Vector3(-0.55, 1.04, 0.0), "glass", sb, 8)
-	cy(0.12, 0.08, 0.08, Vector3(0.1, 0.94, 0.0), "pot", sb, 10)
+	Cc0.model(sb, "brass_pot", Vector3(0.24, 0.18, 0.24), Vector3(0.1, 0.99, 0.0))
 	for x in [0.5, 0.64]:
 		cy(0.012, 0.016, 0.24, Vector3(x, 1.02, 0.02), "brass", sb, 6)
 	# the shrouded piano under its sheet, a stool beside it
@@ -261,7 +255,7 @@ func _dining() -> void:
 			cy(0.1, 0.09, 0.012, Vector3(x, 0.785, z), "white", null, 10)
 	for x in [-3.95, -3.3]:
 		cy(0.014, 0.018, 0.26, Vector3(x, 0.9, -3.0), "brass", null, 6)
-	cy(0.11, 0.07, 0.07, Vector3(-3.62, 0.81, -3.1), "pot", null, 10)
+	Cc0.model(f.root, "pot", Vector3(0.28, 0.13, 0.2), Vector3(-3.62, 0.835, -3.1))
 	# a mirror and two pictures; one hangs wrong
 	frame(Vector3(-5.88, 1.5, -3.0), PI * 0.5, 0.5, 0.7, -0.05)
 	frame(Vector3(-2.4, 1.7, -5.88), 0.0, 0.3, 0.4)
@@ -269,7 +263,7 @@ func _dining() -> void:
 
 func _kitchen() -> void:
 	stove(Vector3(-5.59, 0, -9.0), PI * 0.5)
-	cy(0.09, 0.09, 0.14, Vector3(-5.59, 1.0, -8.9), "metal", null, 10)
+	Cc0.model(f.root, "pot", Vector3(0.26, 0.16, 0.2), Vector3(-5.59, 1.01, -8.9))
 	# wall cupboards over the counter
 	b(Vector3(2.4, 0.65, 0.3), Vector3(-3.4, 1.95, -11.74), "wood_dark")
 	for x in [-4.2, -3.4, -2.6]:
@@ -277,13 +271,13 @@ func _kitchen() -> void:
 		b(Vector3(0.03, 0.1, 0.03), Vector3(x + 0.28, 1.85, -11.55), "brass")
 	# pots hung on the wall by the stove, a chair pushed in
 	for k in 3:
-		cy(0.09, 0.07, 0.1 + 0.02 * k, Vector3(-5.78, 1.55, -9.9 + k * 0.28), "metal", null, 10).rotation.z = PI * 0.5
+		Cc0.model(f.root, "brass_pot", Vector3(0.14 + 0.02 * k, 0.18, 0.2), Vector3(-5.78, 1.55, -9.9 + k * 0.28), PI * 0.5)
 	f._chair(Vector3(-5.35, 0, -10.5), PI * 0.5)
 	var lp := f.prop("laundry", Vector3(-1.6, 0, -7.9), 0.0)
 	lp.rotation.y = 0.5
 	f.prop("plant", Vector3(-1.75, 0, -6.7), 0.3)
 	# a sack of something and a crate by the fridge
-	b(Vector3(0.4, 0.34, 0.3), Vector3(-1.62, 0.17, -11.55), "card", Vector3(0, 0.4, 0))
+	Cc0.model(f.root, "carton", Vector3(0.4, 0.34, 0.3), Vector3(-1.62, 0.17, -11.55), 0.4)
 	frame(Vector3(-1.32, 1.6, -9.0), PI * 0.5, 0.3, 0.38)
 	frame(Vector3(-2.2, 1.7, -6.12), PI, 0.5, 0.36, 0.03)
 
@@ -296,11 +290,11 @@ func _living() -> void:
 		b(Vector3(0.4, 0.38, 0.12), Vector3(x, 0.62, -0.58), pick(["fabric_blue", "coat", "fabric_green"]), Vector3(0.0, 0.1, 0.12))
 	# a dead fire's mantel on the east wall under the pictures
 	b(Vector3(0.2, 0.05, 0.9), Vector3(5.78, 1.2, -1.0), "wood_dark")
-	cy(0.04, 0.05, 0.22, Vector3(5.78, 1.34, -0.7), "glass", null, 8)
-	cy(0.045, 0.045, 0.06, Vector3(5.78, 1.26, -1.2), "brass", null, 8)
+	Cc0.model(f.root, "vase", Vector3(0.14, 0.26, 0.14), Vector3(5.78, 1.355, -0.7))
+	Cc0.model(f.root, "clock", Vector3(0.12, 0.17, 0.3), Vector3(5.78, 1.31, -1.2), -PI * 0.5)
 	# a footstool and a basket of wool
 	cy(0.19, 0.2, 0.28, Vector3(4.3, 0.14, -1.55), "fabric_red", null, 10)
-	b(Vector3(0.4, 0.2, 0.3), Vector3(2.4, 0.1, -4.55), "wicker")
+	Cc0.model(f.root, "basket", Vector3(0.42, 0.2, 0.32), Vector3(2.4, 0.1, -4.55))
 	for k in 3:
 		Props.sphere(f.root, 0.07, Vector3(2.32 + k * 0.08, 0.24 + (k % 2) * 0.02, -4.55), m(pick(["fabric_red", "fabric_blue", "shade"])))
 	frame(Vector3(3.2, 1.5, -4.88), 0.0, 0.7, 0.5)
@@ -319,7 +313,7 @@ func _study() -> void:
 	cy(0.12, 0.09, 0.28, Vector3(5.2, 0.14, -7.85), "wicker", null, 10)
 	frame(Vector3(4.6, 1.6, -8.88), 0.0, 0.8, 0.55)
 	frame(Vector3(3.6, 1.7, -8.88), 0.0, 0.3, 0.4, -0.04)
-	b(Vector3(0.45, 0.5, 0.5), Vector3(5.5, 0.25, -6.9), "card")
+	Cc0.model(f.root, "carton", Vector3(0.45, 0.5, 0.5), Vector3(5.5, 0.25, -6.9))
 
 
 func _bath() -> void:
@@ -620,17 +614,18 @@ func shelving(pos: Vector3, yaw: float, w: float, h: float, d: float, shelves :=
 
 func drum(pos: Vector3, mat: String) -> void:
 	var n := node(pos)
-	cy(0.28, 0.28, 0.85, Vector3(0, 0.425, 0), mat, n, 12)
-	for y in [0.2, 0.65]:
-		cy(0.295, 0.295, 0.03, Vector3(0, y, 0), "black", n, 12)
+	Cc0.model(n, "barrel", Vector3(0.58, 0.85, 0.58), Vector3(0, 0.425, 0))
 	solid(n, Vector3(0.58, 0.85, 0.58), Vector3(0, 0.425, 0))
 
 
 func crate_stack(pos: Vector3, yaw: float, n_high := 2) -> void:
 	var n := node(pos, yaw)
 	for k in n_high:
-		b(Vector3(0.5, 0.3, 0.4), Vector3(rng.randf_range(-0.02, 0.02), 0.15 + k * 0.3, 0), "wood", Vector3(0, rng.randf_range(-0.1, 0.1), 0), n)
-		b(Vector3(0.52, 0.03, 0.04), Vector3(0, 0.1 + k * 0.3, 0.2), "wood_dark", Vector3.ZERO, n)
+		var c := Node3D.new()
+		n.add_child(c)
+		c.position = Vector3(rng.randf_range(-0.02, 0.02), k * 0.3, 0)
+		c.rotation.y = rng.randf_range(-0.1, 0.1)
+		Cc0.model(c, "crate", Vector3(0.52, 0.3, 0.42), Vector3(0, 0.15, 0), PI * 0.5)
 	solid(n, Vector3(0.52, n_high * 0.3, 0.42), Vector3(0, n_high * 0.15, 0))
 
 
@@ -692,9 +687,7 @@ func _barn() -> void:
 		cy(0.09, 0.14, 0.12, Vector3(0, 0.66, 0), "metal", mc, 10)
 		solid(mc, Vector3(0.36, 0.72, 0.36), Vector3(0, 0.36, 0))
 	var br := node(Vector3(-5.5, 0, -47.1))
-	cy(0.3, 0.32, 0.9, Vector3(0, 0.45, 0), "wood", br, 12)
-	for y in [0.2, 0.7]:
-		cy(0.325, 0.325, 0.03, Vector3(0, y, 0), "metal", br, 12)
+	Cc0.model(br, "barrel", Vector3(0.64, 0.9, 0.64), Vector3(0, 0.45, 0))
 	solid(br, Vector3(0.64, 0.9, 0.64), Vector3(0, 0.45, 0))
 	# a pitchfork on the west wall: tines and all
 	b(Vector3(0.035, 1.8, 0.035), Vector3(-5.82, 0.95, -53.0), "wood", Vector3(0, 0, -0.08))
@@ -714,7 +707,7 @@ func _greenhouse() -> void:
 	# pots and dead stalks on the long bench, a second bench on the south side
 	for k in 8:
 		var x := -14.6 + k * 0.62
-		cy(0.1, 0.075, 0.14, Vector3(x, 0.87, -11.0 + rng.randf_range(-0.1, 0.1)), "pot", null, 8)
+		Cc0.model(f.root, "vase", Vector3(0.19, 0.14, 0.19), Vector3(x, 0.87, -11.0 + rng.randf_range(-0.1, 0.1)))
 		for j in 3:
 			b(Vector3(0.012, rng.randf_range(0.2, 0.5), 0.012), Vector3(x + rng.randf_range(-0.04, 0.04), 1.1, -11.0 + rng.randf_range(-0.04, 0.04)), "wood_dark", Vector3(rng.randf_range(-0.4, 0.4), 0, rng.randf_range(-0.4, 0.4)))
 	var bn := node(Vector3(-15.2, 0, -4.65))
@@ -726,9 +719,7 @@ func _greenhouse() -> void:
 	solid(bn, Vector3(2.4, 0.82, 0.5), Vector3(0, 0.41, 0))
 	# rain barrel in the corner, soil sacks, a watering can
 	var rb := node(Vector3(-16.4, 0, -11.35))
-	cy(0.34, 0.37, 0.95, Vector3(0, 0.475, 0), "wood", rb, 12)
-	for y in [0.25, 0.75]:
-		cy(0.38, 0.38, 0.03, Vector3(0, y, 0), "metal", rb, 12)
+	Cc0.model(rb, "barrel", Vector3(0.76, 0.95, 0.76), Vector3(0, 0.475, 0))
 	solid(rb, Vector3(0.76, 0.95, 0.76), Vector3(0, 0.475, 0))
 	for k in 3:
 		b(Vector3(0.5, 0.22, 0.32), Vector3(-16.2, 0.11 + k * 0.2, -10.3 + k * 0.0), "burlap", Vector3(0, 0.1 * k, 0))
@@ -760,7 +751,7 @@ func _rear() -> void:
 	for k in 2:
 		b(Vector3(0.12, 0.26, 0.28), Vector3(-5.6 + k * 0.3, 0.13, -14.4), "black", Vector3(0, 0.3 * k, 0))
 	var bk := node(Vector3(-5.55, 0, -15.5))
-	cy(0.17, 0.13, 0.28, Vector3(0, 0.14, 0), "metal", bk, 10)
+	Cc0.model(bk, "bucket", Vector3(0.36, 0.34, 0.36), Vector3(0, 0.17, 0))
 	b(Vector3(0.03, 1.3, 0.03), Vector3(0.12, 0.7, 0.05), "wood", Vector3(0, 0, -0.15), bk)
 	solid(bk, Vector3(0.36, 0.3, 0.36), Vector3(0, 0.15, 0))
 	b(Vector3(1.1, 0.04, 0.25), Vector3(-4.0, 1.55, -12.22), "wood")
@@ -773,8 +764,7 @@ func _rear() -> void:
 	for k in 6:
 		Props.sphere(f.root, 0.06, Vector3(2.4 + k * 0.07, 1.8 - (k % 2) * 0.1, -16.95), m("shade"))
 	var bl := node(Vector3(4.7, 0, -13.0))
-	cy(0.3, 0.32, 0.8, Vector3(0, 0.4, 0), "wicker", bl, 12)
-	cy(0.31, 0.31, 0.03, Vector3(0, 0.82, 0), "metal", bl, 12)
+	Cc0.model(bl, "barrel", Vector3(0.64, 0.84, 0.64), Vector3(0, 0.42, 0))
 	solid(bl, Vector3(0.64, 0.82, 0.64), Vector3(0, 0.41, 0))
 	crate_stack(Vector3(4.4, 0, -16.35), 0.0, 2)
 	# back bedroom: a dresser, a rug, a nightstand, pictures
