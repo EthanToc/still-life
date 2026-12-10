@@ -174,6 +174,20 @@ func _process(delta: float) -> void:
 				_go()
 
 
+## You were looking at the clock: the lamp is simply not there when you
+## turn round. No bolt, no sound but a soft shift. (Ethan, 2026-12-10)
+func vanish() -> void:
+	if state == "gone" or body == null:
+		return
+	_play("creak", -14.0)
+	var b := body
+	state = "gone"
+	body = null
+	get_tree().create_timer(2.0).timeout.connect(b.queue_free)
+	b.visible = false
+	get_tree().create_timer(3.0).timeout.connect(queue_free)
+
+
 func body_flesh() -> float:
 	return smoothstep(0.0, 0.35, _u)
 

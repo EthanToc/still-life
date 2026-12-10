@@ -84,6 +84,8 @@ var reveal: Node          # Ch1Reveal while the lamp in the hall is there
 var _since_lamp := 0.0
 var _doubt_t := 0.0
 var _cut_t := 0.0
+var light: Ch1Light            # the lit lamp in the sitting room, once it has come on
+var _light_t := -1.0           # seconds until it comes on, counting down after the clock is wound
 var _garage_door: Node3D       # the roll-up door: shut until the garage key
 var _barn_leaves: Array = []   # the barn's two chained leaves
 var _barn_block: Node          # their collider
@@ -367,6 +369,10 @@ func _fit_clock_crank() -> void:
 	_clock_crank.noise = c.hands.noise
 	_clock_crank.click_reach = 14.0
 	_clock_crank.on_done = _wound
+	# you have to look at the clock to crank it: the lamp behind you goes
+	_clock_crank.on_turn = func(pr: float):
+		if pr > 0.1:
+			_lamp_vanish()
 
 
 ## The clock's wound: it strikes, far too loud, and drops the cellar key.
@@ -374,6 +380,8 @@ func _wound() -> void:
 	if f.get("wound", false):
 		return
 	f.wound = true
+	_lamp_vanish()
+	_light_t = randf_range(70.0, 110.0)
 	c._play(c.snd.ring, 4.0, Vector3(-0.8, 1.5, -1.2))
 	c.player.made_sound.emit(Vector3(-0.8, 1.5, -1.2), 30.0, "bang")
 	c.ui.say("It catches and starts to tick. Then it strikes, far too loud. Something drops inside the case: a key.", 5.0)
@@ -510,7 +518,7 @@ func _process(delta: float) -> void:
 	var p: Vector3 = c.player.global_position
 	_tick_glints(delta)
 	_tick_cut(delta, p)
-	_tick_glimpse(delta, p)
+	_tick_light(delta, p)
 	_tick_phone(delta, p)
 	_tick_doubt(delta, p)
 	# Casey's greenhouse Polaroid, held up from where she stood: the pot
@@ -645,7 +653,7 @@ func _tick_doubt(delta: float, p: Vector3) -> void:
 	# after the power cut. That's it.
 	if f.get("power_cut", false):
 		_cut_t += delta
-	if not f.get("lamp_placed", false) and f.get("power_cut", false) and (p.y > 2.0 or (_cut_t > 100.0 and room != "hall")):
+	if not f.get("lamp_placed", false) and f.get("power_cut", false) and (f.get("phone_answered", false) or _ringing >= 29.0):
 		f.lamp_placed = true
 		_place_lamp()
 	if reveal != null and not f.get("reveal_done", false):
@@ -660,11 +668,40 @@ func _tick_doubt(delta: float, p: Vector3) -> void:
 				reveal.start()
 
 
+## The hall's second lamp goes while your eyes are on the clock.
+func _lamp_vanish() -> void:
+	if reveal != null and not f.get("lamp_vanished", false):
+		f.lamp_vanished = true
+		reveal.vanish()
+		reveal = null
+
+
+## Some time after the clock is wound a light comes on in the sitting room
+## (Ch1Light). It waits for you to walk in.
+func _tick_light(delta: float, p: Vector3) -> void:
+	if not f.get("wound", false) or f.get("light_on", false) or _light_t < 0.0:
+		return
+	_light_t -= delta
+	if _light_t > 0.0 or c._room_id() == "living":
+		return
+	_place_light(p.distance_to(Ch1Light.LAMP_AT) < 40.0 and c._room_id() == "")
+
+
+func _place_light(announce := false) -> void:
+	f.light_on = true
+	light = Ch1Light.new()
+	add_child(light)
+	light.setup(c, announce)
+	light.handed_over.connect(func():
+		f.reveal_done = true
+		light = null)
+
+
 func _place_lamp() -> void:
 	var r = load("res://scripts/ch1_reveal.gd").new()
 	add_child(r)
 	r.setup(c, Vector3(-0.82, 0.0, -3.95))
-	r.done.connect(func(): f.reveal_done = true; reveal = null)
+	r.done.connect(func(): reveal = null)
 	reveal = r
 
 
@@ -1249,8 +1286,12 @@ func restore() -> void:
 		_set_there(_rack2, true)
 	if f.get("chair8", false) and not f.get("chair8_gone", false):
 		_set_there(_chair8, true)
-	if f.get("lamp_placed", false) and not f.get("reveal_done", false):
+	if f.get("lamp_placed", false) and not f.get("lamp_vanished", false) and not f.get("reveal_done", false):
 		_place_lamp()
+	if f.get("light_on", false) and not f.get("reveal_done", false):
+		_place_light()
+	elif f.get("wound", false) and not f.get("light_on", false):
+		_light_t = randf_range(70.0, 110.0)
 	if f.get("gen_on", false):
 		_gen.play()
 	if f.get("power_cut", false):

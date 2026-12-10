@@ -633,6 +633,46 @@ func _arrive() -> void:
 				play_at(snd["call"], far, 4.0))
 
 
+## Chapter 1's lit-lamp beat hands the creature over (Ch1Light): it starts
+## where the lamp stood, out of its disguise, and has just turned to look at
+## you. It does NOT chase (Ethan, 2026-12-10): it goes looking for where you
+## went, a hunt like any other (so if you're found in the open it comes for
+## you, and a hiding spot gets probed), and when that's over it goes quiet
+## and folds up somewhere you don't know. The Director gets a breather.
+func ambush(pos: Vector3, yaw: float) -> void:
+	var m: Mimic = mimics[0] if not mimics.is_empty() else null
+	if m == null:
+		var best := -1
+		var bd := INF
+		for i in spots.size():
+			if spot_usable(i) and spots[i].pos.distance_to(pos) < bd:
+				bd = spots[i].pos.distance_to(pos)
+				best = i
+		if best < 0:
+			return
+		_armed = true
+		belief.seed_arrival()
+		m = Mimic.new()
+		add_child(m)
+		m.setup(self)
+		m.place_at(best, "lamp")
+		mimics.append(m)
+	m.global_position = pos
+	m.rotation.y = yaw
+	director.force_relax()
+	m.heat = 0.0
+	m._release_spot()
+	m.set_exposed(1.0)
+	m._from_pose = m.creature.pose
+	m._blend = 0.0
+	m._start_hunt()
+	m.hunt_t = 24.0
+	m.alert = 1.0
+	m._last_ear = player.global_position
+	m._go(player.global_position, "track")
+	_note("ambush: the lit lamp stood up and went looking")
+
+
 # ------------------------------------------------------------ seeing
 
 func _lit_at(p: Vector3) -> bool:
