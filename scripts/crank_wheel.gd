@@ -15,6 +15,7 @@ var turns := 3.0
 var angle := 0.0           # radians turned so far
 var on_turn := Callable()  # (progress: float)
 var on_done := Callable()
+var on_grab := Callable()   # () the moment you take hold: your eyes are locked on it from here
 var click_reach := 18.0    # how far the creature hears each clack
 var clack_sfx := "latch"   # what each clack sounds like (HandSfx)
 var clack_db := 2.0
@@ -92,6 +93,8 @@ func prompt() -> String:
 func grab(_at: Vector3, _cam: Camera3D) -> void:
 	held = true
 	_hand_pos = Vector2(cos(angle), sin(angle))
+	if on_grab.is_valid():
+		on_grab.call()
 
 
 ## Hands gives the mouse as a move on the floor plane (right = camera

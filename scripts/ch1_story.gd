@@ -392,8 +392,9 @@ func _fit_clock_crank() -> void:
 	_clock_crank.click_reach = 14.0
 	_clock_crank.on_done = _wound
 	# you have to look at the clock to crank it: the lamp behind you goes
+	_clock_crank.on_grab = _lamp_vanish
 	_clock_crank.on_turn = func(pr: float):
-		if pr > 0.1:
+		if pr > 0.02:
 			_lamp_vanish()
 
 
