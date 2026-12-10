@@ -38,6 +38,8 @@ const NOTES := {
 		"PANEL, CELLAR. 1 UP  2 CELLAR  3 YARD  4 DOWN  5 = gate + steel door.\n5 won't go over unless the genny's running.\n\nGENNY: petrol in the barn LOFT (wind the ladder down). Spare PLUG in the DRILL DRAWER, garage."],
 	"carbon": ["A carbon copy, typed",
 		"HARLOW FIELD STATION  14 May 1958\nParlour, 11 items listed. Count 12."],
+	"farm_map": ["Walt's map, pencil",
+		"PETROL: barn, up the ladder\nPLUG: garage, drill drawer\nCUTTERS: garage pegboard\nSPADE: eaves\nHANDLE: greenhouse, dug in\nGARAGE KEY: money box"],
 	"money_note": ["Orla's note",
 		"Walt, the money box. I need it open Friday.\nYou'll forget the number again, so I've written it on the kitchen calendar."],
 	"casey_tin": ["Casey's tin",
@@ -194,6 +196,11 @@ func _build() -> void:
 	_glint("pegboard", Vector3(17.7, 1.75, -4.25))
 	_glint("gh_ring", Vector3(-11.45, 0.08, -9.05))
 	_glint("albums", Vector3(-2.93, Farm.ATTIC + 1.1, -11.45))
+	if DemoHints.on:
+		# Walt's penciled list, pinned by the generator (demo): where things are kept
+		Props.box(world, Vector3(0.3, 0.4, 0.01), Vector3(3.2, Farm.CELLAR + 1.5, -11.93), Props.mat("paper"), Vector3(0, 0, 0.05))
+		_inter("farm_map", Vector3(3.2, Farm.CELLAR + 1.5, -11.6), "A pinned map", 1.8)
+		_glint("farm_map", Vector3(3.2, Farm.CELLAR + 1.5, -11.9))
 	_glint("generator", Vector3(2.45, Farm.CELLAR + 1.1, -10.6))
 	_glint("panel", Vector3(4.64, Farm.CELLAR + 1.5, -11.7))
 	_tin_tip = Props.box(world, Vector3(0.1, 0.03, 0.07), Vector3(-11.45, 0.04, -9.05), Props.mat("steel"), Vector3(0.2, 0.5, 0.15))
@@ -265,7 +272,7 @@ func _build_gates() -> void:
 	_safe = SafeDial.make(world, _key_nail.position + Vector3(-0.15, 0.11, 0), Vector3(-1, 0, 0), 0.05, SAFE_CODE, Props.mat("brass"))
 	_safe.noise = c.hands.noise
 	_safe.on_open = _open_safe
-	_safe.on_grab = func(): if not f.get("garage_key", false): c.ui.say("The money box. Four number wheels." + DemoHints.add("safe"), 5.0)
+	_safe.on_grab = func(): if not f.get("garage_key", false): c.ui.say("The money box. Four number wheels.", 5.0)
 	_glint("safe", _key_nail.position + Vector3(-0.15, 0.2, 0))
 	# the code, pencilled in the kitchen calendar's margin (a different floor)
 	_inter("calendar", Vector3(-5.4, 1.5, -9.2), "The calendar", 1.6)
@@ -790,6 +797,10 @@ func use(id: String) -> bool:
 				c._play(c.snd.dial, -8.0)
 				c.ui.say("A dial tone. You don't know who you'd call.")
 			return true
+		"farm_map":
+			c._give("farm_map", "Walt's map", "note")
+			c._read("farm_map")
+			return true
 		"calendar":
 			c.ui.say("Pencilled in the margin: 4 7 1 9.", 4.0)
 			return true
@@ -798,14 +809,14 @@ func use(id: String) -> bool:
 				_open_garage()
 				c.ui.say("The padlock gives. You haul the door up on its rollers, and the garage breathes out.", 4.0)
 			else:
-				c.ui.say("Rolled shut. Padlocked." + DemoHints.add("garage_door"), 6.0)
+				c.ui.say("Rolled shut. Padlocked.", 4.0)
 			return true
 		"barn_door":
 			if c.held("bolt_cutters"):
 				_open_barn()
 				c.ui.say("The cutters bite through the chain. It drops in the dust, and the doors swing out on their own.", 4.5)
 			else:
-				c.ui.say("Chained shut. A heavy padlock." + (DemoHints.add("barn_door") if not c.has("bolt_cutters") else ""), 6.0)
+				c.ui.say("Chained shut. A heavy padlock.", 6.0)
 			return true
 		"spade":
 			c._give("shovel", "Spade", "item", "A spade, the blade worn bright. Earth dried on it.")
@@ -847,9 +858,9 @@ func use(id: String) -> bool:
 			elif f.get("wound", false):
 				c.ui.say("Ticking. Ten past two.")
 			elif f.get("phone_answered", false):
-				c.ui.say("Stopped at ten past two. It needs winding." + DemoHints.add("clock_wind" if c.has("crank") else "clock_crank"), 6.0)
+				c.ui.say("Stopped at ten past two. It needs winding.", 4.5)
 			else:
-				c.ui.say("Stopped at ten past two. It needs winding." + DemoHints.add("clock_wind" if c.has("crank") else "clock_crank"), 6.0)
+				c.ui.say("Stopped at ten past two. It needs winding.", 4.5)
 			return true
 		"chairs":
 			f.counted = f.get("counted", 0) + 1
@@ -914,7 +925,7 @@ func use(id: String) -> bool:
 			if f.get("tin", false):
 				c.ui.say("The hole where Casey's tin was.")
 			elif not c.held("shovel"):
-				c.ui.say("Packed earth in a pot-sized ring. You'd need to dig." + DemoHints.add("gh_ring"), 6.0)
+				c.ui.say("Packed earth in a pot-sized ring. You'd need to dig.", 6.0)
 			else:
 				# Ethan (2026-12-08): find it, take it. The dug soil is the tell.
 				f.tin = true
@@ -953,7 +964,7 @@ func use(id: String) -> bool:
 			if f.get("steel_open", false):
 				_descend()
 			else:
-				c.ui.say("Steel door. No handle on this side." + DemoHints.add("steel_door"), 6.0)
+				c.ui.say("Steel door. No handle on this side.", 6.0)
 			return true
 	return false
 
@@ -1013,7 +1024,7 @@ func _generator() -> void:
 		f.saw_gen = true
 		f.saw_keynail = true
 		var what := " and ".join(miss)
-		c.ui.say("A generator. " + what.left(1).to_upper() + what.substr(1) + "." + (DemoHints.add("gen_fuel") if not f.get("fueled", false) and not c.has("fuel_can") else "") + (DemoHints.add("gen_plug") if not f.get("plugged", false) and not c.has("spark_plug") else ""), 7.0)
+		c.ui.say("A generator. " + what.left(1).to_upper() + what.substr(1) + ".", 7.0)
 		return
 	# three pulls: the first two cough, the third catches. All of them loud.
 	f.pulls = f.get("pulls", 0) + 1
@@ -1109,12 +1120,12 @@ func _panel_use() -> void:
 			c._play(c.snd.click, -2.0)
 			c.ui.say("The fifth switch has no handle. Casey's fits.", 4.5)
 		else:
-			c.ui.say("The fifth switch has no handle." + DemoHints.add("panel_handle"), 6.0)
+			c.ui.say("The fifth switch has no handle.", 6.0)
 			f.saw_panel = true
 		return
 	if not f.get("gen_on", false):
 		c._play(c.snd.click, -2.0)
-		c.ui.say("The fifth goes over and drops straight back. There's no power to the panel." + DemoHints.add("panel_power"), 6.0)
+		c.ui.say("The fifth goes over and drops straight back. There's no power to the panel.", 6.0)
 		return
 	_flip(4)
 
@@ -1299,15 +1310,10 @@ func goal() -> String:
 	if not f.get("fueled", false) and not c.has("fuel_can"):
 		need.append("It wants petrol.")
 	if not f.get("plugged", false) and not c.has("spark_plug"):
-		var gl := ""
-		if f.get("saw_pegboard", false):
-			gl = " Chalk on the pegboard: plugs, drill drawer."
-		elif not f.get("open_garage", false):
-			gl = " The garage is padlocked." + (" Walt's money box, Orla's room." if f.get("saw_keynail", false) else "")
-		need.append("The plug's missing." + gl)
+		need.append("The plug's missing.")
 	if f.get("gen_on", false):
 		if not f.get("handle_fitted", false) and not c.has("breaker_handle"):
-			return "The house has power again. Not the gate. The fifth switch has no handle." + ((" Casey took it off and dug it in by the greenhouse." if f.get("spade_taken", false) else " Casey took it off and hid it. Dug in, she says: with a spade.") if c.has("casey_notes") else "")
+			return "The house has power again. Not the gate. The fifth switch has no handle." + ((" Casey took it off and buried it." if f.get("spade_taken", false) else " Casey took it off and hid it.") if c.has("casey_notes") else "")
 		return "That's everything the panel needs."
 	if need.is_empty():
 		return "I've got what the generator needs."
