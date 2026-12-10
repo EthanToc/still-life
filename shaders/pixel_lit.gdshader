@@ -40,6 +40,7 @@ uniform vec3 eye_fwd = vec3(0.0, 0.0, 1.0);   // where its head faces (world)
 // 0 = your eyes are set for the flashlight (everything else is black),
 // 1 = adjusted to the dark (faint grey moonlight, no colour).
 global uniform float dark_adapt;
+global uniform float smooth_night;   // 1 = night vision without dither too
 global uniform float smooth_light;   // 1 = smooth light, no ordered dither (Settings > Smooth light)
 // the torch, in world space (scripts/looks.gd keeps these up to date);
 // light() knows the torch's light because it comes from flash_pos.
@@ -85,8 +86,8 @@ vec2 face_uv(vec3 p, vec3 n) {
 // Ordered dither step with the coverage rounded to quarters: between two
 // levels a surface is 0, 25, 50 or 75% the brighter one, never a sparse
 // grid of lone dots (those read as specks and glistened, Ethan 2026-12-07).
-float dstep(float v, float b) {
-	if (smooth_light > 0.5) return v;   // smooth light: no steps, no dither
+float dstep(float v, float b, float sm) {
+	if (sm > 0.5) return v;   // smooth: no steps, no dither
 	float f = fract(v);
 	f = floor(f * 4.0 + 0.5) / 4.0;
 	return floor(v) + step(b, f - 0.001) * step(0.001, f);
@@ -252,7 +253,7 @@ void fragment() {
 	// steps are spaced on a square-root curve, so the ones near black are
 	// tiny: the dither texture shows in the greys, but the last dots before
 	// black are too faint to read as specks
-	float mq = dstep(sqrt(max(moon, 0.0)) * 14.0, bayer4(floor(uv / dlod))) / 14.0;
+	float mq = dstep(sqrt(max(moon, 0.0)) * 14.0, bayer4(floor(uv / dlod)), smooth_night) / 14.0;
 	moon = mq * mq;
 	EMISSION = vec3(0.72, 0.78, 0.92) * moon;
 	if (eyeshine > 0.0 && flash_pos.y > -500.0) {
@@ -317,7 +318,7 @@ void light() {
 	float i = max(c.r, max(c.g, c.b));
 	vec2 uv = face_uv(opos, tnrm) / texel_size;
 	float b = bayer4(floor(uv / dlod));
-	float q = dstep(clamp(i, 0.0, 1.5) * light_levels, b) / light_levels;
+	float q = dstep(clamp(i, 0.0, 1.5) * light_levels, b, smooth_light) / light_levels;
 	// the last step to black dithers too (sparser and sparser dots), in
 	// cells about one screen pixel big, pinned to the surface
 	if (i > 0.0001) {

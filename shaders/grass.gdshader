@@ -10,6 +10,7 @@ uniform vec3 tip_color : source_color = vec3(0.44, 0.42, 0.25);
 uniform float light_levels = 6.0;
 
 global uniform float dark_adapt;
+global uniform float smooth_night;   // 1 = night vision without dither too
 global uniform float smooth_light;   // 1 = smooth light, no ordered dither (Settings > Smooth light)
 global uniform vec4 grass_push_a;
 global uniform vec4 grass_push_b;
@@ -27,8 +28,8 @@ float bayer4(vec2 c) {
 	return (BAYER[x + y * 4] + 0.5) / 16.0;
 }
 
-float dstep(float v, float b) {
-	if (smooth_light > 0.5) return v;   // smooth light: no steps, no dither
+float dstep(float v, float b, float sm) {
+	if (sm > 0.5) return v;   // smooth: no steps, no dither
 	float f = fract(v);
 	f = floor(f * 4.0 + 0.5) / 4.0;
 	return floor(v) + step(b, f - 0.001) * step(0.001, f);
@@ -95,7 +96,7 @@ void fragment() {
 	float moon = lum * dark_adapt * 0.26;
 	moon *= 1.0 - smoothstep(1.5, 5.0, distance(wpos, CAMERA_POSITION_WORLD));
 	vec2 cell = floor(vec2(wpos.x + wpos.z, wpos.y) / 0.0625);
-	float mq = dstep(sqrt(max(moon, 0.0)) * 14.0, bayer4(cell)) / 14.0;
+	float mq = dstep(sqrt(max(moon, 0.0)) * 14.0, bayer4(cell), smooth_night) / 14.0;
 	EMISSION = vec3(0.72, 0.78, 0.92) * mq * mq;
 }
 
@@ -105,7 +106,7 @@ void light() {
 	vec3 c = LIGHT_COLOR * ATTENUATION * ndl / PI;
 	float i = max(c.r, max(c.g, c.b));
 	vec2 cell = floor(vec2(wpos.x + wpos.z, wpos.y) / 0.0625);
-	float q = dstep(clamp(i, 0.0, 1.5) * light_levels, bayer4(cell)) / light_levels;
+	float q = dstep(clamp(i, 0.0, 1.5) * light_levels, bayer4(cell), smooth_light) / light_levels;
 	if (i > 0.0001) {
 		DIFFUSE_LIGHT += c / i * q;
 	}

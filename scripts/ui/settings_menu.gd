@@ -55,8 +55,10 @@ func _build_main() -> void:
 	_slider(left, "Brightness", 0.6, 1.8, 0.1, GameSettings.brightness,
 		func(v): GameSettings.brightness = v; GameSettings.calibrated = true,
 		func(v): return "%d" % roundi((v - 0.6) / 1.2 * 10.0))
-	_toggle(left, "Smooth light (no dither)", func(): return GameSettings.smooth_light,
+	_toggle(left, "Smooth light", func(): return GameSettings.smooth_light,
 		func(on): GameSettings.smooth_light = on; GameSettings.apply())
+	_toggle(left, "Smooth night sight", func(): return GameSettings.smooth_night,
+		func(on): GameSettings.smooth_night = on; GameSettings.apply())
 	_toggle(left, "Guide my eyes", func(): return GameSettings.nudge,
 		func(on): GameSettings.nudge = on)
 	_head(right, "Sound")
