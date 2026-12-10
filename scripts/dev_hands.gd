@@ -104,6 +104,12 @@ func _run() -> void:
 		await _lean()
 	if part == "hide":
 		await _hide()
+	if part == "play" or part == "throw":
+		await _play(part)
+	if part == "lights":
+		await _lights()
+	if part == "wardrobe" or part == "reel":
+		await _wardrobe("back_wardrobe")
 	if part == "holdwalk":
 		await _holdwalk()
 	if part == "push":
@@ -891,3 +897,134 @@ func _use_and_throw() -> void:
 		if bat != null:
 			bat._take()
 		print(("PASS" if c.batteries == n0 + 1 and c.flags.has("bat_" + spot[0]) else "FAIL") + "  knock down the " + spot[0] + ": battery")
+
+
+## Showcase take: open the wardrobe by E, walk in, shut it behind you from
+## inside, wait, then ease a door open a crack to peek.
+func _focus_door(dr: PhysDoor, frames := 12) -> void:
+	await _turn(dr.global_transform * Vector3(dr.width * 0.5, 1.05, 0), frames)
+	for i in 6:
+		h._physics_process(0.0)
+		await _frames(2)
+
+
+func _wardrobe(id: String) -> void:
+	var hw: Hideaway = null
+	for x in Hideaway.all:
+		if x.id == id:
+			hw = x
+	var out := hw.global_basis.z
+	var front := hw.global_position
+	await _at(front + out * 2.6 + Vector3(0, 0.05, 0), front + Vector3(0, 1.2, 0))
+	await _frames(20)
+	await _walk(front + out * 0.95, 55)
+	for dr in hw.doors:
+		await _focus_door(dr)
+		print("open: ", h.prompt_text(), " ", h.quick())
+		await _frames(45)
+	print("angles ", hw.doors.map(func(d): return snappedf(d.angle, 0.01)))
+	await _turn(front - out * 0.5 + Vector3(0, 1.3, 0), 15)
+	await _walk(front - out * (hw.depth * 0.7), 70)
+	await _turn(front + out * 3.0 + Vector3(0, 1.4, 0), 25)
+	print("inside: ", hw.contains(p.global_position))
+	await _frames(10)
+	for dr in hw.doors:
+		await _focus_door(dr)
+		print("shut by hand: ", h.prompt_text(), " ", h.press())
+		for k in 60:
+			if h.held != dr:
+				break
+			var v: Vector3 = dr.hand_point() - dr.global_position
+			v.y = 0.0
+			dr.drag(-(dr.swing * Vector3(v.z, 0, -v.x)).normalized() * 0.03, p.camera)
+			await get_tree().physics_frame
+		h.release()
+		await _frames(15)
+	print("angles ", hw.doors.map(func(d): return snappedf(d.angle, 0.01)), " hidden=", p.hidden, " walk_in=", p.walk_in)
+	await _frames(120)
+	var dr: PhysDoor = hw.doors[0]
+	await _focus_door(dr)
+	if h.press():
+		for i in 25:
+			var v: Vector3 = dr.hand_point() - dr.global_position
+			v.y = 0.0
+			dr.drag((dr.swing * Vector3(v.z, 0, -v.x)).normalized() * 0.02, p.camera)
+			await get_tree().physics_frame
+		h.release()
+	await _frames(90)
+
+
+## Showcase take: the house lights go out, the torch goes off, eyes adjust to
+## the moon grey; a flash of torch ruins it; the lights come back.
+func _lights() -> void:
+	var hw: Hideaway = null
+	for x in Hideaway.all:
+		if x.id == "back_wardrobe":
+			hw = x
+	await _at(hw.global_position + hw.global_basis.z * 2.4 + Vector3(0, 0.05, 0), hw.global_position + hw.global_basis.x * -3.0 + Vector3(0, 1.3, 0))
+	p.light_on = false
+	c.dark_adapt = 0.0
+	c._set_power(true)
+	await _frames(100)
+	c._set_power(false)
+	await _frames(240)
+	p.light_on = true
+	await _frames(60)
+	p.light_on = false
+	await _frames(150)
+	c._set_power(true)
+	await _frames(90)
+
+
+## Showcase take: a flowing stretch of play. Up the yard in the dark with the
+## torch, in through the front door, take the crank from your pocket, wind the
+## hall clock's keyhole, then out to the pantry and knock the jar down.
+func _play(which: String) -> void:
+	c.flags.power_cut = true
+	c._set_power(false)
+	if which == "play":
+		await _play_in()
+		return
+	await _play_throw()
+
+
+func _play_in() -> void:
+	await _at(Vector3(0.1, 0.05, 12.0), Vector3(-0.3, 1.4, 0.0))
+	await _frames(20)
+	await _walk(Vector3(0.1, 0, 3.0), 150)
+	await _turn(Vector3(-0.3, 1.3, 0.0), 20)
+	await _walk(Vector3(-0.3, 0, 1.0), 60)
+	await _turn(Vector3(-0.3, 1.2, 0.0), 10)
+	h._physics_process(0.0)
+	print("door: ", h.prompt_text(), " ", h.quick())
+	await _frames(50)
+	await _walk(Vector3(0.2, 0, -1.2), 90)
+	await _turn(Vector3(-0.7, 1.5, -1.2), 30)
+	c._give("crank", "Clock crank", "item")
+	await _frames(15)
+	c.equip("crank")
+	await _frames(30)
+	await _frames(50)
+	c.equip("")
+	await _frames(20)
+
+
+func _play_throw() -> void:
+	var spot := [Vector3(4.2, 0.05, -14.3), Vector3(5.65, 2.3, -14.3)]
+	var target: Carry = null
+	for g in Grabbable.all:
+		if g is Carry and g.label == "the button jar" and g.home.distance_to(spot[1]) < 0.3:
+			target = g
+	await _at(spot[0], spot[1])
+	await _frames(40)
+	for up in [0.1, 0.25, 0.4, 0.55, 0.7]:
+		if target == null or target.body.global_position.distance_to(target.home) > 0.1 or target.gone:
+			break
+		await _turn(spot[1] + Vector3(0, up, 0), 15)
+		var stone := Carry.make(c.world, p.camera.global_position + Vector3(0, -0.15, -0.4), "a stone", Vector3(0.1, 0.08, 0.09), Props.mat("concrete"), false, "box")
+		await _frames(2)
+		stone.grab(Vector3.ZERO, p.camera)
+		await _frames(20)
+		stone.throw(p.camera)
+		await _frames(70)
+	await _frames(60)
