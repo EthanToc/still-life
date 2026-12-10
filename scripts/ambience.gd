@@ -125,7 +125,7 @@ func _bed(n: String, k: float) -> void:
 	if not _beds.has(n):
 		return
 	if n == "house":
-		k *= lerpf(0.8, 1.0, _hum)
+		k *= lerpf(0.35, 1.0, _hum)   # dark: only faint room tone, no static
 	_beds[n].volume_db = linear_to_db(maxf(k, 0.0001))
 
 
