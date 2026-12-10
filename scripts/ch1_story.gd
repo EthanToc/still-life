@@ -129,15 +129,15 @@ func _build() -> void:
 	_inter("sitter_letter", Vector3(4.3, up + 0.85, -0.6), "A letter on the sewing table")
 	# --- barn: the loft ladder, hauled up on its winch; the fuel can up there
 	_drop("winch")
-	_inter("winch", Vector3(2.0, 0.8, -27.4), "The winch")
+	_inter("winch", Vector3(2.0, 0.8, -51.4), "The winch")
 	_ladder = Node3D.new()
 	world.add_child(_ladder)
 	for x in [-0.22, 0.22]:
 		Props.box(_ladder, Vector3(0.06, 3.3, 0.06), Vector3(x, 1.65, 0), m.call("wood"))
 	for k in 10:
 		Props.box(_ladder, Vector3(0.44, 0.04, 0.05), Vector3(0, 0.25 + k * 0.32, 0), m.call("wood"))
-	_ladder.position = Vector3(2.9, 2.75, -27.85)
-	_fuel_box = _node_at(Vector3(3.5, 3.3, -29.0))
+	_ladder.position = Vector3(2.9, 2.75, -51.85)
+	_fuel_box = _node_at(Vector3(3.5, 3.3, -53.0))
 	# --- garage: paint each drawer with its tool, the plug in the drill's
 	if info.has("garage_drawers"):
 		var tools := ["a saw", "a hand drill", "a wrench", "a plane"]
@@ -183,7 +183,7 @@ func _build() -> void:
 	# first clue of each chain catches the torch; the greenhouse tin shows its corner
 	_glint("casey_desk", Vector3(-3.0, up + 0.82, -0.5))
 	_glint("sitter_letter", Vector3(4.3, up + 0.8, -0.55))
-	_glint("winch", Vector3(2.3, 0.45, -27.5))
+	_glint("winch", Vector3(2.3, 0.45, -51.5))
 	_glint("pegboard", Vector3(17.7, 1.75, -4.25))
 	_glint("gh_ring", Vector3(-11.45, 0.08, -9.05))
 	_glint("albums", Vector3(-2.93, Farm.ATTIC + 1.1, -11.45))
@@ -223,7 +223,7 @@ func _build_gates() -> void:
 	_inter("garage_door", Vector3(9.3, 1.1, -5.0), "The garage door", 1.9)
 	_glint("garage_door", Vector3(9.9, 0.15, -5.0))
 	# --- the barn: two leaves on a chain, the opening x -1.6..1.6, z -22
-	var block := Props.collider(world, Vector3(3.2, 4.9, 0.3), Vector3(0, 2.45, -22.0))
+	var block := Props.collider(world, Vector3(3.2, 4.9, 0.3), Vector3(0, 2.45, -46.0))
 	_barn_block = block
 	for s in [-1.0, 1.0]:
 		var piv := Node3D.new()
@@ -233,10 +233,10 @@ func _build_gates() -> void:
 		Props.box(piv, Vector3(1.6, 0.12, 0.04), Vector3(-s * 0.8, 1.0, 0.07), Props.mat("wood_dark"))
 		Props.box(piv, Vector3(1.6, 0.12, 0.04), Vector3(-s * 0.8, 3.8, 0.07), Props.mat("wood_dark"))
 		_barn_leaves.append(piv)
-	_barn_leaves.append(Props.box(world, Vector3(0.7, 0.07, 0.07), Vector3(0, 1.2, -21.92), Props.mat("steel")))
-	_barn_leaves.append(Props.box(world, Vector3(0.1, 0.14, 0.07), Vector3(0, 1.1, -21.9), Props.mat("brass")))
+	_barn_leaves.append(Props.box(world, Vector3(0.7, 0.07, 0.07), Vector3(0, 1.2, -45.92), Props.mat("steel")))
+	_barn_leaves.append(Props.box(world, Vector3(0.1, 0.14, 0.07), Vector3(0, 1.1, -45.9), Props.mat("brass")))
 	_inter("barn_door", Vector3(0, 1.2, -21.3), "The barn doors", 2.2)
-	_glint("barn_door", Vector3(0, 1.12, -21.88))
+	_glint("barn_door", Vector3(0, 1.12, -45.88))
 	# --- the garage key, in a saucer on Orla's dresser (upstairs, by her ledger)
 	var up: float = Farm.UP
 	_key_nail = Node3D.new()
@@ -291,8 +291,8 @@ func _open_barn(quiet := false) -> void:
 		_barn_leaves[0].rotation.y = sw[0]
 		_barn_leaves[1].rotation.y = sw[1]
 		return
-	c._play(c.snd.creak, 2.0, Vector3(0, 1.5, -22.0))
-	c.player.made_sound.emit(Vector3(0, 1.0, -22.0), 16.0, "bang")
+	c._play(c.snd.creak, 2.0, Vector3(0, 1.5, -46.0))
+	c.player.made_sound.emit(Vector3(0, 1.0, -46.0), 16.0, "bang")
 	var tw := create_tween().set_parallel()
 	tw.tween_property(_barn_leaves[0], "rotation:y", sw[0], 1.4)
 	tw.tween_property(_barn_leaves[1], "rotation:y", sw[1], 1.4)
@@ -382,7 +382,7 @@ func _wound() -> void:
 ## The winch's crank: each turn lets the loft ladder down a little, and
 ## every clack of the ratchet carries across the yard.
 func _make_winch() -> void:
-	_winch = CrankWheel.make(world, Vector3(2.21, 0.3, -27.6), Vector3(1, 0, 0), 0.12, 4.0, "the winch", Props.mat("steel"))
+	_winch = CrankWheel.make(world, Vector3(2.21, 0.3, -51.6), Vector3(1, 0, 0), 0.12, 4.0, "the winch", Props.mat("steel"))
 	_winch.noise = c.hands.noise
 	_winch.click_reach = 28.0
 	_winch.on_turn = func(p: float):
@@ -392,7 +392,7 @@ func _make_winch() -> void:
 		if not f.get("ladder_down", false):
 			f.ladder_down = true
 			_ladder_down(false)
-			c.player.nudge_to(Vector3(2.9, 1.2, -27.85), 0.8)
+			c.player.nudge_to(Vector3(2.9, 1.2, -51.85), 0.8)
 			c.ui.say("The ladder bumps down onto the boards.", 3.0)
 
 
@@ -788,10 +788,10 @@ func use(id: String) -> bool:
 			return true
 		"loft_ladder":
 			c.ui.say("You climb into the loft. Hay dust, and the smell of petrol.", 3.0)
-			c._fade_to(Vector3(2.6, 3.05, -28.7))
+			c._fade_to(Vector3(2.6, 3.05, -52.7))
 			return true
 		"loft_down":
-			c._fade_to(Vector3(2.6, 0.05, -27.0))
+			c._fade_to(Vector3(2.6, 0.05, -51.0))
 			return true
 		"fuel_can":
 			c._give("fuel_can", "Fuel can", "item", "A heavy can of petrol, sloshing.")
@@ -874,13 +874,13 @@ func take(id: String) -> bool:
 func _ladder_down(slow := false) -> void:
 	if slow:
 		create_tween().tween_property(_ladder, "position:y", 0.0, 4.4).set_trans(Tween.TRANS_SINE)
-		c.player.nudge_to(Vector3(2.9, 2.2, -27.85), 1.0)
+		c.player.nudge_to(Vector3(2.9, 2.2, -51.85), 1.0)
 	else:
 		_ladder.position.y = 0.0
-	_inter("loft_ladder", Vector3(2.9, 1.3, -27.85), "Climb the ladder", 1.7)
-	_inter("loft_down", Vector3(2.75, 3.4, -28.25), "Climb down", 1.5)
+	_inter("loft_ladder", Vector3(2.9, 1.3, -51.85), "Climb the ladder", 1.7)
+	_inter("loft_down", Vector3(2.75, 3.4, -52.25), "Climb down", 1.5)
 	if not f.get("fuel_taken", false) and not c.has("fuel_can"):
-		_inter("fuel_can", Vector3(3.5, 3.4, -29.0), "A fuel can", 1.8)
+		_inter("fuel_can", Vector3(3.5, 3.4, -53.0), "A fuel can", 1.8)
 
 
 # ------------------------------------------------------------ the cellar

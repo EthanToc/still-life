@@ -199,7 +199,7 @@ func _chain() -> void:
 	c._take("spark_plug")
 	ok(c.has("spark_plug"), "the spark plug from the drill drawer")
 	# barn: chained until the cutters
-	await _at(Vector3(0.0, 0.05, -20.5), Vector3(0.0, 1.2, -22.0))
+	await _at(Vector3(0.0, 0.05, -44.5), Vector3(0.0, 1.2, -46.0))
 	c.equip("")
 	c._use("barn_door")
 	await get_tree().process_frame
@@ -207,7 +207,7 @@ func _chain() -> void:
 	await _use("barn_door")
 	ok(f.get("open_barn", false) and c.has("bolt_cutters"), "cutters open the barn and are kept")
 	await _wait(1.8)
-	await _at(Vector3(2.0, 0.05, -26.4), Vector3(2.0, 0.4, -27.6))
+	await _at(Vector3(2.0, 0.05, -50.4), Vector3(2.0, 0.4, -51.6))
 	await _use("winch")
 	await _wait(3.0)
 	await _wait(5.0)

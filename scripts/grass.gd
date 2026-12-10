@@ -12,7 +12,7 @@ static var _clumps := []
 
 ## Fill the rectangle x0..x1, z0..z1 (floor at y) with clumps, about
 ## `per_m2` of them a square metre, the same every run for the same seed.
-static func patch(root: Node3D, x0: float, z0: float, x1: float, z1: float, y := 0.0, per_m2 := 2.6, seed := 1) -> MultiMeshInstance3D:
+static func patch(root: Node3D, x0: float, z0: float, x1: float, z1: float, y := 0.0, per_m2 := 2.6, seed := 1, height := 1.0) -> MultiMeshInstance3D:
 	if _mat == null:
 		_mat = ShaderMaterial.new()
 		_mat.shader = SHADER
@@ -32,7 +32,7 @@ static func patch(root: Node3D, x0: float, z0: float, x1: float, z1: float, y :=
 		var ex := minf(p.x - x0, x1 - p.x)
 		var ez := minf(p.z - z0, z1 - p.z)
 		var edge := clampf(minf(ex, ez) / 0.9, 0.35, 1.0)
-		var s := rng.randf_range(0.8, 1.15) * edge
+		var s := rng.randf_range(0.8, 1.15) * edge * height
 		var b := Basis(Vector3.UP, rng.randf() * TAU).scaled(Vector3(1.0, s, 1.0))
 		mm.set_instance_transform(i, Transform3D(b, p))
 	var mi := MultiMeshInstance3D.new()
