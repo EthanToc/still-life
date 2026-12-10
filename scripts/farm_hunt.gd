@@ -35,6 +35,17 @@ const HUNT_EVERY := 60.0
 const HUNT_LENGTH := 28.0
 const FLOORS := [Farm.CELLAR, 0.0, Farm.UP, Farm.ATTIC]
 const LOG_PATH := "user://creature_log.txt"
+# Lost you (Ethan's playtest, 2026-12-08: too easy to stay away from it).
+# Further than FAR_DIST from you for FAR_AFTER seconds with no sight or sound
+# of you, and the director (like Alien: Isolation's) tells it roughly where
+# you are, and it goes there: out of sight, fast, by its own ways if they're
+# quicker (Farm._creature_ways). Never in a breather, slower and further
+# off when it's easing.
+const FAR_DIST := 16.0
+const FAR_AFTER := 30.0
+const FAR_AFTER_EASED := 60.0
+const RELOCATE_NEAR := 8.0     # it folds up at least this far from you (11 when easing)
+const RELOCATE_FAR := 15.0
 
 ## Catches this session (msec), kept across the reload a catch causes.
 static var deaths: Array = []
@@ -56,7 +67,12 @@ var mimics: Array = []
 var brain := Brain.new()
 var director: Director
 var fx := {"breaker": Vector3.ZERO, "porch": Vector3.ZERO}
-var astar := AStar3D.new()
+var astar := RunStar.new()
+var runs: Array = []       # its own ways (Farm._creature_ways), with a/b as nav ids
+var last_runs: Array = []  # the runs in the last path_between: [entry index, exit index, run]
+var far_t := 0.0           # seconds it has been far from you with no sight or sound of you
+var _reloc_cd := 0.0
+var _hunt_far := false     # this hunt started with it a long way off you
 var nav_pos := {}
 var multi_floor := true    # Mimic: waypoints carry their floor's height
 var night := 0
@@ -95,6 +111,20 @@ var _log: FileAccess
 var _clock := 0.0
 
 
+## The nav graph, with a cost per link: its own ways cost the time they take.
+class RunStar extends AStar3D:
+	var cost := {}
+
+	func _compute_cost(a: int, b: int) -> float:
+		var k := Vector2i(mini(a, b), maxi(a, b))
+		if cost.has(k):
+			return cost[k]
+		return get_point_position(a).distance_to(get_point_position(b))
+
+	func _estimate_cost(a: int, b: int) -> float:
+		return get_point_position(a).distance_to(get_point_position(b)) * 0.4
+
+
 func setup(chapter) -> void:
 	c = chapter
 	info = c.info
@@ -105,6 +135,8 @@ func setup(chapter) -> void:
 		"click": Sfx.click(), "step": Sfx.recorded("step", Sfx.step()), "hiss": Sfx.recorded("hiss", Sfx.hiss()),
 		"call": Sfx.recorded("call", Sfx.hunt_call()), "cloth": Sfx.recorded("cloth", Sfx.cloth(), "house"),
 		"gasp": Sfx.recorded("gasp", Sfx.gasp(), "player"),
+		"nails": Sfx.recorded("nails", Sfx.scrape()), "drag": Sfx.recorded("drag", Sfx.scrape()),
+		"brush": Sfx.recorded("cloth", Sfx.cloth(), "house"),
 	}
 	_grass = info.get("grass", [])
 	fx.porch = info.get("porch", Vector3.ZERO)
@@ -207,6 +239,21 @@ func _build_nav() -> void:
 					listed = true
 			if not listed:
 				astar.connect_points(ids[o[0]], ids[o[1]], false)
+	# its own ways: joined only while it plans a route that may use them
+	for r in info.nav.get("runs", []):
+		if not (ids.has(r.a) and ids.has(r.b)):
+			continue
+		var run: Dictionary = r.duplicate()
+		run.ia = ids[r.a]
+		run.ib = ids[r.b]
+		var pts: Array = [info.nav.points[r.a]] + r.pts + [info.nav.points[r.b]]
+		var l := 0.0
+		for k in range(1, pts.size()):
+			l += (pts[k] as Vector3).distance_to(pts[k - 1])
+		run.length = l
+		# what it costs, in metres of careful walking (Mimic.SNEAK_SPEED)
+		astar.cost[Vector2i(mini(run.ia, run.ib), maxi(run.ia, run.ib))] = l * Mimic.SNEAK_SPEED / float(r.speed) + 2.0
+		runs.append(run)
 	_refresh_gates()
 
 
@@ -331,8 +378,28 @@ func _node_for(p: Vector3) -> int:
 	return best if best >= 0 else astar.get_closest_point(p)
 
 
-## From a to b by the doors, stairs and yard paths.
-func path_between(a: Vector3, b: Vector3) -> PackedVector3Array:
+## Its own ways it may take right now: shut ones (a trapdoor or vent you
+## haven't opened) no, and none you're in or right beside.
+func run_open(r: Dictionary) -> bool:
+	if r.has("gate") and not c.flags.get(r.gate, false):
+		return false
+	var you := player.global_position
+	if r.get("crawl", false):
+		var cr: Dictionary = info.get("crawl", {})
+		if player.crawling or (cr.has("rect") and (cr.rect as Rect2).grow(3.0).has_point(Vector2(you.x, you.z)) and you.y < 0.5):
+			return false
+	for p in r.pts:
+		if you.distance_to(p) < 2.5:
+			return false
+	return true
+
+
+## From a to b by the doors, stairs and yard paths; with `use_runs`, by its
+## own ways too where they're quicker (last_runs says where they are in it).
+func path_between(a: Vector3, b: Vector3, use_runs := false) -> PackedVector3Array:
+	last_runs = []
+	if use_runs and not runs.is_empty():
+		return _path_with_runs(a, b)
 	var fb := Vector3(b.x, _floor_of(b), b.z)
 	var ra = room_at(a)
 	var rb = room_at(b)
@@ -345,6 +412,36 @@ func path_between(a: Vector3, b: Vector3) -> PackedVector3Array:
 	var pts := astar.get_point_path(_node_for(a), _node_for(b))
 	pts.append(fb)
 	return pts
+
+
+func _path_with_runs(a: Vector3, b: Vector3) -> PackedVector3Array:
+	var fb := Vector3(b.x, _floor_of(b), b.z)
+	var joined := []
+	for r in runs:
+		if run_open(r) and not astar.are_points_connected(r.ia, r.ib, false):
+			astar.connect_points(r.ia, r.ib, not r.get("oneway", false))
+			joined.append(r)
+	var ids := astar.get_id_path(_node_for(a), _node_for(b))
+	for r in joined:
+		astar.disconnect_points(r.ia, r.ib, not r.get("oneway", false))
+	var out := PackedVector3Array()
+	for k in ids.size():
+		if k > 0:
+			for r in joined:
+				var fwd: bool = ids[k - 1] == r.ia and ids[k] == r.ib
+				var back: bool = ids[k - 1] == r.ib and ids[k] == r.ia and not r.get("oneway", false)
+				if fwd or back:
+					var inside: Array = r.pts.duplicate()
+					if back:
+						inside.reverse()
+					var s := out.size() - 1
+					for p in inside:
+						out.append(p)
+					last_runs.append([s, out.size(), r])
+					break
+		out.append(nav_pos[ids[k]])
+	out.append(fb)
+	return out
 
 
 func hide_by_id(id: String):
@@ -473,6 +570,7 @@ func _process(delta: float) -> void:
 	_tick_sounds(delta)
 	for id in suspicion.keys():
 		suspicion[id] = maxf(suspicion[id] - delta / 90.0, 0.0)
+	_tick_far(delta)
 	_tick_hunts(delta)
 	_ease(delta)
 	_log_states()
@@ -573,6 +671,8 @@ func is_point_seen(p: Vector3, half_angle := SEE_HALF_ANGLE, max_range := SEE_RA
 
 
 func is_mimic_seen(m: Mimic, half_angle := SEE_HALF_ANGLE, max_range := SEE_RANGE, need_beam := true) -> bool:
+	if m.in_run:
+		return false   # in the wall, under the floor, beyond the hedge
 	var base := m.global_position
 	return is_point_seen(base + Vector3(0, 0.35, 0), half_angle, max_range, need_beam) \
 		or is_point_seen(base + Vector3(0, m.height() * 0.85, 0), half_angle, max_range, need_beam)
@@ -594,7 +694,7 @@ func has_line_of_sight(p: Vector3) -> bool:
 ## a clear line, and your torch on, you in a lamp's pool (or the
 ## lightning), or close.
 func mimic_sees_player(m: Mimic) -> bool:
-	if player.hidden != "":
+	if player.hidden != "" or m.in_run:
 		return false
 	var head := m.global_position + Vector3(0, 0.6, 0)
 	var eye := player.camera.global_position
@@ -735,6 +835,117 @@ func _watch_player(delta: float) -> void:
 			m.glance_t += delta
 
 
+# ------------------------------------------------------------ lost you
+
+## How long it has been far from you without a sight or sound of you. Up
+## or down a floor counts as further.
+func _tick_far(delta: float) -> void:
+	_reloc_cd -= delta
+	var m: Mimic = mimics[0]
+	var you := player.global_position
+	var d := flat_dist(m.global_position, you) + absf(m.global_position.y - you.y) * 2.0
+	if d < FAR_DIST or m.state == Mimic.State.CHASING or mimic_sees_player(m) or not heard_by(m).is_empty():
+		far_t = 0.0
+	else:
+		far_t += delta
+
+
+func far_after() -> float:
+	return FAR_AFTER_EASED if _easing else FAR_AFTER
+
+
+## Has it been away from you long enough to go and look for you? Not in a
+## breather (the director keeps that), not while you're watching it.
+func lost_you(m: Mimic) -> bool:
+	if far_t < far_after() or _reloc_cd > 0.0 or m.state != Mimic.State.HIDING:
+		return false
+	if director != null and director.phase in [Director.Phase.PEAK, Director.Phase.RELAX]:
+		return false   # (BUILD, or the fade after a peak: it's out of sight and moving away anyway)
+	return not is_mimic_seen(m)
+
+
+## The director's leash: it gets told roughly where you are (your room and
+## the ones round it, never the spot), more firmly the longer it's been lost.
+func leash(why: String) -> void:
+	var you = room_at(player.global_position)
+	if you == null:
+		return
+	var k := clampf((far_t - far_after() * 0.5) / 60.0, 0.25, 1.0) * (0.5 if _easing else 1.0)
+	belief.hint(you.id, k)
+	_note("LEASH (%s): told it you're round %s (%.2f); it thinks %s" % [why, you.id, k, belief.top(3)])
+
+
+## Where to go to find you: a free spot in the room it now believes you're
+## in or one next to it, not in your room, out of your view, a sensible way
+## off you, and preferably on your usual way through. Returns spot indices,
+## best first.
+func relocate_spots(m: Mimic) -> Array:
+	var you := player.global_position
+	var your_room = room_at(you)
+	var near := RELOCATE_NEAR + (3.0 if _easing else 0.0)
+	# the room: drawn from what it believes, squared so the likeliest wins most
+	var total := 0.0
+	var ws := []
+	for id in belief.ids:
+		var w: float = pow(belief.belief[id], 2.0)
+		ws.append([id, w])
+		total += w
+	var pick := randf() * total
+	var room_id: String = belief.ids[0]
+	for e in ws:
+		pick -= e[1]
+		if pick <= 0.0:
+			room_id = e[0]
+			break
+	var area: Array = [room_id] + belief.adj.get(room_id, [])
+	var cands := []
+	for i in spots.size():
+		if not spot_usable(i):
+			continue
+		var p: Vector3 = spots[i].pos
+		var r = room_at(p)
+		if r == null or not (r.id in area) or (your_room != null and r.id == your_room.id):
+			continue
+		var d := flat_dist(p, you) + absf(p.y - you.y) * 2.0
+		if d < near or d > RELOCATE_FAR + 6.0 or is_spot_seen(p):
+			continue
+		if flat_dist(p, m.global_position) < 6.0:
+			continue
+		var sc := absf(d - (near + 3.0)) + randf() * 3.0 - ambush_bonus(p) * 6.0
+		if r.id == room_id:
+			sc -= 2.0
+		cands.append([sc, i])
+	cands.sort_custom(func(a, b): return a[0] < b[0])
+	var out := []
+	for e in cands:
+		out.append(e[1])
+	return out
+
+
+func on_relocate(m: Mimic, i: int, route: PackedVector3Array) -> void:
+	_reloc_cd = 30.0
+	far_t = 0.0
+	var ways := []
+	for r in last_runs:
+		ways.append(r[2].id)
+	_note("RELOCATE from %s to %s (%.0f m of route%s), %.0f m from you" % [_where(m.global_position), _where(spots[i].pos),
+		_route_len(m.global_position, route), (", by " + ", ".join(ways)) if not ways.is_empty() else "",
+		flat_dist(spots[i].pos, player.global_position)])
+
+
+func on_run(m: Mimic, r: Dictionary, going_in: bool) -> void:
+	_note("SHORTCUT %s %s at %s" % ["into" if going_in else "out of", r.id, _where(m.global_position)])
+
+
+func _route_len(from: Vector3, route: PackedVector3Array) -> float:
+	var l := 0.0
+	var a := from
+	for b in route:
+		l += a.distance_to(b)
+		a = b
+	return l
+
+
 # ------------------------------------------------------------ hunts
 
 func _tick_hunts(delta: float) -> void:
@@ -744,7 +955,9 @@ func _tick_hunts(delta: float) -> void:
 	for m in mimics:
 		if m.state == Mimic.State.HUNTING or m.hunt_wind > 0.0:
 			return
-	hunt_cd -= delta * (1.0 + anger * 0.6)
+	# lost you for a while: the next hunt comes sooner
+	var lost := 0.0 if _easing else clampf(far_t / far_after(), 0.0, 1.0)
+	hunt_cd -= delta * (1.0 + anger * 0.6 + lost)
 	if since_hunt < 25.0 or (hunt_cd > 0.0 and anger < 1.6):
 		return
 	for m in mimics:
@@ -754,6 +967,11 @@ func _tick_hunts(delta: float) -> void:
 			if not director.can_hunt():
 				hunt_cd = 10.0
 				return
+			if far_t > far_after() * 0.5:
+				leash("hunt")
+				_hunt_far = true
+			else:
+				_hunt_far = false
 			m.begin_hunt()
 			anger = 0.0
 			hunt_cd = HUNT_EVERY * randf_range(0.85, 1.2) * (1.4 if _easing else 1.0)
@@ -762,7 +980,7 @@ func _tick_hunts(delta: float) -> void:
 
 
 func hunt_length() -> float:
-	return HUNT_LENGTH * randf_range(0.85, 1.15) * (0.75 if _easing else 1.0)
+	return HUNT_LENGTH * randf_range(0.85, 1.15) * (0.75 if _easing else (1.35 if _hunt_far else 1.0))
 
 
 func on_hunt_started() -> void:

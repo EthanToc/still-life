@@ -18,7 +18,9 @@ extends RefCounted
 const SPREAD := 0.07          # share of a room's belief that drifts to its neighbours each step
 const STEP := 0.5
 const HABIT_LIFE := 420.0     # seconds for your habits to fade to nothing
-const NEW_ROOM := 8.0         # seconds you've spent in a room before it counts as one of yours
+const NEW_ROOM := 8.0
+const RECENT_PULL := 0.008    # per step, toward rooms you've just been in
+const RECENT_LIFE := 150.0         # seconds you've spent in a room before it counts as one of yours
 
 # kept across the reload a catch causes: it remembers you
 static var habit := {}        # room id -> seconds you've spent there (fading)
@@ -29,6 +31,7 @@ var belief := {}              # room id -> weight, sums to 1
 var searched := {}            # room id -> seconds since it last searched
 var adj := {}                 # room id -> [room id]
 var ids: Array = []
+var recent := {}              # room id -> seconds since you were last in it (the director's sense of you)
 var surprised := 0.0          # shows in the overlay for a few seconds
 var _acc := 0.0
 var _last := ""
@@ -85,7 +88,10 @@ func tick(delta: float, you) -> void:
 	for id in searched:
 		searched[id] += delta
 	surprised = maxf(surprised - delta, 0.0)
+	for k in recent:
+		recent[k] += delta
 	if you != null:
+		recent[you.id] = 0.0
 		habit[you.id] = habit.get(you.id, 0.0) + delta
 		if you.id != _last:
 			_enter(you.id)
@@ -133,7 +139,24 @@ func _diffuse() -> void:
 	if tot > 1.0:
 		for id in ids:
 			nb[id] += 0.012 * habit.get(id, 0.0) / tot
+	# and a faint pull to where you've been lately: it has a feel for which
+	# part of the farm you're working in (weaker while it's easing off)
+	var lean := RECENT_PULL * (0.4 if game._easing else 1.0)
+	for id in recent:
+		if nb.has(id) and recent[id] < RECENT_LIFE:
+			nb[id] += lean * exp(-recent[id] / (RECENT_LIFE * 0.4))
 	belief = nb
+	_norm()
+
+
+## The director's leash: you're round about this room. Piles belief there and,
+## a little less, on the rooms next door, so it knows the area, not the spot.
+func hint(id: String, k: float) -> void:
+	if not belief.has(id):
+		return
+	belief[id] += 0.6 * k
+	for o in adj[id]:
+		belief[o] += 0.3 * k / maxf(adj[id].size(), 1) + 0.05 * k
 	_norm()
 
 

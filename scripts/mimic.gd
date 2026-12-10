@@ -25,6 +25,8 @@ const HUNT_SPEED := 1.45  # a prowl: slower than you walk
 const CHASE_MIN := 12.0    # a chase lasts at least this long
 const CHASE_GIVE_UP := 7.0 # seconds without seeing or hearing you before it quits
 const CHASE_MAX := 35.0
+const LOPE_SPEED := 3.0    # going to find you from a long way off, unseen and unheard
+const LOPE_AWAY := 14.0    # ...while it's further than this from you
 
 var game: Node
 var kind := ""
@@ -108,6 +110,12 @@ const PROBE_SECS := 3.8
 ## The behaviour tree that decides what it does each frame (MimicTree), and
 ## what it sensed this frame, for the tree's leaves.
 var brain_tree: BeehaveTree
+# its own ways (FarmHunt.runs): legs of `path` it travels out of sight
+var run_segs: Array = []   # [entry index, exit index, run] (FarmHunt.last_runs)
+var in_run := false
+var _run: Dictionary = {}
+var _run_snd := 0.0
+var _run_wait := 0.0
 var _dt := 0.0
 var _seen := false
 var _dist := 0.0
@@ -230,7 +238,7 @@ func _process(delta: float) -> void:
 	var dist: float = game.flat_dist(global_position, game.player.global_position)
 	# walk right up to it, or bump into it, and it takes you, watched or not
 	# (hidden, you're behind a door or under a bed: only its probe finds you)
-	if state != State.POUNCING and state != State.GONE and dist < game.touch_range and game.player.hidden == "":
+	if state != State.POUNCING and state != State.GONE and dist < game.touch_range and game.player.hidden == "" and not in_run:
 		game.on_pounce(self)
 		return
 	if _check_stuck(delta, seen):
@@ -272,7 +280,7 @@ var _stuck_t := 0.0
 ## spot out of your sight. Returns true when it has taken the frame.
 func _check_stuck(delta: float, seen: bool) -> bool:
 	_door_idle(delta)
-	var walking: bool = state in [State.CRAWLING, State.HUNTING, State.CHASING] \
+	var walking: bool = state in [State.CRAWLING, State.HUNTING, State.CHASING] and not in_run \
 		and path_i < path.size() and listen_t <= 0.0 and _hold <= 0.0 \
 		and _probe.is_empty() and _strike_t < 0.0 and hunt_wind <= 0.0
 	if not walking:
@@ -307,7 +315,7 @@ var _idle_pos := Vector3.INF
 ## Standing still in a doorway for more than a couple of seconds (anything
 ## but folded up as a prop): it steps clear, so it never plugs the way.
 func _door_idle(delta: float) -> void:
-	if not game.has_method("doorway_near") or state in [State.HIDING, State.REFOLDING, State.POUNCING, State.GONE, State.CHARGING]:
+	if in_run or not game.has_method("doorway_near") or state in [State.HIDING, State.REFOLDING, State.POUNCING, State.GONE, State.CHARGING]:
 		_idle_t = 0.0
 		return
 	if _idle_pos != Vector3.INF and global_position.distance_to(_idle_pos) < 0.12 and game.doorway_near(global_position):
@@ -329,6 +337,7 @@ func _door_idle(delta: float) -> void:
 			_last_seen = out
 			path = game.path_between(global_position, out)
 			path_i = 0
+			run_segs = []
 		State.WATCHING:
 			watch_t = 0.0
 		State.CRAWLING, State.CAUGHT_OUT:
@@ -361,11 +370,13 @@ func _unstick() -> void:
 		game.on_hunt_ended()
 	growl.stop()
 	_door = null
+	abort_run()
 	place_at(cands[0][1])
 	state = State.HIDING
 	errand = ""
 	path = PackedVector3Array()
 	path_i = 0
+	run_segs = []
 	tick = game.move_interval
 
 
@@ -435,6 +446,12 @@ func bt_reset_move_timer() -> bool:
 
 func bt_errand() -> bool: return _maybe_errand()
 func bt_go_watch() -> bool: return _maybe_watch()
+
+
+## It has been far from you too long (FarmHunt.lost_you): it goes to find
+## you. See _relocate.
+func bt_lost_you() -> bool: return game.has_method("lost_you") and game.lost_you(self)
+func bt_relocate() -> bool: return _relocate()
 
 
 func bt_creep() -> bool:
@@ -566,6 +583,8 @@ func _start_charge() -> void:
 func creep() -> void:
 	# out on the farm its cover is further apart (FarmHunt.max_hop)
 	var hop: float = game.max_hop if "max_hop" in game else MAX_HOP
+	if "far_t" in game and game.far_t >= game.far_after():
+		hop *= 2.0   # lost you: longer hops toward where you are
 	if not _creep(hop, 0.5):
 		_creep(hop * 1.7, -0.5, 4.0)  # boxed in: take a longer way round
 
@@ -627,6 +646,148 @@ func _route_hidden(from: Vector3, route: PackedVector3Array) -> bool:
 	return true
 
 
+# ------------------------------------------------------------ going to find you
+
+## Lost you for a long while: the director leashes it to roughly where you
+## are, and it goes there. Unfolds (the one soft shift), then lopes while
+## it's a long way off you and creeps once it's close, by its own ways where
+## they're quicker, and folds into a spot a sensible distance from you. The
+## whole way has to be out of your sight, or it doesn't go.
+func _relocate() -> bool:
+	game.leash("lost you")
+	var cand: Array = game.relocate_spots(self)
+	if game.has_method("_note"):
+		game._note("relocate: %d candidate spots" % cand.size())
+	for i in cand.slice(0, 8):
+		var route: PackedVector3Array = game.path_between(global_position, game.spots[i].pos, true)
+		var segs: Array = game.last_runs.duplicate()
+		if route.is_empty() or not _route_hidden_runs(global_position, route, segs):
+			continue
+		game.on_relocate(self, i, route)
+		game.play_at(game.snd["shift"], global_position + Vector3(0, 0.5, 0), -3.0)
+		_start_path(game.spots[i].pos, SNEAK_SPEED)
+		path = route
+		run_segs = segs
+		errand = "relocate"
+		target_spot = i
+		game.spot_owner[i] = self
+		return true
+	if "_reloc_cd" in game:
+		game._reloc_cd = 6.0   # nowhere it can get to unseen just now: try again shortly
+	return false
+
+
+## Like _route_hidden, but the legs inside its own ways don't count (you
+## can't see into a wall); their mouths do.
+func _route_hidden_runs(from: Vector3, route: PackedVector3Array, segs: Array) -> bool:
+	var a := from
+	for k in route.size():
+		var b := route[k]
+		var inside := false
+		for sg in segs:
+			if k > sg[0] and k < sg[1]:
+				inside = true
+		if not inside:
+			var n := maxi(1, int(a.distance_to(b) / 0.6))
+			for j in n + 1:
+				if game.is_point_seen(a.lerp(b, float(j) / n) + Vector3(0, 0.8, 0)):
+					return false
+		a = b
+	return true
+
+
+## A leg of the path inside one of its own ways: out of sight, at the way's
+## own pace, every scrape and drag coming from exactly where it is. At the
+## far mouth it waits, quiet, until nobody's looking, then climbs out (the
+## last leg, walked as usual). True when this frame's step is done here.
+func _run_leg(delta: float) -> bool:
+	if run_segs.is_empty():
+		return false
+	var sg = null
+	for x in run_segs:
+		if path_i > x[0] and path_i <= x[1]:
+			sg = x
+	if sg == null:
+		if in_run:
+			_emerge()
+		return false
+	var r: Dictionary = sg[2]
+	if path_i == sg[1]:
+		# the mouth: out, if nobody's watching it or standing in it
+		if not in_run:
+			return false
+		var out := path[path_i]
+		var you: Vector3 = game.player.global_position
+		if game.is_point_seen(global_position + Vector3(0, 0.6, 0)) or game.is_point_seen(out + Vector3(0, 0.8, 0)) \
+				or (you.distance_to(out) < 1.2 and game.player.hidden == ""):
+			_run_wait += delta
+			_run_sounds(delta, r, true)
+			return true
+		_emerge()
+		return false
+	if not in_run:
+		_enter_run(r)
+	var target := path[path_i]
+	var to := target - global_position
+	var step := float(r.speed) * delta
+	if to.length() <= step:
+		global_position = target
+		path_i += 1
+	else:
+		global_position += to / to.length() * step
+		if Vector2(to.x, to.z).length() > 0.05:
+			rotation.y = atan2(to.x, to.z)
+	_run_sounds(delta, r, false)
+	return true
+
+
+func _enter_run(r: Dictionary) -> void:
+	in_run = true
+	_run = r
+	_run_wait = 0.0
+	_run_snd = 0.4
+	game.play_at(game.snd[r.snd], global_position + Vector3(0, 0.6, 0), -4.0)
+	visible = false
+	if collider != null:
+		collider.collision_layer = 0
+	if game.has_method("on_run"):
+		game.on_run(self, r, true)
+
+
+func _emerge() -> void:
+	if not in_run:
+		return
+	var r := _run
+	in_run = false
+	_run = {}
+	visible = true
+	if collider != null:
+		collider.collision_layer = Props.LAYER_MIMIC
+	game.play_at(game.snd[r.snd], global_position + Vector3(0, 0.6, 0), -4.0)
+	if game.has_method("on_run"):
+		game.on_run(self, r, false)
+
+
+## Back out of whatever way it was in, where it is (dev resets, re-hiding).
+func abort_run() -> void:
+	in_run = false
+	_run = {}
+	run_segs = []
+	visible = true
+	if collider != null:
+		collider.collision_layer = Props.LAYER_MIMIC
+
+
+## In the wall, under the boards, behind the hedge: a scrape now and then,
+## from where it really is. Waiting at a mouth, slower and softer.
+func _run_sounds(delta: float, r: Dictionary, waiting: bool) -> void:
+	_run_snd -= delta
+	if _run_snd > 0.0:
+		return
+	_run_snd = randf_range(2.2, 4.0) if waiting else randf_range(0.9, 1.6)
+	game.play_at(game.snd[r.snd], global_position + Vector3(0, 0.4, 0), -14.0 if waiting else -8.0)
+
+
 ## Unfold, walk the route on soft feet, and fold into the new spot. The old
 ## "prop" is simply gone; the soft shift as it unfolds is the only sound.
 func _sneak_to(i: int, route: PackedVector3Array) -> void:
@@ -635,6 +796,7 @@ func _sneak_to(i: int, route: PackedVector3Array) -> void:
 	target_spot = i
 	_start_path(game.spots[i].pos, SNEAK_SPEED)
 	path = route
+	run_segs = []
 	# hold the spot so nothing else takes it on the way
 	game.spot_owner[i] = self
 
@@ -710,6 +872,8 @@ func _maybe_watch() -> bool:
 ## The director wants a breather: break off and go "backstage", into a
 ## disguise far from you. A chase isn't broken off.
 func withdraw() -> void:
+	if in_run:
+		return   # it's in one of its own ways: it comes out where it was going
 	match state:
 		State.HUNTING:
 			hunt_t = 0.0
@@ -766,6 +930,7 @@ func _watch(delta: float, seen: bool, dist: float) -> void:
 func _start_path(target: Vector3, spd: float) -> void:
 	path = game.path_between(global_position, target)
 	path_i = 0
+	run_segs = []
 	speed = spd
 	_release_spot()
 	_unskin = state == State.HIDING
@@ -784,8 +949,15 @@ func _follow_path(delta: float) -> void:
 		_hold -= delta
 		_animate_gait(delta, 0.0)
 		return
-	if speed < 2.5 and _blend >= 1.0 and randf() < delta * 0.3:
+	var lost: bool = "far_t" in game and game.far_t >= game.far_after()
+	if (errand == "relocate" or (errand == "sneak" and lost)) and not in_run:
+		# a long way off you: it lopes, then slows to a creep as it gets near
+		var far: bool = game.flat_dist(global_position, game.player.global_position) > LOPE_AWAY
+		speed = LOPE_SPEED if far else SNEAK_SPEED
+	if speed < 2.5 and _blend >= 1.0 and randf() < delta * 0.3 and not in_run:
 		_hold = randf_range(0.5, 1.8)
+	if _run_leg(delta):
+		return
 	if path_i >= path.size():
 		_arrive()
 		return
@@ -909,7 +1081,7 @@ func _animate_gait(delta: float, spd: float) -> void:
 			# walking, searching, it's careful: soft pads you only catch
 			# close by. Only running, the chase, does it come down heavy.
 			var running := state == State.CHASING or spd >= CHASE_SPEED - 0.1
-			steps.volume_db = 0.0 if running else (-24.0 if errand == "sneak" else -15.0)
+			steps.volume_db = 0.0 if running else (-24.0 if errand == "sneak" else (-21.0 if errand == "relocate" else -15.0))
 			steps.pitch_scale = randf_range(0.5, 0.62) * (1.0 if running else 1.15)
 			steps.play()
 	if motion.unfurled != _unfurled:
@@ -939,7 +1111,7 @@ func _arrive() -> void:
 		_from_pose = creature.pose
 		_blend = 0.0
 		return
-	if (errand == "sneak" or errand == "hide") and target_spot >= 0 \
+	if (errand == "sneak" or errand == "hide" or errand == "relocate") and target_spot >= 0 \
 			and (game.spot_usable(target_spot) or game.spot_owner.get(target_spot) == self):
 		_begin_refold(target_spot)
 		return
@@ -1064,6 +1236,7 @@ func _chase(delta: float, dist: float) -> void:
 		if goal_moved:
 			path = game.path_between(me, _last_seen)
 			path_i = 0
+			run_segs = []
 			# don't turn back for a doorway it's already standing in
 			while path_i < path.size() - 1 and game.flat_dist(path[path_i], me) < 0.45:
 				path_i += 1
@@ -1181,6 +1354,11 @@ func _start_hunt() -> void:
 func _hunt(delta: float) -> void:
 	hunt_t -= delta
 	_blend = minf(_blend + delta / 0.6, 1.0)
+	if in_run:
+		# in one of its own ways: nothing to do but get through it
+		hunt_t = maxf(hunt_t, 0.5)
+		_run_leg(delta)
+		return
 	if game.mimic_sees_player(self):
 		_start_chase()
 		return
@@ -1222,6 +1400,8 @@ func _hunt(delta: float) -> void:
 		motion.drive(delta, CreatureBody.blend(_from_pose, p, _blend) if _blend < 1.0 else p, 1.0)
 		return
 	_face = INF
+	if _run_leg(delta):
+		return
 	if path_i >= path.size():
 		_hunt_arrive()
 		return
@@ -1231,6 +1411,8 @@ func _hunt(delta: float) -> void:
 	var to := target - global_position
 	to.y = 0.0
 	var spd: float = HUNT_SPEED * (1.0 + 0.08 * game.night) * (1.5 if goal_kind == "sound" else 1.0)
+	if goal_kind == "search" and game.flat_dist(global_position, game.player.global_position) > LOPE_AWAY + 2.0:
+		spd *= 1.7   # a long way off you: it covers the ground, still on soft feet
 	if to.length() > 0.05 and _door_in_way(to.normalized(), delta):
 		_animate_gait(delta, 0.0)
 		return
@@ -1248,7 +1430,14 @@ func _go(target: Vector3, kind_: String, id := "") -> void:
 	# a hunting creature never stops in a doorway: it stops short of it
 	if game.has_method("doorway_near") and game.doorway_near(target) and kind_ != "look_in":
 		target = game.clear_point(target)
-	path = game.path_between(global_position, target)
+	# far to go: it may take its own ways (chutes, under the floor, round the hedge)
+	var long_way: bool = "runs" in game and kind_ == "search" and game.flat_dist(global_position, target) > 15.0
+	if long_way:
+		path = game.path_between(global_position, target, true)
+		run_segs = game.last_runs.duplicate()
+	else:
+		path = game.path_between(global_position, target)
+		run_segs = []
 	path_i = 0
 	goal_kind = kind_
 	goal_id = id
@@ -1494,6 +1683,8 @@ func _away_spot() -> int:
 
 ## A light snapped on in the room it's searching: it hisses and bolts.
 func flush() -> void:
+	if in_run:
+		return
 	game.play_at(game.snd["hiss"], global_position + Vector3(0, 0.6, 0))
 	hunt_t = 0.0
 	steps.unit_size = 3.0

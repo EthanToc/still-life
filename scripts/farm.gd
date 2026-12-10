@@ -1368,6 +1368,46 @@ func _spot(room_id: String, pos: Vector3, kinds: Array, view: Vector3) -> void:
 	info.spots.append({"room": room_id, "pos": pos, "kinds": kinds, "view": view})
 
 
+## The creature's own ways round the farm, too tight or too high for you:
+## up and down the laundry chute inside the wall, in through the coal chute,
+## along under the floor (only by the trapdoors and vent you've opened), and
+## round the outside of the hedgerows through gaps at the bottom. It goes
+## out of sight in one end and comes out of the other only when nobody's
+## looking; everything it does in there you can hear, from where it really
+## is (FarmHunt runs, Mimic._run_leg). `pts` = the way inside, mouth to
+## mouth; `gate` = a chapter flag that must be set; `oneway` = a to b only;
+## `snd` = what you hear (nails: in the walls, drag: under the floor,
+## brush: the hedge).
+func _creature_ways() -> void:
+	var U := UP
+	var C := CELLAR
+	var Y := CRAWL_Y
+	# gaps at the foot of the hedge, a stride in from it
+	_p("hedge_w", -21.0, 0, 4.0); _p("hedge_nw", -21.0, 0, -24.0); _p("hedge_ne", 21.0, 0, -21.0); _p("hedge_e", 21.0, 0, -12.0)
+	_l("hedge_w", "line"); _l("hedge_nw", "coop"); _l("hedge_ne", "woodshed"); _l("hedge_e", "yard_ne")
+	var hx0: float = HEDGE[0] - 1.5
+	var hx1: float = HEDGE[2] + 1.5
+	var hz0: float = HEDGE[1] - 1.5
+	info.nav.runs = [
+		{"id": "laundry chute", "a": "coal", "b": "bath_up", "speed": 1.3, "snd": "nails",
+			"pts": [Vector3(4.4, C + 0.3, -12.5), Vector3(4.35, 0.6, -12.0), Vector3(4.3, U + 0.4, -11.8)]},
+		{"id": "coal chute", "a": "chute_out", "b": "cellar_chute", "speed": 1.4, "snd": "nails", "oneway": true,
+			"pts": [Vector3(6.6, -0.2, -2.0), Vector3(5.6, C + 0.6, -2.0)]},
+		{"id": "under the floor (vent)", "a": "cellar_w", "b": "vent_out", "speed": 1.0, "snd": "drag", "gate": "open_vent", "crawl": true,
+			"pts": [Vector3(-1.8, Y, HOLE_Z), Vector3(-4.2, Y, -10.0), Vector3(-4.6, Y, -7.6), Vector3(-3.0, Y, -4.8), Vector3(-3.0, Y, -1.4), Vector3(-5.4, Y, VENT_Z)]},
+		{"id": "under the floor (dining)", "a": "cellar_w", "b": "dining_w", "speed": 1.0, "snd": "drag", "gate": "open_hatch_dining", "crawl": true,
+			"pts": [Vector3(-1.8, Y, HOLE_Z), Vector3(-4.2, Y, -10.0), Vector3(-4.6, Y, -7.6), Vector3(-5.0, Y, -4.2)]},
+		{"id": "under the floor (kitchen)", "a": "cellar_w", "b": "kitchen_w", "speed": 1.0, "snd": "drag", "gate": "open_hatch_kitchen", "crawl": true,
+			"pts": [Vector3(-1.8, Y, HOLE_Z), Vector3(-4.2, Y, -10.0), Vector3(-4.6, Y, -7.6)]},
+		{"id": "round the hedge (west)", "a": "hedge_w", "b": "hedge_nw", "speed": 3.4, "snd": "brush",
+			"pts": [Vector3(hx0, 0, 4.0), Vector3(hx0, 0, -24.0)]},
+		{"id": "round the hedge (north)", "a": "hedge_nw", "b": "hedge_ne", "speed": 3.4, "snd": "brush",
+			"pts": [Vector3(hx0, 0, -24.0), Vector3(hx0, 0, hz0), Vector3(hx1, 0, hz0), Vector3(hx1, 0, -21.0)]},
+		{"id": "round the hedge (east)", "a": "hedge_ne", "b": "hedge_e", "speed": 3.4, "snd": "brush",
+			"pts": [Vector3(hx1, 0, -21.0), Vector3(hx1, 0, -12.0)]},
+	]
+
+
 ## Waypoints the creature walks between (each pair in a straight line on one
 ## floor, or a stair/ladder/drop between floors), where it can sit as a prop
 ## or flatten itself in the new rooms, and where the player can hide. A link
@@ -1470,6 +1510,7 @@ func _creature_data() -> void:
 	_spot("crawlspace", Vector3(-1.6, Y, -0.5), ["hide_under"], Vector3(-4.0, Y, -3.0))
 	_spot("crawlspace", Vector3(-2.6, Y, -6.0), ["hide_under"], Vector3(-4.8, Y, -2.0))
 	info.nav.oneway = [["bath_up", "coal"], ["cellar_chute", "chute_out"]]
+	_creature_ways()
 	# --- creature spots in the new rooms and the yard. Disguises where its
 	# size fits; flattening beside doors and in the corners you only see once
 	# you've turned; under the back bed.

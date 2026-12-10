@@ -23,6 +23,7 @@ static func build(m: Node) -> BeehaveTree:
 			_ask(&"bt_stare_down"),
 			_seq("watched: hold still", [_check(&"bt_seen"), _ask(&"bt_hold_still")]),
 			_ask(&"bt_close_in"),
+			_seq("lost you: go and find you", [_check(&"bt_lost_you"), _ask(&"bt_relocate")]),
 			_seq("time to move", [_check(&"bt_move_due"), _ask(&"bt_reset_move_timer"), _sel("move how", [
 				_ask(&"bt_errand"),
 				_ask(&"bt_go_watch"),

@@ -190,6 +190,8 @@ func _ready() -> void:
 		add_child(load("res://scripts/dev_door.gd").new())
 	if "--hunttest" in args:
 		add_child(load("res://scripts/dev_hunt.gd").new())
+	if "--findtest" in args:
+		add_child(load("res://scripts/dev_find.gd").new())
 	if "--savetest" in args:
 		add_child(load("res://scripts/dev_save.gd").new())
 	if "--ch1chain" in args or ("--ch1reveal" in args) or ("--ch1glimpse" in args):
