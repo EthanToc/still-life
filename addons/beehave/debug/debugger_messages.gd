@@ -2,7 +2,9 @@ class_name BeehaveDebuggerMessages
 
 
 static func can_send_message() -> bool:
-	return not Engine.is_editor_hint() and OS.has_feature("editor")
+	# also needs a live debugger: from a standalone run of an editor build there
+	# is none, and every message then errors (hundreds at shutdown)
+	return not Engine.is_editor_hint() and OS.has_feature("editor") and EngineDebugger.is_active()
 
 
 static func register_tree(beehave_tree: Dictionary) -> void:

@@ -160,6 +160,9 @@ func _on_scene_tree_node_added_removed(node: Node, is_added: bool) -> void:
 		else:
 			sgnal.connect(
 				func() -> void:
+					# not while the whole tree is being torn down at quit
+					if not is_instance_valid(self) or not is_inside_tree() or is_queued_for_deletion():
+						return
 					BeehaveDebuggerMessages.unregister_tree(get_instance_id())
 					request_ready()
 			)

@@ -45,9 +45,11 @@ func setup(g) -> void:
 		_log.store_line("t,intensity,menace,phase")
 	var layer := CanvasLayer.new()
 	layer.layer = 50
-	add_child(layer)
-	# Draw at window resolution, outside the 320x180 game SubViewport.
-	layer.custom_viewport = get_tree().root
+	# window resolution, outside the 320x180 game SubViewport: a layer on the
+	# root window itself (a custom_viewport layer inside the game corrupted
+	# memory at quit)
+	get_tree().root.add_child.call_deferred(layer)
+	tree_exiting.connect(layer.queue_free)
 	_overlay = Label.new()
 	_overlay.position = Vector2(8, 120)
 	_overlay.add_theme_font_size_override("font_size", 12)

@@ -1410,6 +1410,7 @@ func _start_hunt() -> void:
 	_probed.clear()
 	_probe = {}
 	_strike_t = -1.0
+	_amb_waiting = false
 	game.on_hunt_started()
 	_pick_goal()
 
@@ -1422,6 +1423,19 @@ func _hunt(delta: float) -> void:
 		hunt_t = maxf(hunt_t, 0.5)
 		_run_leg(delta)
 		return
+	_amb_cd -= delta
+	if goal_kind == "ambush" and not _amb_waiting and path_i >= path.size():
+		_amb_waiting = true
+		_amb_t = 25.0
+		lunge_t = -1.0
+		_breath_t = 2.0
+		_frame_t = 3.0
+		if game.has_method("_note"):
+			game._note("it: lying in wait beside the doorway at %s" % game._where(_amb_door))
+	if _amb_waiting:
+		hunt_t = maxf(hunt_t, 5.0)
+		if _ambush_wait(delta):
+			return
 	if game.mimic_sees_player(self):
 		_start_chase()
 		return
@@ -1627,6 +1641,17 @@ func _end_probe(got_you: bool) -> void:
 ## (in a slightly messy order, and sometimes one nobody's in), otherwise a
 ## room, leaning toward the one you're in (the director's nudge).
 func _pick_goal() -> void:
+	# sometimes, instead of searching, it lies in wait where you'll come through
+	if _amb_cd <= 0.0 and game.has_method("pick_ambush") and not ("_easing" in game and game._easing) \
+			and game.player.hidden == "" and randf() < 0.35:
+		var a: Dictionary = game.pick_ambush(self)
+		if not a.is_empty():
+			_amb_door = a.door
+			_amb_spot = a.spot
+			_go(a.spot, "ambush")
+			if game.has_method("_note"):
+				game._note("it: going to wait at a doorway on your likely route (%s)" % game._where(a.door))
+			return
 	var you = game.room_at(game.player.global_position)
 	var best := 0.0
 	var scored := []
@@ -1803,6 +1828,70 @@ func _break_cover() -> void:
 	_start_chase()
 
 
+# ------------------------------------------------------------ the doorway ambush
+
+## Lying in wait beside a doorway frame, facing the opening. Tells: breath
+## and now and then fingers on the frame, both placed in the room. If you see
+## it, it withdraws (and won't do this again for a minute). If you come
+## through with your back to it, one low breath, then it comes.
+func _ambush_wait(delta: float) -> bool:
+	_amb_t -= delta
+	var me := global_position
+	var pp: Vector3 = game.player.global_position
+	var d: float = game.flat_dist(me, pp)
+	var door_d: float = game.flat_dist(pp, _amb_door)
+	var to_door := _amb_door - me
+	to_door.y = 0.0
+	rotation.y = lerp_angle(rotation.y, atan2(to_door.x, to_door.z), minf(delta * 4.0, 1.0))
+	# it eases out to peek when you're near, back to cover otherwise
+	var peek: Vector3 = _amb_spot.lerp(_amb_door, 0.3 if (d < 8.0 and lunge_t < 0.0) else 0.0)
+	if me.distance_to(Vector3(peek.x, me.y, peek.z)) > 0.05:
+		_advance(Vector3(peek.x, peek.y, peek.z), minf(0.6 * delta, me.distance_to(peek)))
+	motion.drive(delta, Poses.listen(sin(t * 0.9) * 0.5, sin(t * 1.3) * 0.25), 1.0)
+	_breath_t -= delta
+	if _breath_t <= 0.0 and d < 13.0:
+		_breath_t = randf_range(2.5, 4.0)
+		voice.stream = game.snd.get("breath", game.snd["hiss"])
+		voice.unit_size = 4.0
+		voice.volume_db = -15.0 + (4.0 if d < 5.0 else 0.0)
+		voice.play()
+	_frame_t -= delta
+	if _frame_t <= 0.0 and d < 10.0:
+		_frame_t = randf_range(5.0, 8.0)
+		game.play_at(game.snd["nails"], _amb_door + Vector3(0, 1.2, 0), -14.0)
+	var watched: bool = game.is_mimic_seen(self)
+	if watched and d < 14.0:
+		_amb_waiting = false
+		_amb_cd = 60.0
+		lunge_t = -1.0
+		game.play_at(game.snd["hiss"], global_position + Vector3(0, 0.6, 0), -8.0)
+		if game.has_method("_note"):
+			game._note("it: seen at the doorway, withdrawing")
+		_end_hunt()
+		return true
+	if _amb_t <= 0.0 or d > 26.0:
+		_amb_waiting = false
+		_amb_cd = 45.0
+		goal_kind = ""
+		_pick_goal()
+		return true
+	if lunge_t >= 0.0:
+		lunge_t -= delta
+		if lunge_t < 0.0:
+			_amb_waiting = false
+			_amb_cd = 60.0
+			_start_chase()
+		return true
+	if door_d < 2.4 and d < 3.6 and game.has_line_of_sight(me + Vector3(0, 1.0, 0)):
+		lunge_t = 0.8   # your back is to it: one low breath at the frame, then it comes
+		voice.stream = game.snd.get("breath", game.snd["hiss"])
+		voice.volume_db = -4.0
+		voice.play()
+		if game.has_method("_note"):
+			game._note("it: you stepped through, back turned: lunging")
+	return true
+
+
 # ------------------------------------------------------------ graded hearing
 
 const ALERT_HEAR := 0.2         # it stops and turns its head
@@ -1813,6 +1902,12 @@ const TAIL_GAP := 6.5           # it keeps about this far back until it strikes
 const TAIL_AGE := 2.5           # it follows the way you went, this many seconds behind
 
 var alert := 0.0
+var _amb_door := Vector3.ZERO   # lying in wait beside this doorway
+var _amb_spot := Vector3.ZERO
+var _amb_t := 0.0
+var _amb_cd := 0.0
+var _amb_waiting := false
+var _frame_t := 3.0
 var trail: Array = []     # [time, where you were], newest last
 var tail_t := 0.0
 var lunge_t := -1.0
@@ -1869,6 +1964,8 @@ func _graded_hearing(delta: float) -> bool:
 		_last_ear = ev.pos
 	else:
 		alert = maxf(alert - ALERT_DECAY * delta, 0.0)
+	if _amb_waiting:
+		return false   # it stays put and listens
 	var tracking := goal_kind == "track"
 	if tracking and alert < 0.3:
 		tracking = false

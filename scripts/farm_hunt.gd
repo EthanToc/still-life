@@ -765,6 +765,55 @@ func can_grab(m: Mimic) -> bool:
 	return _walls_between(a, b) == 0
 
 
+## A place to lie in wait, Bracken-style: beside a doorway frame, just inside
+## the room, out of line of the door and further from you than the door is,
+## in a room you tend to walk into next (belief.ambush_bonus: your habits
+## and the way you usually go; no habit data just means a mild preference).
+## Returns {spot, door} or {} when nothing suits. `force`: take the best
+## whatever the score (dev scenarios).
+func pick_ambush(m: Mimic, force := false) -> Dictionary:
+	var pp := player.global_position
+	var best := {}
+	var best_s := 0.0
+	for d in _door_pts:
+		if absf(d.y - pp.y) > 1.2:
+			continue
+		var dd := flat_dist(d, pp)
+		if dd < 5.0 or dd > 20.0:
+			continue
+		if force and _door_shut_near(d):
+			continue   # (dev scenarios want a doorway the bot can walk straight through)
+		for id in nav_pos:
+			var q: Vector3 = nav_pos[id]
+			if absf(q.y - d.y) > 0.6:
+				continue
+			var qd := flat_dist(q, d)
+			if qd < 1.2 or qd > 3.8 or doorway_near(q, 1.3) or flat_dist(q, pp) < dd + 0.8:
+				continue
+			if is_spot_seen(q):
+				continue
+			var sc := ambush_bonus(q) + 0.15 + randf() * 0.1
+			if sc > best_s:
+				best_s = sc
+				best = {"spot": q, "door": d}
+	if best.is_empty():
+		return best
+	# one it can really walk to
+	var route := path_between(m.global_position, best.spot)
+	if route.is_empty() or flat_dist(route[route.size() - 1], best.spot) > 2.0:
+		return {}
+	return best
+
+
+func _door_shut_near(p: Vector3) -> bool:
+	for dr in PhysDoor.doors:
+		if is_instance_valid(dr) and dr.is_inside_tree() and not dr.small and dr.is_shut():
+			var mid: Vector3 = (dr.global_position + dr.tip()) * 0.5
+			if flat_dist(mid, p) < 1.8 and absf(mid.y + 1.0 - p.y) < 2.0:
+				return true
+	return false
+
+
 func audible(from: Vector3, to: Vector3, reach: float) -> float:
 	var d := from.distance_to(to)
 	if d > reach:
@@ -1086,9 +1135,11 @@ func _restart() -> void:
 func _make_overlay() -> void:
 	var layer := CanvasLayer.new()
 	layer.layer = 51
-	add_child(layer)
-	# Draw at window resolution, outside the 320x180 game SubViewport.
-	layer.custom_viewport = get_tree().root
+	# window resolution, outside the 320x180 game SubViewport: a layer on the
+	# root window itself (a custom_viewport layer inside the game corrupted
+	# memory at quit)
+	get_tree().root.add_child.call_deferred(layer)
+	tree_exiting.connect(layer.queue_free)
 	_overlay = Label.new()
 	_overlay.position = Vector2(8, 200)
 	_overlay.add_theme_font_size_override("font_size", 12)

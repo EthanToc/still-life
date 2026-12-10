@@ -59,9 +59,11 @@ func setup(game: FarmHunt) -> void:
 	process_priority = 100   # after the chapter's own light and fog updates
 	layer = CanvasLayer.new()
 	layer.layer = 60
-	add_child(layer)
-	# the game draws into a 320x180 viewport; the menu is window-sized
-	layer.custom_viewport = get_tree().root
+	# window resolution, outside the 320x180 game SubViewport: a layer on the
+	# root window itself (a custom_viewport layer inside the game corrupted
+	# memory at quit)
+	get_tree().root.add_child.call_deferred(layer)
+	tree_exiting.connect(layer.queue_free)
 	readout = Label.new()
 	readout.position = Vector2(8, 4)
 	readout.add_theme_font_size_override("font_size", 13)
@@ -158,6 +160,8 @@ func _auto(name: String) -> void:
 			_set_open(true)
 			await get_tree().create_timer(1.0).timeout
 			get_tree().root.get_texture().get_image().save_png("/tmp/dbg_menu_%d.png" % get_tree().root.size.x)
+		"ambush":
+			await _ambush_scenario(true)
 		"flee":
 			_toggle_bot(true)
 			Engine.time_scale = 3.0
@@ -563,6 +567,93 @@ func _toggle_lights() -> void:
 	else:
 		c._power_cut()
 		_say("Lights off (power cut)")
+
+
+## The creature lies in wait beside a doorway on the bot's route; the bot
+## walks through. `record`: cycles the camera (top-down, bot eyes, creature eyes).
+func _ambush_scenario(record := false) -> void:
+	_fresh(-1, 30.0, 99.0)
+	var found := {}
+	for r in g.rooms:
+		if r.get("yard", false):
+			continue
+		var rc: Rect2 = r.rect
+		c.player.global_position = Vector3(rc.get_center().x, float(r.y) + 0.1, rc.get_center().y)
+		await get_tree().physics_frame
+		found = g.pick_ambush(g.mimics[0], true)
+		if not found.is_empty():
+			break
+	if found.is_empty():
+		_say("No doorway ambush spot found from any room.")
+		return
+	var m: Mimic = g.mimics[0]
+	g.hunt_cd = 999.0
+	# every door standing open, so the walk-through isn't about door handling
+	for dr in PhysDoor.doors:
+		if is_instance_valid(dr) and not dr.small and dr.is_shut() and not dr.barred():
+			dr.quick(c.player.camera)
+	await get_tree().create_timer(1.5).timeout
+	m.global_position = found.spot
+	m._start_hunt()
+	m.hunt_t = 120.0
+	m._amb_door = found.door
+	m._amb_spot = found.spot
+	m.goal_kind = "ambush"
+	m.path = PackedVector3Array()
+	m.path_i = 0
+	if bot == null:
+		_toggle_bot(true)
+	# the bot starts on the near side of the door (4-8 m from it, opposite the
+	# creature's spot) and walks to the far side, through the doorway
+	var door: Vector3 = found.door
+	var spot: Vector3 = found.spot
+	var start := Vector3.INF
+	var far_goal := spot
+	for id in g.nav_pos:
+		var q: Vector3 = g.nav_pos[id]
+		if absf(q.y - door.y) > 0.6 or g.doorway_near(q, 1.3):
+			continue
+		var dq := g.flat_dist(q, door)
+		var side := (q - door).dot(spot - door)
+		if start == Vector3.INF and dq >= 4.0 and dq <= 8.0 and side < 0.0:
+			var route: PackedVector3Array = g.path_between(q, spot)
+			for rp in route:
+				if g.flat_dist(rp, door) < 1.2:
+					start = q
+					break
+	if start == Vector3.INF:
+		_say("No route through the doorway found.")
+		return
+	for id in g.nav_pos:
+		var q2: Vector3 = g.nav_pos[id]
+		if absf(q2.y - door.y) < 0.6 and not g.doorway_near(q2, 1.3) and g.flat_dist(q2, door) >= 3.0 \
+				and g.flat_dist(q2, door) <= 7.0 and g.flat_dist(q2, spot) >= 2.5 and (q2 - door).dot(spot - door) > 0.0:
+			far_goal = q2
+			break
+	c.player.global_position = start + Vector3(0, 0.05, 0)
+	c.player.velocity = Vector3.ZERO
+	var pp: Vector3 = c.player.global_position
+	bot.goal = far_goal
+	bot.goal_room = "past the doorway"
+	bot.path = g.path_between(pp, far_goal)
+	bot.pi = 0
+	bot.mode = "wait" if record else "walk"
+	bot.mode_t = 7.0
+	bot.stuck_t = 0.0
+	bot._last_pos = pp
+	c.player.yaw = atan2(-(door.x - pp.x), -(door.z - pp.z))
+	print("DBG ambush: player ", pp, " door ", found.door, " spot ", found.spot, " goal ", bot.goal, " path pts ", bot.path.size())
+	if record:
+		_set_view("fullbright", true)   # so the first-person views read in the clip
+		_set_watch(true)
+		watch_target = 0
+		await get_tree().create_timer(4.0).timeout
+		_apply_view(2)
+		await get_tree().create_timer(5.0).timeout
+		_apply_view(1)
+		await get_tree().create_timer(2.8).timeout
+		_apply_view(0)
+		await get_tree().create_timer(4.0).timeout
 
 
 func _toggle_off() -> void:

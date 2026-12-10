@@ -24,6 +24,8 @@ var _last_pos := Vector3.ZERO
 var _was_door := false
 var _visited: Dictionary = {}
 var says := ""
+var _door_t := {}
+var _clock := 0.0
 
 
 func setup(game: FarmHunt) -> void:
@@ -74,6 +76,7 @@ func _physics_process(delta: float) -> void:
 	if g.state != FarmHunt.PLAYING:
 		return
 	mode_t -= delta
+	_clock += delta
 	var me := p.global_position
 	# the creature in view: freeze, then run
 	var seen_it := false
@@ -108,6 +111,12 @@ func _physics_process(delta: float) -> void:
 				p.crouch_on = true
 				_say("crouching still, listening")
 		_follow(delta, 1.0)
+		return
+	if mode == "wait":
+		p.bot_input = Vector2.ZERO
+		p.bot_run = false
+		if mode_t <= 0.0:
+			mode = "walk"
 		return
 	if mode == "still":
 		p.bot_input = Vector2.ZERO
@@ -155,6 +164,14 @@ func _follow(delta: float, _k: float) -> void:
 	if d and not _was_door:
 		p.made_sound.emit(me, 5.0, "door")
 	_was_door = d
+	# open a shut door in the way, as E does (noisy)
+	for dr in PhysDoor.doors:
+		if is_instance_valid(dr) and dr.is_inside_tree() and not dr.small and dr.is_shut() and not dr.barred():
+			var mid: Vector3 = (dr.global_position + dr.tip()) * 0.5
+			if g.flat_dist(mid, me) < 1.7 and absf(mid.y + 1.0 - me.y) < 2.0 and _door_t.get(dr, -9.0) < _clock - 4.0:
+				_door_t[dr] = _clock
+				dr.quick(p.camera)
+				_say("opens a door")
 	if pi >= path.size():
 		p.bot_input = Vector2.ZERO
 		return
@@ -166,16 +183,14 @@ func _follow(delta: float, _k: float) -> void:
 		return
 	_face(to, delta, 6.0)
 	p.bot_input = Vector2(0, -1)
-	# stuck against something: try another way
-	if me.distance_to(_last_pos) < 0.02:
-		stuck_t += delta
-	else:
-		stuck_t = 0.0
-	_last_pos = me
+	# stuck against something (checked over 3 s windows, not frame to frame)
+	stuck_t += delta
 	if stuck_t > 3.0:
 		stuck_t = 0.0
-		_say("stuck, picking another way")
-		_pick_goal()
+		if me.distance_to(_last_pos) < 0.6:
+			_say("stuck, picking another way")
+			_pick_goal()
+		_last_pos = me
 
 
 func _face(to: Vector3, delta: float, rate: float) -> void:
