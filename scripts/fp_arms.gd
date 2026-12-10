@@ -216,7 +216,7 @@ func _process(delta: float) -> void:
 	if player == null or _skel == null:
 		return
 	_t += delta
-	visible = player.hidden == ""
+	visible = player.hidden == "" and not (hands != null and hands.held is SafeDial)   # the lock fills the view: the hand stays out of the way
 	if not visible:
 		return
 	# a throw just happened? (the jar you carried left your hand at speed)
