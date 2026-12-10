@@ -197,11 +197,10 @@ func _chain() -> void:
 	ok(c.has("money_note"), "Orla's note about the money box")
 	c.ui.reading = false; c.player.enabled = true
 	await _use("calendar")
-	s._safe.enter(1); s._safe.enter(2); s._safe.enter(3); s._safe.enter(4)
+	s._safe.set_digits([1, 2, 3, 4])
 	ok(not c.has("garage_key"), "a wrong code leaves the lockbox shut")
 	var bats: int = c.batteries
-	for dg in [4, 7, 1, 9]:
-		s._safe.enter(dg)
+	s._safe.set_digits([4, 7, 1, 9])
 	ok(c.batteries == bats + 2, "the lockbox gives two batteries")
 	ok(c.has("garage_key"), "the garage key")
 	print("  goal: ", s.goal())

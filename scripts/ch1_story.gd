@@ -265,7 +265,7 @@ func _build_gates() -> void:
 	_safe = SafeDial.make(world, _key_nail.position + Vector3(-0.15, 0.11, 0), Vector3(-1, 0, 0), 0.05, SAFE_CODE, Props.mat("brass"))
 	_safe.noise = c.hands.noise
 	_safe.on_open = _open_safe
-	_safe.on_grab = func(): if not f.get("garage_key", false): c.ui.say("The money box dial." + DemoHints.add("safe"), 5.0)
+	_safe.on_grab = func(): if not f.get("garage_key", false): c.ui.say("The money box. Four number wheels." + DemoHints.add("safe"), 5.0)
 	_glint("safe", _key_nail.position + Vector3(-0.15, 0.2, 0))
 	# the code, pencilled in the kitchen calendar's margin (a different floor)
 	_inter("calendar", Vector3(-5.4, 1.5, -9.2), "The calendar", 1.6)

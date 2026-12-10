@@ -1,50 +1,67 @@
 class_name SafeDial
 extends Grabbable
-## A combination dial you turn by hand (Ethan, 2026-12-10): hold the left
-## mouse on it and circle the mouse. Ten numbers round the dial; let go and
-## the number under the pointer is set. Four numbers in a row open it, a
-## wrong four clunk and start over. Quiet clicks, but not silent.
+## A combination lock with four number wheels (Ethan, 2026-12-10). Hold the
+## left mouse on a wheel and drag the mouse up or down to roll its number,
+## like a briefcase lock. The view swings onto the lock and zooms in so the
+## digits read through the low-res film look. Nothing advances by itself:
+## each wheel keeps whatever you leave it on, even if you walk away. It opens
+## when the wheels read the code, once you let go of the wheel.
 
 var radius := 0.05
 var code: Array = [4, 7, 1, 9]
 var on_open := Callable()
 var on_grab := Callable()
 var open := false
-var angle := 0.0
-var entered: Array = []
-var _arm: Node3D
-var _txt: Label3D
-var _lean := 0.0
+var wheels: Array = [0.0, 0.0, 0.0, 0.0]   # fractional position of each wheel
+var _labels: Array = []                    # per wheel: 3 Label3Ds (above, mid, below)
+var _active := -1
 var _moved := false
-var _num_shown := 0
+var _zoom: Tween
+var _view: Tween
+var _cam: Camera3D
+var _base_fov := 75.0
+
+const SPACING := 0.034          # between wheels
+const ROW := 0.036              # vertical gap between numbers on a wheel
+const PER_DIGIT := 0.016        # metres of mouse per number
+const ZOOM_FOV := 24.0
 
 
 static func make(parent: Node, hub: Vector3, out: Vector3, r: float, code_: Array, mat: Material) -> SafeDial:
 	var d := SafeDial.new()
 	d.radius = r
 	d.code = code_
-	d.label = "the dial"
-	d.verb = "Turn"
+	d.label = "the combination lock"
+	d.verb = "Roll"
 	parent.add_child(d)
 	d.global_position = hub
-	d.look_at(hub - out, Vector3.UP if absf(out.y) < 0.9 else Vector3.FORWARD)   # local +z = out
+	d.look_at(hub - out, Vector3.UP if absf(out.y) < 0.9 else Vector3.FORWARD)   # local +z = out, +x = your right
 	d._build(mat)
 	return d
 
 
 func _build(mat: Material) -> void:
-	_arm = Node3D.new()
-	add_child(_arm)
-	Props.cyl(_arm, radius, radius, 0.025, Vector3(0, 0, 0.0125), mat, 16).rotation.x = PI * 0.5
-	Props.box(_arm, Vector3(radius * 0.9, 0.012, 0.012), Vector3(radius * 0.45, 0, 0.03), Props.mat("white"))
-	_txt = Label3D.new()
-	_txt.pixel_size = 0.0011
-	_txt.font_size = 40
-	_txt.modulate = Color(0.78, 0.74, 0.62)
-	_txt.no_depth_test = false
-	_txt.position = Vector3(0, radius + 0.035, 0.02)
-	_txt.visible = false
-	add_child(_txt)
+	var n := code.size()
+	wheels.resize(n)
+	for i in n:
+		wheels[i] = 0.0
+	var w := SPACING * n + 0.03
+	Props.box(self, Vector3(w, 0.13, 0.03), Vector3(0, 0, 0.015), Props.mat("steel"))     # the housing
+	for i in n:
+		var x := (i - (n - 1) * 0.5) * SPACING
+		Props.box(self, Vector3(SPACING - 0.004, 0.115, 0.012), Vector3(x, 0, 0.034), Props.mat("wood_dark"))   # the wheel face
+		var row: Array = []
+		for k in 3:
+			var t := Label3D.new()
+			t.pixel_size = 0.0007
+			t.font_size = 64
+			t.outline_size = 0
+			t.shaded = false
+			t.position = Vector3(x, 0, 0.042)
+			add_child(t)
+			row.append(t)
+		_labels.append(row)
+	_refresh()
 	var body := StaticBody3D.new()
 	body.collision_layer = LAYER_GRAB
 	body.collision_mask = 0
@@ -52,98 +69,162 @@ func _build(mat: Material) -> void:
 	tag(body)
 	var cs := CollisionShape3D.new()
 	var bs := BoxShape3D.new()
-	bs.size = Vector3(radius * 2.0 + 0.3, radius * 2.0 + 0.3, 0.1)   # generous: the whole front of the lockbox, so the dresser under it never wins
+	bs.size = Vector3(w + 0.08, 0.2, 0.1)   # generous: the dresser under it never wins
 	cs.shape = bs
 	cs.position = Vector3(0, 0, 0.05)
 	body.add_child(cs)
 
 
-func number() -> int:
-	return posmod(int(floor(angle / (TAU / 10.0) + 0.5)), 10)
+func digit(i: int) -> int:
+	return posmod(int(floor(wheels[i] + 0.5)), 10)
+
+
+func digits() -> Array:
+	var r: Array = []
+	for i in wheels.size():
+		r.append(digit(i))
+	return r
 
 
 func prompt() -> String:
-	return "" if open else "Hold and circle the mouse: turn the dial"
+	return "" if open else "Hold on a wheel and drag up or down: roll the number"
 
 
-func grab(_at: Vector3, _cam: Camera3D) -> void:
+func _refresh() -> void:
+	for i in _labels.size():
+		var p: float = wheels[i]
+		var base := floori(p + 0.5)
+		var frac := p - base           # -0.5..0.5
+		for k in 3:
+			var off := k - 1           # row above(+), mid, below(-)
+			var t: Label3D = _labels[i][k]
+			var num := posmod(base + off, 10)
+			var pos := float(off) - frac    # in rows, 0 = window centre
+			t.text = str(num)
+			t.position.y = pos * ROW
+			var a := clampf(1.0 - absf(pos) * 0.75, 0.0, 1.0)
+			t.modulate = Color(0.86, 0.8, 0.62, a) if absf(pos) < 0.5 else Color(0.5, 0.46, 0.36, a * 0.7)
+			t.visible = absf(pos) < 1.15
+
+
+func _wheel_at(world_pt: Vector3) -> int:
+	var lx := (global_transform.affine_inverse() * world_pt).x
+	var n := wheels.size()
+	return clampi(int(floor(lx / SPACING + n * 0.5)), 0, n - 1)
+
+
+func grab(at: Vector3, cam: Camera3D) -> void:
 	held = true
-	if entered.is_empty() and on_grab.is_valid():
+	_moved = false
+	_active = _wheel_at(at)
+	if on_grab.is_valid():
 		on_grab.call()
+	_frame(cam)
+
+
+## Swing the view onto the lock and zoom in, so the numbers read through the film look.
+func _frame(cam: Camera3D) -> void:
+	_cam = cam
+	if _zoom == null or not _zoom.is_valid():
+		_base_fov = cam.fov
+	if _zoom:
+		_zoom.kill()
+	_zoom = create_tween()
+	_zoom.tween_property(cam, "fov", ZOOM_FOV, 0.35).set_trans(Tween.TRANS_SINE)
+	var pl := cam.get_parent().get_parent()
+	if pl != null and "yaw" in pl and "pitch" in pl:
+		var d := global_position + global_transform.basis.z * 0.03 - cam.global_position
+		var ty := atan2(-d.x, -d.z)
+		var tp := atan2(d.y, Vector2(d.x, d.z).length())
+		ty = (pl.yaw as float) + wrapf(ty - (pl.yaw as float), -PI, PI)
+		if _view:
+			_view.kill()
+		_view = create_tween().set_parallel(true)
+		_view.tween_property(pl, "yaw", ty, 0.35).set_trans(Tween.TRANS_SINE)
+		_view.tween_property(pl, "pitch", clampf(tp, -1.2, 1.2), 0.35).set_trans(Tween.TRANS_SINE)
+
+
+func _unframe() -> void:
+	if _cam == null or not is_instance_valid(_cam):
+		return
+	if _zoom:
+		_zoom.kill()
+	_zoom = create_tween()
+	_zoom.tween_property(_cam, "fov", _base_fov, 0.3).set_trans(Tween.TRANS_SINE)
+
+
+func drag(move: Vector3, cam: Camera3D) -> void:
+	if open or _active < 0:
+		return
+	var fwd := -cam.global_transform.basis.z
+	fwd.y = 0.0
+	fwd = fwd.normalized()
+	var up_move := move.dot(fwd)          # mouse up = number rolls up
+	if absf(up_move) < 0.0002:
+		return
+	var before := digit(_active)
+	wheels[_active] += up_move / PER_DIGIT
+	_moved = true
+	if digit(_active) != before:
+		HandSfx.play(self, "latch", global_position, -8.0, 1.5 + randf() * 0.2, 3.0)
+		make_noise(global_position, 4.0, "tick")
 	_refresh()
 
 
 func release() -> void:
 	held = false
-	if _moved and not open:
-		enter(number())
+	var i := _active
+	_active = -1
+	_unframe()
+	if i >= 0:
+		_snap(i)
+	if _moved:
+		check()
 	_moved = false
-	_txt.visible = false
+
+
+func _snap(i: int) -> void:
+	wheels[i] = float(floori(wheels[i] + 0.5))
+	_refresh()
 
 
 func quick(_cam: Camera3D) -> void:
 	if not open:
-		feel("It has to be turned by hand.")
+		feel("It has to be rolled by hand.")
 
 
-func drag(move: Vector3, cam: Camera3D) -> void:
-	if open:
+## Open if the wheels read the code. Called when you let go of a wheel.
+func check() -> void:
+	if open or digits() != code:
 		return
-	var fwd := -cam.global_transform.basis.z
-	fwd.y = 0.0
-	fwd = fwd.normalized()
-	var right := cam.global_transform.basis.x
-	var screen_move := right * move.dot(right) + Vector3.UP * move.dot(fwd)
-	var a := _arm.rotation.z
-	var tan_w := global_transform.basis * Vector3(-sin(a), cos(a), 0.0)
-	var d := screen_move.dot(tan_w.normalized()) / maxf(radius, 0.03) * 0.25
-	if absf(d) < 0.0005:
-		return
-	_turn(clampf(d, -0.3, 0.3))
+	open = true
+	HandSfx.play(self, "latch", global_position, 0.0, 0.8, 6.0)
+	make_noise(global_position, 8.0, "tick")
+	if on_open.is_valid():
+		on_open.call()
 
 
-func _turn(d: float) -> void:
-	var before := number()
-	angle += d
-	_arm.rotation.z = angle
-	_moved = true
-	if number() != before:
-		HandSfx.play(self, "latch", global_position, -6.0, 1.3 + randf() * 0.2, 3.0)
-		make_noise(global_position, 5.0, "tick")
+## Put the wheels on these numbers and let go (tests call this directly).
+func set_digits(ds: Array) -> void:
+	for i in mini(ds.size(), wheels.size()):
+		wheels[i] = float(ds[i])
+	_refresh()
+	check()
+
+
+func save_state() -> Dictionary:
+	return {"wheels": wheels.duplicate(), "open": open}
+
+
+func load_state(d: Dictionary) -> void:
+	var w: Array = d.get("wheels", [])
+	for i in mini(w.size(), wheels.size()):
+		wheels[i] = float(floori(float(w[i]) + 0.5))
+	open = bool(d.get("open", false))
 	_refresh()
 
 
-func _refresh() -> void:
-	var parts: Array = []
-	for e in entered:
-		parts.append(str(e))
-	parts.append("[%d]" % number())
-	_txt.text = " ".join(parts)
-	_txt.visible = held and not open
-
-
-## Set a number (letting go of the dial does this; tests call it directly).
-func enter(n: int) -> void:
-	if open:
-		return
-	entered.append(n)
-	HandSfx.play(self, "latch", global_position, 0.0, 0.8, 6.0)
-	make_noise(global_position, 8.0, "tick")
-	if entered.size() < code.size():
-		_refresh()
-		return
-	if entered == code:
-		open = true
-		_txt.visible = false
-		if on_open.is_valid():
-			on_open.call()
-	else:
-		entered.clear()
-		HandSfx.play(self, "latch", global_position, 3.0, 0.6, 6.0)
-		make_noise(global_position, 12.0, "bang")
-		feel("Nothing. The dial spins back.", 1.0)
-		_refresh()
-
-
 func hand_point() -> Vector3:
-	return global_transform * Vector3(cos(angle) * radius, sin(angle) * radius, 0.03)
+	var n := wheels.size()
+	var i := maxi(_active, 0)
+	return global_transform * Vector3((i - (n - 1) * 0.5) * SPACING, 0, 0.04)
