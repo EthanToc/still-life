@@ -40,6 +40,7 @@ func dress() -> void:
 	_tints()
 	_grime()
 	_spots()
+	_tidy_decals()
 
 
 # ------------------------------------------------------------ helpers
@@ -214,6 +215,45 @@ func lamp_small(pos: Vector3) -> void:
 	Cc0.model(f.root, "oil_lamp", Vector3(0.17, 0.44, 0.17), pos + Vector3(0, 0.22, 0))
 
 
+## Stains, peeling paper and mould are placed by hand along the walls; drop any
+## that landed across a doorway, a window or a hung picture (tools: dev_audit).
+func _tidy_decals() -> void:
+	var decal := [m("peel"), m("mold"), m("stain")]
+	var keep_out: Array[AABB] = []
+	for d in f.info.doorways:
+		keep_out.append(_opening(d.axis, d.c, d.centre - d.width * 0.5 - 0.05, d.centre + d.width * 0.5 + 0.05, d.y0, d.top + 0.05))
+	for w in f.info.windows:
+		keep_out.append(_opening(w.axis, w.c, w.a - 0.05, w.b + 0.05, w.y0 - 0.05, w.y1 + 0.05))
+	for fr in f.root.find_children("frame_*", "Node3D", true, false):
+		var box := AABB()
+		var first := true
+		for mi: MeshInstance3D in fr.find_children("*", "MeshInstance3D", true, false):
+			var bb := mi.global_transform * mi.mesh.get_aabb()
+			box = bb if first else box.merge(bb)
+			first = false
+		if not first:
+			keep_out.append(box.grow(0.03))
+	var n := 0
+	for mi in f.root.get_children():
+		if not (mi is MeshInstance3D) or not (mi.material_override in decal):
+			continue
+		var mesh: Mesh = mi.mesh
+		var bb: AABB = mi.global_transform * mesh.get_aabb()
+		if bb.size.y < 0.1 or minf(bb.size.x, bb.size.z) > 0.3:
+			continue  # floor stains stay
+		for k in keep_out:
+			if k.intersects(bb):
+				mi.queue_free()
+				n += 1
+				break
+
+
+func _opening(axis: String, c: float, a0: float, a1: float, y0: float, y1: float) -> AABB:
+	if axis == "x":
+		return AABB(Vector3(a0, y0, c - 0.3), Vector3(a1 - a0, y1 - y0, 0.6))
+	return AABB(Vector3(c - 0.3, y0, a0), Vector3(0.6, y1 - y0, a1 - a0))
+
+
 # ------------------------------------------------------------ rooms
 
 func _hall() -> void:
@@ -257,8 +297,8 @@ func _dining() -> void:
 		cy(0.014, 0.018, 0.26, Vector3(x, 0.9, -3.0), "brass", null, 6)
 	Cc0.model(f.root, "pot", Vector3(0.28, 0.13, 0.2), Vector3(-3.62, 0.835, -3.1))
 	# a mirror and two pictures; one hangs wrong
-	frame(Vector3(-5.88, 1.5, -3.0), PI * 0.5, 0.5, 0.7, -0.05)
-	frame(Vector3(-2.4, 1.7, -5.88), 0.0, 0.3, 0.4)
+	frame(Vector3(-5.88, 1.5, -4.35), PI * 0.5, 0.5, 0.7, -0.05)   # not over the west window (z -3.6..-2.4)
+	frame(Vector3(-2.05, 1.7, -5.88), 0.0, 0.3, 0.4)   # clear of the kitchen door's casing
 
 
 func _kitchen() -> void:
@@ -279,7 +319,7 @@ func _kitchen() -> void:
 	# a sack of something and a crate by the fridge
 	Cc0.model(f.root, "carton", Vector3(0.4, 0.34, 0.3), Vector3(-1.62, 0.17, -11.55), 0.4)
 	frame(Vector3(-1.32, 1.6, -9.0), PI * 0.5, 0.3, 0.38)
-	frame(Vector3(-2.2, 1.7, -6.12), PI, 0.5, 0.36, 0.03)
+	frame(Vector3(-1.9, 1.7, -6.12), PI, 0.5, 0.36, 0.03)
 
 
 func _living() -> void:
@@ -297,7 +337,7 @@ func _living() -> void:
 	Cc0.model(f.root, "basket", Vector3(0.42, 0.2, 0.32), Vector3(2.4, 0.1, -4.55))
 	for k in 3:
 		Props.sphere(f.root, 0.07, Vector3(2.32 + k * 0.08, 0.24 + (k % 2) * 0.02, -4.55), m(pick(["fabric_red", "fabric_blue", "shade"])))
-	frame(Vector3(3.2, 1.5, -4.88), 0.0, 0.7, 0.5)
+	frame(Vector3(2.74, 1.5, -4.88), 0.0, 0.5, 0.36)   # west of the study door (x 3.1..4.1)
 
 
 func _study() -> void:
@@ -331,9 +371,9 @@ func _casey() -> void:
 	trunk(Vector3(-4.6, y, -2.78), 0.0)
 	# rug, posters, a jacket over the chair
 	b(Vector3(1.6, 0.012, 1.1), Vector3(-4.2, y + 0.018, -3.9), "fabric_blue")
-	frame(Vector3(-5.0, y + 1.55, -5.88), 0.0, 0.5, 0.7)
+	frame(Vector3(-4.82, y + 1.55, -5.88), 0.0, 0.5, 0.7)
 	frame(Vector3(-4.2, y + 1.65, -5.88), 0.0, 0.4, 0.3, 0.05)
-	frame(Vector3(-3.0, y + 1.5, -0.12), PI, 0.6, 0.45)
+	frame(Vector3(-2.3, y + 1.5, -0.12), PI, 0.6, 0.45)   # not over the window (x -4.2..-3.0)
 	b(Vector3(0.12, 0.5, 0.36), Vector3(-3.0, y + 0.72, -1.35), "coat", Vector3(0.2, 0, 0))
 	b(Vector3(0.3, 0.05, 0.22), Vector3(-2.7, y + 0.78, -0.45), "paper", Vector3(0, 0.2, 0))   # their notebook
 
@@ -426,6 +466,14 @@ func _curtains() -> void:
 				if axis == "z":
 					sz = Vector3(0.04, hgt, span * 0.9)
 					pos = Vector3(c + depth, ymid, along)
+				# furniture under or in front of the window: hang the curtain above it,
+				# or leave it out if it would be hidden
+				var low := _curtain_floor(AABB(pos - sz * 0.5, sz), bot, top)
+				if low > ymid:
+					continue
+				if low > bot:
+					sz.y = top - low
+					pos.y = (top + low) * 0.5
 				b(sz, pos, mat)
 		var rod := Vector3(width + 0.7, 0.025, 0.025)
 		var rp := Vector3(mid, top + 0.05, c + off)
@@ -436,6 +484,26 @@ func _curtains() -> void:
 
 
 const T := 0.2
+
+
+## Highest top of any standing prop that cuts into a curtain strip's footprint
+## (between `bot` and `top`), or `bot` when nothing does.
+func _curtain_floor(strip: AABB, bot: float, top: float) -> float:
+	var low := bot
+	var foot := AABB(Vector3(strip.position.x, bot, strip.position.z), Vector3(strip.size.x, top - bot, strip.size.z)).grow(0.01)
+	for mi in f.root.find_children("*", "MeshInstance3D", true, false):
+		var m3 := mi as MeshInstance3D
+		if m3.mesh == null:
+			continue
+		var bb := m3.global_transform * m3.mesh.get_aabb()
+		if bb.size.x > 3.0 or bb.size.z > 3.0 or bb.size.y > 2.0 or bb.size.y < 0.05:
+			continue  # walls, floors, skirting, decals
+		var mname := m3.material_override
+		if mname == m("brass") or mname == m("peel") or mname == m("mold") or mname == m("stain"):
+			continue
+		if foot.intersects(bb) and bb.end.y > low and bb.end.y < top:
+			low = bb.end.y + 0.01
+	return low
 
 
 ## A shade under each house ceiling light.
@@ -754,9 +822,9 @@ func _rear() -> void:
 	Cc0.model(bk, "bucket", Vector3(0.36, 0.34, 0.36), Vector3(0, 0.17, 0))
 	b(Vector3(0.03, 1.3, 0.03), Vector3(0.12, 0.7, 0.05), "wood", Vector3(0, 0, -0.15), bk)
 	solid(bk, Vector3(0.36, 0.3, 0.36), Vector3(0, 0.15, 0))
-	b(Vector3(1.1, 0.04, 0.25), Vector3(-4.0, 1.55, -12.22), "wood")
+	b(Vector3(1.1, 0.04, 0.25), Vector3(-2.4, 1.55, -12.22), "wood")   # beside, not across, the kitchen window (x -4.1..-3.1)
 	for k in 4:
-		cy(0.07, 0.07, 0.12, Vector3(-4.4 + k * 0.27, 1.63, -12.22), pick(["metal", "fabric_green", "fabric_red"]), null, 8)
+		cy(0.07, 0.07, 0.12, Vector3(-2.8 + k * 0.27, 1.63, -12.22), pick(["metal", "fabric_green", "fabric_red"]), null, 8)
 	frame(Vector3(-5.88, 1.6, -15.4), PI * 0.5, 0.3, 0.4, 0.04)
 	# pantry: jars along the front of the north shelves, onions, a barrel, crates
 	for k in 8:
@@ -772,7 +840,7 @@ func _rear() -> void:
 	b(Vector3(1.6, 0.012, 1.2), Vector3(-4.6, y + 0.018, -15.0), "fabric_blue")
 	cabinet(Vector3(-3.35, y, -16.85), 0.0, 0.4, 0.5, 0.4, "wood_dark", 1)
 	frame(Vector3(-5.88, y + 1.6, -15.9), PI * 0.5, 0.34, 0.44)
-	frame(Vector3(-3.0, y + 1.7, -17.08), 0.0, 0.5, 0.36, -0.04)
+	frame(Vector3(-2.0, y + 1.7, -17.08), 0.0, 0.5, 0.36, -0.04)   # between the two windows
 	# eaves: a steamer trunk, rolled rug, suitcases, a stopped cot
 	trunk(Vector3(3.8, y, -16.75), 0.0)
 	cy(0.15, 0.15, 1.5, Vector3(1.55, y + 0.75, -15.5), "fabric_red", null, 10).rotation.z = 0.08
