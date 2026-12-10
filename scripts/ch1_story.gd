@@ -29,7 +29,7 @@ extends Node
 
 const NOTES := {
 	"casey_notes": ["Casey's notebook, loose pages",
-		"28th. 7 chairs. Mrs P lays one for Walt, nobody sits in it\n29th. tall lamp by the hall door. she says there's only the one??\n30th. rang A. at 9. told him 7. he said thank you, that's all\n1st. photo of every room so I can check. don't laugh\n2nd. found the cellar light first go in the dark. never been down there\n3rd. Mrs P fell, ambulance. A. says stay put + take the handle off the 5th. not yet\n4th. took it off. my tin, under the big pot by the greenhouse bench. someone's moved the pot since. not me"],
+		"28th. 7 chairs. Mrs P lays one for Walt, nobody sits in it\n29th. tall lamp by the hall door. she says there's only the one??\n30th. rang A. at 9. told him 7. he said thank you, that's all\n1st. photo of every room so I can check. don't laugh\n2nd. found the cellar light first go in the dark\n3rd. Mrs P fell, ambulance. A. says stay put + take the handle off the 5th. not yet\n4th. took it off. my tin, dug in deep with the mudroom spade, where the big pot stood by the greenhouse bench. someone's moved the pot since. not me"],
 	"sitter_1987": ["A letter, never sent",
 		"To whoever gets the winter next,\n\nthe coat stand in the hall isn't on her list! I asked. She said it's always been there. It has NOT, I hung my coat on the end of the banister for 3 weeks because there wasn't one.\n\nCount her chairs, honestly it's easier. If they come out wrong don't sit down, just go up to bed.\n\nShe posts photos of every room off in January. I asked who to. \"The Trust, dear.\" What trust??\n\nCo-op in Harlow does good bread. Hot tap takes ages.\nM. (Jan 87)"],
 	"album_1966": ["Likeness album, 1966",
@@ -84,6 +84,12 @@ var reveal: Node          # Ch1Reveal while the lamp in the hall is there
 var _since_lamp := 0.0
 var _doubt_t := 0.0
 var _cut_t := 0.0
+var _garage_door: Node3D       # the roll-up door: shut until the garage key
+var _barn_leaves: Array = []   # the barn's two chained leaves
+var _barn_block: Node          # their collider
+var _key_nail: Node3D          # the garage key on its nail in the cellar
+var _spade: Node3D             # leaning in the mudroom
+var _car_arm := 0.0            # seconds left to press E again and really go
 
 
 func setup(chapter: Node) -> void:
@@ -198,6 +204,160 @@ func _build() -> void:
 	Props.collider(_grille, Vector3(0.12, 1.0, 0.85), Vector3(gx, Farm.CRAWL_Y + 0.5, Farm.HOLE_Z))
 	_inter("crawl_grille", Vector3(gx - 0.35, Farm.CRAWL_Y + 0.3, Farm.HOLE_Z), "A grille in the wall", 1.4)
 	_panel_ui()
+	_build_gates()
+
+## What keeps you going in and out of the house (Ethan, 2026-12-10): the
+## garage is shut (key on a nail in the cellar), the barn is chained (cutters
+## from the garage pegboard), the greenhouse ring needs digging (a spade from
+## the mudroom). Tools are never used up, so none of this can strand you.
+func _build_gates() -> void:
+	var up_c: float = Farm.CELLAR
+	# --- the garage's roll-up door: the opening is x 10, z -6.5..-3.5, 2.9 tall
+	_garage_door = Node3D.new()
+	world.add_child(_garage_door)
+	_garage_door.position = Vector3(10.0, 1.45, -5.0)
+	Props.box(_garage_door, Vector3(0.1, 2.9, 3.0), Vector3.ZERO, Props.mat("siding"))
+	for k in 5:
+		Props.box(_garage_door, Vector3(0.04, 0.05, 2.96), Vector3(-0.07, -1.2 + k * 0.6, 0), Props.mat("wood_dark"))
+	Props.box(_garage_door, Vector3(0.08, 0.1, 0.07), Vector3(-0.08, -1.3, 0.0), Props.mat("brass"))
+	Props.collider(_garage_door, Vector3(0.3, 2.9, 3.0), Vector3.ZERO).name = "block"
+	_inter("garage_door", Vector3(9.3, 1.1, -5.0), "The garage door", 1.9)
+	_glint("garage_door", Vector3(9.9, 0.15, -5.0))
+	# --- the barn: two leaves on a chain, the opening x -1.6..1.6, z -22
+	var block := Props.collider(world, Vector3(3.2, 4.9, 0.3), Vector3(0, 2.45, -22.0))
+	_barn_block = block
+	for s in [-1.0, 1.0]:
+		var piv := Node3D.new()
+		world.add_child(piv)
+		piv.position = Vector3(s * 1.6, 0.0, -22.0)
+		Props.box(piv, Vector3(1.6, 4.9, 0.1), Vector3(-s * 0.8, 2.45, 0), Props.mat("wood"))
+		Props.box(piv, Vector3(1.6, 0.12, 0.04), Vector3(-s * 0.8, 1.0, 0.07), Props.mat("wood_dark"))
+		Props.box(piv, Vector3(1.6, 0.12, 0.04), Vector3(-s * 0.8, 3.8, 0.07), Props.mat("wood_dark"))
+		_barn_leaves.append(piv)
+	_barn_leaves.append(Props.box(world, Vector3(0.7, 0.07, 0.07), Vector3(0, 1.2, -21.92), Props.mat("steel")))
+	_barn_leaves.append(Props.box(world, Vector3(0.1, 0.14, 0.07), Vector3(0, 1.1, -21.9), Props.mat("brass")))
+	_inter("barn_door", Vector3(0, 1.2, -21.3), "The barn doors", 2.2)
+	_glint("barn_door", Vector3(0, 1.12, -21.88))
+	# --- the garage key, on a nail beside the panel
+	_key_nail = Node3D.new()
+	world.add_child(_key_nail)
+	_key_nail.position = Vector3(3.3, up_c + 1.5, -11.88)
+	Props.box(_key_nail, Vector3(0.012, 0.012, 0.05), Vector3.ZERO, Props.mat("steel"))
+	Props.box(_key_nail, Vector3(0.025, 0.14, 0.012), Vector3(0, -0.08, 0.0), Props.mat("brass"))
+	Props.box(_key_nail, Vector3(0.07, 0.04, 0.012), Vector3(0, -0.16, 0.0), Props.mat("brass"))
+	Props.box(_key_nail, Vector3(0.1, 0.06, 0.01), Vector3(0.0, -0.01, 0.01), Props.mat("card"))
+	_inter("garage_key", _key_nail.position + Vector3(0, -0.1, 0.5), "A key on a nail", 1.7)
+	_glint("garage_key", _key_nail.position + Vector3(0, -0.15, 0.06))
+	# --- the spade, leaning in the mudroom
+	_spade = Node3D.new()
+	world.add_child(_spade)
+	_spade.position = Vector3(-5.8, 0.0, -15.4)
+	_spade.rotation.z = -0.12
+	Props.box(_spade, Vector3(0.04, 1.3, 0.04), Vector3(0, 0.75, 0), Props.mat("wood"))
+	Props.box(_spade, Vector3(0.28, 0.06, 0.04), Vector3(0, 1.4, 0), Props.mat("wood"))
+	Props.box(_spade, Vector3(0.22, 0.3, 0.025), Vector3(0, 0.12, 0), Props.mat("steel"))
+	_inter("spade", Vector3(-5.5, 0.9, -15.4), "A spade against the wall", 1.7)
+	_glint("spade", Vector3(-5.78, 0.22, -15.4))
+
+
+func open_all() -> void:
+	_open_garage(true)
+	_open_barn(true)
+
+
+func _open_garage(quiet := false) -> void:
+	f.open_garage = true
+	_drop("garage_door")
+	var blk := _garage_door.get_node_or_null("block")
+	if blk != null:
+		blk.queue_free()
+	if quiet:
+		_garage_door.position.y = 4.4
+		return
+	c._play(c.snd.creak, 2.0, _garage_door.global_position)
+	c.player.made_sound.emit(_garage_door.global_position, 14.0, "bang")
+	create_tween().tween_property(_garage_door, "position:y", 4.4, 2.6).set_trans(Tween.TRANS_SINE)
+
+
+func _open_barn(quiet := false) -> void:
+	f.open_barn = true
+	_drop("barn_door")
+	if is_instance_valid(_barn_block):
+		_barn_block.queue_free()
+	for k in [2, 3]:
+		if is_instance_valid(_barn_leaves[k]):
+			_barn_leaves[k].queue_free()
+	var sw := [-1.9, 1.9]
+	if quiet:
+		_barn_leaves[0].rotation.y = sw[0]
+		_barn_leaves[1].rotation.y = sw[1]
+		return
+	c._play(c.snd.creak, 2.0, Vector3(0, 1.5, -22.0))
+	c.player.made_sound.emit(Vector3(0, 1.0, -22.0), 16.0, "bang")
+	var tw := create_tween().set_parallel()
+	tw.tween_property(_barn_leaves[0], "rotation:y", sw[0], 1.4)
+	tw.tween_property(_barn_leaves[1], "rotation:y", sw[1], 1.4)
+
+
+## Your car won't start: no petrol, a fouled plug. The same fuel can and
+## spark plug the generator wants. Having both in your pockets and pressing E
+## twice is the whole repair, so there is no half-fixed car and nothing the
+## generator needs can be stranded in it. Tools are never used up either.
+func _car() -> void:
+	var fuel: bool = c.has("fuel_can")
+	var plug: bool = c.has("spark_plug")
+	if fuel and plug:
+		if _car_arm > 0.0:
+			_leave()
+		else:
+			_car_arm = 9.0
+			c.ui.say("Petrol, and a plug. It would start. The gate's chain-link, and the car is heavier than the gate.\n\nCasey is still in there. Press E again to go.", 6.0)
+		return
+	_car_arm = 0.0
+	var gone := []
+	if f.get("fueled", false):
+		gone.append("the petrol")
+	if f.get("plugged", false):
+		gone.append("the plug")
+	if not f.get("car_tried", false):
+		f.car_tried = true
+		c._play(c.snd.tick, -4.0, c.info.car.node.global_position)
+		c.ui.say("The engine turns over, coughs and dies. The needle's on empty, and the plug is wet and black. You came the last twenty miles on fumes.", 6.0)
+	elif not gone.is_empty():
+		c.ui.say("Still dead. What " + " and ".join(gone) + " there was went into the generator.", 4.0)
+	else:
+		var need := []
+		if not fuel:
+			need.append("petrol")
+		if not plug:
+			need.append("a spark plug")
+		c.ui.say("Still dead. It wants " + " and ".join(need) + ".", 3.5)
+
+
+## The early way out: through the gate. Casey stays.
+func _leave() -> void:
+	if f.get("ending", "") != "":
+		return
+	f.ending = "car"
+	c.items = c.items.filter(func(it): return it.id != "fuel_can" and it.id != "spark_plug")
+	c.player.enabled = false
+	c.ui.say("You tip the can in and thread the plug. The key turns. It catches. You don't look at the house.", 5.0)
+	var eng := AudioStreamPlayer3D.new()
+	eng.unit_size = 10.0
+	eng.stream = _engine()
+	add_child(eng)
+	eng.global_position = c.info.car.node.global_position
+	eng.play()
+	record()
+	var tw := create_tween()
+	tw.tween_interval(4.5)
+	tw.tween_callback(func(): c._play(c.snd.get("thud", c.snd.knock), 6.0, c.info.gate_pos))
+	tw.tween_property(c.ui.fade, "color:a", 1.0, 1.2)
+	tw.tween_callback(func(): c.ui.title_card("Left her", "Out through the gate, and the road, and the morning.\nCasey is still in there.", 9.0))
+	tw.tween_interval(10.0)
+	tw.tween_callback(func():
+		get_tree().set_meta("boot_scene", "res://chapter1.tscn")
+		get_tree().change_scene_to_file("res://boot.tscn"))
 
 
 func _fit_clock_crank() -> void:
@@ -342,6 +502,7 @@ func shots() -> Array:
 # ------------------------------------------------------------ the loop
 
 func _process(delta: float) -> void:
+	_car_arm = maxf(0.0, _car_arm - delta)
 	if c == null or c.player == null:
 		return
 	var p: Vector3 = c.player.global_position
@@ -531,6 +692,39 @@ func use(id: String) -> bool:
 				c._play(c.snd.dial, -8.0)
 				c.ui.say("A dial tone. You don't know who you'd call.")
 			return true
+		"garage_key":
+			f.garage_key = true
+			_drop("garage_key")
+			_key_nail.visible = false
+			c._give("garage_key", "Garage key", "item", "A brass key on a loop of string. The tag says GARAGE in Walt's capitals.")
+			c.ui.say("A brass key on a loop of string. The tag: GARAGE.", 3.5)
+			return true
+		"garage_door":
+			if c.held("garage_key"):
+				_open_garage()
+				c.ui.say("The padlock gives. You haul the door up on its rollers, and the garage breathes out.", 4.0)
+			else:
+				c.ui.say("Rolled shut, a padlock through the runner. Painted on the siding by the door: KEEP SHUT.", 4.0)
+			return true
+		"barn_door":
+			if c.held("bolt_cutters"):
+				_open_barn()
+				c.ui.say("The cutters bite through the chain. It drops in the dust, and the doors swing out on their own.", 4.5)
+			else:
+				c.ui.say("Barn doors, a chain through both handles and a padlock the size of a fist. The chain is bright. Nothing else on this farm is.", 5.0)
+			return true
+		"spade":
+			c._give("shovel", "Spade", "item", "A spade, the blade worn bright. Earth dried on it.")
+			f.spade_taken = true
+			_drop("spade")
+			_spade.visible = false
+			c.ui.say("A spade, the blade worn bright. Somebody has used it lately.", 3.5)
+			return true
+		"car":
+			if not f.get("gate_closed", false):
+				return false
+			_car()
+			return true
 		"crawl_grille":
 			c.ui.say("A rusted grille across a gap in the wall. Through it, the cellar. It won't budge from this side.", 4.0)
 			return true
@@ -621,6 +815,8 @@ func use(id: String) -> bool:
 		"gh_ring":
 			if f.get("tin", false):
 				c.ui.say("The hole where Casey's tin was.")
+			elif not c.held("shovel"):
+				c.ui.say("A dry ring in the soil, pot-sized. The earth in it is packed down hard, and fresh. Something's been buried. You'd need to dig." + (" A spade, maybe." if f.get("spade_taken", false) else ""), 4.5)
 			else:
 				# Ethan (2026-12-08): find it, take it. The dug soil is the tell.
 				f.tin = true
@@ -713,6 +909,7 @@ func _generator() -> void:
 		miss.append("the spark plug's been taken out, the lead hangs loose")
 	if not miss.is_empty():
 		f.saw_gen = true
+		f.saw_keynail = true   # the nail is right beside it
 		var what := " and ".join(miss)
 		c.ui.say("A generator. " + what.left(1).to_upper() + what.substr(1) + ".", 4.5)
 		return
@@ -851,6 +1048,7 @@ func record() -> Dictionary:
 		"saw_reveal": f.get("reveal_seen", false),       # caught the lamp unfolding
 		"overloads": f.get("overloads", 0),
 		"saves": f.get("journal_lines", 0),
+		"ending": f.get("ending", "lab"),               # "car" = drove out and left her
 	}
 	f.record = r
 	var cfg := ConfigFile.new()
@@ -869,6 +1067,7 @@ func _descend() -> void:
 		return
 	c.ui.lower_photo()
 	c.player.enabled = false
+	f.ending = "lab"
 	record()
 	var tw := create_tween()
 	tw.tween_property(c.ui.fade, "color:a", 1.0, 2.0)
@@ -998,10 +1197,15 @@ func goal() -> String:
 	if not f.get("fueled", false) and not c.has("fuel_can"):
 		need.append("It wants petrol.")
 	if not f.get("plugged", false) and not c.has("spark_plug"):
-		need.append("The plug's missing." + (" Chalk on the pegboard: plugs, drill drawer." if f.get("saw_pegboard", false) else ""))
+		var gl := ""
+		if f.get("saw_pegboard", false):
+			gl = " Chalk on the pegboard: plugs, drill drawer."
+		elif not f.get("open_garage", false):
+			gl = " The garage is padlocked." + (" The key was on a nail by the panel." if f.get("garage_key", false) or f.get("saw_keynail", false) else "")
+		need.append("The plug's missing." + gl)
 	if f.get("gen_on", false):
 		if not f.get("handle_fitted", false) and not c.has("breaker_handle"):
-			return "The house has power again. Not the gate. The fifth switch has no handle." + (" Casey took it off and hid it." if c.has("casey_notes") else "")
+			return "The house has power again. Not the gate. The fifth switch has no handle." + ((" Casey took it off and dug it in by the greenhouse." if f.get("spade_taken", false) else " Casey took it off and hid it. Dug in, she says: with a spade.") if c.has("casey_notes") else "")
 		return "That's everything the panel needs."
 	if need.is_empty():
 		return "I've got what the generator needs."
@@ -1048,6 +1252,16 @@ func restore() -> void:
 		apply_power()
 	if f.get("steel_open", false):
 		_open_steel(true)
+	if f.get("open_garage", false):
+		_open_garage(true)
+	if f.get("open_barn", false):
+		_open_barn(true)
+	if f.get("garage_key", false) or c.has("garage_key"):
+		_drop("garage_key")
+		_key_nail.visible = false
+	if f.get("spade_taken", false) or c.has("shovel"):
+		_drop("spade")
+		_spade.visible = false
 
 
 ## A rough sound for the generator: a chugging low loop.

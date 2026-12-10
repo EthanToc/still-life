@@ -16,7 +16,7 @@ const NOTES := {
 	"stubs": ["Cheque stubs, in Walt's hand",
 		"HARLOW AGRICULTURAL TRUST, No. 2 acct.\n\n3/66   Maint.   60.00   W.P.\n4/66   Maint.   60.00   W.P.\n5/66   Maint.   do.\n(28 years of them, the sum creeping up)\n10/94   Maint.   410.00   W.P.\n11/94   Maint.   410.00   W.P.   signed, never torn out\n\nInside the cover: If late, Mr Ashby. Not before 9."],
 	"sketch": ["Pencil sketch, Walt's hand",
-		"HOUSE: mains off the pole by the lane. Panel in CELLAR, 4 circuits.\n\nGATE: NOT on the house. Seperate feed. Comes UP thru the cellar floor, back of the coal bin.\n\n5TH is theirs. Dont trace it.\n\nBarn tunnel: old workings off it, bricked up 68. GAS. Keep locked.\n\nW.P. Aug 71. (after the blackout, 3 nights)"],
+		"HOUSE: mains off the pole by the lane. Panel in CELLAR, 4 circuits.\n\nGATE: NOT on the house. Seperate feed. Comes UP thru the cellar floor, back of the coal bin.\n\n5TH is theirs. Dont trace it.\n\nBarn tunnel: old workings off it, bricked up 68. GAS. Keep locked.\n\nGARAGE: kept shut. Key lives on the nail down by the genny.\n\nW.P. Aug 71. (after the blackout, 3 nights)"],
 	"casey_bag": ["Casey's bag",
 		"Half packed. A jumper, a phone charger, a torch with no batteries.\n\nA typed envelope to Casey, at home. Postmarked 3 OCT. Back flap: P.O. Box 19, Harlow.\nInside, a used rail ticket for the 28th, and a slip:\nThank you. No interview will be necessary.\n\nBiro on the envelope, Casey's:\nA. 9pm every night. hall phone NOT kitchen"],
 	"casey_brick": ["A note, folded small, in Casey's writing",
@@ -593,11 +593,13 @@ func has(id: String) -> bool:
 ## What each tool is called in a prompt.
 const TOOL_NAMES := {"crank": "the crank", "cellar_key": "the cellar key", "attic_key": "the attic key",
 	"glovebox_key": "the little key", "claw_hammer": "the hammer", "bolt_cutters": "the bolt cutters",
-	"fuel_can": "the fuel can", "spark_plug": "the spark plug", "breaker_handle": "the switch handle"}
+	"fuel_can": "the fuel can", "spark_plug": "the spark plug", "breaker_handle": "the switch handle",
+	"garage_key": "the garage key", "shovel": "the spade"}
 ## What each thing in the world needs in your hand.
 const NEEDS := {"clock": ["crank"], "cellar_door": ["cellar_key"], "attic_hatch": ["attic_key"],
 	"truck": ["glovebox_key"], "back_door": ["claw_hammer"], "storm_doors": ["bolt_cutters"],
-	"generator": ["fuel_can", "spark_plug"], "panel": ["breaker_handle"]}
+	"generator": ["fuel_can", "spark_plug"], "panel": ["breaker_handle"],
+	"garage_door": ["garage_key"], "barn_door": ["bolt_cutters"], "gh_ring": ["shovel"]}
 
 var equipped := ""
 
@@ -631,6 +633,12 @@ func _wants(target: String, item: String) -> bool:
 			return player.global_position.z >= Farm.REAR and not flags.get("open_back", false)
 		"storm_doors":
 			return player.global_position.y >= -0.4 and not flags.get("open_storm", false)
+		"garage_door":
+			return not flags.get("open_garage", false)
+		"barn_door":
+			return not flags.get("open_barn", false)
+		"gh_ring":
+			return not flags.get("tin", false)
 	return true
 
 
@@ -1176,6 +1184,7 @@ func _open_shortcuts() -> void:
 	flags.open_wardrobe = true
 	_open_door("wardrobe")
 	flags.open_attic = true
+	story.open_all()
 
 
 func _fade_to(pos: Vector3, crawl := false) -> void:

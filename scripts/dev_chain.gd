@@ -178,7 +178,35 @@ func _chain() -> void:
 	print("  goal: ", s.goal())
 	await _use("steel_door")
 	ok(not f.get("steel_open", false), "the steel door is shut")
-	# barn
+	# the nail beside the generator, the shut garage, the chained barn
+	await _at(Vector3(3.3, Farm.CELLAR + 0.05, -10.6), Vector3(3.3, Farm.CELLAR + 1.4, -11.88))
+	ok(s._key_nail.visible, "a key hangs on a nail beside the panel")
+	await _use("garage_key")
+	ok(c.has("garage_key"), "the garage key")
+	print("  goal: ", s.goal())
+	await _at(Vector3(8.6, 0.05, -5.0), Vector3(10.0, 1.2, -5.0))
+	c.equip("")
+	c._use("garage_door")
+	await get_tree().process_frame
+	ok(not f.get("open_garage", false), "the garage key in a pocket: the door stays shut")
+	await _use("garage_door")
+	ok(f.get("open_garage", false), "the key in hand opens the garage")
+	await _wait(3.0)
+	# garage: bolt cutters and the plug (the pegboard is behind the shut door)
+	await _use("pegboard")
+	ok(c.ui.message.text.contains("DRILL DRAWER") and c.has("bolt_cutters"), "pegboard: bolt cutters, chalk sends you to the drill drawer")
+	ok(c.info.garage_drawers[1].label.contains("drill"), "the drill drawer is labelled")
+	c._take("spark_plug")
+	ok(c.has("spark_plug"), "the spark plug from the drill drawer")
+	# barn: chained until the cutters
+	await _at(Vector3(0.0, 0.05, -20.5), Vector3(0.0, 1.2, -22.0))
+	c.equip("")
+	c._use("barn_door")
+	await get_tree().process_frame
+	ok(not f.get("open_barn", false), "the barn is chained: no cutters in hand")
+	await _use("barn_door")
+	ok(f.get("open_barn", false) and c.has("bolt_cutters"), "cutters open the barn and are kept")
+	await _wait(1.8)
 	await _at(Vector3(2.0, 0.05, -26.4), Vector3(2.0, 0.4, -27.6))
 	await _use("winch")
 	await _wait(3.0)
@@ -192,13 +220,14 @@ func _chain() -> void:
 	await _use("loft_down")
 	await _wait(1.0)
 	ok(c.player.global_position.y < 0.5, "back down the ladder")
-	# garage
-	await _use("pegboard")
-	ok(c.ui.message.text.contains("DRILL DRAWER"), "pegboard: chalked note sends you to the drill drawer")
-	ok(c.info.garage_drawers[1].label.contains("drill"), "the drill drawer is labelled")
-	c._take("spark_plug")
-	ok(c.has("spark_plug"), "the spark plug from the drill drawer")
-	# greenhouse
+	# greenhouse: dig needs the spade, from the mudroom
+	await _at(Vector3(-10.5, 0.05, -8.0), Vector3(-11.6, 0.3, -9.2))
+	await _use("gh_ring")
+	ok(not c.has("breaker_handle"), "no spade: the ring is packed too hard to scrape")
+	await _at(Vector3(-4.6, 0.05, -14.6), Vector3(-5.8, 0.3, -15.4))
+	await _use("spade")
+	ok(c.has("shovel"), "the spade in the mudroom")
+	await _at(Vector3(-10.5, 0.05, -8.0), Vector3(-11.6, 0.3, -9.2))
 	await _use("gh_ring")
 	ok(c.has("breaker_handle"), "dig in the ring: Casey's tin, the switch handle")
 	await _at(Vector3(-8.0, 0.05, -7.6), Vector3(-12.5, 0.6, -8.0))
@@ -209,6 +238,21 @@ func _chain() -> void:
 	c.ui.lower_photo()
 	await _use("gh_ring")
 	ok(c.has("breaker_handle"), "Casey's tin: the switch handle")
+	# the car: it won't start, and it takes the generator's fuel and plug
+	await _at(Vector3(5.6, 0.05, 9.5), Vector3(6.4, 1.0, 9.5))
+	ok(c.has("fuel_can") and c.has("spark_plug"), "both parts are in your pockets")
+	var keep_items: Array = c.items.duplicate()
+	await _use("car")
+	ok(f.get("ending", "") == "" and s._car_arm > 0.0, "the car: first E only asks")
+	s._car_arm = 0.0   # walked away, it lapsed
+	await _use("car")
+	ok(f.get("ending", "") == "", "a second E long after is just a new ask")
+	# softlock check: use the fuel in the generator instead, then try the car
+	c.items = keep_items.filter(func(it): return it.id != "spark_plug")
+	await _use("car")
+	await _use("car")
+	ok(f.get("ending", "") == "" and c.ui.message.text.contains("spark plug"), "only fuel: the car says it wants a plug, nothing is used up")
+	c.items = keep_items
 	# attic
 	await _use("albums")
 	ok(c.has("album_1966"), "the 1966 likeness album")
@@ -253,6 +297,14 @@ func _chain() -> void:
 	# saving: everything above survives a save and a load
 	var st: Dictionary = c.save_state()
 	ok(st.flags.get("steel_open", false) and st.flags.get("gen_on", false), "the chain is in the save")
+	# the early way out: both parts + E twice (last, it ends the chapter)
+	await _at(Vector3(5.6, 0.05, 9.5), Vector3(6.4, 1.0, 9.5))
+	c._give("fuel_can", "Fuel can", "item")
+	c._give("spark_plug", "Spark plug", "item")
+	await _use("car")
+	await _use("car")
+	ok(f.get("ending", "") == "car" and not c.has("fuel_can"), "E twice with fuel and plug: you drive out through the gate")
+	ok(f.get("record", {}).get("ending", "") == "car", "the ending is recorded")
 	print("RESULT: %d failed" % fails)
 
 

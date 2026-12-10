@@ -1426,12 +1426,15 @@ func _creature_data() -> void:
 	_p("yard_w2", -6.6, 0, -14.0); _p("gh_gap", -6.5, 0, -8.0); _p("greenhouse", -10.0, 0, -8.0)
 	_p("gh_gap_s", -6.5, 0, -3.0); _p("yard_w", -9.0, 0, -1.0); _p("line", -11.0, 0, 5.0)
 	_p("yard_ne2", 7.0, 0, -19.5); _p("yard_sw", -6.5, 0, 3.5)
-	for k in [["gate", "porch"], ["porch", "yard_e"], ["yard_e", "chute_out"], ["chute_out", "breeze"], ["breeze", "garage"],
-			["breeze", "yard_ne"], ["yard_ne", "woodshed"], ["yard_ne", "yard_ne2"], ["yard_ne2", "yard_n"], ["yard_n", "barn_door"], ["barn_door", "barn"],
+	for k in [["gate", "porch"], ["porch", "yard_e"], ["yard_e", "chute_out"], ["chute_out", "breeze"],
+			["breeze", "yard_ne"], ["yard_ne", "woodshed"], ["yard_ne", "yard_ne2"], ["yard_ne2", "yard_n"], ["yard_n", "barn_door"],
 			["barn", "barn_trap"], ["yard_n", "back_out"], ["yard_n", "storm_top"], ["storm_top", "yard_nw"], ["yard_nw", "coop"],
 			["yard_nw", "yard_w2"], ["yard_w2", "gh_gap"], ["gh_gap", "greenhouse"], ["gh_gap", "gh_gap_s"], ["gh_gap_s", "yard_w"],
 			["yard_w", "yard_sw"], ["yard_sw", "porch"], ["yard_w", "line"], ["line", "gate"]]:
 		_l(k[0], k[1])
+	# the garage and the barn are shut until you open them (Ch1Story)
+	_l("breeze", "garage", "garage")
+	_l("barn_door", "barn", "barn")
 	# --- ground floor
 	_p("hall_s", 0.4, 0, -1.6); _p("stair_bot", -0.6, 0, -3.4); _p("hall_dd", 0.3, 0, -2.8); _p("hall_sd", 0.6, 0, -7.0)
 	_p("hall_n", 0.4, 0, -10.5); _p("hall_back", 0, 0, -11.6); _p("cellar_top", -0.6, 0, -9.3)
