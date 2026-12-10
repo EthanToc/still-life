@@ -16,7 +16,7 @@ const NOTES := {
 	"stubs": ["Cheque stubs, in Walt's hand",
 		"Monthly stubs, 1966 to 1994. Nothing else on them."],
 	"sketch": ["Pencil sketch, Walt's hand",
-		"Panel in the CELLAR.\nGarage key: lockbox, Orla's room. Code: where she counted days."],
+		"Panel in the CELLAR.\nGarage key: money box, Orla's room."],
 	"casey_bag": ["Casey's bag",
 		"Half packed. A jumper, a charger, a torch with no batteries.\n\nBiro on an envelope: A. 9pm every night. hall phone NOT kitchen"],
 	"casey_brick": ["A note in Casey's writing",

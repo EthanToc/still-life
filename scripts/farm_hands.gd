@@ -134,6 +134,7 @@ static func _storage(c: Node, world: Node3D) -> void:
 	# Orla's nightstand
 	var nd := PhysDrawer.make(world, Vector3(-3.3, up + 0.44, -11.5), Vector3(0, 0, 1), 0.38, 0.12, 0.34, dark, "the nightstand drawer")
 	_thing(c, nd, Vector3(0.1, 0, -0.1), "a battery", Vector3(0.035, 0.07, 0.0), "metal", "bat:nightstand", "cyl_flat")
+	_thing(c, nd, Vector3(-0.1, 0, -0.05), "a folded note", Vector3(0.1, 0.01, 0.13), "white", "money_note")
 	_junk(nd, Vector3(-0.07, 0, -0.17), Vector3(0.13, 0.04, 0.18), "black")     # Bible
 	_junk(nd, Vector3(0.08, 0, -0.24), Vector3(0.1, 0.02, 0.04), "glass")       # glasses
 	# the garage: a chest of drawers, each painted with a tool's outline

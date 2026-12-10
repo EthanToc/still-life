@@ -193,6 +193,9 @@ func _chain() -> void:
 	# the nail beside the generator, the shut garage, the chained barn
 	await _at(Vector3(-2.8, Farm.UP + 0.05, -7.4), Vector3(-1.8, Farm.UP + 1.0, -7.35))
 	ok(s._safe != null and not s._safe.open, "a lockbox on Orla's dresser")
+	c._take("money_note")
+	ok(c.has("money_note"), "Orla's note about the money box")
+	c.ui.reading = false; c.player.enabled = true
 	await _use("calendar")
 	s._safe.enter(1); s._safe.enter(2); s._safe.enter(3); s._safe.enter(4)
 	ok(not c.has("garage_key"), "a wrong code leaves the lockbox shut")

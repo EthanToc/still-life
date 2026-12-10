@@ -38,6 +38,8 @@ const NOTES := {
 		"PANEL, CELLAR. 1 UP  2 CELLAR  3 YARD  4 DOWN  5 = gate + steel door.\n5 won't go over unless the genny's running.\n\nGENNY: petrol in the barn LOFT (wind the ladder down). Spare PLUG in the DRILL DRAWER, garage."],
 	"carbon": ["A carbon copy, typed",
 		"HARLOW FIELD STATION  14 May 1958\nParlour, 11 items listed. Count 12."],
+	"money_note": ["Orla's note",
+		"Walt, the money box. I need it open Friday.\nYou'll forget the number again, so I've put it where I look every day."],
 	"casey_tin": ["Casey's tin",
 		"A flat tobacco tin. Inside, a black bakelite switch handle."],
 }
@@ -288,7 +290,7 @@ func _open_safe() -> void:
 	c._give("garage_key", "Garage key", "item", "A brass key on a loop of string. The tag says GARAGE in Walt's capitals.")
 	c.batteries += 2
 	c._battery_item()
-	c.ui.say("The lockbox opens: a garage key and two batteries.", 4.0)
+	c.ui.say("The money box opens: a garage key and two batteries.", 4.0)
 
 
 func _open_garage(quiet := false) -> void:
@@ -957,6 +959,10 @@ func take(id: String) -> bool:
 			c._give("spark_plug", "Spark plug", "item", "A spark plug, cleaned and wrapped in oilcloth.")
 			c.ui.say("A spark plug, wrapped in oilcloth.", 4.0)
 			return true
+		"money_note":
+			c._give("money_note", "Orla's note", "note")
+			c._read("money_note")
+			return true
 	return false
 
 
@@ -1291,7 +1297,7 @@ func goal() -> String:
 		if f.get("saw_pegboard", false):
 			gl = " Chalk on the pegboard: plugs, drill drawer."
 		elif not f.get("open_garage", false):
-			gl = " The garage is padlocked." + (" Walt's lockbox, Orla's room." if f.get("saw_keynail", false) else "")
+			gl = " The garage is padlocked." + (" Walt's money box, Orla's room." if f.get("saw_keynail", false) else "")
 		need.append("The plug's missing." + gl)
 	if f.get("gen_on", false):
 		if not f.get("handle_fitted", false) and not c.has("breaker_handle"):
