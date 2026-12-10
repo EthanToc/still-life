@@ -19,6 +19,9 @@ const THUNDER_GAP := Vector2(18.0, 45.0)
 const HUM_FADE := 1.2      # seconds for the hum to come or go
 const HUM_CUT := 380.0     # high-pass (Hz) on the house bed in the dark: the hum's gone
 const BUS := "AmbienceHouse"
+const FARM_BUS := "AmbienceFarm"
+const FARM_DB := -11.0     # the crickets and wind outside sit this far under the recording's own level
+const FARM_CUT_IN := 450.0 # low-pass (Hz) on the farm bed once you're indoors: through the walls it's a rumble
 
 var player: Node3D
 var outdoors: Callable = func() -> bool: return false
@@ -36,6 +39,7 @@ var _shot_t := 5.0
 var _thunder_t := 10.0
 var _hum := 1.0           # 0 dark room .. 1 lit room
 var _hp: AudioEffectHighPassFilter
+var _lp_farm: AudioEffectLowPassFilter
 
 
 func _house_bus() -> String:
@@ -49,6 +53,21 @@ func _house_bus() -> String:
 		AudioServer.add_bus_effect(i, AudioEffectHighPassFilter.new())
 	_hp = AudioServer.get_bus_effect(i, 0)
 	return BUS
+
+
+## The farm bed (crickets, wind in the trees) gets its own bus with a low-pass
+## that closes as you go indoors, so through the walls it is only a faint rumble.
+func _farm_bus() -> String:
+	var i := AudioServer.get_bus_index(FARM_BUS)
+	if i < 0:
+		AudioServer.add_bus()
+		i = AudioServer.bus_count - 1
+		AudioServer.set_bus_name(i, FARM_BUS)
+		AudioServer.set_bus_send(i, "Ambience" if AudioServer.get_bus_index("Ambience") >= 0 else "Master")
+	if AudioServer.get_bus_effect_count(i) == 0:
+		AudioServer.add_bus_effect(i, AudioEffectLowPassFilter.new())
+	_lp_farm = AudioServer.get_bus_effect(i, 0)
+	return FARM_BUS
 
 
 func setup(p: Node3D, is_outdoors: Callable = Callable(), is_lit: Callable = Callable()) -> void:
@@ -67,6 +86,8 @@ func setup(p: Node3D, is_outdoors: Callable = Callable(), is_lit: Callable = Cal
 		a.bus = &"Ambience" if AudioServer.get_bus_index("Ambience") >= 0 else &"Master"
 		if b == "house":
 			a.bus = _house_bus()
+		elif b == "farm":
+			a.bus = _farm_bus()
 		add_child(a)
 		a.play(randf() * s.get_length())
 		_beds[b] = a
@@ -86,6 +107,7 @@ func setup(p: Node3D, is_outdoors: Callable = Callable(), is_lit: Callable = Cal
 	_out = 1.0 if outdoors.call() else 0.0
 	_hum = 1.0 if lit.call() else 0.0
 	_set_hum()
+	_set_farm()
 
 
 func _process(delta: float) -> void:
@@ -95,8 +117,10 @@ func _process(delta: float) -> void:
 	_wet = move_toward(_wet, 1.0 if raining else 0.0, delta / 4.0)
 	_hum = move_toward(_hum, 1.0 if lit.call() else 0.0, delta / HUM_FADE)
 	_set_hum()
+	_set_farm()
 	_bed("house", 1.0 - _out)
-	_bed("farm", _out * (1.0 - _wet * 0.6))
+	# squared: the crickets are gone well before you've shut the door behind you
+	_bed("farm", _out * _out * (1.0 - _wet * 0.6) * db_to_linear(FARM_DB))
 	_bed("rain", _out * _wet)
 	_bed("rain_in", (1.0 - _out) * _wet)
 	_shot_t -= delta
@@ -119,6 +143,12 @@ func _set_hum() -> void:
 	if _hp == null:
 		return
 	_hp.cutoff_hz = lerpf(HUM_CUT, 10.0, _hum)
+
+
+func _set_farm() -> void:
+	if _lp_farm == null:
+		return
+	_lp_farm.cutoff_hz = lerpf(FARM_CUT_IN, 20000.0, _out * _out)
 
 
 func _bed(n: String, k: float) -> void:

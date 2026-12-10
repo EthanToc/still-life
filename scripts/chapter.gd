@@ -133,7 +133,7 @@ func _ready() -> void:
 		add_child(ui)
 	ambience = Ambience.new()
 	add_child(ambience)
-	ambience.setup(player, func() -> bool: return not _indoors(), _room_lit)
+	ambience.setup(player, func() -> bool: return not _sheltered(), _room_lit)
 	var lamp_hum := LightHum.new()
 	add_child(lamp_hum)
 	lamp_hum.setup(info.lights + info.yard_lights)
@@ -361,6 +361,16 @@ func _in_light() -> bool:
 
 func _indoors() -> bool:
 	return _room_id() != ""
+
+
+## Under a roof or the floor, for the background sound: in a room, crawling
+## under the house, below ground, or anywhere inside the farmhouse's footprint
+## (the rooms don't cover every gap: stair wells, the crawlspace, the trapdoor).
+func _sheltered() -> bool:
+	if _indoors() or player.crawling:
+		return true
+	var p := player.global_position
+	return p.y < -0.4 or (p.x > -6.4 and p.x < 6.4 and p.z > -12.4 and p.z < 0.2)
 
 
 ## Whether the room you're standing in has a house light on (lights go out
