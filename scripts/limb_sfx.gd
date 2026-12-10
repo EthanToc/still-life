@@ -21,7 +21,7 @@ extends RefCounted
 ##     duration > 0.7 and speed < 1.5   "wood"  (a long slow groan)
 ##     otherwise                      "joint"
 ##   Pass a phase by name to keep the sound type and still scale it.
-##   volume  -22 dB (tiny and slow) up to 0 dB (big and fast) relative to the
+##   volume  -32 dB (tiny and slow) up to -10 dB (big and fast) relative to the
 ##           `db` you pass, from half the sweep (full at 1.2 rad) and half the
 ##           speed (full at 6 rad/s); very small, slow moves go a further 6 dB down
 ##   pitch   x0.85 (slow) .. x1.2 (6 rad/s and up): quick moves sound tighter
@@ -29,6 +29,9 @@ extends RefCounted
 ##           with a fade, a long one chains its sustained middle with
 ##           crossfades; pops play as recorded
 
+## Volume range relative to the `db` you pass: subtle and creepy, not loud.
+const DB_MIN := -32.0
+const DB_MAX := -10.0
 const MAX_LEN := 3.0
 const MIN_LEN := 0.08
 
@@ -59,7 +62,7 @@ static func plan(phase: String, speed := -1.0, amount := -1.0, duration := -1.0)
 	var big := clampf(amount / 1.2, 0.0, 1.0)
 	var fast := clampf(speed / 6.0, 0.0, 1.0)
 	var energy := 0.5 * big + 0.5 * fast
-	var db := lerpf(-22.0, 0.0, pow(energy, 0.8))
+	var db := lerpf(DB_MIN, DB_MAX, pow(energy, 0.8))
 	if amount < 0.05 and speed < 1.0:
 		db -= 6.0
 	var length := clampf(duration, MIN_LEN, MAX_LEN)
