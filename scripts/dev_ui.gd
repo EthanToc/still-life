@@ -144,6 +144,21 @@ func _run() -> void:
 	await _key(KEY_ESCAPE)
 	print("UITEST paused=", get_tree().paused)
 	await _snap("11_pause")
+	# delete save from the pause menu, with the "forget everything" box
+	c.save_game()
+	var pb: Button = m._pause_buttons.get_node("Delete")
+	print("UITEST save_exists=", SaveGame.exists(), " delete_visible=", pb.visible)
+	await _click(pb)
+	await _snap("11b_delete")
+	m._del_pause_all.button_pressed = true
+	await _click(m._del_pause.get_child(2))
+	print("UITEST deleted=", not SaveGame.exists(), " pause_back=", m._pause_buttons.visible,
+		" delete_hidden=", not m._pause_buttons.get_node("Delete").visible)
+	# brightness slider in settings acts on the film shader at once
+	m._open_settings("pause")
+	m.settings.on_apply.call()
+	print("UITEST gamma=", s.mat.get_shader_parameter("gamma"), " setting=", GameSettings.brightness)
+	m.settings.close()
 	await _key(KEY_ESCAPE)
 	print("UITEST resumed=", not get_tree().paused)
 	# every paper, as the real thing
