@@ -1,11 +1,12 @@
 // Builds audio/limb/: the creature's limb sounds for the disguise folds (it moves one limb at a
 // time, jointed like an insect or a marionette): joint creaks, knuckle pops, chitin skitters, wood
-// creaks and wood settling. Everything is re-cut and layered from recordings already in the project
-// (all CC0 Freesound), so it needs no downloads and nothing is synthesized: cut, pitch, filter, layer.
+// creaks and wood settling. The skitters are cut from CC0 insect recordings (node fetch.mjs
+// first); the rest is re-cut from recordings already in the project. Nothing is synthesized.
 // usage: node limbs.mjs <project root>   (writes audio/limb/<phase>_<n>.wav and their rows in docs/audio_sources.md)
 // Phases (Sfx.creature_limb): joint, pop, skitter, wood, settle. "freeze" is a silence beat, no file.
 import * as D from "./dsp.mjs";
 import fs from "node:fs";
+import {fileURLToPath} from "node:url";
 const root = process.argv[2];
 const A = `${root}/audio`, OUT = `${A}/limb`;
 fs.mkdirSync(OUT, {recursive: true});
@@ -48,18 +49,21 @@ shot("pop", 2, D.mix(0.3, [[L("creature/pop_1", 0, 0.11, -3, 0, 0.001, 0.03), 0]
 shot("pop", 3, D.mix(0.35, [[L("creature/cracks_3", 0.03, 0.2, -2, 0, 0.001, 0.05), 0], [L("creature/pop_1", 0, 0.11, -5, -8, 0.001, 0.03), 0.09]]));
 shot("pop", 4, D.mix(0.4, [[L("creature/pop_1", 0, 0.11, 2, -2, 0.001, 0.03), 0], [L("creature/cracks_1", 0.1, 0.22, -2, -5, 0.001, 0.04), 0.11], [L("creature/pop_1", 0, 0.11, -4, -6, 0.001, 0.03), 0.2]]));
 
-// ---- skitter: chitin on a hard floor, a burst of tiny scratches that speeds up and stops dead ----
+// ---- skitter: real insect feet (CC0, see sources.tsv; node fetch.mjs first), a short
+// burst that swells as it goes and stops dead ----
 cur = "skitter";
-function skitter(srcs, offs, semis, gaps) { // srcs: [file, start] tiny cuts of 40-70 ms, placed by `gaps`
-  const lay = []; let t = 0;
-  gaps.forEach((g, i) => { const [f, a] = srcs[i % srcs.length]; const w = 0.045 + (i % 3) * 0.012;
-    lay.push([D.hp(L(f, a + offs[i % offs.length], a + offs[i % offs.length] + w, semis + (i % 4), -(i % 3) * 2.5, 0.002, 0.02), 900), t]); t += g; });
-  return D.mix(t + 0.1, lay); }
-shot("skitter", 1, skitter([["creature/nails_1", 0.0], ["creature/nails_3", 0.1], ["creature/nails_1", 0.3]], [0, 0.07, 0.15, 0.04], 5, [0.07, 0.06, 0.05, 0.045, 0.04, 0.04, 0.035]));
-shot("skitter", 2, skitter([["creature/nails_3", 0.2], ["creature/nails_4", 0.1], ["creature/nails_3", 0.5]], [0.02, 0.1, 0.05, 0.17], 7, [0.09, 0.07, 0.07, 0.05, 0.05, 0.04, 0.04, 0.04, 0.035]));
-shot("skitter", 3, skitter([["creature/nails_4", 0.3], ["creature/nails_1", 0.2]], [0, 0.06, 0.12], 4, [0.12, 0.1, 0.08, 0.06]));
-shot("skitter", 4, skitter([["creature/nails_3", 0.0], ["creature/drag_2", 0.1], ["creature/nails_1", 0.4], ["creature/nails_4", 0.5]], [0, 0.05, 0.11, 0.2], 6, [0.05, 0.05, 0.04, 0.04, 0.035, 0.035, 0.03, 0.03, 0.03, 0.03, 0.03]));
-shot("skitter", 5, skitter([["creature/nails_1", 0.1], ["creature/nails_3", 0.4]], [0.01, 0.08, 0.16], 8, [0.2, 0.15, 0.06, 0.05, 0.05]));
+for (const l of fs.readFileSync(new URL("sources.tsv", import.meta.url), "utf8").trim().split(/\r?\n/)) {
+  const [id, url, , title] = l.split("\t"), m = title.match(/^Freesound - (.*) by (.*)$/);
+  if (m) cells["raw/" + id] = `[${m[1]}](${url}) by ${m[2]}`; }
+async function R(id) { (used[cur] ??= new Set()).add("raw/" + id); return files[id] ??= D.hp(await D.load(fileURLToPath(new URL(`raw/${id}.mp3`, import.meta.url))), 700); }
+// `at` seconds into recording `id`, `n` seconds long
+async function burst(id, at, n, semis = 0) { let c = D.cut(await R(id), at, at + n); if (semis) c = D.pitch(c, semis);
+  c = D.norm(D.fade(c, 0.004, 0.008), 0); return c.map((v, i) => v * (0.55 + 0.45 * i / c.length)); }
+shot("skitter", 1, await burst(828623, 15.3, 0.55));
+shot("skitter", 2, await burst(828623, 13.3, 0.45, 2));
+shot("skitter", 3, await burst(767054, 6.5, 0.6));
+shot("skitter", 4, await burst(828623, 10.9, 0.4, -2));
+shot("skitter", 5, D.mix(0.55, [[await burst(828623, 3.4, 0.5), 0], [await burst(380769, 29.0, 0.5, -3), 0.03, -8]]));
 
 // ---- wood: the long wooden creak of a limb, a heavy door's groan and the chair's strain, taken down ----
 cur = "wood";
