@@ -41,11 +41,11 @@ static var fullscreen := true     # borderless full screen (Alt+Enter toggles)
 static var smooth_light := true   # torch/lamp light shades smoothly, no dither (shaders read the global)
 static var smooth_night := false  # true: the no-torch night vision loses its dither too
 ## Looks to try (Ethan, 2026-12-10): ways to hide the creature again now the
-## light is smooth and the disguises truer. All off by default; scripts/looks.gd
+## light is smooth and the disguises truer. Tight torch and edge dither on by default (Ethan, 2026-12-10), the rest off; scripts/looks.gd
 ## and scripts/screen.gd read them every frame.
 static var ps1 := false           # PS1 look: low res, vertex snap, affine warp, colour depth, short sight
-static var tight_torch := false   # narrow beam, light gone past ~4 m
-static var edge_dither := false   # dither only where light gives out and on the creature's dim parts
+static var tight_torch := true   # narrow beam, light gone past ~4 m
+static var edge_dither := true   # dither only where light gives out and on the creature's dim parts
 static var clutter := false       # clutter and extra shadows round the hiding spots
 static var skin_match := false    # the creature's hide matches what it copies, tells only up close
 static var lens := false          # stronger grain and vignette, off-centre lens blur
