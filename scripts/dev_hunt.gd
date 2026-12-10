@@ -71,7 +71,11 @@ func _process(delta: float) -> void:
 	if t > 12.0 and t < 14.0:
 		h.hunt_cd = 0.0
 		h.since_hunt = 99.0
-	var line := "%s %s %s" % [Mimic.State.keys()[m.state], m.kind, m.errand]
+	if "--tail" in OS.get_cmdline_user_args() and m.state == Mimic.State.HUNTING:
+		# pretend it keeps hearing you: exercises the follow-from-behind branch
+		m.alert = maxf(m.alert, 1.0)
+		m._last_ear = c.player.global_position
+	var line := "%s %s %s goal=%s alert=%.1f" % [Mimic.State.keys()[m.state], m.kind, m.errand, m.goal_kind, m.alert]
 	_shot_t -= delta
 	if line != _last or _shot_t <= 0.0:
 		print("HUNTLOG %5.1f  %-10s at %s  you %s  d %.1f" % [t, line, m.global_position.snapped(Vector3.ONE * 0.1),

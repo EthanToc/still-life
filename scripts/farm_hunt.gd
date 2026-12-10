@@ -134,7 +134,7 @@ func setup(chapter) -> void:
 		"shift": Sfx.recorded("shift", Sfx.shift()), "shriek": Sfx.recorded("shriek", Sfx.shriek()),
 		"click": Sfx.click(), "step": Sfx.recorded("step", Sfx.step()), "hiss": Sfx.recorded("hiss", Sfx.hiss()),
 		"call": Sfx.recorded("call", Sfx.hunt_call()), "cloth": Sfx.recorded("cloth", Sfx.cloth(), "house"),
-		"gasp": Sfx.recorded("gasp", Sfx.gasp(), "player"),
+		"gasp": Sfx.recorded("gasp", Sfx.gasp(), "player"), "breath": Sfx.recorded("breath", Sfx.hiss()),
 		"nails": Sfx.recorded("nails", Sfx.scrape()), "drag": Sfx.recorded("drag", Sfx.scrape()),
 		"brush": Sfx.recorded("cloth", Sfx.cloth(), "house"),
 	}
@@ -739,13 +739,24 @@ func heard_by(m: Mimic) -> Dictionary:
 		var k := audible(player.global_position, m.global_position, reach)
 		if k > best_k:
 			best_k = k
-			best = {"pos": player.global_position, "kind": "steps"}
+			best = {"pos": player.global_position, "kind": "steps", "k": k}
 	for e in sounds:
 		var k := audible(e.pos, m.global_position, e.reach * wet)
 		if k > best_k:
 			best_k = k
-			best = e
+			best = e.duplicate()
+			best["k"] = k
 	return best
+
+
+## Can it take you from where it stands? Same floor, and nothing solid
+## between its chest and yours (no grabbing through a wall or a ceiling).
+func can_grab(m: Mimic) -> bool:
+	var a := m.global_position + Vector3(0, 1.0, 0)
+	var b := player.global_position + Vector3(0, 1.0, 0)
+	if absf(a.y - b.y) > 1.6:
+		return false
+	return _walls_between(a, b) == 0
 
 
 func audible(from: Vector3, to: Vector3, reach: float) -> float:

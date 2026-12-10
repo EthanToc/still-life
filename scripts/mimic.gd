@@ -236,9 +236,15 @@ func _process(delta: float) -> void:
 		return
 	var seen: bool = game.is_mimic_seen(self)
 	var dist: float = game.flat_dist(global_position, game.player.global_position)
+	# another floor is another room entirely: the cellar under your feet is
+	# not "close" (that was the grab that played through the basement ceiling)
+	if absf(global_position.y - game.player.global_position.y) > 1.6:
+		dist += 20.0
+	_tick_audio(delta)
+	_tick_trail(delta)
 	# walk right up to it, or bump into it, and it takes you, watched or not
 	# (hidden, you're behind a door or under a bed: only its probe finds you)
-	if state != State.POUNCING and state != State.GONE and dist < game.touch_range and game.player.hidden == "" and not in_run:
+	if state != State.POUNCING and state != State.GONE and dist < game.touch_range and game.player.hidden == "" and not in_run and _can_grab():
 		game.on_pounce(self)
 		return
 	if _check_stuck(delta, seen):
@@ -475,7 +481,10 @@ func bt_freeze_in_light() -> bool:
 func bt_charge_on() -> bool:
 	charge_t -= _dt
 	if charge_t <= 0.0:
-		game.on_pounce(self)
+		if _can_grab():
+			game.on_pounce(self)
+		else:
+			charge_t = 0.2   # not in the same space as you (a wall, a floor): no grab
 	return true
 
 
@@ -1381,7 +1390,10 @@ func _hunt(delta: float) -> void:
 		if hh != null and game.flat_dist(global_position, hh.check) < 1.6:
 			game.suspect(hid, delta * 0.4)
 	# something new to go after?
-	if goal_kind != "sound" and game.mimic_hears_player(self):
+	if game.has_method("heard_by"):
+		if _graded_hearing(delta):
+			return
+	elif goal_kind != "sound" and game.mimic_hears_player(self):
 		# one wet click, a beat with its head turned, then it goes
 		game.play_at(game.snd["click"], global_position + Vector3(0, 1.7, 0), -8.0)
 		game.suspect_near(game.last_heard, 0.5)
@@ -1410,7 +1422,7 @@ func _hunt(delta: float) -> void:
 	var target := path[path_i]
 	var to := target - global_position
 	to.y = 0.0
-	var spd: float = HUNT_SPEED * (1.0 + 0.08 * game.night) * (1.5 if goal_kind == "sound" else 1.0)
+	var spd: float = HUNT_SPEED * (1.0 + 0.08 * game.night) * (1.5 if goal_kind == "sound" else (1.3 if goal_kind == "track" else 1.0))
 	if goal_kind == "search" and game.flat_dist(global_position, game.player.global_position) > LOPE_AWAY + 2.0:
 		spd *= 1.7   # a long way off you: it covers the ground, still on soft feet
 	if to.length() > 0.05 and _door_in_way(to.normalized(), delta):
@@ -1735,3 +1747,165 @@ func _break_cover() -> void:
 	game.play_at(game.snd["hiss"], global_position + Vector3(0, 1.2, 0))
 	game.brain.on_inspected(kind)
 	_start_chase()
+
+
+# ------------------------------------------------------------ graded hearing
+
+const ALERT_HEAR := 0.2         # it stops and turns its head
+const ALERT_INVESTIGATE := 0.5  # it walks to where the noise was
+const ALERT_TRACK := 0.9        # it follows you, a little behind
+const ALERT_DECAY := 0.25
+const TAIL_GAP := 6.5           # it keeps about this far back until it strikes
+const TAIL_AGE := 2.5           # it follows the way you went, this many seconds behind
+
+var alert := 0.0
+var trail: Array = []     # [time, where you were], newest last
+var tail_t := 0.0
+var lunge_t := -1.0
+var _trail_t := 0.0
+var _tail_repath := 0.0
+var _breath_t := 2.0
+var _occl_t := 0.0
+var _spooked := 0.0
+
+
+func _can_grab() -> bool:
+	return not game.has_method("can_grab") or game.can_grab(self)
+
+
+func _tick_trail(delta: float) -> void:
+	_trail_t -= delta
+	if _trail_t > 0.0:
+		return
+	_trail_t = 0.4
+	trail.append([t, game.player.global_position])
+	if trail.size() > 40:
+		trail.pop_front()
+
+
+## Every sound it makes is placed in the room: walls and floors between you
+## and it muffle and quieten it, so breathing through a wall is dull and
+## close, not a bright voice from nowhere.
+func _tick_audio(delta: float) -> void:
+	_occl_t -= delta
+	if _occl_t > 0.0 or not game.has_method("_walls_between"):
+		return
+	_occl_t = 0.2
+	var ear: Vector3 = game.player.camera.global_position
+	var walls: int = game._walls_between(ear, global_position + Vector3(0, 1.0, 0))
+	if absf(global_position.y - ear.y) > 2.2:
+		walls = maxi(walls, 1)
+	var cutoff: float = [20500.0, 2400.0, 1000.0, 600.0][clampi(walls, 0, 3)]
+	for p in [growl, voice, steps]:
+		p.attenuation_filter_cutoff_hz = cutoff
+		p.attenuation_filter_db = -18.0 if walls > 0 else -24.0
+		p.max_db = 3.0 - 6.0 * walls
+
+
+## How much of what it hears moves it: little noises are only heard, bigger
+## ones are gone to look at, and a steady racket is followed. Quiet and
+## hiding wear it down again. Returns true if it used the frame.
+func _graded_hearing(delta: float) -> bool:
+	var ev: Dictionary = game.heard_by(self)
+	if not ev.is_empty():
+		var loud: float = 1.0 if ev.kind == "steps" else 1.2
+		alert = minf(alert + ev.get("k", 0.5) * loud * 1.6 * delta, 1.6)
+		game.last_heard = ev.pos
+		game.last_heard_kind = ev.kind
+		_last_ear = ev.pos
+	else:
+		alert = maxf(alert - ALERT_DECAY * delta, 0.0)
+	var tracking := goal_kind == "track"
+	if tracking and alert < 0.3:
+		tracking = false
+		goal_kind = ""   # lost the thread: it'll go and look where it last had you
+		tail_t = 0.0
+		lunge_t = -1.0
+		_go(_last_ear, "sound")
+	if alert >= ALERT_TRACK and not tracking and game.player.hidden == "":
+		_go(_last_ear, "track")
+		tail_t = 0.0
+		_tail_repath = 0.0
+		game.play_at(game.snd["click"], global_position + Vector3(0, 1.7, 0), -8.0)
+		return false
+	if alert >= ALERT_INVESTIGATE and goal_kind not in ["sound", "track"]:
+		game.play_at(game.snd["click"], global_position + Vector3(0, 1.7, 0), -8.0)
+		game.suspect_near(_last_ear, 0.5)
+		_go(_last_ear, "sound")
+		listen_t = 0.5
+		_face = atan2(_last_ear.x - global_position.x, _last_ear.z - global_position.z)
+	elif alert >= ALERT_HEAR and listen_t <= 0.0 and goal_kind not in ["sound", "track"] and not ev.is_empty():
+		# heard something: stops dead, head turned to it. That's all, for now.
+		listen_t = 0.7
+		_face = atan2(ev.pos.x - global_position.x, ev.pos.z - global_position.z)
+	if tracking or goal_kind == "track":
+		return _tail(delta)
+	return false
+
+
+var _last_ear := Vector3.ZERO
+
+
+## Following from behind: it keeps to your trail a few metres back, holds
+## still when you could see it, breathes where you can hear it, and only
+## when your back is turned does it close the gap.
+func _tail(delta: float) -> bool:
+	tail_t += delta
+	var me := global_position
+	var pp: Vector3 = game.player.global_position
+	var d: float = game.flat_dist(me, pp)
+	if absf(me.y - pp.y) > 1.6:
+		d += 20.0
+	_breath_t -= delta
+	if _breath_t <= 0.0 and d < 14.0:
+		_breath_t = randf_range(2.8, 4.5)
+		voice.stream = game.snd.get("breath", game.snd["hiss"])
+		voice.unit_size = 4.0
+		voice.volume_db = -14.0 + (4.0 if d < 5.0 else 0.0)
+		voice.play()
+	var watched: bool = _seen or game.is_mimic_seen(self)
+	if lunge_t >= 0.0:
+		lunge_t -= delta
+		if watched and d > 3.0:
+			lunge_t = -1.0   # you turned round: it doesn't
+			_spooked = 3.0
+		elif lunge_t < 0.0:
+			_start_chase()
+		return true
+	if _spooked > 0.0:
+		_spooked -= delta
+	if watched and d < 12.0:
+		# you've turned and it's in view: still as the house
+		listen_t = 0.2
+		_face = atan2(pp.x - me.x, pp.z - me.z)
+		_spooked = 3.0
+		return false
+	if d <= TAIL_GAP + 1.0 and tail_t > 8.0 and _spooked <= 0.0 and game.player.hidden == "":
+		var cam: Camera3D = game.player.camera
+		var to := (me - cam.global_position)
+		to.y = 0.0
+		var facing_away := (-cam.global_transform.basis.z).dot(to.normalized()) < -0.2
+		if facing_away and game.has_line_of_sight(me + Vector3(0, 1.0, 0)):
+			lunge_t = 1.1   # one low wet breath at your neck, then it comes
+			voice.stream = game.snd.get("breath", game.snd["hiss"])
+			voice.volume_db = -4.0
+			voice.play()
+			return true
+	_tail_repath -= delta
+	if d <= TAIL_GAP:
+		# near enough: waits at the corner, head swaying, until you move on
+		listen_t = 0.2
+		_face = atan2(pp.x - me.x, pp.z - me.z)
+		return false
+	if _tail_repath <= 0.0:
+		_tail_repath = 1.0
+		var goal: Vector3 = _last_ear
+		for i in range(trail.size() - 1, -1, -1):
+			if t - trail[i][0] >= TAIL_AGE:
+				goal = trail[i][1]
+				break
+		# only re-route when the way you went has moved on, or it'd keep
+		# restarting its own walk
+		if goal_kind != "track" or path.is_empty() or game.flat_dist(path[path.size() - 1], goal) > 2.5:
+			_go(goal, "track")
+	return false
