@@ -500,10 +500,10 @@ func _house() -> void:
 	wall("x", -12.0, -6.0, -1.2, 0.0, H, "wall_kitchen", pin, [[-3.6, 1.0, win, 2.0], [-5.3, 0.9, 0.0, 2.1]])
 	wall("x", -12.0, -1.2, 1.2, 0.0, H, "wall_hall", pin, [[0.0, 1.0, 0.0, 2.1]])
 	wall("x", -12.0, 1.2, 6.0, 0.0, H, "wall_kitchen", pin, [])
-	wall("z", -6.0, -12.0, 0.0, 0.0, H, "siding", pin, [[-3.0, 1.2, win, 2.0], [-9.0, 1.0, win, 2.0]])
-	wall("z", 6.0, -12.0, 0.0, 0.0, H, pin, "siding", [[-2.5, 1.2, win, 2.0], [-7.0, 1.2, win, 2.0]])
+	wall("z", -6.0, -12.0, 0.0, 0.0, H, "siding", pin, [[-3.0, 1.2, win, 2.0], [-7.3, 1.0, 0.0, 2.1], [-9.0, 1.0, win, 2.0]])
+	wall("z", 6.0, -12.0, 0.0, 0.0, H, pin, "siding", [[-2.5, 1.2, win, 2.0], [-4.2, 1.0, 0.0, 2.1], [-7.3, 1.2, win, 2.0]])
 	_paper_rooms(0.0, {"s": [[0.0, 1.1, 0.0, 2.1], [-3.6, 1.2, win, 2.0], [3.6, 1.2, win, 2.0]], "n": [[-3.6, 1.0, win, 2.0], [-5.3, 0.9, 0.0, 2.1], [0.0, 1.0, 0.0, 2.1]],
-		"w": [[-3.0, 1.2, win, 2.0], [-9.0, 1.0, win, 2.0]], "e": [[-2.5, 1.2, win, 2.0], [-7.0, 1.2, win, 2.0]]},
+		"w": [[-3.0, 1.2, win, 2.0], [-7.3, 1.0, 0.0, 2.1], [-9.0, 1.0, win, 2.0]], "e": [[-2.5, 1.2, win, 2.0], [-4.2, 1.0, 0.0, 2.1], [-7.3, 1.2, win, 2.0]]},
 		{"dining": "wall_living", "kitchen": "wall_kitchen", "hall": "wall_hall", "living": "wall_living", "study": "wall_bed", "bath": "wall_bath"})
 	# hall walls: west side doors to dining and kitchen, east to living, study, bath
 	wall("z", -1.2, -12.0, 0.0, 0.0, H, "wall_kitchen", "wall_hall", [[-3.0, 1.0, 0.0, 2.1], [-10.5, 1.0, 0.0, 2.1]])
@@ -617,7 +617,7 @@ func _ground_furniture() -> void:
 	prop("coat_rack", Vector3(0.85, 0, -0.6))
 	# living room
 	prop("sofa", Vector3(3.6, 0, -0.9), PI)
-	prop("armchair", Vector3(5.2, 0, -3.6), -PI * 0.5)
+	prop("armchair", Vector3(5.1, 0, -1.9), -PI * 0.5)
 	prop("lamp", Vector3(5.4, 0, -0.5))
 	prop("plant", Vector3(1.8, 0, -4.4))
 	prop("coffee_table", Vector3(3.6, 0, -2.3))
@@ -1001,12 +1001,13 @@ func _garage() -> void:
 	boxc(Vector3(2.4, 0.9, 0.7), Vector3(12.4, 0.45, -8.5), "wood_dark")
 	Props.box(root, Vector3(0.32, 0.04, 0.1), Vector3(12.0, 0.92, -8.4), m("steel"))
 	inter("hammer", Vector3(12.0, 1.0, -8.2), "Walt's bench")
-	# the breezeway: a roof on posts from the house's east wall to the garage door
-	Props.box(root, Vector3(4.4, 0.12, 3.0), Vector3(8.0, 2.7, -5.0), m("roof"))
-	for px in [7.0, 9.0]:
-		for pz in [-6.4, -3.6]:
-			boxc(Vector3(0.12, 2.65, 0.12), Vector3(px, 1.32, pz), "wood")
-	Props.box(root, Vector3(4.0, 0.02, 2.6), Vector3(8.0, 0.012, -5.0), m("concrete"))
+	# the passage from the living room to the garage: walled in, so the
+	# garage is part of the house (its roll-up door still wants the key)
+	wall("x", -6.5, 6.0, 10.0, 0.0, 2.7, "siding", "wood_dark", [])
+	wall("x", -3.5, 6.0, 10.0, 0.0, 2.7, "wood_dark", "siding", [])
+	Props.box(root, Vector3(4.4, 0.12, 3.2), Vector3(8.0, 2.76, -5.0), m("roof"))
+	Props.box(root, Vector3(4.0, 0.02, 3.0), Vector3(8.0, 0.012, -5.0), m("concrete"))
+	light(Vector3(8.0, 2.4, -5.0), 0.9, 6.0)
 
 
 func _greenhouse() -> void:
@@ -1021,7 +1022,7 @@ func _greenhouse() -> void:
 	wall("x", z1, x0, x1, 0.0, 0.8, "concrete", "concrete", [])
 	wall("x", z0, x0, x1, 0.0, 0.8, "concrete", "concrete", [])
 	wall("z", x0, z0, z1, 0.0, 0.8, "concrete", "concrete", [])
-	wall("z", x1, z0, z1, 0.0, 0.8, "concrete", "concrete", [[-8.0, 1.2, 0.0, 0.8]])
+	wall("z", x1, z0, z1, 0.0, 0.8, "concrete", "concrete", [[-7.3, 1.4, 0.0, 0.8]])
 	for z in range(int(z0), int(z1) + 1, 2):
 		for x in [x0, x1]:
 			boxc(Vector3(0.06, 2.4, 0.06), Vector3(x, 2.0, z), "white", false)
@@ -1032,8 +1033,13 @@ func _greenhouse() -> void:
 	Props.collider(root, Vector3(x1 - x0, 2.4, 0.1), Vector3((x0 + x1) * 0.5, 2.0, z0))
 	Props.collider(root, Vector3(x1 - x0, 2.4, 0.1), Vector3((x0 + x1) * 0.5, 2.0, z1))
 	Props.collider(root, Vector3(0.1, 2.4, z1 - z0), Vector3(x0, 2.0, (z0 + z1) * 0.5))
-	Props.collider(root, Vector3(0.1, 2.4, 3.4), Vector3(x1, 2.0, z0 + 1.7))
-	Props.collider(root, Vector3(0.1, 2.4, 3.4), Vector3(x1, 2.0, z1 - 1.7))
+	Props.collider(root, Vector3(0.1, 2.4, 4.0), Vector3(x1, 2.0, -10.0))
+	Props.collider(root, Vector3(0.1, 2.4, 2.6), Vector3(x1, 2.0, -5.3))
+	# the vestibule between the kitchen door and the greenhouse
+	boxc(Vector3(1.0, 2.4, 0.1), Vector3(-6.5, 1.2, -8.05), "siding")
+	boxc(Vector3(1.0, 2.4, 0.1), Vector3(-6.5, 1.2, -6.55), "siding")
+	Props.box(root, Vector3(1.2, 0.1, 1.7), Vector3(-6.5, 2.45, -7.3), m("roof"))
+	Props.box(root, Vector3(1.0, 0.02, 1.4), Vector3(-6.5, 0.012, -7.3), m("floor_wood"))
 	for s in [-1.0, 1.0]:
 		var r := Props.box(root, Vector3(5.4, 0.04, z1 - z0), Vector3((x0 + x1) * 0.5 + s * 2.5, 3.6, (z0 + z1) * 0.5), m("white"))
 		r.rotation.z = -s * 0.4
@@ -1293,16 +1299,7 @@ func _tunnel() -> void:
 
 ## Cover in the yard: places to duck behind on the dash between buildings.
 func _yard_cover() -> void:
-	# the chicken coop, empty, north-west of the barn
-	_shed(-15.0, -27.0, -11.0, -24.0, 2.0, "wood", "wood", "s", -13.0, 0.9)
-	room("coop", -15.0, -27.0, -11.0, -24.0, 0.0)
-	# the woodshed: open-fronted, a woodpile you can crouch behind
-	wall("x", -26.0, 9.0, 13.0, 0.0, 2.2, "wood", "wood", [])
-	wall("z", 9.0, -26.0, -23.4, 0.0, 2.2, "wood", "wood", [])
-	wall("z", 13.0, -26.0, -23.4, 0.0, 2.2, "wood", "wood", [])
-	Props.box(root, Vector3(4.6, 0.12, 3.2), Vector3(11.0, 2.3, -24.6), m("roof"))
-	boxc(Vector3(3.2, 1.0, 0.7), Vector3(11.0, 0.5, -24.4), "wood_dark")
-	room("woodshed", 9.0, -26.0, 13.0, -23.4, 0.0)
+	# (the chicken coop and the woodshed are gone: nothing to do in them)
 	# the tractor, left where it stopped
 	var tr := Node3D.new()
 	root.add_child(tr)
@@ -1466,18 +1463,19 @@ func _creature_data() -> void:
 	var C := CELLAR
 	var A := ATTIC
 	# --- yard
-	_p("gate", 0, 0, 12.0); _p("porch", 0, 0, 2.2); _p("yard_e", 7.5, 0, 1.0); _p("breeze", 8.0, 0, -5.0)
+	_p("gate", 0, 0, 12.0); _p("porch", 0, 0, 2.2); _p("yard_e", 7.5, 0, 1.0); _p("breeze", 8.0, 0, -5.0); _p("living_e", 6.0, 0, -4.2); _p("kit_west", -5.3, 0, -7.3); _p("g_s", 14.0, 0, 1.2); _p("g_se", 19.4, 0, 0.8); _p("g_ne", 19.4, 0, -11.0); _p("g_n", 12.0, 0, -11.0); _p("gh_w1", -18.4, 0, -2.0); _p("gh_w2", -18.4, 0, -13.0)
 	_p("garage", 12.5, 0, -3.0); _p("chute_out", 7.4, 0, -2.0); _p("yard_ne", 9.0, 0, -14.0)
 	_p("woodshed", 11.0, 0, -23.0); _p("yard_n", -1.0, 0, -19.5); _p("barn_door", 0, 0, -45.0); _p("corn_0", -1.0, 0, -24.0); _p("corn_1", -1.0, 0, -27.0); _p("corn_2", 6.5, 0, -31.0); _p("corn_3", 6.5, 0, -37.0); _p("corn_4", -6.5, 0, -39.5); _p("corn_5", -6.5, 0, -42.5)
 	_p("barn", 0, 0, -49.5); _p("barn_trap", 2.4, 0, -47.6); _p("storm_top", -4.5, 0, -21.3)
 	_p("back_out", -2.6, 0, -18.4); _p("yard_nw", -9.0, 0, -18.0); _p("coop", -13.0, 0, -23.0)
-	_p("yard_w2", -6.6, 0, -14.0); _p("gh_gap", -6.5, 0, -8.0); _p("greenhouse", -10.0, 0, -8.0)
+	_p("yard_w2", -6.6, 0, -14.0); _p("gh_gap", -6.5, 0, -7.3); _p("greenhouse", -10.0, 0, -8.0)
 	_p("gh_gap_s", -6.5, 0, -3.0); _p("yard_w", -9.0, 0, -1.0); _p("line", -11.0, 0, 5.0)
 	_p("yard_ne2", 7.0, 0, -19.5); _p("yard_sw", -6.5, 0, 3.5)
-	for k in [["gate", "porch"], ["porch", "yard_e"], ["yard_e", "chute_out"], ["chute_out", "breeze"],
-			["breeze", "yard_ne"], ["yard_ne", "woodshed"], ["yard_ne", "yard_ne2"], ["yard_ne2", "yard_n"], ["yard_n", "corn_0"], ["corn_0", "corn_1"], ["corn_1", "corn_2"], ["corn_2", "corn_3"], ["corn_3", "corn_4"], ["corn_4", "corn_5"], ["corn_5", "barn_door"],
+	for k in [["gate", "porch"], ["porch", "yard_e"], ["yard_e", "chute_out"], ["living", "living_e"], ["living_e", "breeze"], ["yard_e", "g_s"], ["g_s", "g_se"], ["g_se", "g_ne"], ["g_ne", "g_n"], ["g_n", "yard_ne"],
+			["gh_gap_s", "yard_w"], ["yard_w", "gh_w1"], ["gh_w1", "gh_w2"], ["gh_w2", "yard_w2"],
+			["yard_ne", "woodshed"], ["yard_ne", "yard_ne2"], ["yard_ne2", "yard_n"], ["yard_n", "corn_0"], ["corn_0", "corn_1"], ["corn_1", "corn_2"], ["corn_2", "corn_3"], ["corn_3", "corn_4"], ["corn_4", "corn_5"], ["corn_5", "barn_door"],
 			["barn", "barn_trap"], ["yard_n", "back_out"], ["yard_n", "storm_top"], ["storm_top", "yard_nw"], ["yard_nw", "coop"],
-			["yard_nw", "yard_w2"], ["yard_w2", "gh_gap"], ["gh_gap", "greenhouse"], ["gh_gap", "gh_gap_s"], ["gh_gap_s", "yard_w"],
+			["yard_nw", "yard_w2"], ["kitchen", "kit_west"], ["kit_west", "gh_gap"], ["gh_gap", "greenhouse"],
 			["yard_w", "yard_sw"], ["yard_sw", "porch"], ["yard_w", "line"], ["line", "gate"]]:
 		_l(k[0], k[1])
 	# the garage and the barn are shut until you open them (Ch1Story)
@@ -1637,7 +1635,7 @@ func _creature_data() -> void:
 	_spot("yard", Vector3(-19.0, 0, -9.5), ["hide_corner"], Vector3(-12.0, 0, -6.0))
 	# --- where the player can hide (for when the hunt comes to the farm)
 	for h in [["pantry_cupboard", "pantry", Vector3(5.55, 0, -12.45)], ["back_wardrobe", "back_bedroom", Vector3(-2.2, U, -16.8)],
-			["back_bed", "back_bedroom", Vector3(-4.6, U, -16.0)], ["woodpile", "woodshed", Vector3(11.0, 0, -25.3)],
+			["back_bed", "back_bedroom", Vector3(-4.6, U, -16.0)],
 			["coop", "coop", Vector3(-13.0, 0, -25.5)], ["casey_closet", "casey", Vector3(-3.4, U, -5.6)],
 			["grass_west", "yard", Vector3(-19.0, 0, -15.0)], ["grass_barn", "yard", Vector3(-1.0, 0, -57.6)],
 			["grass_east", "yard", Vector3(19.6, 0, -20.0)], ["grass_coop", "yard", Vector3(-13.0, 0, -29.0)],

@@ -228,13 +228,16 @@ func _build_gates() -> void:
 	for s in [-1.0, 1.0]:
 		var piv := Node3D.new()
 		world.add_child(piv)
-		piv.position = Vector3(s * 1.6, 0.0, -22.0)
-		Props.box(piv, Vector3(1.6, 4.9, 0.1), Vector3(-s * 0.8, 2.45, 0), Props.mat("wood"))
-		Props.box(piv, Vector3(1.6, 0.12, 0.04), Vector3(-s * 0.8, 1.0, 0.07), Props.mat("wood_dark"))
-		Props.box(piv, Vector3(1.6, 0.12, 0.04), Vector3(-s * 0.8, 3.8, 0.07), Props.mat("wood_dark"))
+		piv.position = Vector3(s * 1.6, 0.0, -45.84)
+		Props.box(piv, Vector3(1.6, 4.9, 0.1), Vector3(-s * 0.8, 2.45, 0), Props.mat("barn"))
+		# a bar across the top and bottom and a Z brace, like a real barn door
+		Props.box(piv, Vector3(1.5, 0.14, 0.05), Vector3(-s * 0.8, 0.5, 0.07), Props.mat("wood_dark"))
+		Props.box(piv, Vector3(1.5, 0.14, 0.05), Vector3(-s * 0.8, 4.4, 0.07), Props.mat("wood_dark"))
+		Props.box(piv, Vector3(0.14, 5.4, 0.05), Vector3(-s * 0.8, 2.45, 0.075), Props.mat("wood_dark"), Vector3(0, 0, -s * 0.28))
+		Props.box(piv, Vector3(0.06, 0.4, 0.06), Vector3(-s * 0.1, 1.3, 0.09), Props.mat("steel"))
 		_barn_leaves.append(piv)
-	_barn_leaves.append(Props.box(world, Vector3(0.7, 0.07, 0.07), Vector3(0, 1.2, -45.92), Props.mat("steel")))
-	_barn_leaves.append(Props.box(world, Vector3(0.1, 0.14, 0.07), Vector3(0, 1.1, -45.9), Props.mat("brass")))
+	_barn_leaves.append(Props.box(world, Vector3(0.7, 0.07, 0.07), Vector3(0, 1.3, -45.74), Props.mat("steel")))
+	_barn_leaves.append(Props.box(world, Vector3(0.1, 0.14, 0.07), Vector3(0, 1.2, -45.72), Props.mat("brass")))
 	_inter("barn_door", Vector3(0, 1.2, -21.3), "The barn doors", 2.2)
 	_glint("barn_door", Vector3(0, 1.12, -45.88))
 	# --- the garage key, in a saucer on Orla's dresser (upstairs, by her ledger)
@@ -286,7 +289,7 @@ func _open_barn(quiet := false) -> void:
 	for k in [2, 3]:
 		if is_instance_valid(_barn_leaves[k]):
 			_barn_leaves[k].queue_free()
-	var sw := [-1.9, 1.9]
+	var sw := [-3.0, 3.0]   # folded back flat against the wall
 	if quiet:
 		_barn_leaves[0].rotation.y = sw[0]
 		_barn_leaves[1].rotation.y = sw[1]
@@ -799,7 +802,10 @@ func use(id: String) -> bool:
 			_drop("fuel_can")
 			if _fuel_box:
 				_fuel_box.visible = false
-			c.ui.say("A jerry can, heavy, sloshing. Enough for the generator.", 3.5)
+			# the can clangs off the loft boards: out here in the dark that carries
+			c._play(c.snd.get("thud", c.snd.knock), 4.0, Vector3(3.5, 3.3, -53.0))
+			c.player.made_sound.emit(Vector3(3.5, 3.3, -53.0), 45.0, "bang")
+			c.ui.say("A jerry can, heavy, sloshing. It clangs against the boards. Everything out there heard that.", 4.5)
 			return true
 		"pegboard":
 			if not c.has("bolt_cutters"):
