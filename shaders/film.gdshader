@@ -23,7 +23,12 @@ uniform float tear_h = 0.08;     // tear band height
 uniform float smear = 0.0;       // turn smear length, game px (signed)
 uniform float close_in = 0.0;    // dark edges closing in, 0..1
 uniform sampler2D ui_tex : filter_linear;  // menus and papers, sharp, laid over the game (screen.gd)
+uniform float color_levels = 0.0; // > 0: limited colour depth, this many levels per channel, ordered dither (PS1 look)
+uniform float lens_radius = 1.0;  // > 1: the lens blur reaches further towards the corners
+uniform float frame_lock = -1.0;  // dev: >= 0 freezes grain and flicker on one film frame (for measuring)
 uniform float gamma = 1.0;       // player brightness (GameSettings.brightness)
+
+const float BAY[16] = float[16](0.0, 8.0, 2.0, 10.0, 12.0, 4.0, 14.0, 6.0, 3.0, 11.0, 1.0, 9.0, 15.0, 7.0, 13.0, 5.0);
 
 float rnd(vec2 p) {
 	return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453);
@@ -93,21 +98,22 @@ void fragment() {
 	vec2 c = UV - 0.5;
 	float r2 = dot(c * vec2(1.25, 1.0), c * vec2(1.25, 1.0));
 	// 24 frames a second, whatever the game runs at
-	float frame = floor(TIME * 24.0);
+	float frame = frame_lock >= 0.0 ? frame_lock : floor(TIME * 24.0);
 
 	// soft lens edges + halation, from a small blur round this pixel
 	vec2 px = 1.0 / res;
+	vec2 bpx = px * mix(1.0, lens_radius, smoothstep(0.1, 0.4, r2));
 	vec3 blur = vec3(0.0);
-	blur += texture(TEXTURE, uv + vec2(1.0, 0.0) * px).rgb;
-	blur += texture(TEXTURE, uv - vec2(1.0, 0.0) * px).rgb;
-	blur += texture(TEXTURE, uv + vec2(0.0, 1.0) * px).rgb;
-	blur += texture(TEXTURE, uv - vec2(0.0, 1.0) * px).rgb;
-	blur += texture(TEXTURE, uv + vec2(2.0, 2.0) * px).rgb;
-	blur += texture(TEXTURE, uv - vec2(2.0, 2.0) * px).rgb;
-	blur += texture(TEXTURE, uv + vec2(2.0, -2.0) * px).rgb;
-	blur += texture(TEXTURE, uv - vec2(2.0, -2.0) * px).rgb;
+	blur += texture(TEXTURE, uv + vec2(1.0, 0.0) * bpx).rgb;
+	blur += texture(TEXTURE, uv - vec2(1.0, 0.0) * bpx).rgb;
+	blur += texture(TEXTURE, uv + vec2(0.0, 1.0) * bpx).rgb;
+	blur += texture(TEXTURE, uv - vec2(0.0, 1.0) * bpx).rgb;
+	blur += texture(TEXTURE, uv + vec2(2.0, 2.0) * bpx).rgb;
+	blur += texture(TEXTURE, uv - vec2(2.0, 2.0) * bpx).rgb;
+	blur += texture(TEXTURE, uv + vec2(2.0, -2.0) * bpx).rgb;
+	blur += texture(TEXTURE, uv - vec2(2.0, -2.0) * bpx).rgb;
 	blur /= 8.0;
-	col = mix(col, blur, edge_blur * smoothstep(0.12, 0.42, r2));
+	col = mix(col, blur, clamp(edge_blur * smoothstep(0.12, 0.42, r2), 0.0, 1.0));
 	vec3 hot = max(blur - 0.45, 0.0);
 	col += hot * vec3(1.0, 0.45, 0.25) * halation;
 
@@ -132,6 +138,12 @@ void fragment() {
 	vec4 ui = texture(ui_tex, UV);
 	col = mix(col, ui.rgb / max(ui.a, 0.001), ui.a);
 	col = grade(col);
+	if (color_levels > 0.0) {
+		// limited colour depth, ordered-dithered on the game's own pixel grid
+		ivec2 gc = ivec2(floor(UV * res));
+		float bt = (BAY[(gc.x & 3) + (gc.y & 3) * 4] + 0.5) / 16.0;
+		col = floor(col * (color_levels - 1.0) + bt) / (color_levels - 1.0);
+	}
 	// exposure breathes a little from frame to frame
 	col *= 1.0 + (rnd(vec2(frame, 7.0)) - 0.5) * 2.0 * flicker;
 	// vignette

@@ -75,6 +75,39 @@ dark_adapt={
 "type": "float",
 "value": 0.0
 }
+
+ps1={
+"type": "float",
+"value": 0.0
+}
+ps1_snap={
+"type": "float",
+"value": 1.0
+}
+ps1_affine={
+"type": "float",
+"value": 0.0
+}
+fog_end={
+"type": "float",
+"value": 0.0
+}
+torch_cone={
+"type": "float",
+"value": 27.0
+}
+torch_fall={
+"type": "float",
+"value": 0.0
+}
+edge_dither={
+"type": "float",
+"value": 0.0
+}
+skin_match={
+"type": "float",
+"value": 0.0
+}
 grass_push_a={
 "type": "vec4",
 "value": Vector4(0, -100, 0, 0)

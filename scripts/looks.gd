@@ -15,7 +15,9 @@ var _moon_level := 0.0
 var _glints := {}   # CreatureBody -> [MeshInstance3D x3]
 var _glint_mat: ShaderMaterial
 var _shadow_t := 0.0
-const SHADOWED_LIGHTS := 2
+var shadowed_lights := 2   # 3 with the hiding clutter (more cast shadows)
+var _dress: Node3D
+const EYE_CLOSE := 3.5     # matching skin: a disguised creature opens its eyes only this close
 const SHADOW_TRIM := 0.85
 
 
@@ -47,11 +49,38 @@ func _process(_delta: float) -> void:
 	var night: float = p.night if "night" in p else 1.0
 	_moon_level = smoothstep(0.35, 0.95, night)
 	RenderingServer.global_shader_parameter_set("moon", _moon_level * (1.0 - (p.rain.blind if "rain" in p and p.rain else 0.0)))
+	_options(fl)
 	_eyeshine(on)
 	_shadow_t -= _delta
 	if _shadow_t <= 0.0:
 		_shadow_t = 0.25
 		_pick_shadows()
+
+
+# ------------------------------------------------------------ options to try
+# Ways to hide the creature again (GameSettings: ps1, tight_torch, clutter,
+# skin_match; edge_dither and the shaders' side live in pixel_lit/film).
+
+func _options(fl: SpotLight3D) -> void:
+	if GameSettings.tight_torch:
+		# a narrow beam (the player's own flare/widen still scales it) that
+		# runs out a few metres off; the shader fades the light to match
+		fl.spot_angle *= 19.0 / 27.0
+		fl.spot_range = 5.0
+	else:
+		fl.spot_range = 13.0
+	shadowed_lights = 3 if GameSettings.clutter else 2
+	if GameSettings.clutter and _dress == null and info.has("spots"):
+		_dress = load("res://scripts/hiding_clutter.gd").build(get_parent(), info.spots)
+	elif not GameSettings.clutter and _dress != null:
+		_dress.queue_free()
+		_dress = null
+	if GameSettings.skin_match:
+		# a disguised creature keeps its eyes shut until you are close
+		for b in get_tree().get_nodes_in_group("creature_bodies"):
+			var body := b as CreatureBody
+			if body != null and body.disguise != "" and body.global_position.distance_to(player.global_position) > EYE_CLOSE:
+				body.eyes_open = false
 
 
 # ------------------------------------------------------------ the beam
@@ -396,7 +425,7 @@ func _pick_shadows() -> void:
 	ls.sort_custom(func(a, b): return _light_cost(a, eye) < _light_cost(b, eye))
 	for i in ls.size():
 		var n: Light3D = ls[i]
-		var want := i < SHADOWED_LIGHTS and n.is_visible_in_tree()
+		var want := i < shadowed_lights and n.is_visible_in_tree()
 		if want == n.shadow_enabled:
 			continue
 		# shadowed lamps come out ~15% brighter in Compatibility: trim them so

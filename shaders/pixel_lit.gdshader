@@ -48,6 +48,18 @@ uniform vec3 eye_fwd = vec3(0.0, 0.0, 1.0);   // where its head faces (world)
 global uniform float dark_adapt;
 global uniform float smooth_night;   // 1 = night vision without dither too
 global uniform float smooth_light;   // 1 = smooth light, no ordered dither (Settings > Smooth light)
+// PS1 look (scripts/looks.gd sets these from GameSettings)
+global uniform float ps1;            // 1 = vertices snap to whole pixels, textures warp affine
+global uniform float ps1_snap;       // snap grid in screen pixels
+global uniform float ps1_affine;     // 0 = perspective-correct texturing, 1 = fully affine
+global uniform float fog_end;        // > 0: surfaces sink into black by this distance (m)
+// tight torch
+global uniform float torch_cone;     // beam half-angle in degrees
+global uniform float torch_fall;     // > 0: the torch's light is gone by this distance (m)
+// dither only where the light gives out, and on the creature's dim parts
+global uniform float edge_dither;
+// the creature's hide matches the thing it copies (matte, dark, tells only up close)
+global uniform float skin_match;
 // the torch, in world space (scripts/looks.gd keeps these up to date);
 // light() knows the torch's light because it comes from flash_pos.
 global uniform vec3 flash_pos;
@@ -59,6 +71,9 @@ varying vec3 onrm;
 varying vec3 tnrm;   // picks the face the texture is projected from
 varying float crease;
 varying vec3 wpos;
+varying vec4 aff;     // texture position * w, and w: gives affine (PS1) interpolation
+varying vec3 tpos;    // the texture position actually used (perspective-correct or affine)
+varying float fdist;  // distance from the eye
 // texels per screen pixel, rounded up to a power of two. Far away a texel is
 // smaller than a pixel, so the dither and speckle use coarser cells (still
 // pinned to the object, like mipmaps) instead of aliasing into a swimming grid.
@@ -130,10 +145,30 @@ void vertex() {
 		crease = COLOR.r;
 	}
 	wpos = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
+	// POSITION is always written (a shader that writes it on any path loses
+	// the default on the others)
+	vec4 clip = PROJECTION_MATRIX * (MODELVIEW_MATRIX * vec4(VERTEX, 1.0));
+	aff = vec4(opos, 1.0);
+	if (ps1 > 0.5) {
+		aff = vec4(opos * clip.w, clip.w);
+		if (clip.w > 0.1) {
+			// snap to the pixel grid: the wobble of a PS1 mesh
+			vec2 half_px = VIEWPORT_SIZE * 0.5 / ps1_snap;
+			vec2 ndc = clip.xy / clip.w;
+			ndc = floor(ndc * half_px + 0.5) / half_px;
+			clip.xy = ndc * clip.w;
+		}
+	}
+	POSITION = clip;
 }
 
 void fragment() {
-	vec2 uv = face_uv(opos, tnrm) / texel_size;
+	tpos = opos;
+	if (ps1 > 0.5 && aff.w > 0.0) {
+		tpos = mix(opos, aff.xyz / aff.w, ps1_affine);
+	}
+	fdist = distance(wpos, CAMERA_POSITION_WORLD);
+	vec2 uv = face_uv(tpos, tnrm) / texel_size;
 	if (world_tex > 0.5) {
 		vec3 wp = wpos - tex_offset;
 		uv = (abs(mimic_face.x) > 0.5 ? wp.zy : wp.xy) / texel_size;
@@ -234,11 +269,14 @@ void fragment() {
 
 	if (is_mimic > 0.5) {
 		// the hide is greyer than the real thing: a subtle tell
-		col = mix(col, hide_grey, 0.05);
+		col = mix(col, hide_grey, 0.05 * (1.0 - skin_match));
+		// skin_match: it takes the prop's colour exactly, and goes matte and a
+		// little dark where the prop would be dull
+		col *= mix(1.0, 0.82, skin_match);
 		float d = dot(wpos - mimic_origin, normalize(mimic_face));
 		// seams: thin dark lines where the hide is stretched over its body.
 		// Faded out beyond ~2 m, so you have to walk up and inspect.
-		float near = 1.0 - smoothstep(1.3, 2.3, distance(wpos, CAMERA_POSITION_WORLD));
+		float near = 1.0 - smoothstep(mix(1.3, 0.7, skin_match), mix(2.3, 1.4, skin_match), distance(wpos, CAMERA_POSITION_WORLD));
 		float seam = abs(vnoise(cell * 0.09 + 11.0) - 0.5);
 		col = mix(col, flesh_dark, step(seam, 0.02) * 0.8 * near);
 		col = mix(col, flesh_dark, step(abs(d - flesh_cut), 0.03) * near);
@@ -257,6 +295,7 @@ void fragment() {
 	// it's black, so going without the torch feels blind
 	float eye_d = distance(wpos, CAMERA_POSITION_WORLD);
 	moon *= 1.0 - smoothstep(1.5, 5.0, eye_d);
+	if (fog_end > 0.0) moon *= 1.0 - smoothstep(fog_end * 0.55, fog_end, eye_d);
 	// dithered grey night vision (Ethan likes it). Cells are at least a
 	// screen pixel (dlod), so they sit still on the surface instead of
 	// glistening.
@@ -275,7 +314,7 @@ void fragment() {
 		// two or three pale points sitting in a corner.
 		vec3 d = wpos - flash_pos;
 		float dist = length(d);
-		float r = acos(clamp(dot(d / max(dist, 1e-3), flash_dir), -1.0, 1.0)) / radians(27.0);
+		float r = acos(clamp(dot(d / max(dist, 1e-3), flash_dir), -1.0, 1.0)) / radians(torch_cone);
 		float reach = smoothstep(2.1, 1.05, r);
 		float lit_on = 1.0 - 0.55 * smoothstep(0.95, 0.6, r);
 		vec3 to_cam = normalize(CAMERA_POSITION_WORLD - wpos);
@@ -296,7 +335,7 @@ float torch_cookie(vec3 p) {
 	float dist = length(d);
 	vec3 dn = d / max(dist, 1e-4);
 	float ca = clamp(dot(dn, flash_dir), -1.0, 1.0);
-	float r = acos(ca) / radians(27.0);
+	float r = acos(ca) / radians(torch_cone);
 	vec3 side = normalize(cross(flash_dir, flash_up));
 	vec3 up = cross(side, flash_dir);
 	float th = atan(dot(dn, up), dot(dn, side));
@@ -322,15 +361,26 @@ void light() {
 		// is left so the hot spot and rim ring stay below white.
 		float td = length(flash_pos - wpos);
 		c *= mix(0.4, 1.0, smoothstep(0.2, 2.2, td));
+		// tight torch: the light runs out a few metres off, quickly
+		if (torch_fall > 0.0) c *= 1.0 - smoothstep(torch_fall * 0.35, torch_fall, td);
 		float tm = max(c.r, max(c.g, c.b));
 		if (tm > 0.0001) {
 			c *= (1.4 * tm / (tm + 1.0)) / tm;   // soft limit: ~1.4 at most
 		}
 	}
 	float i = max(c.r, max(c.g, c.b));
-	vec2 uv = face_uv(opos, tnrm) / texel_size;
+	vec2 uv = face_uv(tpos, tnrm) / texel_size;
 	float b = bayer4(floor(uv / dlod));
-	float q = dstep(clamp(i, 0.0, 1.5) * light_levels, b, smooth_light) / light_levels;
+	float lv = clamp(i, 0.0, 1.5) * light_levels;
+	float q = dstep(lv, b, smooth_light) / light_levels;
+	if (smooth_light > 0.5 && edge_dither > 0.5) {
+		// smooth where it's lit, ordered dither where the light gives out and
+		// all over the creature's dim parts, so its outline breaks up there
+		float w = 1.0 - smoothstep(0.22, 0.5, i);
+		w = max(w, is_mimic * (1.0 - smoothstep(0.3, 0.95, i)));
+		q = mix(lv, dstep(lv, b, 0.0), w) / light_levels;
+	}
+	if (fog_end > 0.0) q *= 1.0 - smoothstep(fog_end * 0.55, fog_end, fdist);
 	// the last step to black dithers too (sparser and sparser dots), in
 	// cells about one screen pixel big, pinned to the surface
 	if (i > 0.0001) {

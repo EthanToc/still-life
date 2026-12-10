@@ -32,3 +32,12 @@ walls. These rules apply to anything new.
 Run Godot so it can't disturb whoever is using the PC:
 - `--headless` when nothing needs to be drawn.
 - Otherwise `godot --audio-driver Dummy --position -10000,-10000 --path . -- --bg ...`
+
+## Looks to try (2026-12-10)
+Settings > Looks to try has six switches, all off by default, for hiding the
+creature again now that the light is smooth: PS1 look (256x144, vertex snap,
+affine warp, 32-level colour with Bayer dither, fog to black at 11 m), tight
+torch (19 degree beam, light gone by ~4 m), edge dither (dither only where the
+light gives out and on the creature's dim parts), clutter (`scripts/hiding_clutter.gd`),
+matching skin (`skin_match`), heavy lens. `godot -- --ps1look --nohunt --freezefilm --out=DIR`
+renders them against the disguise spots and writes `metrics.csv`.
