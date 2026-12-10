@@ -967,7 +967,7 @@ func _use(id: String) -> void:
 				ui.say("A chest of drawers, each one painted with a tool's outline. A battery in the top one.")
 			else:
 				ui.say("A chest of drawers, each one painted with a tool's outline.")
-		"dining_hatch", "kitchen_hatch":
+		"dining_hatch", "kitchen_hatch", "rug_hatch":
 			var which := id.split("_")[0]
 			if not flags.get("open_hatch_" + which, false):
 				_open_hatch(which)
@@ -976,14 +976,18 @@ func _use(id: String) -> void:
 					ui.say("A ring set flush in the boards. You lift: a square trapdoor, and under it a cold smell of dirt. The space under the house.", 4.5)
 			else:
 				_drop_through(which)
-		"dining_hatch_up", "kitchen_hatch_up":
+		"dining_hatch_up", "kitchen_hatch_up", "rug_hatch_up":
 			var which := id.split("_")[0]
 			if not flags.get("open_hatch_" + which, false):
 				_open_hatch(which)
 				ui.say("You put your shoulder to the boards overhead. They lift, hinges grinding, and light falls in.", 3.5)
 			_rise_through(which)
-		"dining_lid", "kitchen_lid":
+		"dining_lid", "kitchen_lid", "rug_lid":
 			_close_hatch(id.split("_")[0])
+		"root_gap":
+			_squeeze_through(true)
+		"crawl_root":
+			_squeeze_through(false)
 		"crawl_nest":
 			if _find_battery("crawl_nest"):
 				ui.say("Sacking and empty tins, pressed flat into the dirt. Someone has lain here a long time. A battery in one of the tins.", 5.0)
@@ -1253,6 +1257,35 @@ func _rise_through(which: String) -> void:
 	tw.tween_method(_rise_step.bind(cx, cz, floor_y), 0.0, 1.0, 0.8).set_trans(Tween.TRANS_SINE)
 	tw.tween_method(func(t: float): _place_player(Vector3(lerpf(cx, out.x, t), 0.05, lerpf(cz, out.z, t))), 0.0, 1.0, 0.3).set_trans(Tween.TRANS_SINE)
 	tw.tween_callback(func(): _end_transit(h))
+
+
+## The gap in the wall between the root cellar and the crawlspace: haul
+## yourself up and in (up = true), or lower yourself down and out.
+func _squeeze_through(up: bool) -> void:
+	if _transit:
+		return
+	var x: float = Farm.ROOT_GAP_X
+	var floor_y: float = info.crawl.y + 0.05
+	var cel := Farm.CELLAR + 0.05
+	_transit = true
+	player.enabled = false
+	var from := player.global_position
+	_play(snd.get("cloth", snd.creak), -8.0, from)
+	var tw := create_tween()
+	if up:
+		tw.tween_method(func(t: float): _place_player(from.lerp(Vector3(x, cel, -12.85), t)), 0.0, 1.0, 0.3).set_trans(Tween.TRANS_SINE)
+		tw.tween_callback(func(): player.set_crawl(true))
+		tw.tween_method(func(t: float): _place_player(Vector3(x, lerpf(cel, floor_y, t), -12.85)), 0.0, 1.0, 0.8).set_trans(Tween.TRANS_SINE)
+		tw.tween_method(func(t: float): _place_player(Vector3(x, floor_y, lerpf(-12.85, -11.5, t))), 0.0, 1.0, 0.5).set_trans(Tween.TRANS_SINE)
+	else:
+		tw.tween_method(func(t: float): _place_player(from.lerp(Vector3(x, floor_y, -11.7), t)), 0.0, 1.0, 0.3).set_trans(Tween.TRANS_SINE)
+		tw.tween_method(func(t: float): _place_player(Vector3(x, floor_y, lerpf(-11.7, -12.85, t))), 0.0, 1.0, 0.5).set_trans(Tween.TRANS_SINE)
+		tw.tween_method(func(t: float): _place_player(Vector3(x, lerpf(floor_y, cel, t), -12.85)), 0.0, 1.0, 0.45).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
+		tw.tween_callback(func():
+			player.set_crawl(false)
+			_play(snd.get("thud", snd.knock), -3.0, Vector3(x, cel, -12.85))
+			player.made_sound.emit(Vector3(x, cel, -12.85), 5.0, "thud"))
+	tw.tween_callback(func(): _end_transit({}))
 
 
 func _rise_step(t: float, cx: float, cz: float, floor_y: float) -> void:

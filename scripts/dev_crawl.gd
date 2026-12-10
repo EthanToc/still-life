@@ -65,5 +65,31 @@ func _run() -> void:
 	await _wait(150)
 	print("CRAWL out pos ", p.global_position, " crawling ", p.crawling, " enabled ", p.enabled, " open ", c.flags.get("open_hatch_dining"))
 	await _snap("climbed_out")
+	# the gap into the root cellar and back
+	c._use("rug_hatch")
+	await _wait(60)
+	p.global_position = Vector3(-1.85, -2.55, -13.2)
+	p.velocity = Vector3.ZERO
+	await _wait(10)
+	p.yaw = PI
+	p.pitch = 0.5
+	await _snap("root_gap_view")
+	c._use("root_gap")
+	await _wait(120)
+	print("CRAWL root up ", p.global_position, " crawling ", p.crawling, " enabled ", p.enabled)
+	await _snap("root_up")
+	c._use("crawl_root")
+	await _wait(130)
+	print("CRAWL root down ", p.global_position, " crawling ", p.crawling, " enabled ", p.enabled)
+	await _snap("root_down")
+	# third hatch, from above
+	p.global_position = Vector3(-2.85, 0.05, -1.25)
+	await _wait(10)
+	c._use("rug_hatch")
+	await _wait(60)
+	print("CRAWL rug open ", c.flags.get("open_hatch_rug"))
+	c._use("rug_hatch")
+	await _wait(80)
+	print("CRAWL rug pos ", p.global_position, " crawling ", p.crawling)
 	print("CRAWL done")
 	get_tree().quit()

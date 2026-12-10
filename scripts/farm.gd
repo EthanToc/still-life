@@ -40,6 +40,8 @@ const CRAWL := [-6.0, -12.0, -1.2, 0.0]
 const CRAWL_Y := -1.0
 const HATCH_DINING := [-5.55, -5.4, -4.85, -4.7]
 const HATCH_KITCHEN := [-4.95, -8.95, -4.25, -8.25]
+const HATCH_RUG := [-4.0, -1.6, -3.3, -0.9]   # dining room, south end, by the nest below
+const ROOT_GAP_X := -1.85   # the gap in the wall between the crawlspace and the root cellar
 const VENT_Z := -1.5     # the vent in the west foundation wall
 const HOLE_Z := -10.0    # the gap in the stem wall, down into the cellar
 ## The lane you drive in on: its centre line from the gate out into the
@@ -480,7 +482,7 @@ func _seg(a: Vector3, b: Vector3, h: float, mat: String, th: float) -> void:
 func _house() -> void:
 	# floor, with the cellar stairwell cut out
 	# (and the two crawlspace trapdoors: dining corner, kitchen floor)
-	slab(-6.0, -12.0, 6.0, 0.0, 0.0, "floor_wood", [[-1.1, -7.8, -0.1, -4.6], HATCH_DINING, HATCH_KITCHEN])
+	slab(-6.0, -12.0, 6.0, 0.0, 0.0, "floor_wood", [[-1.1, -7.8, -0.1, -4.6], HATCH_DINING, HATCH_KITCHEN, HATCH_RUG])
 	room("hall", -1.2, -12.0, 1.2, 0.0, 0.0)
 	room("dining", -6.0, -6.0, -1.2, 0.0, 0.0)
 	room("kitchen", -6.0, -12.0, -1.2, -6.0, 0.0)
@@ -667,7 +669,11 @@ func _cellar() -> void:
 	wall("x", 0.0, -6.0, 6.0, y, H, "concrete", null, [])
 	# the north wall: a door through to the foot of the back stair,
 	# bolted on this side
-	wall("x", -12.0, -6.0, 6.0, y, H, "concrete", "concrete", [[0.6, 0.9, 0.0, 2.1]])
+	# (a gap in its west half, up under the floor: the crawlspace's way into
+	# the root cellar, so that part is two walls, one stacked on the other)
+	wall("x", -12.0, -1.2, 6.0, y, H, "concrete", "concrete", [[0.6, 0.9, 0.0, 2.1]])
+	wall("x", -12.0, -6.0, -1.2, y, CRAWL_Y - CELLAR, "concrete", "concrete", [])
+	wall("x", -12.0, -6.0, -1.2, CRAWL_Y, H - (CRAWL_Y - CELLAR), "concrete", "concrete", [[ROOT_GAP_X, 0.7, 0.0, 0.8]])
 	door("foot", Vector3(0.6, y + 1.05, -11.86), Vector3(0.9, 2.1, 0.06), "wood")
 	Props.box(root, Vector3(0.16, 0.05, 0.05), Vector3(0.95, y + 1.1, -11.8), m("steel"))  # the bolt
 	inter("foot_door", Vector3(0.6, y + 1.1, -12.0), "A door in the north wall", 1.9)
@@ -721,7 +727,7 @@ func _cellar() -> void:
 func _crawlspace() -> void:
 	var r: Array = CRAWL
 	var y := CRAWL_Y
-	var holes := [HATCH_DINING, HATCH_KITCHEN]
+	var holes := [HATCH_DINING, HATCH_KITCHEN, HATCH_RUG]
 	slab(r[0], r[1], r[2], r[3], y, "soil")
 	# retaining wall to the cellar, and the stem wall above it with the gap
 	wall("z", r[2], r[1], r[3], CELLAR, y - CELLAR, null, "concrete", [])
@@ -760,6 +766,7 @@ func _crawlspace() -> void:
 	Props.cyl(root, 0.05, 0.05, 0.11, Vector3(-3.7, y + 0.055, -0.45), m("metal"), 8)
 	Props.cyl(root, 0.05, 0.05, 0.11, Vector3(-3.95, y + 0.055, -0.9), m("metal"), 8).rotation.z = 1.4
 	Props.box(root, Vector3(0.14, 0.03, 0.1), Vector3(-4.7, y + 0.065, -0.4), m("wood"), Vector3(0, 0.5, 0))
+	inter("crawl_root", Vector3(ROOT_GAP_X, y + 0.25, -11.6), "A gap in the wall, down into the root cellar", 1.5)
 	inter("crawl_nest", Vector3(-4.3, y + 0.15, -0.5), "A nest of sacking in the dirt", 1.3)
 	# the light between the boards: warm while the house has power, a thin
 	# grey when only the moon's in the windows. One shared material.
@@ -787,8 +794,8 @@ func _crawlspace() -> void:
 				xa = xb + rng.randf_range(0.2, 1.0)
 		gz += 0.13
 	# the trapdoors: a square of boards on hinges, light leaking round the edges
-	for id in ["dining", "kitchen"]:
-		var h: Array = HATCH_DINING if id == "dining" else HATCH_KITCHEN
+	for id in ["dining", "kitchen", "rug"]:
+		var h: Array = HATCH_DINING if id == "dining" else (HATCH_KITCHEN if id == "kitchen" else HATCH_RUG)
 		var w: float = h[2] - h[0]
 		var d: float = h[3] - h[1]
 		var hinge := Node3D.new()
@@ -836,6 +843,7 @@ func _crawlspace() -> void:
 		"rect": Rect2(r[0], r[1], r[2] - r[0], r[3] - r[1]), "y": y,
 		"dining_in": Vector3(-5.2, y + 0.05, -4.2), "dining_out": Vector3(-4.3, 0.05, -4.2),
 		"kitchen_in": Vector3(-4.6, y + 0.05, -7.6), "kitchen_out": Vector3(-3.8, 0.05, -8.6),
+		"rug_in": Vector3(-3.65, y + 0.05, -1.25), "rug_out": Vector3(-2.85, 0.05, -1.25),
 		"vent_in": Vector3(-5.5, y + 0.05, vz), "vent_out": Vector3(-7.5, 0.05, vz + 1.2),
 		"hole_in": Vector3(r[2] - 0.7, y + 0.05, HOLE_Z),
 	}
@@ -1140,11 +1148,12 @@ func _rear_wing() -> void:
 	wall("z", -1.2, z0, z1, y, H, "concrete", "concrete", [[-16.75, 0.8, 0.0, 2.0]])
 	wall("z", 1.2, z0, z1, y, H, "concrete", "concrete", [[-14.5, 0.9, 0.0, 2.0]])
 	room("root_cellar", -6.0, z0, -1.2, z1, y)
+	inter("root_gap", Vector3(ROOT_GAP_X, y + 1.9, z1 - 0.3), "A gap in the wall, up under the floor", 1.7)
 	room("stair_foot", -1.2, z0, 1.2, z1, y)
 	room("coal_room", 1.2, z0, 6.0, z1, y)
 	# root cellar: shelves of jars, potato bins
-	boxc(Vector3(3.2, 1.8, 0.4), Vector3(-3.6, y + 0.9, -12.35), "wood")
-	for k in 12:
+	boxc(Vector3(2.8, 1.8, 0.4), Vector3(-3.8, y + 0.9, -12.35), "wood")
+	for k in 11:
 		Props.cyl(root, 0.05, 0.05, 0.16, Vector3(-5.0 + k * 0.25, y + 0.98 + (k % 3) * 0.55, -12.35), m("glass"), 6)
 	boxc(Vector3(0.9, 0.7, 0.9), Vector3(-5.4, y + 0.35, -15.0), "wood")
 	boxc(Vector3(0.9, 0.7, 0.9), Vector3(-5.4, y + 0.35, -14.0), "wood")
@@ -1555,17 +1564,25 @@ func _creature_data() -> void:
 	_p("crawl_kh", -4.6, Y, -7.6); _p("crawl_n", -4.2, Y, -10.0); _p("crawl_hole", -1.8, Y, HOLE_Z)
 	_p("crawl_vent", -5.4, Y, VENT_Z); _p("cellar_w", -0.6, C, HOLE_Z); _p("vent_out", -7.5, 0, VENT_Z + 1.2)
 	_p("dining_w", -4.3, 0, -4.4); _p("kitchen_w", -3.8, 0, -8.6)
+	_p("rug_w", -2.85, 0, -1.25); _p("crawl_rug", -3.65, Y, -1.25)
+	_p("crawl_root", ROOT_GAP_X, Y, -11.4); _p("root_gap", ROOT_GAP_X, C, -13.2)
+	_l("dining", "rug_w")
+	_l("rug_w", "crawl_rug", "hatch_rug"); _l("crawl_rug", "crawl_s")
+	_l("crawl_hole", "crawl_root"); _l("crawl_root", "root_gap"); _l("root_gap", "root")
 	for k in [["dining_w", "dk_door"], ["kitchen", "kitchen_w"],
 			["crawl_dh", "crawl_m"], ["crawl_m", "crawl_s"], ["crawl_s", "crawl_vent"],
 			["crawl_dh", "crawl_kh"], ["crawl_kh", "crawl_n"], ["crawl_n", "crawl_hole"], ["crawl_m", "crawl_kh"],
 			["cellar_w", "cellar_n"], ["cellar_w", "cellar_c"], ["vent_out", "yard_sw"], ["vent_out", "gh_gap_s"],
-			["dining_w", "crawl_dh"], ["kitchen_w", "crawl_kh"], ["crawl_hole", "cellar_w"]]:
+			["crawl_hole", "cellar_w"]]:
 		_l(k[0], k[1])
+	# a shut trapdoor stops it too (chapter flags open_hatch_*)
+	_l("dining_w", "crawl_dh", "hatch_dining")
+	_l("kitchen_w", "crawl_kh", "hatch_kitchen")
 	_l("crawl_vent", "vent_out", "vent")
 	info.nav.crawl_speed = 0.8  # m/s prone; you crawl at 1.4 (1.8 scrambling)
-	info.nav.crawl = ["crawl_dh", "crawl_m", "crawl_s", "crawl_kh", "crawl_n", "crawl_hole", "crawl_vent"]
+	info.nav.crawl = ["crawl_dh", "crawl_m", "crawl_s", "crawl_kh", "crawl_n", "crawl_hole", "crawl_vent", "crawl_rug", "crawl_root"]
 	# where its arm comes up through the floor: from under each trapdoor
-	info.nav.reach = {"dining": "crawl_dh", "kitchen": "crawl_kh"}
+	info.nav.reach = {"dining": "crawl_dh", "kitchen": "crawl_kh", "rug": "crawl_rug"}
 	_spot("crawlspace", Vector3(-5.5, Y, -11.5), ["hide_under"], Vector3(-3.0, Y, -8.0))
 	_spot("crawlspace", Vector3(-1.6, Y, -0.5), ["hide_under"], Vector3(-4.0, Y, -3.0))
 	_spot("crawlspace", Vector3(-2.6, Y, -6.0), ["hide_under"], Vector3(-4.8, Y, -2.0))
