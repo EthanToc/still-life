@@ -1,11 +1,13 @@
 // Builds audio/limb/: the creature's limb sounds for the disguise folds (it moves one limb at a
 // time, jointed like an insect or a marionette): joint creaks, knuckle pops, chitin skitters, wood
 // creaks and wood settling. Everything is re-cut and layered from recordings already in the project
-// (all CC0 Freesound), so it needs no downloads and nothing is synthesized: cut, pitch, filter, layer.
+// (all CC0 Freesound), except the skitters, which are
+// CC0 insect recordings (node fetch.mjs first). Nothing is synthesized: cut, pitch, filter, layer.
 // usage: node limbs.mjs <project root>   (writes audio/limb/<phase>_<n>.wav and their rows in docs/audio_sources.md)
 // Phases (Sfx.creature_limb): joint, pop, skitter, wood, settle. "freeze" is a silence beat, no file.
 import * as D from "./dsp.mjs";
 import fs from "node:fs";
+import {fileURLToPath} from "node:url";
 const root = process.argv[2];
 const A = `${root}/audio`, OUT = `${A}/limb`;
 fs.mkdirSync(OUT, {recursive: true});
@@ -35,7 +37,7 @@ const len = s => s.length / D.SR;
 
 // One voice: every creak is the same recording (the heavy wooden door, rambler52's 455324), cut at
 // different places, so the whole creature sounds like one material, one body. The knuckle pop is the
-// bony accent, the nail scratches the rare chitin accent. Everything gets the same small-room EQ and
+// bony accent, insect feet the rare chitin accent. Everything gets the same small-room EQ and
 // early reflections so it all sits in one space; variation is only a semitone of pitch or a different cut.
 function voice(s) { // same EQ, same room for all
   s = D.lp(D.hp(s, 120), 3800);
@@ -52,18 +54,22 @@ cur = "joint";
 cur = "pop";
 [-3, -1, 0, 1].forEach((p, i) => shot("pop", i + 1, voice(L("creature/pop_1", 0, 0.11, p, 0, 0.001, 0.03))));
 
-// ---- skitter: the rare chitin accent, a few tiny nail scratches, quiet and dry, same EQ ----
+// ---- skitter: the rare chitin accent, real insect feet (CC0, see sources.tsv), a short burst
+// that swells as it goes and stops dead; same EQ and room as the rest ----
 cur = "skitter";
-function skitter(srcs, offs, semis, gaps) {
-  const lay = []; let t = 0;
-  gaps.forEach((g, i) => { const [f, a] = srcs[i % srcs.length]; const w = 0.045 + (i % 3) * 0.012;
-    lay.push([L(f, a + offs[i % offs.length], a + offs[i % offs.length] + w, semis + (i % 3), -(i % 3) * 2.5, 0.002, 0.02), t]); t += g; });
-  return D.mix(t + 0.1, lay); }
-shot("skitter", 1, voice(D.hp(skitter([["creature/nails_1", 0.0], ["creature/nails_3", 0.1]], [0, 0.07, 0.15], 3, [0.08, 0.07, 0.06, 0.05, 0.05]), 700)));
-shot("skitter", 2, voice(D.hp(skitter([["creature/nails_3", 0.2], ["creature/nails_1", 0.3]], [0.02, 0.1, 0.05], 4, [0.09, 0.07, 0.06, 0.05, 0.05, 0.04]), 700)));
-shot("skitter", 3, voice(D.hp(skitter([["creature/nails_4", 0.3], ["creature/nails_1", 0.2]], [0, 0.06, 0.12], 2, [0.12, 0.09, 0.07, 0.06]), 700)));
-shot("skitter", 4, voice(D.hp(skitter([["creature/nails_3", 0.0], ["creature/nails_1", 0.4]], [0, 0.05, 0.11], 3, [0.06, 0.05, 0.05, 0.04, 0.04, 0.04]), 700)));
-shot("skitter", 5, voice(D.hp(skitter([["creature/nails_1", 0.1], ["creature/nails_3", 0.4]], [0.01, 0.08, 0.16], 4, [0.16, 0.1, 0.07, 0.06]), 700)));
+for (const l of fs.readFileSync(new URL("sources.tsv", import.meta.url), "utf8").trim().split(/\r?\n/)) {
+  const [id, url, , title] = l.split("\t"), m = title.match(/^Freesound - (.*) by (.*)$/);
+  if (m) cells["raw/" + id] = `[${m[1]}](${url}) by ${m[2]}`; }
+async function R(id) { (used[cur] ??= new Set()).add("raw/" + id);
+  return files[id] ??= await D.load(fileURLToPath(new URL(`raw/${id}.mp3`, import.meta.url))); }
+// `n` seconds of recording `id` from `at`
+async function burst(id, at, n, semis = 0) { let c = D.cut(await R(id), at, at + n); if (semis) c = D.pitch(c, semis);
+  c = D.norm(D.fade(D.hp(c, 700), 0.004, 0.008), 0); return c.map((v, i) => v * (0.55 + 0.45 * i / c.length)); }
+shot("skitter", 1, voice(await burst(828623, 15.3, 0.55)));
+shot("skitter", 2, voice(await burst(828623, 13.3, 0.45, 1)));
+shot("skitter", 3, voice(await burst(767054, 6.5, 0.6)));
+shot("skitter", 4, voice(await burst(828623, 10.9, 0.4, -1)));
+shot("skitter", 5, voice(D.mix(0.55, [[await burst(828623, 3.4, 0.5), 0], [await burst(380769, 29.0, 0.5, -3), 0.03, -8]])));
 
 // ---- wood: the long groan of the same door, slow moves ----
 cur = "wood";
