@@ -30,6 +30,7 @@ var _prev_goal := ""
 var _prev_lvl := ""
 var _prev_seen := false
 var watch := false          # the clean top-down watch view (backslash)
+var view_mode := 0         # 0 top-down, 1 through the bot's eyes, 2 through the creature's
 var watch_target := 0       # 0 both, 1 the bot, 2 the creature
 var watch_h := 24.0
 var _cut_list: Array = []   # [MeshInstance3D, min y, was visible]
@@ -137,6 +138,20 @@ func _auto(name: String) -> void:
 			c.player.global_position = Vector3(-1.0, -2.5, -9.0)
 			await get_tree().create_timer(2.0).timeout
 			get_tree().root.get_texture().get_image().save_png("/tmp/dbg_watch2.png")
+		"povs":
+			_tail_me()
+			_set_watch(true)
+			Engine.time_scale = 2.0
+			await get_tree().create_timer(4.0).timeout
+			_apply_view(1)
+			await get_tree().create_timer(1.0).timeout
+			get_tree().root.get_texture().get_image().save_png("/tmp/dbg_pov_bot.png")
+			_apply_view(2)
+			await get_tree().create_timer(1.5).timeout
+			get_tree().root.get_texture().get_image().save_png("/tmp/dbg_pov_creature.png")
+			_apply_view(0)
+			await get_tree().create_timer(1.0).timeout
+			_set_watch(false)
 		"bot":
 			_toggle_bot(true)
 			Engine.time_scale = 4.0
@@ -287,6 +302,11 @@ func _unhandled_input(event: InputEvent) -> void:
 		get_viewport().set_input_as_handled()
 	elif event.keycode == KEY_BACKSLASH:
 		_set_watch(not watch)
+		get_viewport().set_input_as_handled()
+	elif event.keycode == KEY_BRACKETLEFT and (watch or bot != null):
+		if not watch:
+			_set_watch(true)
+		_apply_view((view_mode + 1) % 3)
 		get_viewport().set_input_as_handled()
 	elif watch and event.keycode == KEY_BRACKETRIGHT:
 		watch_target = (watch_target + 1) % 3
@@ -559,17 +579,12 @@ func _set_watch(on: bool) -> void:
 			_toggle_bot(true)
 			_watch_started_bot = true
 		_watch_prev_views = views.duplicate()
-		for v in ["fullbright", "path", "noise"]:
-			_set_view(v, true)
-		c.ui.visible = false
-		spec = 2
-		spec_cam.make_current()
-		_collect_cut()
-		_cut_floor = -99.0
-		g.say("Watch view: ] switch target, + / - zoom, \\ to leave", 3.0)
+		_apply_view(0)
+		g.say("Watch: [ top-down / bot eyes / creature eyes, ] target, +/- zoom, \\ leave", 3.5)
 	else:
 		for v in ["fullbright", "path", "noise"]:
 			_set_view(v, _watch_prev_views.get(v, false))
+		view_mode = 0
 		c.ui.visible = true
 		spec = 0
 		c.player.camera.make_current()
@@ -581,6 +596,45 @@ func _set_watch(on: bool) -> void:
 		if _watch_started_bot and bot != null:
 			_toggle_bot(false)
 		_watch_started_bot = false
+
+
+## 0 top-down with the building sliced away; 1 first person through the
+## bot's eyes (the real player camera); 2 through the creature's eyes, from
+## its head, looking where it faces.
+func _apply_view(v: int) -> void:
+	view_mode = v
+	_restore_cut()
+	_cut_floor = -99.0
+	if v == 0:
+		for n in ["fullbright", "path", "noise"]:
+			_set_view(n, true)
+		c.ui.visible = false
+		spec = 2
+		spec_cam.fov = 70.0
+		spec_cam.make_current()
+		if _cut_list.is_empty():
+			_collect_cut()
+		g.say("Watching from above", 1.5)
+	else:
+		for n in ["fullbright", "path", "noise"]:
+			_set_view(n, _watch_prev_views.get(n, false))
+		spec = 0
+		_lines.visible = false
+		if v == 1:
+			c.ui.visible = true
+			c.player.camera.make_current()
+			g.say("Through the bot's eyes", 1.5)
+		else:
+			c.ui.visible = false
+			spec_cam.fov = 75.0
+			spec_cam.make_current()
+			g.say("Through the creature's eyes", 1.5)
+
+
+func _restore_cut() -> void:
+	for e in _cut_list:
+		if is_instance_valid(e[0]):
+			e[0].visible = e[2]
 
 
 func _collect_cut() -> void:
@@ -597,6 +651,19 @@ func _collect_cut() -> void:
 
 func _tick_watch(delta: float) -> void:
 	if not watch:
+		return
+	if view_mode == 2:
+		if not g.mimics.is_empty():
+			var m: Mimic = g.mimics[0]
+			var fwd := m.global_transform.basis.z
+			var head := m.global_position + Vector3(0, maxf(m.height() * 0.8, 0.7), 0) + fwd * 0.35
+			spec_cam.near = 0.05
+			spec_cam.global_position = spec_cam.global_position.lerp(head, minf(delta * 12.0, 1.0))
+			var want := head + fwd * 3.0 - Vector3(0, 0.25, 0)
+			var tgt := spec_cam.global_position + (spec_cam.global_transform.basis * Vector3(0, 0, -1)).lerp((want - head).normalized(), minf(delta * 6.0, 1.0))
+			spec_cam.look_at(tgt, Vector3.UP)
+		return
+	if view_mode == 1:
 		return
 	var bp: Vector3 = c.player.global_position
 	var cp := bp

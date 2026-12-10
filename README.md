@@ -160,3 +160,4 @@ outlines.
 - **Bot player:** test menu checkbox (scripts/dev_bot.gd) drives the real Player body room to room (door/drawer noise, looking around, freezing then fleeing when it sees the creature, crouching still). Speed buttons 0.25x-4x; decision log bottom left. Dev: `--dbgscenario=bot`.
 - **Watch view:** backslash (\\) = clean top-down view (bot on, fullbright, no film/HUD, building sliced above the watched floor incl. cellar/attic, actors ringed: cyan bot, red creature). `]` switches both/bot/creature, +/- zoom. Dev: `--dbgscenario=watch`.
 - Grab scare is pre-warmed at chapter start (GrabScare.warm: sounds + creature body), so a catch no longer stalls ~1 s.
+- **View switching:** with the bot on, `[` cycles top-down / through the bot's eyes / through the creature's eyes (starts the watch view if it is not on). Dev: `--dbgscenario=povs`.
