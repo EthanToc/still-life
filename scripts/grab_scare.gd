@@ -111,6 +111,36 @@ func _ready() -> void:
 			p.global_position = Vector3(3.4, 0.05, -3.0)
 			p.yaw = 0.0
 		p.light_on = true
+	else:
+		warm()
+
+
+## Being caught used to freeze for about a second before the scare started:
+## the first creature body of a session loads its model, rebuilds the sculpt
+## and compiles its shaders on the spot. So build one early, draw it for a
+## couple of frames (tiny, right in front of the camera, where nobody can
+## see it) and throw it away; the model and shaders stay cached.
+func warm() -> void:
+	# the other half of that pause: the scare's sounds (about thirty
+	# synthesized layers) were built on the first catch. Build them while the
+	# chapter's title card is up.
+	await get_tree().create_timer(0.8).timeout
+	if fx != null and not fx.armed:
+		fx._arm()
+	await get_tree().create_timer(1.0).timeout
+	if kind != "" or not is_inside_tree():
+		return
+	var wb := CreatureBody.new()
+	c.world.add_child(wb)
+	wb.set_skin({})
+	wb.apply(grab_pose(1.0))
+	var cam := p.camera
+	wb.global_position = cam.global_position - cam.global_transform.basis.z * 1.0
+	wb.scale = Vector3.ONE * 0.02
+	await get_tree().process_frame
+	await get_tree().process_frame
+	await get_tree().process_frame
+	wb.queue_free()
 
 
 func _unhandled_input(event: InputEvent) -> void:

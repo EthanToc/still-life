@@ -29,6 +29,13 @@ var _prev_state := ""
 var _prev_goal := ""
 var _prev_lvl := ""
 var _prev_seen := false
+var watch := false          # the clean top-down watch view (backslash)
+var watch_target := 0       # 0 both, 1 the bot, 2 the creature
+var watch_h := 24.0
+var _cut_list: Array = []   # [MeshInstance3D, min y, was visible]
+var _cut_floor := -99.0
+var _watch_started_bot := false
+var _watch_prev_views := {}
 var spec := 0            # 0 off, 1 follow the creature, 2 top-down
 var spec_cam: Camera3D
 var _lines: MeshInstance3D
@@ -106,6 +113,30 @@ func _auto(name: String) -> void:
 		"near": _near()
 		"relocate": _relocate()
 		"grab": _grab_wall()
+		"grabtime":
+			var gs: Node = null
+			for n in c.get_children():
+				if n.get_script() == load("res://scripts/grab_scare.gd"):
+					gs = n
+			for kd in ["chase", "ambush", "hiding", "wall"]:
+				var t0 := Time.get_ticks_usec()
+				gs.play(kd)
+				print("DBG grab play(", kd, ") took ms: ", (Time.get_ticks_usec() - t0) / 1000.0)
+				await get_tree().process_frame
+				await get_tree().process_frame
+				print("DBG   ...plus first frames ms: ", (Time.get_ticks_usec() - t0) / 1000.0)
+				gs._clear()
+				gs.kind = ""
+		"watch":
+			_set_watch(true)
+			Engine.time_scale = 4.0
+			await get_tree().create_timer(5.0).timeout
+			get_tree().root.get_texture().get_image().save_png("/tmp/dbg_watch1.png")
+			watch_target = 1
+			_cut_floor = -99.0
+			c.player.global_position = Vector3(-1.0, -2.5, -9.0)
+			await get_tree().create_timer(2.0).timeout
+			get_tree().root.get_texture().get_image().save_png("/tmp/dbg_watch2.png")
 		"bot":
 			_toggle_bot(true)
 			Engine.time_scale = 4.0
@@ -254,6 +285,15 @@ func _unhandled_input(event: InputEvent) -> void:
 	if event.keycode == KEY_QUOTELEFT or (_open and event.keycode == KEY_ESCAPE):
 		_set_open(not _open)
 		get_viewport().set_input_as_handled()
+	elif event.keycode == KEY_BACKSLASH:
+		_set_watch(not watch)
+		get_viewport().set_input_as_handled()
+	elif watch and event.keycode == KEY_BRACKETRIGHT:
+		watch_target = (watch_target + 1) % 3
+		_cut_floor = -99.0
+		g.say("Watching: " + ["bot and creature", "the bot", "the creature"][watch_target], 2.0)
+	elif watch and event is InputEventKey and event.keycode in [KEY_EQUAL, KEY_MINUS, KEY_KP_ADD, KEY_KP_SUBTRACT]:
+		watch_h = clampf(watch_h + (-4.0 if event.keycode in [KEY_EQUAL, KEY_KP_ADD] else 4.0), 8.0, 60.0)
 
 
 func _set_open(v: bool) -> void:
@@ -504,6 +544,93 @@ func _watch_decisions() -> void:
 var _lunged := false
 
 
+# ------------------------------------------------------------ the watch view
+
+## ONE key (backslash): bot on, creature and bot marked, fullbright, no film,
+## no HUD, top-down camera, and the building sliced away above the floor
+## being watched (cellar, ground, upstairs or attic) so you see inside.
+## `]` switches between both / the bot / the creature, + and - zoom.
+func _set_watch(on: bool) -> void:
+	if on == watch:
+		return
+	watch = on
+	if on:
+		if bot == null:
+			_toggle_bot(true)
+			_watch_started_bot = true
+		_watch_prev_views = views.duplicate()
+		for v in ["fullbright", "path", "noise"]:
+			_set_view(v, true)
+		c.ui.visible = false
+		spec = 2
+		spec_cam.make_current()
+		_collect_cut()
+		_cut_floor = -99.0
+		g.say("Watch view: ] switch target, + / - zoom, \\ to leave", 3.0)
+	else:
+		for v in ["fullbright", "path", "noise"]:
+			_set_view(v, _watch_prev_views.get(v, false))
+		c.ui.visible = true
+		spec = 0
+		c.player.camera.make_current()
+		_lines.visible = false
+		for e in _cut_list:
+			if is_instance_valid(e[0]):
+				e[0].visible = e[2]
+		_cut_list.clear()
+		if _watch_started_bot and bot != null:
+			_toggle_bot(false)
+		_watch_started_bot = false
+
+
+func _collect_cut() -> void:
+	_cut_list.clear()
+	var stack: Array = [c.world]
+	while not stack.is_empty():
+		var n: Node = stack.pop_back()
+		for ch in n.get_children():
+			stack.append(ch)
+		if n is MeshInstance3D and n.mesh != null:
+			var ab: AABB = n.global_transform * n.get_aabb()
+			_cut_list.append([n, ab.position.y, n.visible])
+
+
+func _tick_watch(delta: float) -> void:
+	if not watch:
+		return
+	var bp: Vector3 = c.player.global_position
+	var cp := bp
+	if not g.mimics.is_empty():
+		cp = g.mimics[0].global_position
+	var focus := bp
+	if watch_target == 2:
+		focus = cp
+	elif watch_target == 0:
+		focus = (bp + cp) * 0.5
+	var fl: float = g._floor_of(cp if watch_target == 2 else bp)
+	if fl != _cut_floor:
+		_cut_floor = fl
+		var cut := fl + 2.3
+		for e in _cut_list:
+			if is_instance_valid(e[0]):
+				e[0].visible = e[2] and e[1] < cut
+	var h := watch_h
+	if watch_target == 0:
+		h = maxf(watch_h, minf(focus.distance_to(bp) * 2.6, 55.0))
+	spec_cam.global_position = spec_cam.global_position.lerp(Vector3(focus.x, fl + h, focus.z + 0.1), minf(delta * 5.0, 1.0))
+	spec_cam.look_at(Vector3(spec_cam.global_position.x, fl, spec_cam.global_position.z - 0.1), Vector3.FORWARD)
+
+
+func _mark_actors(im: ImmediateMesh, m: Mimic) -> void:
+	var bp: Vector3 = c.player.global_position
+	_ring(im, bp + Vector3(0, 0.1, 0), 0.8, Color(0.2, 1, 1), 20)
+	_ln(im, bp, bp + Vector3(0, 6.0, 0), Color(0.2, 1, 1))
+	if m != null:
+		var mp := m.global_position
+		_ring(im, mp + Vector3(0, 0.1, 0), 0.9, Color(1, 0.15, 0.1), 20)
+		_ln(im, mp, mp + Vector3(0, 6.0, 0), Color(1, 0.15, 0.1))
+
+
 # ------------------------------------------------------------ views
 
 func _on(n: String) -> bool:
@@ -631,6 +758,8 @@ func _draw_views(im: ImmediateMesh, m: Mimic) -> void:
 			var pts: Array = [g.info.nav.points[run.a]] + run.pts + [g.info.nav.points[run.b]]
 			for i in range(1, pts.size()):
 				_ln(im, pts[i - 1] + Vector3(0, 0.2, 0), pts[i] + Vector3(0, 0.2, 0), col)
+	if watch:
+		_mark_actors(im, m)
 	if m == null:
 		return
 	if _on("path") or spec != 0:
@@ -693,7 +822,7 @@ func _cycle_spectate() -> void:
 
 
 func _tick_spectate(delta: float) -> void:
-	if spec == 0 or g.mimics.is_empty():
+	if spec == 0 or watch or g.mimics.is_empty():
 		return
 	var m: Mimic = g.mimics[0]
 	var at := m.global_position + Vector3(0, 1.0, 0)
@@ -711,6 +840,7 @@ func _tick_spectate(delta: float) -> void:
 
 func _process(delta: float) -> void:
 	_tick_spectate(delta)
+	_tick_watch(delta)
 	_watch_decisions()
 	if log_label.visible:
 		log_label.text = "\n".join(g.decisions.slice(maxi(g.decisions.size() - 16, 0)))
