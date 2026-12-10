@@ -28,18 +28,18 @@ extends Node
 ## chair (chapter.gd), Casey's notebook and the 1987 sitter's letter.
 
 const NOTES := {
-	"casey_notes": ["Casey's notebook, loose pages",
-		"28th. 7 chairs. Mrs P lays one for Walt, nobody sits in it\n29th. tall lamp by the hall door. she says there's only the one??\n30th. rang A. at 9. told him 7. he said thank you, that's all\n1st. photo of every room so I can check. don't laugh\n2nd. found the cellar light first go in the dark\n3rd. Mrs P fell, ambulance. A. says stay put + take the handle off the 5th. not yet\n4th. took it off. my tin, dug in deep with the spade from the eaves, where the big pot stood by the greenhouse bench. someone's moved the pot since. not me"],
+	"casey_notes": ["Casey's notebook",
+		"3rd. took the handle off the 5th switch. buried it in a tin, by the greenhouse bench where the big pot stands. need the spade from the eaves."],
 	"sitter_1987": ["A letter, never sent",
-		"To whoever gets the winter next,\n\nthe coat stand in the hall isn't on her list! I asked. She said it's always been there. It has NOT, I hung my coat on the end of the banister for 3 weeks because there wasn't one.\n\nCount her chairs, honestly it's easier. If they come out wrong don't sit down, just go up to bed.\n\nShe posts photos of every room off in January. I asked who to. \"The Trust, dear.\" What trust??\n\nCo-op in Harlow does good bread. Hot tap takes ages.\nM. (Jan 87)"],
+		"If the chairs come out wrong, don't sit down. Go up to bed."],
 	"album_1966": ["Likeness album, 1966",
-		"Under each photograph, in Orla's hand:\nDining room. The table and the six Walt made.\nHall. Clock, bureau. No coat stand, W. uses the post.\nSitting room. Settee, standard lamp, both armchairs, the fern.\nKitchen. As it was.\n\nInside the back cover:\nMr Ashby came Thurs. One of these every year from now on, every room, to reach them by the 1st of Feb. Took his tea standing. Wouldn't sit, though I asked him twice."],
-	"wiring": ["Walt's wiring map, folded in four",
-		"PANEL, CELLAR. (never mind the labels, Ashby's lot did them)\n1 UP   2 CELLAR   3 YARD   4 DOWN\n5 = THEIRS. Gate + the steel door. Wont go over unless the genny's running.\n\nGENNY: PETROL in the barn LOFT. Ladder's on the winch, wind it down.\nSpare PLUG in the DRILL DRAWER, garage. Keep it in the oilcloth.\n\nDont let O. go down there.\nW.P. June 83"],
-	"carbon": ["A carbon copy, typed, under the map",
-		"HARLOW FIELD STATION   14 May 1958   Sheet 2 of 3\nSeries C. No. 4. Parlour, 11 items listed.\n0900  Obs. (6) admitted. Told: one in the room.\n0915  Picks: standard lamp 3, bureau 2, none 1.\n0930  Count 12.\n1010  Obs. 5 asked to leave early. Granted.\nRoom to be photographed from the mark again 0900 tomorrow.\nA, B: disposal signed off, see sheet 3.\ncc  Lt. A. Ashby\n\nPencil, bottom corner: film order STILL not in. R.D."],
+		"TRUNK 6012"],
+	"wiring": ["Walt's wiring map",
+		"PANEL, CELLAR. 1 UP  2 CELLAR  3 YARD  4 DOWN  5 = gate + steel door.\n5 won't go over unless the genny's running.\n\nGENNY: petrol in the barn LOFT (wind the ladder down). Spare PLUG in the DRILL DRAWER, garage."],
+	"carbon": ["A carbon copy, typed",
+		"HARLOW FIELD STATION  14 May 1958\nParlour, 11 items listed. Count 12."],
 	"casey_tin": ["Casey's tin",
-		"A flat tobacco tin, a hand deep in the soil. Inside, wrapped in a rag: a black bakelite switch handle.\n\nScratched in the lid:\nNOT YET  C"],
+		"A flat tobacco tin. Inside, a black bakelite switch handle."],
 }
 
 ## The breaker panel. Each switch's label, as rewritten on the panel, and the
@@ -716,12 +716,12 @@ func use(id: String) -> bool:
 				_ring.stop()
 				f.phone_answered = true
 				c._play(c.snd.tick, -4.0)
-				c.ui.say("You lift the receiver. No voice. Only ticking, slow and close, as if someone's holding a clock to the mouthpiece.", 6.0)
+				c.ui.say("You lift the receiver. Only ticking.", 6.0)
 				c.player.made_sound.emit(c.player.global_position, 4.0, "voice")
 			elif f.get("phone_answered", false):
 				if f.get("wound", false):
 					c._play(c.snd.dial, -10.0)
-					c.ui.say("The receiver's still off the hook. The ticking's stopped. Only the tone now, doot, doot.", 4.5)
+					c.ui.say("The receiver's off the hook. The ticking has stopped.", 4.5)
 				else:
 					c._play(c.snd.tick, -6.0)
 					c.ui.say("Still ticking down the line. Out in the hall, the clock is silent.", 4.0)
@@ -736,28 +736,28 @@ func use(id: String) -> bool:
 			_drop("garage_key")
 			_key_nail.visible = false
 			c._give("garage_key", "Garage key", "item", "A brass key on a loop of string. The tag says GARAGE in Walt's capitals.")
-			c.ui.say("Among the hairpins and buttons in the saucer: a brass key on string. The tag: GARAGE.", 4.0)
+			c.ui.say("A brass key in the saucer. The tag: GARAGE.", 4.0)
 			return true
 		"garage_door":
 			if c.held("garage_key"):
 				_open_garage()
 				c.ui.say("The padlock gives. You haul the door up on its rollers, and the garage breathes out.", 4.0)
 			else:
-				c.ui.say("Rolled shut, a padlock through the runner. Painted on the siding by the door: KEEP SHUT.", 4.0)
+				c.ui.say("Rolled shut. Padlocked.", 4.0)
 			return true
 		"barn_door":
 			if c.held("bolt_cutters"):
 				_open_barn()
 				c.ui.say("The cutters bite through the chain. It drops in the dust, and the doors swing out on their own.", 4.5)
 			else:
-				c.ui.say("Barn doors, a chain through both handles and a padlock the size of a fist. The chain is bright. Nothing else on this farm is.", 5.0)
+				c.ui.say("Chained shut. A heavy padlock.", 5.0)
 			return true
 		"spade":
 			c._give("shovel", "Spade", "item", "A spade, the blade worn bright. Earth dried on it.")
 			f.spade_taken = true
 			_drop("spade")
 			_spade.visible = false
-			c.ui.say("A spade, the blade worn bright. Somebody has used it lately.", 3.5)
+			c.ui.say("A spade.", 3.5)
 			return true
 		"car":
 			if not f.get("gate_closed", false):
@@ -765,7 +765,7 @@ func use(id: String) -> bool:
 			_car()
 			return true
 		"crawl_grille":
-			c.ui.say("A rusted grille across a gap in the wall. Through it, the cellar. It won't budge from this side.", 4.0)
+			c.ui.say("A rusted grille. Through it, the cellar. It won't budge from this side.", 4.0)
 			return true
 		"crawl_hole":
 			if not f.get("grille_out", false):
@@ -778,7 +778,7 @@ func use(id: String) -> bool:
 			return false
 		"clock":
 			if not cut:
-				c.ui.say("Ticking, steady. It keeps good time. It doesn't need winding." if c.has("crank") else "Ticking, steady. It keeps good time.", 3.5)
+				c.ui.say("Ticking." if c.has("crank") else "Ticking.", 3.5)
 				return true
 			if _clock_crank != null and not f.get("wound", false):
 				_clock_crank.spin_out()       # E: wind it in a hurry
@@ -790,11 +790,11 @@ func use(id: String) -> bool:
 				c._play(c.snd.click, -2.0, Vector3(-0.64, 1.53, -1.2))
 				c.ui.say("The crank slots into the keyhole. Hold it and turn.", 4.0)
 			elif f.get("wound", false):
-				c.ui.say("Ticking now. Ten past two, it says. It isn't.")
+				c.ui.say("Ticking. Ten past two.")
 			elif f.get("phone_answered", false):
-				c.ui.say("Stopped at ten past two. Silent. The winding crank isn't in the case; she'd keep it somewhere handy.", 4.5)
+				c.ui.say("Stopped at ten past two. It needs winding.", 4.5)
 			else:
-				c.ui.say("Stopped at ten past two. The winding crank isn't in the case.")
+				c.ui.say("Stopped at ten past two. It needs winding.")
 			return true
 		"chairs":
 			f.counted = f.get("counted", 0) + 1
@@ -821,7 +821,7 @@ func use(id: String) -> bool:
 			return true
 		"winch":
 			if f.get("ladder_down", false):
-				c.ui.say("The ladder's down. The winch handle hangs loose.")
+				c.ui.say("The ladder's down.")
 			else:
 				c.ui.say("You crank as fast as you can. The ratchet clacks like a gun going off, over and over.", 4.0)
 				_winch.spin_out()
@@ -848,9 +848,9 @@ func use(id: String) -> bool:
 			if not c.has("bolt_cutters"):
 				c._give("bolt_cutters", "Bolt cutters", "item", "Long-handled bolt cutters off Walt's pegboard.")
 				f.rain_due = true   # by the time you're back out, it's pouring (rain.gd)
-				c.ui.say("Every tool in its painted outline. Chalked under the hand drill: PLUGS, DRILL DRAWER. You lift the bolt cutters off theirs.", 6.0)
+				c.ui.say("Chalked under the hand drill: PLUGS, DRILL DRAWER. You take the bolt cutters.", 6.0)
 			else:
-				c.ui.say("Chalked under the hand drill: PLUGS, DRILL DRAWER. The drawers below have tools painted on them.", 5.0)
+				c.ui.say("Chalked under the hand drill: PLUGS, DRILL DRAWER.", 5.0)
 			f.saw_pegboard = true
 			tells_sync()
 			return true
@@ -858,7 +858,7 @@ func use(id: String) -> bool:
 			if f.get("tin", false):
 				c.ui.say("The hole where Casey's tin was.")
 			elif not c.held("shovel"):
-				c.ui.say("A dry ring in the soil, pot-sized. The earth in it is packed down hard, and fresh. Something's been buried. You'd need to dig." + (" A spade, maybe." if f.get("spade_taken", false) else ""), 4.5)
+				c.ui.say("Packed earth in a pot-sized ring. You'd need to dig.", 4.5)
 			else:
 				# Ethan (2026-12-08): find it, take it. The dug soil is the tell.
 				f.tin = true
@@ -866,7 +866,7 @@ func use(id: String) -> bool:
 				if _tin_tip != null:
 					_tin_tip.visible = false
 				c._play(c.snd.cloth, -4.0)
-				c.ui.say("The soil in the ring's been dug and patted down. You scrape it away: a tin, Casey's.", 4.0)
+				c.ui.say("You dig. A tin, Casey's.", 4.0)
 				c._give("breaker_handle", "Switch handle (Casey's tin)", "item", "A black bakelite switch handle.")
 				c._give("casey_tin", "Casey's tin", "note")
 				c._read("casey_tin")
@@ -874,7 +874,7 @@ func use(id: String) -> bool:
 		"albums":
 			c._give("album_1966", "Likeness album, 1966", "note")
 			tells_sync()
-			c.ui.say("Likeness albums, one for every year from 1966. You take down the first. Pencilled inside the cover, in Walt's hand: TRUNK 6012.", 6.0)
+			c.ui.say("You take down the first album. Pencilled inside the cover: TRUNK 6012.", 6.0)
 			f.after_read = null
 			c._read("album_1966")
 			return true
@@ -897,7 +897,7 @@ func use(id: String) -> bool:
 			if f.get("steel_open", false):
 				_descend()
 			else:
-				c.ui.say("Steel, newer than anything else down here. No handle on this side. Something heavy is bolted behind it.", 4.0)
+				c.ui.say("Steel door. No handle on this side.", 4.0)
 			return true
 	return false
 
@@ -907,7 +907,7 @@ func take(id: String) -> bool:
 	match id:
 		"spark_plug":
 			c._give("spark_plug", "Spark plug", "item", "A spark plug, cleaned and wrapped in oilcloth.")
-			c.ui.say("Wrapped in oilcloth under a rag: a spark plug, clean, as if kept ready.", 4.0)
+			c.ui.say("A spark plug, wrapped in oilcloth.", 4.0)
 			return true
 	return false
 
@@ -1047,9 +1047,9 @@ func _panel_use() -> void:
 			c.items = c.items.filter(func(it): return it.id != "breaker_handle")
 			tells_sync()
 			c._play(c.snd.click, -2.0)
-			c.ui.say("Four switches marked for the house. The fifth, unmarked, has no handle. Casey's fits it exactly.", 4.5)
+			c.ui.say("The fifth switch has no handle. Casey's fits.", 4.5)
 		else:
-			c.ui.say("Four switches marked for the house. The fifth, unmarked, has no handle: just a square stub.", 4.0)
+			c.ui.say("The fifth switch has no handle.", 4.0)
 			f.saw_panel = true
 		return
 	if not f.get("gen_on", false):
