@@ -34,6 +34,7 @@ var _steps := {}
 var _fizz: AudioStreamPlayer
 
 var enabled := false
+var fly := false          # dev: noclip flight (creature test menu)
 var recover := RECOVER  # chapter: 0, you need fresh batteries
 var drain := DRAIN        # chapter mode drains slower: it's a long night
 var light_on := true
@@ -278,6 +279,11 @@ func _physics_process(delta: float) -> void:
 		speed = SCRAMBLE if Input.is_action_pressed("sprint") else CRAWL
 	var dir := (transform.basis * Vector3(input.x, 0, input.y)).normalized()
 	var target := dir * speed
+	if fly:
+		var fd := head.global_transform.basis * Vector3(input.x, 0, input.y)
+		velocity = fd.normalized() * speed * 2.5 if input != Vector2.ZERO else Vector3.ZERO
+		move_and_slide()
+		return
 	velocity.x = move_toward(velocity.x, target.x, 20.0 * delta)
 	velocity.z = move_toward(velocity.z, target.z, 20.0 * delta)
 	if not is_on_floor():

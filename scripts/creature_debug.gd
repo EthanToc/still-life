@@ -20,6 +20,13 @@ var _was_enabled := true
 var _show_readout := true
 var _grab_probe := 0.0   # >0: a "grab through the ceiling" test is running
 var _grab_blocked := 0
+var views := {}          # name -> bool: the debug views
+var _rings: Array = []   # [pos, reach, age] noise events drawn as expanding rings
+var _env_saved := {}
+var spec := 0            # 0 off, 1 follow the creature, 2 top-down
+var spec_cam: Camera3D
+var _lines: MeshInstance3D
+var _spec_yaw := 0.0
 
 const ITEMS := [
 	["bolt_cutters", "Bolt cutters", "item"], ["claw_hammer", "Claw hammer", "item"],
@@ -33,6 +40,7 @@ const ITEMS := [
 func setup(game: FarmHunt) -> void:
 	g = game
 	c = game.c
+	process_priority = 100   # after the chapter's own light and fog updates
 	layer = CanvasLayer.new()
 	layer.layer = 60
 	add_child(layer)
@@ -48,6 +56,20 @@ func setup(game: FarmHunt) -> void:
 	readout.visible = false
 	layer.add_child(readout)
 	_build_panel()
+	spec_cam = Camera3D.new()
+	spec_cam.far = 120.0
+	spec_cam.fov = 70.0
+	add_child(spec_cam)
+	_lines = MeshInstance3D.new()
+	_lines.mesh = ImmediateMesh.new()
+	var lm := StandardMaterial3D.new()
+	lm.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	lm.vertex_color_use_as_albedo = true
+	lm.no_depth_test = true
+	lm.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	_lines.material_override = lm
+	_lines.visible = false
+	add_child(_lines)
 	for a in OS.get_cmdline_user_args():
 		if a.begins_with("--dbgscenario="):
 			_auto(a.substr(14))
@@ -69,6 +91,21 @@ func _auto(name: String) -> void:
 		"near": _near()
 		"relocate": _relocate()
 		"grab": _grab_wall()
+		"views":
+			for v in ["cone", "noise", "path", "spots", "heat", "shortcuts", "xray", "fullbright"]:
+				_set_view(v, true)
+			_tail_me()
+			await get_tree().create_timer(3.0).timeout
+			get_tree().root.get_texture().get_image().save_png("/tmp/dbg_views.png")
+			await get_tree().create_timer(0.5).timeout
+			_cycle_spectate()
+			_cycle_spectate()
+			await get_tree().create_timer(1.5).timeout
+			get_tree().root.get_texture().get_image().save_png("/tmp/dbg_top.png")
+		"spec": _cycle_spectate()
+		"spectop":
+			_cycle_spectate()
+			_cycle_spectate()
 	print("DBG scenario ", name, ": ", status.text)
 	for i in 14:
 		await get_tree().create_timer(1.0).timeout
@@ -101,6 +138,19 @@ func _build_panel() -> void:
 	_btn(grid, "Grab attempt through the ceiling", _grab_wall)
 	_btn(grid, "Creature off / on", _toggle_off)
 	_btn(grid, "Remove creature", _remove)
+	_section(box, "Views")
+	var vg := GridContainer.new()
+	vg.columns = 3
+	box.add_child(vg)
+	for v in [["fullbright", "Fullbright, no film"], ["cone", "Its vision cone + line of sight"],
+			["noise", "Noise rings"], ["path", "Path + target"], ["spots", "Disguise + hide spots"],
+			["heat", "Learned heat map"], ["shortcuts", "Shortcut routes"], ["wire", "Wireframe"],
+			["xray", "See creature through walls"]]:
+		var cb := CheckButton.new()
+		cb.text = v[1]
+		cb.focus_mode = Control.FOCUS_NONE
+		cb.toggled.connect(func(on: bool): _set_view(v[0], on))
+		vg.add_child(cb)
 	_section(box, "You")
 	var row := HBoxContainer.new()
 	box.add_child(row)
@@ -121,10 +171,26 @@ func _build_panel() -> void:
 	row.add_child(gi)
 	var row2 := HBoxContainer.new()
 	box.add_child(row2)
+	var god := CheckButton.new()
+	god.text = "God mode"
+	god.focus_mode = Control.FOCUS_NONE
+	god.toggled.connect(func(on: bool):
+		g.god = on
+		_say("God mode " + ("on: it can grab you, but you carry on" if on else "off")))
+	row2.add_child(god)
+	var fly := CheckButton.new()
+	fly.text = "Fly / noclip"
+	fly.focus_mode = Control.FOCUS_NONE
+	fly.toggled.connect(func(on: bool):
+		c.player.fly = on
+		c.player.collision_mask = 0 if on else (1 | 2)
+		_say("Fly " + ("on: move toward where you look, through walls" if on else "off")))
+	row2.add_child(fly)
 	_btn(row2, "Full torch + 3 batteries", func():
 		c.player.battery = 1.0
 		c.batteries += 3
 		_say("Torch full, +3 batteries"))
+	_btn(row2, "Spectate: off / follow / top-down", _cycle_spectate)
 	_btn(row2, "Readout on/off", func(): _show_readout = not _show_readout)
 	_btn(row2, "Creature log", func(): _say("Log: " + ProjectSettings.globalize_path(FarmHunt.LOG_PATH)))
 	status = Label.new()
@@ -171,7 +237,7 @@ func _set_open(v: bool) -> void:
 		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 		_show_readout = true
 	else:
-		c.player.enabled = _was_enabled
+		c.player.enabled = _was_enabled and spec == 0
 		c._grab_mouse()
 
 
@@ -350,9 +416,225 @@ func _teleport(i: int) -> void:
 	_say("Teleported to " + String(r.id))
 
 
+# ------------------------------------------------------------ views
+
+func _on(n: String) -> bool:
+	return views.get(n, false)
+
+
+func _set_view(n: String, on: bool) -> void:
+	views[n] = on
+	match n:
+		"fullbright":
+			_apply_fullbright()
+		"wire":
+			get_viewport().debug_draw = Viewport.DEBUG_DRAW_WIREFRAME if on else Viewport.DEBUG_DRAW_DISABLED
+		"xray":
+			g._xray.visible = on
+
+
+func _screen() -> Node:
+	for n in get_tree().root.get_children():
+		var sc = n.get_script()
+		if sc != null and String(sc.resource_path).ends_with("scripts/screen.gd"):
+			return n
+	return null
+
+
+func _apply_fullbright() -> void:
+	var on := _on("fullbright")
+	var sn := _screen()
+	if sn != null:
+		if on and not _env_saved.has("film"):
+			_env_saved["film"] = sn.film
+		sn.film = (not on) and _env_saved.get("film", true)
+		sn._layout()
+		if not on:
+			_env_saved.erase("film")
+	if not on:
+		c.env.fog_enabled = true
+
+
+## Every frame while it's on (the chapter sets ambient and fog itself).
+func _tick_fullbright() -> void:
+	if not _on("fullbright"):
+		return
+	c.env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
+	c.env.ambient_light_color = Color(1, 1, 1)
+	c.env.ambient_light_energy = 1.6
+	c.env.fog_enabled = false
+	c.env.background_color = Color(0.45, 0.5, 0.6)
+
+
+func _ln(im: ImmediateMesh, a: Vector3, b: Vector3, col: Color) -> void:
+	im.surface_set_color(col)
+	im.surface_add_vertex(a)
+	im.surface_set_color(col)
+	im.surface_add_vertex(b)
+
+
+func _ring(im: ImmediateMesh, at: Vector3, r: float, col: Color, n := 28) -> void:
+	var prev := at + Vector3(r, 0, 0)
+	for i in range(1, n + 1):
+		var a := TAU * float(i) / n
+		var q := at + Vector3(cos(a) * r, 0, sin(a) * r)
+		_ln(im, prev, q, col)
+		prev = q
+
+
+func _cross(im: ImmediateMesh, at: Vector3, r: float, col: Color) -> void:
+	_ln(im, at - Vector3(r, 0, 0), at + Vector3(r, 0, 0), col)
+	_ln(im, at - Vector3(0, 0, r), at + Vector3(0, 0, r), col)
+	_ln(im, at, at + Vector3(0, r * 2.0, 0), col)
+
+
+func _track_rings(delta: float) -> void:
+	for r in _rings:
+		r[2] += delta
+	_rings = _rings.filter(func(r): return r[2] < 1.4)
+	for e in g.sounds:
+		var known := false
+		for r in _rings:
+			if r[3] == e:
+				known = true
+		if not known:
+			_rings.append([e.pos, e.reach, 0.0, e])
+
+
+func _draw_views(im: ImmediateMesh, m: Mimic) -> void:
+	var pp: Vector3 = c.player.global_position
+	if _on("noise"):
+		for r in _rings:
+			var k: float = r[2] / 1.4
+			var col := Color(1.0, 0.5 - 0.4 * minf(r[1] / 20.0, 1.0), 0.1, 1.0 - k)
+			_ring(im, r[0] + Vector3(0, 0.1, 0), r[1] * minf(k * 3.0, 1.0), col)
+		var n: float = c.player.noise()
+		if n > 0.0:
+			var reach := 8.0 if n > 1.5 else (3.2 if n > 0.75 else 1.1)
+			_ring(im, pp + Vector3(0, 0.1, 0), reach, Color(0.3, 0.6, 1.0, 0.8))
+	if _on("spots"):
+		for i in g.spots.size():
+			var col := Color(1, 0.3, 0.3) if g.spot_owner.has(i) else (Color(0.4, 1, 0.4) if g.spot_usable(i) else Color(0.5, 0.5, 0.5))
+			_cross(im, g.spots[i].pos, 0.25, col)
+		for h in g.hides:
+			_cross(im, h.check, 0.2, Color(0.3, 0.9, 1.0))
+			if h.has("feel"):
+				_ln(im, h.check, h.feel, Color(0.3, 0.9, 1.0, 0.6))
+	if _on("heat"):
+		for r in g.rooms:
+			var w: float = g.belief.belief.get(r.id, 0.0)
+			var rc: Rect2 = r.rect
+			var y: float = float(r.y) + 0.1
+			var col := Color(1.0, 0.2 + 0.6 * (1.0 - minf(w * 3.0, 1.0)), 0.1, 0.25 + 0.7 * minf(w * 3.0, 1.0))
+			var a := Vector3(rc.position.x, y, rc.position.y)
+			var b := Vector3(rc.end.x, y, rc.position.y)
+			var c2 := Vector3(rc.end.x, y, rc.end.y)
+			var d := Vector3(rc.position.x, y, rc.end.y)
+			_ln(im, a, b, col)
+			_ln(im, b, c2, col)
+			_ln(im, c2, d, col)
+			_ln(im, d, a, col)
+			var ctr := rc.get_center()
+			_ln(im, Vector3(ctr.x, y, ctr.y), Vector3(ctr.x, y + w * 14.0, ctr.y), col)
+	if _on("shortcuts"):
+		for run in g.runs:
+			var open: bool = g.run_open(run)
+			var col := Color(1.0, 0.3, 1.0) if open else Color(0.5, 0.3, 0.5, 0.5)
+			var pts: Array = [g.info.nav.points[run.a]] + run.pts + [g.info.nav.points[run.b]]
+			for i in range(1, pts.size()):
+				_ln(im, pts[i - 1] + Vector3(0, 0.2, 0), pts[i] + Vector3(0, 0.2, 0), col)
+	if m == null:
+		return
+	if _on("path") or spec != 0:
+		var prev := m.global_position + Vector3(0, 0.3, 0)
+		for i in range(m.path_i, m.path.size()):
+			var q: Vector3 = m.path[i] + Vector3(0, 0.3, 0)
+			_ln(im, prev, q, Color(1, 0.2, 0.1))
+			prev = q
+		if m.path.size() > 0:
+			_ring(im, m.path[m.path.size() - 1] + Vector3(0, 0.2, 0), 0.5, Color(1, 1, 0.2), 16)
+		_ln(im, pp, pp + Vector3(0, 2.5, 0), Color(0.2, 1, 1))
+		_ln(im, m.global_position + Vector3(0, 0.3, 0), m.global_position + Vector3(0, 2.2, 0), Color(1, 1, 0.2))
+	if _on("cone"):
+		var head := m.global_position + Vector3(0, 0.6, 0)
+		var fwd := m.global_transform.basis.z
+		fwd.y = 0.0
+		fwd = fwd.normalized()
+		var rng := 8.0 if g.raining else 10.0
+		var sees: bool = g.mimic_sees_player(m)
+		var col := Color(1.0, 0.2, 0.2) if sees else Color(1.0, 0.8, 0.2, 0.8)
+		for sgn in [-1.0, 1.0]:
+			_ln(im, head, head + fwd.rotated(Vector3.UP, deg_to_rad(75.0) * sgn) * rng, col)
+		var prev := head + fwd.rotated(Vector3.UP, deg_to_rad(-75.0)) * rng
+		for i in range(1, 13):
+			var a := deg_to_rad(-75.0 + 150.0 * float(i) / 12.0)
+			var q := head + fwd.rotated(Vector3.UP, a) * rng
+			_ln(im, prev, q, col)
+			prev = q
+		# the part of that cone it sees you in by a clear look, even far off, is 4 m
+		_ring(im, head, 4.0, Color(1.0, 0.6, 0.2, 0.4), 20)
+		_ln(im, head, c.player.camera.global_position, Color(0.2, 1.0, 0.3) if g.has_line_of_sight(head) else Color(1.0, 0.1, 0.1, 0.7))
+		# and the cone you see it in
+		var cam: Camera3D = c.player.camera
+		var cf := -cam.global_transform.basis.z
+		cf.y = 0.0
+		cf = cf.normalized()
+		var ce := cam.global_position
+		for sgn in [-1.0, 1.0]:
+			_ln(im, ce, ce + cf.rotated(Vector3.UP, deg_to_rad(FarmHunt.SEE_HALF_ANGLE) * sgn) * FarmHunt.SEE_RANGE, Color(0.3, 0.7, 1.0, 0.6))
+
+
+# ------------------------------------------------------------ spectate
+
+## Your body stays where it is (so it keeps reacting to you); the view goes
+## to the creature. Follow: behind and above it. Top-down: from high above,
+## with its route (red), its goal (yellow) and you (cyan).
+func _cycle_spectate() -> void:
+	spec = (spec + 1) % 3
+	if spec == 0:
+		c.player.camera.make_current()
+		c.player.enabled = _was_enabled
+		_lines.visible = false
+		_say("Spectate off")
+	else:
+		if spec == 1:
+			_was_enabled = c.player.enabled if _was_enabled else _was_enabled
+		c.player.enabled = false
+		spec_cam.make_current()
+		_say("Spectate: " + ("follow (A/D turn, close the menu to watch)" if spec == 1 else "top-down"))
+
+
+func _tick_spectate(delta: float) -> void:
+	if spec == 0 or g.mimics.is_empty():
+		return
+	var m: Mimic = g.mimics[0]
+	var at := m.global_position + Vector3(0, 1.0, 0)
+	if spec == 1:
+		var back := Vector3(sin(m.rotation.y), 0, cos(m.rotation.y))
+		var want := at - back * 3.2 + Vector3(0, 1.4, 0)
+		spec_cam.global_position = spec_cam.global_position.lerp(want, minf(delta * 4.0, 1.0))
+		spec_cam.look_at(at, Vector3.UP)
+	else:
+		spec_cam.global_position = at + Vector3(0, 26.0, 0.1)
+		spec_cam.look_at(at, Vector3.FORWARD)
+
+
 # ------------------------------------------------------------ readout
 
 func _process(delta: float) -> void:
+	_tick_spectate(delta)
+	_tick_fullbright()
+	_track_rings(delta)
+	var any := spec != 0
+	for k in ["cone", "noise", "path", "spots", "heat", "shortcuts"]:
+		any = any or _on(k)
+	_lines.visible = any
+	if any:
+		var im: ImmediateMesh = _lines.mesh
+		im.clear_surfaces()
+		im.surface_begin(Mesh.PRIMITIVE_LINES)
+		_draw_views(im, g.mimics[0] if not g.mimics.is_empty() else null)
+		im.surface_end()
 	readout.visible = _show_readout and (_open or _seen_open)
 	if _open:
 		_seen_open = true

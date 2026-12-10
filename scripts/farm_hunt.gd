@@ -101,6 +101,8 @@ var _gate_t := 0.0
 var _yaw_hist := []
 var _turn_cd := 0.0
 var _armed := false
+var god := false          # dev (creature test menu): grabs happen but don't end the run
+var _god_cd := 0.0
 var _arrive_t := -1.0
 var _ease_t := 0.0
 var _easing := false
@@ -549,6 +551,7 @@ func _unhandled_input(event: InputEvent) -> void:
 
 func _process(delta: float) -> void:
 	_clock += delta
+	_god_cd -= delta
 	_draw_debug()
 	if state != PLAYING:
 		return
@@ -1037,6 +1040,17 @@ func on_found_hiding(m: Mimic) -> void:
 ## the start of the chapter, if you never wrote one).
 func _caught(m: Mimic, scare: String) -> void:
 	if state != PLAYING:
+		return
+	if god:
+		# still grabs, shown and logged, but you stay on your feet
+		if _god_cd > 0.0:
+			return
+		_god_cd = 4.0
+		_note("GOD MODE: grabbed (%s) as %s at %s" % [scare, Mimic.State.keys()[m.state], _where(m.global_position)])
+		say("(God mode: it had you - %s)" % scare, 2.5)
+		player.shake = maxf(player.shake, 0.8)
+		m.tick = 8.0
+		m._end_hunt()
 		return
 	state = CAUGHT
 	deaths.append(Time.get_ticks_msec())
