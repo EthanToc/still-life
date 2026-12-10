@@ -25,17 +25,17 @@ static func build(c: Node, world: Node3D, info: Dictionary, noise: Callable) -> 
 
 static func _jackdaw(c: Node, world: Node3D, info: Dictionary, noise: Callable) -> void:
 	# a crossbeam over the front half of the barn, and the nest on it
-	Props.box(world, Vector3(12.0, 0.2, 0.2), Vector3(0.0, 4.15, -25.5), Props.mat("wood_dark"))
-	var j := Jackdaw.make(world, Vector3(-1.5, 4.25, -25.5), 0.0)
+	Props.box(world, Vector3(12.0, 0.2, 0.2), Vector3(0.0, 4.15, -49.5), Props.mat("wood_dark"))
+	var j := Jackdaw.make(world, Vector3(-1.5, 4.25, -49.5), 0.0)
 	j.noise = noise
 	j.make_key = func() -> Pickup:
 		return Pickup.make(null, "a small brass key", Vector3(0.07, 0.015, 0.03), Props.mat("brass"), func(): c._take("glovebox_key"))
 	j.on_drop = func(_k): c.flags["jackdaw_gone"] = true
 	info["jackdaw"] = j
 	# something to throw, near at hand: a horseshoe on Walt's bench, stones by the doors
-	Carry.make(world, Vector3(-2.9, 0.95, -23.1), "a horseshoe", Vector3(0.12, 0.025, 0.11), Props.mat("metal"), false, "box")
-	Carry.make(world, Vector3(1.9, 0.08, -22.5), "a stone", Vector3(0.1, 0.08, 0.09), Props.mat("concrete"), false, "box")
-	Carry.make(world, Vector3(-1.95, 0.08, -22.6), "a stone", Vector3(0.09, 0.07, 0.11), Props.mat("concrete"), false, "box")
+	Carry.make(world, Vector3(-2.9, 0.95, -47.1), "a horseshoe", Vector3(0.12, 0.025, 0.11), Props.mat("metal"), false, "box")
+	Carry.make(world, Vector3(1.9, 0.08, -46.5), "a stone", Vector3(0.1, 0.08, 0.09), Props.mat("concrete"), false, "box")
+	Carry.make(world, Vector3(-1.95, 0.08, -46.6), "a stone", Vector3(0.09, 0.07, 0.11), Props.mat("concrete"), false, "box")
 
 
 static func _feed_bin(c: Node, world: Node3D, info: Dictionary) -> void:
@@ -46,7 +46,7 @@ static func _feed_bin(c: Node, world: Node3D, info: Dictionary) -> void:
 	Props.box(prop, Vector3(0.3, 0.04, 0.04), Vector3(0, 0.9, 0.35), Props.mat("wood_dark")) # handle
 	Props.box(prop, Vector3(0.5, 0.18, 0.005), Vector3(0, 0.55, 0.402), Props.mat("paper"))  # FEED stencil
 	var body := Props.collider(prop, Vector3(1.0, 0.9, 0.8), Vector3(0, 0.45, 0))
-	var bin := Barricade.make(world, Vector3(3.75, 0.0, -23.0), Vector3(2.4, 0.0, -23.0), 0.0, null, "the feed bin", prop)
+	var bin := Barricade.make(world, Vector3(3.75, 0.0, -47.0), Vector3(2.4, 0.0, -47.0), 0.0, null, "the feed bin", prop)
 	bin.tag(body)
 	body.set_meta("notice", bin)
 	bin.notice_text = "The feed bin is standing on a trapdoor."
@@ -57,8 +57,8 @@ static func _feed_bin(c: Node, world: Node3D, info: Dictionary) -> void:
 	# (the barn floor's straw layer tops out at 0.02)
 	# the tell: it's been dragged before. Pale scrapes in the boards along
 	# its track, and spilled feed where it sits now
-	Tells.scrapes(world, Vector3(1.9, 0, -23.0), Vector3(4.2, 0, -23.0), 0.02, [-0.36, -0.3, 0.3, 0.37], 11)
-	Tells.crumbs(world, Vector3(2.4, 0.02, -22.45), 0.4, 18, Props.mat("hay"), 12)
+	Tells.scrapes(world, Vector3(1.9, 0, -47.0), Vector3(4.2, 0, -47.0), 0.02, [-0.36, -0.3, 0.3, 0.37], 11)
+	Tells.crumbs(world, Vector3(2.4, 0.02, -46.45), 0.4, 18, Props.mat("hay"), 12)
 	bin.global_position = bin.b
 	info["feed_bin"] = bin
 
@@ -146,7 +146,7 @@ const THROWABLES := [
 	["a bottle", Vector3(-4.6, 0.3, -16.5), Vector3(0.07, 0.24, 0.07), "glass", true, "cyl"],
 	["a tin can", Vector3(11.2, 0.2, -7.6), Vector3(0.08, 0.11, 0.08), "metal", false, "cyl"],
 	["a tin can", Vector3(13.4, 0.2, -13.6), Vector3(0.08, 0.11, 0.08), "metal", false, "cyl"],
-	["a tin can", Vector3(2.2, 0.2, -24.3), Vector3(0.08, 0.11, 0.08), "metal", false, "cyl"],
+	["a tin can", Vector3(2.2, 0.2, -48.3), Vector3(0.08, 0.11, 0.08), "metal", false, "cyl"],
 	["a spanner", Vector3(17.3, 1.0, -2.2), Vector3(0.22, 0.02, 0.05), "steel", false, "box"],
 	["the flat iron", Vector3(0.85, 0.2, -0.45), Vector3(0.16, 0.1, 0.08), "steel", false, "box"],
 ]

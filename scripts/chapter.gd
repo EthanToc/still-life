@@ -194,6 +194,8 @@ func _ready() -> void:
 		add_child(load("res://scripts/dev_find.gd").new())
 	if "--savetest" in args:
 		add_child(load("res://scripts/dev_save.gd").new())
+	if "--corn" in args:
+		add_child(load("res://scripts/dev_corn.gd").new())
 	if "--ch1chain" in args or ("--ch1reveal" in args) or ("--ch1glimpse" in args):
 		add_child(load("res://scripts/dev_chain.gd").new())
 	if "--ch1walk" in args:
@@ -374,6 +376,14 @@ func _room_id() -> String:
 ## Your footsteps follow the ground: boards indoors, earth in cellars and
 ## outbuildings, grass in the yard, mud once it rains.
 func _set_surface() -> void:
+	# wading through the corn is slow; the path is clear
+	var pp := Vector2(player.global_position.x, player.global_position.z)
+	var in_corn := false
+	for r in info.get("corn", []):
+		if (r as Rect2).has_point(pp):
+			in_corn = true
+			break
+	player.speed_scale = 0.62 if in_corn and player.global_position.y < 1.0 else 1.0
 	var id := _room_id()
 	if id == "":
 		player.surface = "mud" if ambience.raining else "grass"

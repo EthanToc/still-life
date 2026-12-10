@@ -12,6 +12,8 @@ signal made_sound(pos: Vector3, reach: float, kind: String)
 const SENS := 0.0022
 # set after the game warps the cursor, so the jump isn't read as a look
 var skip_motion := false
+## Set by the level: wading through a cornfield, say.
+var speed_scale := 1.0
 const WALK := 2.3
 const RUN := 3.6
 const CREEP := 1.1     # crouched (C or Ctrl): slow, low and nearly silent
@@ -282,6 +284,7 @@ func _physics_process(delta: float) -> void:
 		crouched = false
 		crouch_on = false
 		speed = SCRAMBLE if Input.is_action_pressed("sprint") else CRAWL
+	speed *= speed_scale
 	var dir := (transform.basis * Vector3(input.x, 0, input.y)).normalized()
 	var target := dir * speed
 	if fly:

@@ -96,13 +96,13 @@ static func build(world: Node3D) -> Dictionary:
 
 	# --- barn winch (box at 2.0, 0.2, -27.6): the rope it hauled the loft
 	# ladder up with, a bright worn crank, scuffs in the straw round it
-	var top := Vector3(2.0, 0.42, -27.6)
-	var lad := Vector3(2.9, 3.0, -27.85)
+	var top := Vector3(2.0, 0.42, -51.6)
+	var lad := Vector3(2.9, 3.0, -51.85)
 	var mid := (top + lad) * 0.5
 	var rope := Props.box(world, Vector3(0.025, 0.025, top.distance_to(lad)), mid, Tells.mat("rope", Color(0.72, 0.62, 0.42), Color(0.6, 0.5, 0.34)))
 	rope.look_at_from_position(mid, lad, Vector3.UP)
 	out.rope = rope
-	Tells.scrapes(world, Vector3(2.5, 0, -27.0), Vector3(2.7, 0, -27.9), 0.02, [-0.12, 0.12], 21)
+	Tells.scrapes(world, Vector3(2.5, 0, -51.0), Vector3(2.7, 0, -51.9), 0.02, [-0.12, 0.12], 21)
 
 	# --- greenhouse: the big pot was dragged from its ring to where it
 	# stands now; the drag lines and spilt soil show which way

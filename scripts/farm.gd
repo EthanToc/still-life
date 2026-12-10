@@ -7,8 +7,8 @@ extends RefCounted
 ## interactions on, plus the creature's nav graph and spots (`nav`, `spots`,
 ## `hides`).
 ##
-##   hedge x -22..22, z -36..15
-##   north (-z)   coop      barn (x -6..6, z -32..-22)     woodshed
+##   hedge x -22..22, z -60..15
+##   north (-z)   coop      barn (x -6..6, z -56..-46, through a cornfield)     woodshed
 ##                            |  tunnel (cellar -> barn trapdoor)
 ##                 bulkhead  rear wing (z -17.2..-12): mudroom | back stair | pantry
 ##   greenhouse  farmhouse (x -6..6, z -12..0) = breezeway = garage
@@ -33,7 +33,7 @@ const T := 0.2       # wall thickness
 const REAR := -17.2  # the rear wing's north wall (main house ends at z -12)
 const STEP_Z0 := -12.8  # back stair flights run from here...
 const STEP_Z1 := -16.3  # ...to here (landing beyond, to REAR)
-const HEDGE := [-22.0, -36.0, 22.0, 15.0]  # x0, z0, x1, z1
+const HEDGE := [-22.0, -60.0, 22.0, 15.0]  # x0, z0, x1, z1
 # the crawlspace under the dining room and kitchen (the cellar only runs
 # under the east half): dirt floor CRAWL_Y, floorboards overhead at -0.2
 const CRAWL := [-6.0, -12.0, -1.2, 0.0]
@@ -90,6 +90,7 @@ static func build(r: Node3D) -> Dictionary:
 	f._tunnel()
 	f._yard_cover()
 	f._outdoor()
+	f._cornfield()
 	f._dressing()
 	f._creature_data()
 	return f.info
@@ -344,7 +345,7 @@ func room(id: String, x0: float, z0: float, x1: float, z1: float, y0: float) -> 
 func _yard() -> void:
 	# ground, with the house's footprint cut out for the cellar stairs to work
 	# (and the storm doors' well behind the rear wing)
-	slab(-60, -60, 60, 50, 0.0, "grass", [[-6.0, REAR, 6.0, 0.0], [-5.1, -20.5, -3.9, REAR], [-7.0, VENT_Z - 0.5, -6.0, VENT_Z + 0.5]])
+	slab(-60, -80, 60, 50, 0.0, "grass", [[-6.0, REAR, 6.0, 0.0], [-5.1, -20.5, -3.9, REAR], [-7.0, VENT_Z - 0.5, -6.0, VENT_Z + 0.5]])
 	# the drive, from the gate to the porch
 	Props.box(root, Vector3(3.6, 0.02, 12.8), Vector3(0, 0.01, 8.8), m("gravel"))
 	Props.box(root, Vector3(10.0, 0.02, 4.6), Vector3(5.0, 0.01, 10.4), m("gravel"))
@@ -946,32 +947,32 @@ func _shed(x0: float, z0: float, x1: float, z1: float, h: float, mat_out: String
 
 
 func _barn() -> void:
-	_shed(-6.0, -32.0, 6.0, -22.0, 5.2, "barn", "wood", "s", 0.0, 3.2)
-	Props.box(root, Vector3(12.0, 0.02, 10.0), Vector3(0.0, 0.01, -27.0), m("straw_floor"))
-	room("barn", -6.0, -32.0, 6.0, -22.0, 0.0)
+	_shed(-6.0, -56, 6.0, -46, 5.2, "barn", "wood", "s", 0.0, 3.2)
+	Props.box(root, Vector3(12.0, 0.02, 10.0), Vector3(0.0, 0.01, -51), m("straw_floor"))
+	room("barn", -6.0, -56, 6.0, -46, 0.0)
 	# the hayloft over the back half; the ladder's hauled up
-	slab(-6.0, -32.0, 6.0, -28.0, 3.0, "wood")
+	slab(-6.0, -56, 6.0, -52, 3.0, "wood")
 	for k in 4:
-		boxc(Vector3(1.1, 0.6, 0.5), Vector3(-4.0 + k * 1.3, 3.3, -30.5), "hay")
-	boxc(Vector3(0.5, 0.6, 0.4), Vector3(3.5, 3.3, -29.0), "metal")  # the fuel can
+		boxc(Vector3(1.1, 0.6, 0.5), Vector3(-4.0 + k * 1.3, 3.3, -54.5), "hay")
+	boxc(Vector3(0.5, 0.6, 0.4), Vector3(3.5, 3.3, -53), "metal")  # the fuel can
 	# Walt's bench and the lamp left burning over it (you see it from the landing)
-	boxc(Vector3(2.4, 0.9, 0.7), Vector3(-3.6, 0.45, -23.0), "wood_dark")
-	var lamp := light(Vector3(-3.6, 1.9, -23.3), 1.6, 8.0, Color(1.0, 0.82, 0.5), false)
+	boxc(Vector3(2.4, 0.9, 0.7), Vector3(-3.6, 0.45, -47), "wood_dark")
+	var lamp := light(Vector3(-3.6, 1.9, -47.3), 1.6, 8.0, Color(1.0, 0.82, 0.5), false)
 	info.barn_lamp = lamp
-	inter("barn_bench", Vector3(-3.6, 1.0, -23.3), "Walt's bench")
-	boxc(Vector3(0.4, 0.4, 0.4), Vector3(2.0, 0.2, -27.6), "metal")  # winch
+	inter("barn_bench", Vector3(-3.6, 1.0, -47.3), "Walt's bench")
+	boxc(Vector3(0.4, 0.4, 0.4), Vector3(2.0, 0.2, -51.6), "metal")  # winch
 	# down on the barn floor: bales and feed sacks along the west stalls
 	# (the kind of thing it can be)
-	boxc(Vector3(1.1, 0.5, 0.5), Vector3(-5.2, 0.25, -26.0), "hay")
-	boxc(Vector3(1.1, 0.5, 0.5), Vector3(-5.2, 0.25, -26.7), "hay")
-	boxc(Vector3(1.1, 0.5, 0.5), Vector3(-5.2, 0.75, -26.35), "hay")
+	boxc(Vector3(1.1, 0.5, 0.5), Vector3(-5.2, 0.25, -50), "hay")
+	boxc(Vector3(1.1, 0.5, 0.5), Vector3(-5.2, 0.25, -50.7), "hay")
+	boxc(Vector3(1.1, 0.5, 0.5), Vector3(-5.2, 0.75, -50.35), "hay")
 	for k in 3:
-		var sk := Props.sphere(root, 0.27, Vector3(-5.3 + k * 0.62, 0.36, -24.5), m("burlap"), 0.72)
+		var sk := Props.sphere(root, 0.27, Vector3(-5.3 + k * 0.62, 0.36, -48.5), m("burlap"), 0.72)
 		sk.scale = Vector3(1.0, 1.0, 0.8)
-		Props.collider(root, Vector3(0.5, 0.7, 0.45), Vector3(-5.3 + k * 0.62, 0.35, -24.5))
-	inter("winch", Vector3(2.0, 0.8, -27.4), "A winch")
+		Props.collider(root, Vector3(0.5, 0.7, 0.45), Vector3(-5.3 + k * 0.62, 0.35, -48.5))
+	inter("winch", Vector3(2.0, 0.8, -51.4), "A winch")
 	# stalls along the east side
-	for z in [-30.0, -27.5, -25.0]:
+	for z in [-54, -51.5, -49]:
 		boxc(Vector3(2.4, 1.3, 0.1), Vector3(4.8, 0.65, z), "wood")
 
 
@@ -1273,7 +1274,7 @@ func _bulkhead() -> void:
 func _tunnel() -> void:
 	var y := CELLAR
 	var zs := REAR
-	var ze := -23.6
+	var ze := -47.6
 	slab(1.8, ze, 3.0, zs, y, "concrete")
 	boxc(Vector3(1.4, 0.2, zs - ze), Vector3(2.4, y + 2.1, (zs + ze) * 0.5), "concrete")
 	wall("z", 1.8, ze, zs, y, 2.0, null, "concrete", [])
@@ -1332,17 +1333,64 @@ func _yard_cover() -> void:
 func _outdoor() -> void:
 	_put("scarecrow", Vector3(-9.0, 0, -33.8), 0.2)
 	_put("scarecrow", Vector3(-17.5, 0, -21.0), 0.3)
-	for b in [[Vector3(3.0, 0, -21.65), 0.0], [Vector3(3.0, 0.5, -21.65), 0.06], [Vector3(4.2, 0, -21.65), -0.04]]:
+	for b in [[Vector3(3.0, 0, -45.65), 0.0], [Vector3(3.0, 0.5, -45.65), 0.06], [Vector3(4.2, 0, -45.65), -0.04]]:
 		_put("hay_bale", b[0], b[1])
-	for s in [[Vector3(-2.4, 0, -21.6), 0.3], [Vector3(-3.0, 0, -21.6), -0.2]]:
+	for s in [[Vector3(-2.4, 0, -45.6), 0.3], [Vector3(-3.0, 0, -45.6), -0.2]]:
 		_put("feed_sack", s[0], s[1])
 	_put("tarp", Vector3(14.6, 0, -24.6), 0.0)
 	_put("tarp", Vector3(16.4, 0, -13.2), 0.5)
-	for r in [[-20.6, -33.0, -17.5, 10.0], [18.6, -33.0, 20.6, 10.0], [-8.0, -34.8, 8.0, -32.4],
+	for r in [[-20.6, -57.0, -17.5, 10.0], [18.6, -57.0, 20.6, 10.0], [-8.0, -58.8, 8.0, -56.4],
 			[-17.5, -30.5, -8.5, -27.5], [-10.5, -27.5, -8.5, -22.0], [13.5, -34.8, 18.6, -27.5], [-16.0, 6.0, -12.0, 12.0]]:
 		Grass.patch(root, r[0], r[1], r[2], r[3], 0.0, 2.6, int(absf(r[0] * 7.0 + r[1])) + 1)
 		info.grass.append(Rect2(r[0], r[1], r[2] - r[0], r[3] - r[1]))
 
+
+
+## The way to the barn: 20 m of corn, taller than you, with a crooked path
+## cut through it (the path is also the creature's route; stray off it and
+## you wade, slowly, and can't see a thing). `info.corn` = its rectangles,
+## `info.corn_path` = the path's points from the yard to the barn door.
+const CORN_PATH := [Vector2(-1.0, -21.0), Vector2(-1.0, -27.0), Vector2(6.5, -31.0), Vector2(6.5, -37.0),
+	Vector2(-6.5, -39.5), Vector2(-6.5, -42.5), Vector2(0.0, -44.6)]
+
+
+func _corn_free(x: float, z: float) -> bool:
+	var p := Vector2(x, z)
+	for k in range(CORN_PATH.size() - 1):
+		var c: Vector2 = Geometry2D.get_closest_point_to_segment(p, CORN_PATH[k], CORN_PATH[k + 1])
+		if c.distance_to(p) < 1.15:
+			return true
+	return false
+
+
+func _cornfield() -> void:
+	var x0 := -15.0
+	var x1 := 15.0
+	var z0 := -44.4
+	var z1 := -22.8
+	info["corn"] = []
+	info["corn_path"] = CORN_PATH
+	var row := z0
+	var seed := 400
+	while row < z1:
+		var z_hi := minf(row + 1.6, z1)
+		var zc := (row + z_hi) * 0.5
+		var start := x0
+		var x := x0
+		while x <= x1 + 0.01:
+			var blocked := x > x1 or _corn_free(x, zc) or _corn_free(x, row) or _corn_free(x, z_hi)
+			if blocked or x >= x1:
+				if x - start > 0.7:
+					seed += 1
+					Grass.patch(root, start, row, x, z_hi, 0.0, 6.5, seed, 2.5)
+					info.corn.append(Rect2(start, row, x - start, z_hi - row))
+					info.grass.append(Rect2(start, row, x - start, z_hi - row))
+				start = x + 0.5
+			x += 0.5
+		row = z_hi
+	# stray cobs, a rag on a stake where the path turns, and a dead lantern
+	Props.box(root, Vector3(0.05, 1.8, 0.05), Vector3(7.7, 0.9, -34.0), m("wood"))
+	Props.box(root, Vector3(0.4, 0.5, 0.03), Vector3(7.7, 1.5, -33.97), m("fabric_red"), Vector3(0, 0, 0.2))
 
 ## One of the modelled things outside (scarecrow, hay bale, feed sack, tarp
 ## over a woodpile), each built around the creature folded into it
@@ -1420,14 +1468,14 @@ func _creature_data() -> void:
 	# --- yard
 	_p("gate", 0, 0, 12.0); _p("porch", 0, 0, 2.2); _p("yard_e", 7.5, 0, 1.0); _p("breeze", 8.0, 0, -5.0)
 	_p("garage", 12.5, 0, -3.0); _p("chute_out", 7.4, 0, -2.0); _p("yard_ne", 9.0, 0, -14.0)
-	_p("woodshed", 11.0, 0, -23.0); _p("yard_n", -1.0, 0, -19.5); _p("barn_door", 0, 0, -21.0)
-	_p("barn", 0, 0, -25.5); _p("barn_trap", 2.4, 0, -23.6); _p("storm_top", -4.5, 0, -21.3)
+	_p("woodshed", 11.0, 0, -23.0); _p("yard_n", -1.0, 0, -19.5); _p("barn_door", 0, 0, -45.0); _p("corn_0", -1.0, 0, -24.0); _p("corn_1", -1.0, 0, -27.0); _p("corn_2", 6.5, 0, -31.0); _p("corn_3", 6.5, 0, -37.0); _p("corn_4", -6.5, 0, -39.5); _p("corn_5", -6.5, 0, -42.5)
+	_p("barn", 0, 0, -49.5); _p("barn_trap", 2.4, 0, -47.6); _p("storm_top", -4.5, 0, -21.3)
 	_p("back_out", -2.6, 0, -18.4); _p("yard_nw", -9.0, 0, -18.0); _p("coop", -13.0, 0, -23.0)
 	_p("yard_w2", -6.6, 0, -14.0); _p("gh_gap", -6.5, 0, -8.0); _p("greenhouse", -10.0, 0, -8.0)
 	_p("gh_gap_s", -6.5, 0, -3.0); _p("yard_w", -9.0, 0, -1.0); _p("line", -11.0, 0, 5.0)
 	_p("yard_ne2", 7.0, 0, -19.5); _p("yard_sw", -6.5, 0, 3.5)
 	for k in [["gate", "porch"], ["porch", "yard_e"], ["yard_e", "chute_out"], ["chute_out", "breeze"],
-			["breeze", "yard_ne"], ["yard_ne", "woodshed"], ["yard_ne", "yard_ne2"], ["yard_ne2", "yard_n"], ["yard_n", "barn_door"],
+			["breeze", "yard_ne"], ["yard_ne", "woodshed"], ["yard_ne", "yard_ne2"], ["yard_ne2", "yard_n"], ["yard_n", "corn_0"], ["corn_0", "corn_1"], ["corn_1", "corn_2"], ["corn_2", "corn_3"], ["corn_3", "corn_4"], ["corn_4", "corn_5"], ["corn_5", "barn_door"],
 			["barn", "barn_trap"], ["yard_n", "back_out"], ["yard_n", "storm_top"], ["storm_top", "yard_nw"], ["yard_nw", "coop"],
 			["yard_nw", "yard_w2"], ["yard_w2", "gh_gap"], ["gh_gap", "greenhouse"], ["gh_gap", "gh_gap_s"], ["gh_gap_s", "yard_w"],
 			["yard_w", "yard_sw"], ["yard_sw", "porch"], ["yard_w", "line"], ["line", "gate"]]:
@@ -1463,7 +1511,7 @@ func _creature_data() -> void:
 	_p("cellar_bot", -0.6, C, -3.8); _p("cellar_c", 1.0, C, -6.0); _p("cellar_chute", 4.6, C, -3.0); _p("cellar_n", 0.6, C, -11.2)
 	_p("foot_s", 0.6, C, -12.8); _p("foot_m", 0.6, C, -14.5); _p("foot_n", 0.3, C, -16.75); _p("back_cellar_bot", -0.6, C, -16.75)
 	_p("root_door", -1.7, C, -16.75); _p("root", -3.6, C, -15.0); _p("storm_bot", -4.5, C, -16.6)
-	_p("coal_door", 1.7, C, -14.5); _p("coal", 3.6, C, -14.6); _p("tunnel_s", 2.4, C, -16.6); _p("tunnel_n", 2.4, C, -22.6)
+	_p("coal_door", 1.7, C, -14.5); _p("coal", 3.6, C, -14.6); _p("tunnel_s", 2.4, C, -16.6); _p("tunnel_n", 2.4, C, -46.6)
 	for k in [["cellar_top", "cellar_bot"], ["cellar_bot", "cellar_c"], ["cellar_c", "cellar_chute"], ["cellar_c", "cellar_n"],
 			["foot_s", "foot_m"], ["foot_m", "foot_n"], ["foot_n", "back_cellar_bot"], ["back_cellar_top", "back_cellar_bot"],
 			["back_cellar_bot", "root_door"], ["root_door", "root"], ["root", "storm_bot"], ["foot_m", "coal_door"],
@@ -1526,7 +1574,7 @@ func _creature_data() -> void:
 	_spot("pantry", Vector3(1.75, 0, -14.8), ["laundry", "plant"], Vector3(4.5, 0, -13.5))
 	_spot("root_cellar", Vector3(-5.5, C, -16.7), ["laundry", "hide_corner"], Vector3(-1.9, C, -15.0))
 	_spot("coal_room", Vector3(5.6, C, -12.5), ["hide_corner"], Vector3(1.9, C, -15.0))
-	_spot("tunnel", Vector3(2.4, C, -23.2), ["hide_corner"], Vector3(2.4, C, -17.0))
+	_spot("tunnel", Vector3(2.4, C, -47.2), ["hide_corner"], Vector3(2.4, C, -17.0))
 	# the main house (for the hunt indoors after the lamp reveal): a free
 	# place beside each real lamp, plant, coat stand and chair, so it can
 	# stand in as a second one; flat beside the doors; in the corners
@@ -1557,20 +1605,20 @@ func _creature_data() -> void:
 	_spot("eaves", Vector3(1.45, U, -13.35), ["hide_door"], Vector3(4.5, U, -13.35))
 	_spot("casey", Vector3(-1.6, U, -5.6), ["hide_corner"], Vector3(-4.0, U, -2.0))
 	_spot("bath", Vector3(3.2, 0, -9.4), ["hide_door"], Vector3(3.2, 0, -11.4))
-	_spot("barn", Vector3(-5.3, 0, -27.5), ["laundry", "hide_corner"], Vector3(0.0, 0, -23.0))
+	_spot("barn", Vector3(-5.3, 0, -51.5), ["laundry", "hide_corner"], Vector3(0.0, 0, -47.0))
 	_spot("yard", Vector3(-11.0, 0, 3.4), ["laundry"], Vector3(-11.0, 0, 8.0))
 	_spot("yard", Vector3(11.0, 0, -23.6), ["hide_corner"], Vector3(11.0, 0, -19.0))
 	_spot("yard", Vector3(-4.5, 0, -16.9), ["hide_door"], Vector3(-4.5, 0, -22.0))
 	# outside: a free place beside each real thing it can stand in for
 	_spot("yard", Vector3(-7.0, 0, -31.0), ["scarecrow"], Vector3(-8.0, 0, -25.0))
 	_spot("yard", Vector3(-9.5, 0, -20.5), ["scarecrow"], Vector3(-11.0, 0, -15.0))
-	_spot("yard", Vector3(5.4, 0, -21.5), ["hay_bale"], Vector3(3.0, 0, -17.0))
-	_spot("yard", Vector3(-3.7, 0, -21.6), ["feed_sack"], Vector3(-1.0, 0, -18.0))
+	_spot("yard", Vector3(5.4, 0, -45.5), ["hay_bale"], Vector3(3.0, 0, -41.0))
+	_spot("yard", Vector3(-3.7, 0, -45.6), ["feed_sack"], Vector3(-1.0, 0, -42.0))
 	_spot("yard", Vector3(14.6, 0, -22.8), ["tarp"], Vector3(12.0, 0, -19.0))
 	_spot("yard", Vector3(16.8, 0, -16.8), ["tarp"], Vector3(12.0, 0, -18.0))
 	# crouched down in the tall grass, in its own skin
 	_spot("yard", Vector3(-19.4, 0, -24.0), ["hide_corner"], Vector3(-12.0, 0, -24.0))
-	_spot("yard", Vector3(5.5, 0, -33.6), ["hide_corner"], Vector3(0.0, 0, -33.6))
+	_spot("yard", Vector3(5.5, 0, -57.6), ["hide_corner"], Vector3(0.0, 0, -57.6))
 	_spot("yard", Vector3(19.6, 0, -8.0), ["hide_corner"], Vector3(14.0, 0, -10.0))
 	_spot("yard", Vector3(-9.5, 0, -25.0), ["hide_corner"], Vector3(-6.0, 0, -20.0))
 	# round the house and the outbuildings, for the hunt on the farm: pressed
@@ -1591,7 +1639,7 @@ func _creature_data() -> void:
 	for h in [["pantry_cupboard", "pantry", Vector3(5.55, 0, -12.45)], ["back_wardrobe", "back_bedroom", Vector3(-2.2, U, -16.8)],
 			["back_bed", "back_bedroom", Vector3(-4.6, U, -16.0)], ["woodpile", "woodshed", Vector3(11.0, 0, -25.3)],
 			["coop", "coop", Vector3(-13.0, 0, -25.5)], ["casey_closet", "casey", Vector3(-3.4, U, -5.6)],
-			["grass_west", "yard", Vector3(-19.0, 0, -15.0)], ["grass_barn", "yard", Vector3(-1.0, 0, -33.6)],
+			["grass_west", "yard", Vector3(-19.0, 0, -15.0)], ["grass_barn", "yard", Vector3(-1.0, 0, -57.6)],
 			["grass_east", "yard", Vector3(19.6, 0, -20.0)], ["grass_coop", "yard", Vector3(-13.0, 0, -29.0)],
 			["crawl_nook_n", "crawlspace", Vector3(-5.2, CRAWL_Y, -11.4)], ["crawl_nook_s", "crawlspace", Vector3(-1.55, CRAWL_Y, -0.95)]]:
 		info.hides.append({"id": h[0], "room": h[1], "pos": h[2]})
