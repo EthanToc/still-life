@@ -192,8 +192,14 @@ func _chain() -> void:
 	ok(not f.get("steel_open", false), "the steel door is shut")
 	# the nail beside the generator, the shut garage, the chained barn
 	await _at(Vector3(-2.8, Farm.UP + 0.05, -7.4), Vector3(-1.8, Farm.UP + 1.0, -7.35))
-	ok(s._key_nail.visible, "a saucer of keys on Orla's dresser")
-	await _use("garage_key")
+	ok(s._safe != null and not s._safe.open, "a lockbox on Orla's dresser")
+	await _use("calendar")
+	s._safe.enter(1); s._safe.enter(2); s._safe.enter(3); s._safe.enter(4)
+	ok(not c.has("garage_key"), "a wrong code leaves the lockbox shut")
+	var bats: int = c.batteries
+	for dg in [4, 7, 1, 9]:
+		s._safe.enter(dg)
+	ok(c.batteries == bats + 2, "the lockbox gives two batteries")
 	ok(c.has("garage_key"), "the garage key")
 	print("  goal: ", s.goal())
 	await _at(Vector3(8.6, 0.05, -5.0), Vector3(10.0, 1.2, -5.0))

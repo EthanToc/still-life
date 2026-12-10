@@ -89,7 +89,10 @@ var _light_t := -1.0           # seconds until it comes on, counting down after 
 var _garage_door: Node3D       # the roll-up door: shut until the garage key
 var _barn_leaves: Array = []   # the barn's two chained leaves
 var _barn_block: Node          # their collider
-var _key_nail: Node3D          # the garage key, in a saucer on Orla's dresser
+var _key_nail: Node3D          # Walt's lockbox on Orla's dresser (garage key + batteries)
+var _safe: SafeDial
+var _safe_lid: Node3D
+const SAFE_CODE := [4, 7, 1, 9]
 var _spade: Node3D             # leaning in the eaves storage
 var _car_arm := 0.0            # seconds left to press E again and really go
 
@@ -242,16 +245,23 @@ func _build_gates() -> void:
 	_barn_leaves.append(Props.box(world, Vector3(0.1, 0.14, 0.07), Vector3(0, 1.2, -45.72), Props.mat("brass")))
 	_inter("barn_door", Vector3(0, 1.2, -21.3), "The barn doors", 2.2)
 	_glint("barn_door", Vector3(0, 1.12, -45.88))
-	# --- the garage key, in a saucer on Orla's dresser (upstairs, by her ledger)
+	# --- the garage key, in Walt's lockbox on Orla's dresser (4-digit dial)
 	var up: float = Farm.UP
 	_key_nail = Node3D.new()
 	world.add_child(_key_nail)
-	_key_nail.position = Vector3(-1.8, up + 1.01, -7.35)
-	Props.cyl(_key_nail, 0.07, 0.07, 0.015, Vector3.ZERO, Props.mat("white"), 10)
-	Props.box(_key_nail, Vector3(0.1, 0.012, 0.025), Vector3(0, 0.012, 0), Props.mat("brass"), Vector3(0, 0.4, 0))
-	Props.box(_key_nail, Vector3(0.035, 0.012, 0.035), Vector3(-0.04, 0.012, 0.015), Props.mat("brass"), Vector3(0, 0.4, 0))
-	_inter("garage_key", _key_nail.position + Vector3(0.0, 0.1, 0.0), "A saucer of keys", 1.6)
-	_glint("garage_key", _key_nail.position + Vector3(0, 0.03, 0))
+	_key_nail.position = Vector3(-1.85, up + 1.01, -7.35)
+	Props.box(_key_nail, Vector3(0.3, 0.2, 0.32), Vector3(0, 0.1, 0), Props.mat("steel"))
+	_safe_lid = Node3D.new()
+	_key_nail.add_child(_safe_lid)
+	_safe_lid.position = Vector3(0.15, 0.2, 0)
+	Props.box(_safe_lid, Vector3(0.3, 0.02, 0.32), Vector3(-0.15, 0.01, 0), Props.mat("steel"))
+	_safe = SafeDial.make(world, _key_nail.position + Vector3(-0.15, 0.11, 0), Vector3(-1, 0, 0), 0.05, SAFE_CODE, Props.mat("brass"))
+	_safe.noise = c.hands.noise
+	_safe.on_open = _open_safe
+	_glint("safe", _key_nail.position + Vector3(-0.15, 0.2, 0))
+	# the code, pencilled in the kitchen calendar's margin (a different floor)
+	_inter("calendar", Vector3(-5.5, 1.5, -7.2), "The calendar", 1.6)
+	_glint("calendar", Vector3(-5.86, 1.5, -7.2))
 	# --- the spade, leaning in the eaves storage, up the back stair
 	_spade = Node3D.new()
 	world.add_child(_spade)
@@ -267,6 +277,18 @@ func _build_gates() -> void:
 func open_all() -> void:
 	_open_garage(true)
 	_open_barn(true)
+
+
+func _open_safe() -> void:
+	f.garage_key = true
+	_drop("safe")
+	var tw := create_tween()
+	tw.tween_property(_safe_lid, "rotation:z", -1.7, 0.6)
+	c._play(c.snd.click, -4.0)
+	c._give("garage_key", "Garage key", "item", "A brass key on a loop of string. The tag says GARAGE in Walt's capitals.")
+	c.batteries += 2
+	c._battery_item()
+	c.ui.say("The lockbox opens: a garage key and two batteries.", 4.0)
 
 
 func _open_garage(quiet := false) -> void:
@@ -731,12 +753,8 @@ func use(id: String) -> bool:
 				c._play(c.snd.dial, -8.0)
 				c.ui.say("A dial tone. You don't know who you'd call.")
 			return true
-		"garage_key":
-			f.garage_key = true
-			_drop("garage_key")
-			_key_nail.visible = false
-			c._give("garage_key", "Garage key", "item", "A brass key on a loop of string. The tag says GARAGE in Walt's capitals.")
-			c.ui.say("A brass key in the saucer. The tag: GARAGE.", 4.0)
+		"calendar":
+			c.ui.say("Pencilled in the margin: 4 7 1 9.", 4.0)
 			return true
 		"garage_door":
 			if c.held("garage_key"):
@@ -1243,7 +1261,7 @@ func goal() -> String:
 		if f.get("saw_pegboard", false):
 			gl = " Chalk on the pegboard: plugs, drill drawer."
 		elif not f.get("open_garage", false):
-			gl = " The garage is padlocked." + (" The key is somewhere Orla would keep it." if f.get("garage_key", false) or f.get("saw_keynail", false) else "")
+			gl = " The garage is padlocked." + (" Walt's lockbox, Orla's room." if f.get("saw_keynail", false) else "")
 		need.append("The plug's missing." + gl)
 	if f.get("gen_on", false):
 		if not f.get("handle_fitted", false) and not c.has("breaker_handle"):
@@ -1303,8 +1321,9 @@ func restore() -> void:
 	if f.get("open_barn", false):
 		_open_barn(true)
 	if f.get("garage_key", false) or c.has("garage_key"):
-		_drop("garage_key")
-		_key_nail.visible = false
+		_safe.open = true
+		_safe_lid.rotation.z = -1.7
+		_drop("safe")
 	if f.get("spade_taken", false) or c.has("shovel"):
 		_drop("spade")
 		_spade.visible = false
