@@ -382,6 +382,8 @@ func _leave() -> void:
 	if f.get("ending", "") != "":
 		return
 	f.ending = "car"
+	if c.hunt != null:
+		c.hunt.stand_down()
 	c.items = c.items.filter(func(it): return it.id != "fuel_can" and it.id != "spark_plug")
 	c.player.enabled = false
 	c.ui.say("You tip the can in and thread the plug. The key turns. It catches. You don't look at the house.", 5.0)
@@ -820,6 +822,21 @@ func _place_lamp() -> void:
 
 # ------------------------------------------------------------ using things
 
+## Interactions are found by distance and where you look, with no wall test,
+## so a few things must only count from the side you're meant to be on: the
+## coal room and the crawlspace both touch the cellar's walls and are open
+## without the cellar key. Chapter._find_focus skips what this says is blocked.
+const CELLAR_ONLY := ["generator", "panel", "breaker", "farm_map", "steel_door"]
+
+func blocked(id: String) -> bool:
+	var p: Vector3 = c.player.global_position
+	if id in CELLAR_ONLY:
+		return not (p.y < -0.4 and p.z > -12.0 and p.x > -1.25)
+	if id == "crawl_hole":
+		return not (p.y < -1.8 and p.x > Farm.CRAWL[2] - 0.05)
+	return false
+
+
 ## Chapter._use asks this first; true when it was ours.
 func use(id: String) -> bool:
 	var cut: bool = f.get("power_cut", false)
@@ -1240,6 +1257,8 @@ func _descend() -> void:
 		return
 	c.ui.lower_photo()
 	c.player.enabled = false
+	if c.hunt != null:
+		c.hunt.stand_down()
 	f.ending = "lab"
 	record()
 	var tw := create_tween()
@@ -1446,6 +1465,10 @@ func restore() -> void:
 	if f.get("spade_taken", false) or c.has("shovel"):
 		_drop("spade")
 		_spade.visible = false
+	if f.get("tin", false):
+		_drop("gh_ring")
+		if _tin_tip != null:
+			_tin_tip.visible = false
 
 
 ## A rough sound for the generator: a chugging low loop.

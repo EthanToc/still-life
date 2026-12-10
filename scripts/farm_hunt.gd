@@ -1151,6 +1151,19 @@ func on_found_hiding(m: Mimic) -> void:
 	_caught(m, "hiding")
 
 
+## The chapter is over (the car pulls out, you go down the steel stairs):
+## nothing can grab you in the fade-out and send you back to a save.
+func stand_down() -> void:
+	if state != PLAYING:
+		return
+	state = 0
+	for m in mimics:
+		m.visible = false
+		m.set_process(false)
+		m.growl.stop()
+		m.voice.stop()
+
+
 ## The grab scare, then back to your last journal entry or checkpoint (or
 ## the start of the chapter, if you never wrote one).
 func _caught(m: Mimic, scare: String) -> void:
