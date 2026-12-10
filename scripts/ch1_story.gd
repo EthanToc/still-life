@@ -423,8 +423,44 @@ func _wound() -> void:
 	c._play(c.snd.ring, 4.0, Vector3(-0.8, 1.5, -1.2))
 	c.player.made_sound.emit(Vector3(-0.8, 1.5, -1.2), 30.0, "bang")
 	c.ui.say("It catches and starts to tick. Then it strikes, far too loud. Something drops inside the case: a key.", 5.0)
-	c._give("cellar_key", "Cellar key", "item", "A heavy key, newer than the house.")
+	_key_falls()
 	c.player.nudge_to(Vector3(-0.75, 0.3, -1.2), 0.7)   # the key, dropping in the case
+
+
+# the cellar key: a brass key that falls out of the clock case, clinks on the
+# boards and lies there (a glint in the torch). You pick it up by hand.
+const KEY_AT := Vector3(-0.42, 0.03, -1.15)
+var _key: Node3D
+
+
+func _make_key() -> Node3D:
+	var k := Node3D.new()
+	var brass := Props.mat("brass")
+	Props.cyl(k, 0.022, 0.022, 0.008, Vector3(0, 0, 0.06), brass, 10).rotation.x = PI * 0.5   # the bow
+	Props.box(k, Vector3(0.008, 0.008, 0.11), Vector3(0, 0, -0.01), brass)                    # shaft
+	Props.box(k, Vector3(0.008, 0.02, 0.014), Vector3(0, -0.012, -0.055), brass)             # teeth
+	Props.box(k, Vector3(0.008, 0.014, 0.012), Vector3(0, -0.01, -0.035), brass)
+	k.scale = Vector3.ONE * 2.2
+	world.add_child(k)
+	return k
+
+
+func _key_falls() -> void:
+	_key = _make_key()
+	_key.position = Vector3(-0.62, 1.0, -1.15)
+	_key.rotation = Vector3(0.4, 0.9, 1.2)
+	var tw := create_tween()
+	tw.tween_property(_key, "position:y", KEY_AT.y, 0.45).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
+	tw.parallel().tween_property(_key, "rotation", Vector3(0, 1.6, 0), 0.45)
+	tw.tween_callback(func():
+		HandSfx.play(c, "clink", KEY_AT, 2.0, 1.1, 5.0)
+		c.player.made_sound.emit(KEY_AT, 9.0, "clink")
+		_key_lies())
+
+
+func _key_lies() -> void:
+	_inter("clock_key", KEY_AT + Vector3(0, 0.1, 0), "Pick up the key", 1.6)
+	_glint("clock_key", KEY_AT + Vector3(0, 0.05, 0))
 
 
 
@@ -829,6 +865,13 @@ func use(id: String) -> bool:
 			if not f.get("gate_closed", false):
 				return false
 			_car()
+			return true
+		"clock_key":
+			_drop("clock_key")
+			if _key != null:
+				_key.queue_free()
+				_key = null
+			c._give("cellar_key", "Cellar key", "item", "A heavy key, newer than the house.")
 			return true
 		"crawl_grille":
 			c.ui.say("A rusted grille. Through it, the cellar. It won't budge from this side.", 4.0)
@@ -1340,6 +1383,11 @@ func restore() -> void:
 		_fit_clock_crank()
 	if f.get("wound", false) and _clock_crank != null:
 		_clock_crank.done = true
+	if f.get("wound", false) and not c.has("cellar_key") and not f.get("open", false) and _key == null:
+		_key = _make_key()      # the key still lies where it fell
+		_key.position = KEY_AT
+		_key.rotation = Vector3(0, 1.6, 0)
+		_key_lies()
 	if f.get("ladder_down", false):
 		_winch.done = true
 	if f.get("ladder_down", false):
