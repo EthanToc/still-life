@@ -154,3 +154,5 @@ outlines.
   for hunt/hiding/lure views, `--huntsim` to log hunts over simulated nights
 - `scripts/dev_motion.gd` dev only: `godot -- --motion=unfold|run|wall|chair --out=DIR`
   renders the creature's motion clips frame by frame
+
+- **Creature test menu:** press ` (backtick) in the chapter: one-click scenarios (tail me, noise at each alert level, thrown object, hunt, chase, disguise nearby, relocate, grab through a ceiling), teleport to any room, give items, and a readout of its state and alert level. Dev: `-- --hunt --hunttest --dbgscenario=tail|hear|investigate|track|thrown|hunt|chase|near|relocate|grab`.

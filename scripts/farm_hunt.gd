@@ -182,6 +182,9 @@ func setup(chapter) -> void:
 		_log.seek_end()
 		_log.store_line("--- chapter loaded %s (catches this session: %d)" % [Time.get_datetime_string_from_system(), deaths.size()])
 	_make_overlay()
+	var dbg: Node = load("res://scripts/creature_debug.gd").new()
+	add_child(dbg)
+	dbg.setup(self)
 	state = PLAYING
 
 
@@ -1123,6 +1126,7 @@ func _draw_debug() -> void:
 		lines.append("you see it: %s   it sees you: %s   it hears you: %s" % [
 			"YES" if is_mimic_seen(m) else "no", "YES" if mimic_sees_player(m) else "no",
 			("YES (%s)" % heard.get("kind", "")) if not heard.is_empty() else "no"])
+		lines.append("alert %.2f (hear .2 / investigate .5 / track .9)   tailing %.0f s%s" % [m.alert, m.tail_t, "  LUNGE" if m.lunge_t >= 0.0 else ""])
 		lines.append("stare heat %.2f   next move %.1f s   hunt left %.0f s   chase lost %.1f s" % [
 			m.heat, m.tick, maxf(m.hunt_t, 0.0) if m.state == Mimic.State.HUNTING else 0.0,
 			m.lost_t if m.state == Mimic.State.CHASING else 0.0])
