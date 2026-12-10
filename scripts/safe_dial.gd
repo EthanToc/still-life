@@ -51,7 +51,7 @@ func _build(mat: Material) -> void:
 	tag(body)
 	var cs := CollisionShape3D.new()
 	var bs := BoxShape3D.new()
-	bs.size = Vector3(radius * 2.0 + 0.06, radius * 2.0 + 0.06, 0.1)
+	bs.size = Vector3(radius * 2.0 + 0.3, radius * 2.0 + 0.3, 0.1)   # generous: the whole front of the lockbox, so the dresser under it never wins
 	cs.shape = bs
 	cs.position = Vector3(0, 0, 0.05)
 	body.add_child(cs)

@@ -227,7 +227,10 @@ func _build_gates() -> void:
 		Props.box(_garage_door, Vector3(0.04, 0.05, 2.96), Vector3(-0.07, -1.2 + k * 0.6, 0), Props.mat("wood_dark"))
 	Props.box(_garage_door, Vector3(0.08, 0.1, 0.07), Vector3(-0.08, -1.3, 0.0), Props.mat("brass"))
 	Props.collider(_garage_door, Vector3(0.3, 2.9, 3.0), Vector3.ZERO).name = "block"
-	_inter("garage_door", Vector3(9.3, 1.1, -5.0), "The garage door", 1.9)
+	# a big door: look at any part of it (not just its middle) to use it
+	for iy in [0.7, 1.6, 2.4]:
+		for iz in [-6.1, -5.0, -3.9]:
+			_inter("garage_door", Vector3(9.5, iy, iz), "The garage door", 2.3)
 	_glint("garage_door", Vector3(9.9, 0.15, -5.0))
 	# --- the barn: two leaves on a chain, the opening x -1.6..1.6, z -22
 	var block := Props.collider(world, Vector3(3.2, 4.9, 0.3), Vector3(0, 2.45, -46.0))
@@ -245,7 +248,9 @@ func _build_gates() -> void:
 		_barn_leaves.append(piv)
 	_barn_leaves.append(Props.box(world, Vector3(0.7, 0.07, 0.07), Vector3(0, 1.3, -45.74), Props.mat("steel")))
 	_barn_leaves.append(Props.box(world, Vector3(0.1, 0.14, 0.07), Vector3(0, 1.2, -45.72), Props.mat("brass")))
-	_inter("barn_door", Vector3(0, 1.2, -21.3), "The barn doors", 2.2)
+	for iy in [0.8, 1.7, 2.6]:
+		for ix in [-1.8, 0.0, 1.8]:
+			_inter("barn_door", Vector3(ix, iy, -45.4), "The barn doors", 2.4)
 	_glint("barn_door", Vector3(0, 1.12, -45.88))
 	# --- the garage key, in Walt's lockbox on Orla's dresser (4-digit dial)
 	var up: float = Farm.UP

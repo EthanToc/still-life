@@ -874,7 +874,7 @@ func _upstairs() -> void:
 	# Orla's bedroom: bed, dresser with the inventories
 	prop("bed", Vector3(-4.6, y, -10.6))
 	prop("dresser", Vector3(-1.8, y, -7.0), PI * 0.5)
-	inter("inventory", Vector3(-1.9, y + 1.0, -7.0), "A ledger on the dresser")
+	inter("inventory", Vector3(-1.9, y + 1.0, -6.6), "A ledger on the dresser", 1.4)   # the far end: the lockbox sits at -7.35
 	boxc(Vector3(0.45, 0.55, 0.4), Vector3(-3.3, y + 0.275, -11.7), "wood_dark")
 	# sewing room: the likeness camera on its marked feet
 	Props.cyl(root, 0.02, 0.02, 1.3, Vector3(3.6, y + 0.65, -3.0), m("wood_dark"))
