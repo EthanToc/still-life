@@ -39,7 +39,7 @@ const NOTES := {
 	"carbon": ["A carbon copy, typed",
 		"HARLOW FIELD STATION  14 May 1958\nParlour, 11 items listed. Count 12."],
 	"money_note": ["Orla's note",
-		"Walt, the money box. I need it open Friday.\nYou'll forget the number again, so I've put it where I look every day."],
+		"Walt, the money box. I need it open Friday.\nYou'll forget the number again, so I've written it on the kitchen calendar."],
 	"casey_tin": ["Casey's tin",
 		"A flat tobacco tin. Inside, a black bakelite switch handle."],
 }

@@ -143,7 +143,7 @@ The lint reads this block. Dates are when the note was written (year-month).
     "wiring":      {"author": "walt",  "written": "1983-06", "must": ["5", "PETROL", "LOFT", "PLUG", "DRILL DRAWER"]},
     "carbon":      {"author": "lab",   "written": "1958-05", "lab": true, "must": ["1958", "Ashby", "12"]},
     "casey_tin":   {"author": "casey", "written": "1994-12", "must": ["NOT YET"]},
-    "money_note":  {"author": "orla",  "written": "1985-03", "must": ["money box", "every day"]}
+    "money_note":  {"author": "orla",  "written": "1985-03", "must": ["money box", "calendar"]}
   },
   "canon": {
     "po_box": 19,
