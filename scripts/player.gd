@@ -81,6 +81,8 @@ var _bend := 0.0   # bent over at the waist to look at something low (0..1)
 ## hold something, the mouse moves the hand instead of your eyes.
 var hands = null
 var crawling := false
+var crawl_hold := false   # under the floor: you only crawl while C is held (set by the chapter)
+var _pop := 0.0           # the head's step up or down, eased out so a change of posture isn't a jump
 var _shape: CollisionShape3D
 var _scrape: AudioStreamPlayer
 
@@ -281,6 +283,14 @@ func _physics_process(delta: float) -> void:
 	if enabled and not crawling and Input.is_action_pressed("lean"):
 		lean_want = input.x
 		input.x = 0.0
+	if crawling and crawl_hold and enabled and not bot_on:
+		# lying under the boards: hold C and you pull yourself forward on your
+		# own (steer with the mouse, S drags you back); let go and you lie still
+		if Input.is_action_pressed("crouch"):
+			if input.y <= 0.0:
+				input.y = -1.0
+		else:
+			input = Vector2.ZERO
 	crouched = (enabled or bot_on) and (crouch_on or (not bot_on and Input.is_action_pressed("crouch")))
 	var speed := CREEP if crouched else (RUN if (bot_run if bot_on else Input.is_action_pressed("sprint")) else WALK)
 	if crawling:
@@ -323,14 +333,16 @@ func _physics_process(delta: float) -> void:
 	_crouch = move_toward(_crouch, 1.0 if crouched else 0.0, delta * 4.0)
 	if crawling:
 		# head low, rolling side to side with each pull forward
-		head.position.y = 0.45 + sin(bob_t) * 0.02 * minf(hspeed, 1.0)
+		_pop = move_toward(_pop, 0.0, delta * 3.0)
+		head.position.y = 0.45 + _pop + sin(bob_t) * 0.02 * minf(hspeed, 1.0)
 		head.rotation.z = sin(bob_t) * 0.04 * minf(hspeed, 1.0)
 		head.position.z = 0.0
 	else:
 		# looking well down you bend at the waist: head lower and forward, so
 		# a low drawer is in arm's reach (Hands.in_reach) without crouching
 		_bend = move_toward(_bend, smoothstep(0.45, 1.1, -pitch) * (1.0 - 0.6 * _crouch), delta * 2.5)
-		head.position.y = lerpf(1.55, 0.95, _crouch) - 0.42 * _bend + sin(bob_t * 2.0) * 0.025 * minf(hspeed, 1.0)
+		_pop = move_toward(_pop, 0.0, delta * 3.0)
+		head.position.y = lerpf(1.55, 0.95, _crouch) - 0.42 * _bend + _pop + sin(bob_t * 2.0) * 0.025 * minf(hspeed, 1.0)
 		head.position.z = -0.22 * _bend
 	_do_lean(lean_want, delta)
 
@@ -363,10 +375,11 @@ func set_crawl(on: bool) -> void:
 	if on == crawling or _shape == null:
 		return
 	crawling = on
+	_pop = head.position.y - (0.45 if on else 1.55)
 	var cap := _shape.shape as CapsuleShape3D
 	cap.height = 0.6 if on else 1.7
 	_shape.position.y = 0.3 if on else 0.85
-	head.position.y = 0.45 if on else 1.55
+	head.position.y = (0.45 if on else 1.55) + _pop
 
 
 ## Hidden: hold C to hold your breath (in a wardrobe C also crouches you

@@ -755,6 +755,12 @@ func _crawlspace() -> void:
 	Props.cyl(root, 0.06, 0.06, 0.12, Vector3(-3.0, y + 0.06, -8.4), m("metal"), 8)
 	Props.cyl(root, 0.05, 0.05, 0.14, Vector3(-4.1, y + 0.03, -3.3), m("glass"), 8).rotation.z = PI * 0.5
 	Props.box(root, Vector3(0.08, 0.06, 0.17), Vector3(-2.7, y + 0.03, -1.2), m("fabric_red"), Vector3(0, 0.6, 0))
+	# someone's nest at the south end: sacking, tins, a torch-less hollow in the dirt
+	Props.box(root, Vector3(0.8, 0.05, 0.55), Vector3(-4.3, y + 0.025, -0.5), m("fabric_red"), Vector3(0, 0.3, 0))
+	Props.cyl(root, 0.05, 0.05, 0.11, Vector3(-3.7, y + 0.055, -0.45), m("metal"), 8)
+	Props.cyl(root, 0.05, 0.05, 0.11, Vector3(-3.95, y + 0.055, -0.9), m("metal"), 8).rotation.z = 1.4
+	Props.box(root, Vector3(0.14, 0.03, 0.1), Vector3(-4.7, y + 0.065, -0.4), m("wood"), Vector3(0, 0.5, 0))
+	inter("crawl_nest", Vector3(-4.3, y + 0.15, -0.5), "A nest of sacking in the dirt", 1.3)
 	# the light between the boards: warm while the house has power, a thin
 	# grey when only the moon's in the windows. One shared material.
 	var cm := StandardMaterial3D.new()
@@ -801,6 +807,8 @@ func _crawlspace() -> void:
 		var c := Vector3((h[0] + h[2]) * 0.5, 0.0, (h[1] + h[3]) * 0.5)
 		inter(id + "_hatch", c + Vector3(0, 0.3, 0), "A trapdoor in the floor", 1.8)
 		inter(id + "_hatch_up", c + Vector3(0, -0.5, 0), "The trapdoor overhead", 1.1)
+		# the lid itself, standing open on its hinge: pull it shut behind you
+		inter(id + "_lid", Vector3(h[0] - 0.06, 0.35, c.z), "Close the trapdoor", 1.8)
 	# the vent: a well dug down beside the foundation outside, grating over
 	# it; the grille is screwed in from the inside
 	var vz := VENT_Z

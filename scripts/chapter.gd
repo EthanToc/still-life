@@ -54,6 +54,9 @@ var _loading := false
 var save_points: SavePoints
 var hunt: FarmHunt              # the creature loose on the farm (null with --nohunt)
 var rain: Rain
+var _transit := false         # dropping through or climbing out of a trapdoor
+var _crawl_hinted := false
+var _hatch_synced := false
 var _over_t := 8.0            # crawlspace: seconds until the next steps cross overhead
 var _over := {}               # the steps crossing now: {pos, dir, n, t}
 var _dimmed := {}             # crack mesh -> seconds left in shadow
@@ -205,6 +208,8 @@ func _ready() -> void:
 		add_child(load("res://scripts/dev_chain.gd").new())
 	if "--tense" in args:
 		add_child(load("res://scripts/dev_tense.gd").new())
+	if "--crawlcheck" in args:
+		add_child(load("res://scripts/dev_crawl.gd").new())
 	if "--hudcheck" in args:
 		add_child(load("res://scripts/dev_hudcheck.gd").new())
 	if "--ch1walk" in args:
@@ -946,22 +951,28 @@ func _use(id: String) -> void:
 				ui.say("A chest of drawers, each one painted with a tool's outline. A battery in the top one.")
 			else:
 				ui.say("A chest of drawers, each one painted with a tool's outline.")
-		"dining_hatch", "kitchen_hatch", "dining_hatch_up", "kitchen_hatch_up":
+		"dining_hatch", "kitchen_hatch":
 			var which := id.split("_")[0]
-			var cr: Dictionary = info.crawl
-			if player.crawling or player.global_position.y < -0.5:
-				if not flags.get("open_hatch_" + which, false):
-					_open_hatch(which)
-					ui.say("You put your shoulder to the boards overhead. They lift, hinges grinding, and light falls in.", 3.5)
-				_fade_to(cr[which + "_out"])
-			elif not flags.get("open_hatch_" + which, false):
+			if not flags.get("open_hatch_" + which, false):
 				_open_hatch(which)
-				ui.say("A ring set flush in the boards. You lift: a square trapdoor, and under it a cold smell of dirt. The space under the house.", 4.5)
+				if not flags.get("hatch_found_" + which, false):
+					flags["hatch_found_" + which] = true
+					ui.say("A ring set flush in the boards. You lift: a square trapdoor, and under it a cold smell of dirt. The space under the house.", 4.5)
 			else:
-				if not flags.get("crawled", false):
-					flags.crawled = true
-					ui.say("You lie down and pull yourself in. Joists an inch from your head. The house's light comes through between the boards.", 5.0)
-				_fade_to(cr[which + "_in"], true)
+				_drop_through(which)
+		"dining_hatch_up", "kitchen_hatch_up":
+			var which := id.split("_")[0]
+			if not flags.get("open_hatch_" + which, false):
+				_open_hatch(which)
+				ui.say("You put your shoulder to the boards overhead. They lift, hinges grinding, and light falls in.", 3.5)
+			_rise_through(which)
+		"dining_lid", "kitchen_lid":
+			_close_hatch(id.split("_")[0])
+		"crawl_nest":
+			if _find_battery("crawl_nest"):
+				ui.say("Sacking and empty tins, pressed flat into the dirt. Someone has lain here a long time. A battery in one of the tins.", 5.0)
+			else:
+				ui.say("Sacking and empty tins, pressed flat into the dirt. Someone has lain here a long time.", 4.0)
 		"crawl_hole":
 			ui.say("You get your elbows over the edge and haul yourself up into the gap, belly on the dirt.", 3.5)
 			_fade_to(info.crawl.hole_in, true)
@@ -1084,8 +1095,9 @@ func _open_storm() -> void:
 	info.inter = info.inter.filter(func(it): return it.id != "storm_doors")
 
 
-## A crawlspace trapdoor: swung up on its hinges, and left that way. An
-## invisible kerb round the hole so you can't walk into it upright.
+## A crawlspace trapdoor: swung up on its hinges. An invisible kerb round the
+## hole so you can't walk into it upright (you drop through it on purpose,
+## _drop_through). It can be pulled shut again from either side.
 func _open_hatch(which: String) -> void:
 	flags["open_hatch_" + which] = true
 	var h: Dictionary = info.hatches[which]
@@ -1096,9 +1108,148 @@ func _open_hatch(which: String) -> void:
 	for k in h.rim:
 		info.cracks.erase(k)
 		k.queue_free()
+	h.rim = []
+	if h.has("tw") and h.tw != null:
+		h.tw.kill()
 	var tw := create_tween()
+	h.tw = tw
 	tw.tween_property(h.node, "rotation:z", 1.75, 0.7).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
 	h.block = Props.collider(world, Vector3(hole[2] - hole[0], 0.8, hole[3] - hole[1]), Vector3((hole[0] + hole[2]) * 0.5, 0.4, (hole[1] + hole[3]) * 0.5))
+	_sync_hatches()
+
+
+## Swing the lid down: shut, with a thud the house can hear, and the light
+## round its edges comes back. The creature can't use a shut hatch.
+func _close_hatch(which: String) -> void:
+	if not flags.get("open_hatch_" + which, false):
+		return
+	flags["open_hatch_" + which] = false
+	var h: Dictionary = info.hatches[which]
+	if h.has("block"):
+		h.block.queue_free()
+		h.erase("block")
+	if h.has("tw") and h.tw != null:
+		h.tw.kill()
+	var tw := create_tween()
+	h.tw = tw
+	tw.tween_property(h.node, "rotation:z", 0.0, 0.5).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
+	tw.tween_callback(func():
+		var at: Vector3 = h.node.global_position
+		_play(snd.get("thud", snd.knock), -2.0, at)
+		player.made_sound.emit(at, 6.0, "thud")
+		_dust(at + Vector3(0.3, -0.2, 0))
+		_make_rim(h))
+	_sync_hatches()
+
+
+func _make_rim(h: Dictionary) -> void:
+	var hole: Array = h.hole
+	var w: float = hole[2] - hole[0]
+	var d: float = hole[3] - hole[1]
+	var cm: Material = info.crack_mat
+	var rim := []
+	for ez in [hole[1], hole[3]]:
+		rim.append(Props.box(world, Vector3(w, 0.004, 0.016), Vector3(hole[0] + w * 0.5, -0.224, ez), cm))
+	for ex in [hole[0], hole[2]]:
+		rim.append(Props.box(world, Vector3(0.016, 0.004, d), Vector3(ex, -0.224, (hole[1] + hole[3]) * 0.5), cm))
+	h.rim = rim
+	info.cracks.append_array(rim)
+
+
+func _inter_of(id: String) -> Dictionary:
+	for it in info.inter:
+		if it.id == id:
+			return it
+	return {}
+
+
+## Prompts that depend on whether the trapdoor stands open or is shut.
+func _sync_hatches() -> void:
+	for which in info.hatches:
+		var open: bool = flags.get("open_hatch_" + which, false)
+		var lid := _inter_of(which + "_lid")
+		if not lid.is_empty():
+			if not lid.has("home"):
+				lid.home = lid.pos
+			lid.pos = lid.home if open else Vector3(0, -80, 0)
+		var down := _inter_of(which + "_hatch")
+		if not down.is_empty():
+			down.prompt = "Drop down through the trapdoor" if open else "A trapdoor in the floor"
+		var up := _inter_of(which + "_hatch_up")
+		if not up.is_empty():
+			up.prompt = "Climb out through the trapdoor" if open else "Push the trapdoor up"
+
+
+func _place_player(p: Vector3) -> void:
+	player.global_position = p
+	player.velocity = Vector3.ZERO
+
+
+## Down through the hole, for real: step over the edge, drop a metre and land
+## on your belly in the dirt. No fade.
+func _drop_through(which: String) -> void:
+	if _transit:
+		return
+	var h: Dictionary = info.hatches[which]
+	var hole: Array = h.hole
+	var cx: float = (hole[0] + hole[2]) * 0.5
+	var cz: float = (hole[1] + hole[3]) * 0.5
+	var floor_y: float = info.crawl.y + 0.05
+	_transit = true
+	player.enabled = false
+	if h.has("block"):
+		h.block.collision_layer = 0
+	var from := player.global_position
+	var tw := create_tween()
+	tw.tween_method(func(t: float): _place_player(Vector3(lerpf(from.x, cx, t), lerpf(from.y, 0.05, t), lerpf(from.z, cz, t))), 0.0, 1.0, 0.3).set_trans(Tween.TRANS_SINE)
+	tw.tween_callback(func(): player.set_crawl(true))
+	tw.tween_method(func(t: float): _place_player(Vector3(cx, lerpf(0.05, floor_y, t), cz)), 0.0, 1.0, 0.42).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
+	tw.tween_callback(func():
+		var at := Vector3(cx, floor_y, cz)
+		_play(snd.get("thud", snd.knock), -3.0, at)
+		player.made_sound.emit(at, 6.0, "thud")
+		player.shake = maxf(player.shake, 0.35)
+		_dust(at + Vector3(0, 0.1, 0))
+		_end_transit(h)
+		if not flags.get("crawled", false):
+			flags.crawled = true
+			ui.say("You drop into the dirt and lie flat. Joists an inch from your head. Pull the trapdoor shut, or leave it open.", 5.0))
+
+
+## Up through the hole: pull yourself up and out onto the boards.
+func _rise_through(which: String) -> void:
+	if _transit:
+		return
+	var h: Dictionary = info.hatches[which]
+	var hole: Array = h.hole
+	var cx: float = (hole[0] + hole[2]) * 0.5
+	var cz: float = (hole[1] + hole[3]) * 0.5
+	var floor_y: float = info.crawl.y + 0.05
+	var out: Vector3 = info.crawl[which + "_out"]
+	_transit = true
+	player.enabled = false
+	if h.has("block"):
+		h.block.collision_layer = 0
+	var from := player.global_position
+	_play(snd.get("cloth", snd.creak), -8.0, from)
+	var tw := create_tween()
+	tw.tween_method(func(t: float): _place_player(Vector3(lerpf(from.x, cx, t), lerpf(from.y, floor_y, t), lerpf(from.z, cz, t))), 0.0, 1.0, 0.3).set_trans(Tween.TRANS_SINE)
+	tw.tween_method(_rise_step.bind(cx, cz, floor_y), 0.0, 1.0, 0.8).set_trans(Tween.TRANS_SINE)
+	tw.tween_method(func(t: float): _place_player(Vector3(lerpf(cx, out.x, t), 0.05, lerpf(cz, out.z, t))), 0.0, 1.0, 0.3).set_trans(Tween.TRANS_SINE)
+	tw.tween_callback(func(): _end_transit(h))
+
+
+func _rise_step(t: float, cx: float, cz: float, floor_y: float) -> void:
+	_place_player(Vector3(cx, lerpf(floor_y, 0.05, t), cz))
+	if t > 0.7 and player.crawling:
+		player.set_crawl(false)
+
+
+func _end_transit(h: Dictionary) -> void:
+	_transit = false
+	player.enabled = true
+	if h.has("block") and is_instance_valid(h.block):
+		h.block.collision_layer = Props.LAYER_WORLD
 
 
 ## The vent grille, kicked out into the well. Loud.
@@ -1124,6 +1275,15 @@ func _tick_crawl(delta: float) -> void:
 	var p := player.global_position
 	var r: Rect2 = cr.rect
 	var under: bool = r.has_point(Vector2(p.x, p.z)) and p.y > cr.y - 0.3 and p.y < -0.5
+	if not _hatch_synced:
+		_hatch_synced = true
+		_sync_hatches()
+	if _transit:
+		return
+	player.crawl_hold = under
+	if under and not _crawl_hinted and player.enabled:
+		_crawl_hinted = true
+		ui.say("Hold " + GameSettings.key_text("crouch") + " to crawl. Let go to lie still.", 5.0)
 	if player.crawling and not under and player.hidden == "":
 		player.set_crawl(false)
 	elif under and not player.crawling:
@@ -1307,6 +1467,7 @@ func load_state(d: Dictionary) -> void:
 	for which in info.hatches:
 		if f.get("open_hatch_" + which, false):
 			_open_hatch(which)
+	_sync_hatches()
 	if f.get("open_vent", false):
 		_open_vent()
 	for door in ["foot", "wardrobe"]:
