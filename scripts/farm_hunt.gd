@@ -1172,7 +1172,13 @@ func _log_states() -> void:
 			player.global_position.distance_to(m.global_position)])
 
 
+var decisions: Array = []   # recent lines for the test menu's decision log
+
+
 func _note(text: String) -> void:
+	decisions.append("%6.1f  %s" % [_clock, text])
+	if decisions.size() > 60:
+		decisions.pop_front()
 	if _log != null:
 		_log.store_line("%7.1f  %s" % [_clock, text])
 		_log.flush()

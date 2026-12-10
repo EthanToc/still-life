@@ -23,6 +23,12 @@ var _grab_blocked := 0
 var views := {}          # name -> bool: the debug views
 var _rings: Array = []   # [pos, reach, age] noise events drawn as expanding rings
 var _env_saved := {}
+var bot: Node = null
+var log_label: Label
+var _prev_state := ""
+var _prev_goal := ""
+var _prev_lvl := ""
+var _prev_seen := false
 var spec := 0            # 0 off, 1 follow the creature, 2 top-down
 var spec_cam: Camera3D
 var _lines: MeshInstance3D
@@ -56,6 +62,15 @@ func setup(game: FarmHunt) -> void:
 	readout.visible = false
 	layer.add_child(readout)
 	_build_panel()
+	log_label = Label.new()
+	log_label.position = Vector2(8, 360)
+	log_label.add_theme_font_size_override("font_size", 12)
+	log_label.add_theme_color_override("font_color", Color(0.85, 1.0, 0.85))
+	log_label.add_theme_color_override("font_outline_color", Color.BLACK)
+	log_label.add_theme_constant_override("outline_size", 3)
+	log_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	log_label.visible = false
+	layer.add_child(log_label)
 	spec_cam = Camera3D.new()
 	spec_cam.far = 120.0
 	spec_cam.fov = 70.0
@@ -91,6 +106,9 @@ func _auto(name: String) -> void:
 		"near": _near()
 		"relocate": _relocate()
 		"grab": _grab_wall()
+		"bot":
+			_toggle_bot(true)
+			Engine.time_scale = 4.0
 		"views":
 			for v in ["cone", "noise", "path", "spots", "heat", "shortcuts", "xray", "fullbright"]:
 				_set_view(v, true)
@@ -193,6 +211,17 @@ func _build_panel() -> void:
 	_btn(row2, "Spectate: off / follow / top-down", _cycle_spectate)
 	_btn(row2, "Readout on/off", func(): _show_readout = not _show_readout)
 	_btn(row2, "Creature log", func(): _say("Log: " + ProjectSettings.globalize_path(FarmHunt.LOG_PATH)))
+	var row3 := HBoxContainer.new()
+	box.add_child(row3)
+	var bt := CheckButton.new()
+	bt.text = "Bot player (autopilot)"
+	bt.focus_mode = Control.FOCUS_NONE
+	bt.toggled.connect(_toggle_bot)
+	row3.add_child(bt)
+	for sp in [0.25, 1.0, 2.0, 4.0]:
+		_btn(row3, "%sx" % sp, func():
+			Engine.time_scale = sp
+			_say("Speed %sx" % sp))
 	status = Label.new()
 	status.text = ""
 	box.add_child(status)
@@ -416,6 +445,65 @@ func _teleport(i: int) -> void:
 	_say("Teleported to " + String(r.id))
 
 
+# ------------------------------------------------------------ bot + decision log
+
+func _toggle_bot(on: bool) -> void:
+	if on and bot == null:
+		bot = load("res://scripts/dev_bot.gd").new()
+		g.add_child(bot)
+		bot.setup(g)
+		log_label.visible = true
+		_say("Bot is playing. Spectate (follow/top-down) to watch; Speed buttons for 2x/4x.")
+	elif not on and bot != null:
+		bot.stop()
+		bot = null
+		_say("Bot off")
+
+
+## What it chose, and the reason it gives: state and goal changes, alert
+## crossings, being seen, the lunge. Mixed in with the chapter's own notes.
+func _watch_decisions() -> void:
+	if g.mimics.is_empty():
+		return
+	var m: Mimic = g.mimics[0]
+	var st: String = Mimic.State.keys()[m.state]
+	if st != _prev_state:
+		g._note("it: %s -> %s as %s" % [_prev_state, st, m.kind])
+		_prev_state = st
+	var gk: String = m.goal_kind
+	if gk != _prev_goal:
+		var why := ""
+		match gk:
+			"sound": why = "heard %s (alert %.2f)" % [g.last_heard_kind, m.alert]
+			"track": why = "kept hearing you (alert %.2f): following your trail" % m.alert
+			"search": why = "searching where it thinks you are: %s" % g.belief.top(2)
+			"look_in": why = "feeling the hiding place %s" % m.goal_id
+			"noise": why = "going to switch off %s" % m.goal_id
+		if gk != "":
+			g._note("it: goal %s - %s" % [gk, why])
+		_prev_goal = gk
+	var lvl := "none"
+	if m.alert >= Mimic.ALERT_TRACK:
+		lvl = "track"
+	elif m.alert >= Mimic.ALERT_INVESTIGATE:
+		lvl = "investigate"
+	elif m.alert >= Mimic.ALERT_HEAR:
+		lvl = "hear"
+	if lvl != _prev_lvl:
+		g._note("it: alert level %s (%.2f)" % [lvl, m.alert])
+		_prev_lvl = lvl
+	var seen: bool = g.is_mimic_seen(m)
+	if seen != _prev_seen:
+		g._note("it: you can %s it" % ("see" if seen else "no longer see"))
+		_prev_seen = seen
+	if m.lunge_t >= 0.0 and not _lunged:
+		g._note("it: your back is turned, clear line: breath, then lunge")
+	_lunged = m.lunge_t >= 0.0
+
+
+var _lunged := false
+
+
 # ------------------------------------------------------------ views
 
 func _on(n: String) -> bool:
@@ -623,6 +711,9 @@ func _tick_spectate(delta: float) -> void:
 
 func _process(delta: float) -> void:
 	_tick_spectate(delta)
+	_watch_decisions()
+	if log_label.visible:
+		log_label.text = "\n".join(g.decisions.slice(maxi(g.decisions.size() - 16, 0)))
 	_tick_fullbright()
 	_track_rings(delta)
 	var any := spec != 0

@@ -34,6 +34,9 @@ var _steps := {}
 var _fizz: AudioStreamPlayer
 
 var enabled := false
+var bot_on := false        # dev: the test menu's bot drives the body
+var bot_input := Vector2.ZERO
+var bot_run := false
 var fly := false          # dev: noclip flight (creature test menu)
 var recover := RECOVER  # chapter: 0, you need fresh batteries
 var drain := DRAIN        # chapter mode drains slower: it's a long night
@@ -264,15 +267,17 @@ func _physics_process(delta: float) -> void:
 		head.position = head.position.lerp(Vector3(0, _eye_h - (0.12 if holding else 0.0), 0.18 if holding else 0.0), minf(delta * 6.0, 1.0))
 		return
 	var input := Vector2.ZERO
-	if enabled:
+	if bot_on:
+		input = bot_input
+	elif enabled:
 		input = Input.get_vector("move_left", "move_right", "move_forward", "move_back")
 	# hold Alt: A / D lean round a corner instead of stepping
 	var lean_want := 0.0
 	if enabled and not crawling and Input.is_action_pressed("lean"):
 		lean_want = input.x
 		input.x = 0.0
-	crouched = enabled and (crouch_on or Input.is_action_pressed("crouch"))
-	var speed := CREEP if crouched else (RUN if Input.is_action_pressed("sprint") else WALK)
+	crouched = (enabled or bot_on) and (crouch_on or (not bot_on and Input.is_action_pressed("crouch")))
+	var speed := CREEP if crouched else (RUN if (bot_run if bot_on else Input.is_action_pressed("sprint")) else WALK)
 	if crawling:
 		crouched = false
 		crouch_on = false
