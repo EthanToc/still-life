@@ -16,7 +16,7 @@ const NOTES := {
 	"stubs": ["Cheque stubs, in Walt's hand",
 		"HARLOW AGRICULTURAL TRUST, No. 2 acct.\n\n3/66   Maint.   60.00   W.P.\n4/66   Maint.   60.00   W.P.\n5/66   Maint.   do.\n(28 years of them, the sum creeping up)\n10/94   Maint.   410.00   W.P.\n11/94   Maint.   410.00   W.P.   signed, never torn out\n\nInside the cover: If late, Mr Ashby. Not before 9."],
 	"sketch": ["Pencil sketch, Walt's hand",
-		"HOUSE: mains off the pole by the lane. Panel in CELLAR, 4 circuits.\n\nGATE: NOT on the house. Seperate feed. Comes UP thru the cellar floor, back of the coal bin.\n\n5TH is theirs. Dont trace it.\n\nBarn tunnel: old workings off it, bricked up 68. GAS. Keep locked.\n\nGARAGE: kept shut. Key lives on the nail down by the genny.\n\nW.P. Aug 71. (after the blackout, 3 nights)"],
+		"HOUSE: mains off the pole by the lane. Panel in CELLAR, 4 circuits.\n\nGATE: NOT on the house. Seperate feed. Comes UP thru the cellar floor, back of the coal bin.\n\n5TH is theirs. Dont trace it.\n\nBarn tunnel: old workings off it, bricked up 68. GAS. Keep locked.\n\nGARAGE: kept shut. Key's in Orla's room, with her pins and buttons.\n\nW.P. Aug 71. (after the blackout, 3 nights)"],
 	"casey_bag": ["Casey's bag",
 		"Half packed. A jumper, a phone charger, a torch with no batteries.\n\nA typed envelope to Casey, at home. Postmarked 3 OCT. Back flap: P.O. Box 19, Harlow.\nInside, a used rail ticket for the 28th, and a slip:\nThank you. No interview will be necessary.\n\nBiro on the envelope, Casey's:\nA. 9pm every night. hall phone NOT kitchen"],
 	"casey_brick": ["A note, folded small, in Casey's writing",

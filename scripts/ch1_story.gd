@@ -29,7 +29,7 @@ extends Node
 
 const NOTES := {
 	"casey_notes": ["Casey's notebook, loose pages",
-		"28th. 7 chairs. Mrs P lays one for Walt, nobody sits in it\n29th. tall lamp by the hall door. she says there's only the one??\n30th. rang A. at 9. told him 7. he said thank you, that's all\n1st. photo of every room so I can check. don't laugh\n2nd. found the cellar light first go in the dark\n3rd. Mrs P fell, ambulance. A. says stay put + take the handle off the 5th. not yet\n4th. took it off. my tin, dug in deep with the mudroom spade, where the big pot stood by the greenhouse bench. someone's moved the pot since. not me"],
+		"28th. 7 chairs. Mrs P lays one for Walt, nobody sits in it\n29th. tall lamp by the hall door. she says there's only the one??\n30th. rang A. at 9. told him 7. he said thank you, that's all\n1st. photo of every room so I can check. don't laugh\n2nd. found the cellar light first go in the dark\n3rd. Mrs P fell, ambulance. A. says stay put + take the handle off the 5th. not yet\n4th. took it off. my tin, dug in deep with the spade from the eaves, where the big pot stood by the greenhouse bench. someone's moved the pot since. not me"],
 	"sitter_1987": ["A letter, never sent",
 		"To whoever gets the winter next,\n\nthe coat stand in the hall isn't on her list! I asked. She said it's always been there. It has NOT, I hung my coat on the end of the banister for 3 weeks because there wasn't one.\n\nCount her chairs, honestly it's easier. If they come out wrong don't sit down, just go up to bed.\n\nShe posts photos of every room off in January. I asked who to. \"The Trust, dear.\" What trust??\n\nCo-op in Harlow does good bread. Hot tap takes ages.\nM. (Jan 87)"],
 	"album_1966": ["Likeness album, 1966",
@@ -87,8 +87,8 @@ var _cut_t := 0.0
 var _garage_door: Node3D       # the roll-up door: shut until the garage key
 var _barn_leaves: Array = []   # the barn's two chained leaves
 var _barn_block: Node          # their collider
-var _key_nail: Node3D          # the garage key on its nail in the cellar
-var _spade: Node3D             # leaning in the mudroom
+var _key_nail: Node3D          # the garage key, in a saucer on Orla's dresser
+var _spade: Node3D             # leaning in the eaves storage
 var _car_arm := 0.0            # seconds left to press E again and really go
 
 
@@ -209,10 +209,9 @@ func _build() -> void:
 ## What keeps you going in and out of the house (Ethan, 2026-12-10): the
 ## garage is shut (key on a nail in the cellar), the barn is chained (cutters
 ## from the garage pegboard), the greenhouse ring needs digging (a spade from
-## the mudroom). Tools are never used up, so none of this can strand you.
+## the eaves storage). Tools are never used up, so none of this can strand you.
 func _build_gates() -> void:
-	var up_c: float = Farm.CELLAR
-	# --- the garage's roll-up door: the opening is x 10, z -6.5..-3.5, 2.9 tall
+		# --- the garage's roll-up door: the opening is x 10, z -6.5..-3.5, 2.9 tall
 	_garage_door = Node3D.new()
 	world.add_child(_garage_door)
 	_garage_door.position = Vector3(10.0, 1.45, -5.0)
@@ -238,26 +237,26 @@ func _build_gates() -> void:
 	_barn_leaves.append(Props.box(world, Vector3(0.1, 0.14, 0.07), Vector3(0, 1.1, -21.9), Props.mat("brass")))
 	_inter("barn_door", Vector3(0, 1.2, -21.3), "The barn doors", 2.2)
 	_glint("barn_door", Vector3(0, 1.12, -21.88))
-	# --- the garage key, on a nail beside the panel
+	# --- the garage key, in a saucer on Orla's dresser (upstairs, by her ledger)
+	var up: float = Farm.UP
 	_key_nail = Node3D.new()
 	world.add_child(_key_nail)
-	_key_nail.position = Vector3(3.3, up_c + 1.5, -11.88)
-	Props.box(_key_nail, Vector3(0.012, 0.012, 0.05), Vector3.ZERO, Props.mat("steel"))
-	Props.box(_key_nail, Vector3(0.025, 0.14, 0.012), Vector3(0, -0.08, 0.0), Props.mat("brass"))
-	Props.box(_key_nail, Vector3(0.07, 0.04, 0.012), Vector3(0, -0.16, 0.0), Props.mat("brass"))
-	Props.box(_key_nail, Vector3(0.1, 0.06, 0.01), Vector3(0.0, -0.01, 0.01), Props.mat("card"))
-	_inter("garage_key", _key_nail.position + Vector3(0, -0.1, 0.5), "A key on a nail", 1.7)
-	_glint("garage_key", _key_nail.position + Vector3(0, -0.15, 0.06))
-	# --- the spade, leaning in the mudroom
+	_key_nail.position = Vector3(-1.8, up + 1.01, -7.35)
+	Props.cyl(_key_nail, 0.07, 0.07, 0.015, Vector3.ZERO, Props.mat("white"), 10)
+	Props.box(_key_nail, Vector3(0.1, 0.012, 0.025), Vector3(0, 0.012, 0), Props.mat("brass"), Vector3(0, 0.4, 0))
+	Props.box(_key_nail, Vector3(0.035, 0.012, 0.035), Vector3(-0.04, 0.012, 0.015), Props.mat("brass"), Vector3(0, 0.4, 0))
+	_inter("garage_key", _key_nail.position + Vector3(0.0, 0.1, 0.0), "A saucer of keys", 1.6)
+	_glint("garage_key", _key_nail.position + Vector3(0, 0.03, 0))
+	# --- the spade, leaning in the eaves storage, up the back stair
 	_spade = Node3D.new()
 	world.add_child(_spade)
-	_spade.position = Vector3(-5.8, 0.0, -15.4)
-	_spade.rotation.z = -0.12
+	_spade.position = Vector3(5.75, up, -13.6)
+	_spade.rotation.z = 0.12
 	Props.box(_spade, Vector3(0.04, 1.3, 0.04), Vector3(0, 0.75, 0), Props.mat("wood"))
 	Props.box(_spade, Vector3(0.28, 0.06, 0.04), Vector3(0, 1.4, 0), Props.mat("wood"))
 	Props.box(_spade, Vector3(0.22, 0.3, 0.025), Vector3(0, 0.12, 0), Props.mat("steel"))
-	_inter("spade", Vector3(-5.5, 0.9, -15.4), "A spade against the wall", 1.7)
-	_glint("spade", Vector3(-5.78, 0.22, -15.4))
+	_inter("spade", Vector3(5.3, up + 0.9, -13.6), "A spade against the wall", 1.7)
+	_glint("spade", Vector3(5.72, up + 0.22, -13.6))
 
 
 func open_all() -> void:
@@ -697,7 +696,7 @@ func use(id: String) -> bool:
 			_drop("garage_key")
 			_key_nail.visible = false
 			c._give("garage_key", "Garage key", "item", "A brass key on a loop of string. The tag says GARAGE in Walt's capitals.")
-			c.ui.say("A brass key on a loop of string. The tag: GARAGE.", 3.5)
+			c.ui.say("Among the hairpins and buttons in the saucer: a brass key on string. The tag: GARAGE.", 4.0)
 			return true
 		"garage_door":
 			if c.held("garage_key"):
@@ -909,7 +908,7 @@ func _generator() -> void:
 		miss.append("the spark plug's been taken out, the lead hangs loose")
 	if not miss.is_empty():
 		f.saw_gen = true
-		f.saw_keynail = true   # the nail is right beside it
+		f.saw_keynail = true
 		var what := " and ".join(miss)
 		c.ui.say("A generator. " + what.left(1).to_upper() + what.substr(1) + ".", 4.5)
 		return
@@ -1201,7 +1200,7 @@ func goal() -> String:
 		if f.get("saw_pegboard", false):
 			gl = " Chalk on the pegboard: plugs, drill drawer."
 		elif not f.get("open_garage", false):
-			gl = " The garage is padlocked." + (" The key was on a nail by the panel." if f.get("garage_key", false) or f.get("saw_keynail", false) else "")
+			gl = " The garage is padlocked." + (" The key is somewhere Orla would keep it." if f.get("garage_key", false) or f.get("saw_keynail", false) else "")
 		need.append("The plug's missing." + gl)
 	if f.get("gen_on", false):
 		if not f.get("handle_fitted", false) and not c.has("breaker_handle"):
