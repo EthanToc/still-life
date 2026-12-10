@@ -66,6 +66,7 @@ var belief: FarmBelief      # where it thinks you are (learned habits, sounds, w
 var mimics: Array = []
 var brain := Brain.new()
 var director: Director
+var hatch_amb: HatchAmbush     # the creature lying in wait under a trapdoor
 var fx := {"breaker": Vector3.ZERO, "porch": Vector3.ZERO}
 var astar := RunStar.new()
 var runs: Array = []       # its own ways (Farm._creature_ways), with a/b as nav ids
@@ -169,6 +170,9 @@ func setup(chapter) -> void:
 	belief = FarmBelief.new()
 	belief.setup(self)
 	player.made_sound.connect(make_sound)
+	hatch_amb = HatchAmbush.new()
+	add_child(hatch_amb)
+	hatch_amb.setup(self)
 	director = Director.new()
 	add_child(director)
 	director.setup(self)
@@ -836,6 +840,20 @@ func pick_ambush(m: Mimic, force := false) -> Dictionary:
 			if sc > best_s:
 				best_s = sc
 				best = {"spot": q, "door": d}
+	# or under a trapdoor you'll walk over, lid cracked: the same wait, in the floor
+	for which in c.info.hatches:
+		if c.flags.get("open_hatch_" + which, false):
+			continue
+		var hd: Array = c.info.hatches[which].hole
+		var above := Vector3((hd[0] + hd[2]) * 0.5, 0.0, (hd[1] + hd[3]) * 0.5)
+		var under := Vector3(above.x, Farm.CRAWL_Y, above.z)
+		var hd_d := flat_dist(above, pp)
+		if absf(pp.y) > 1.2 or hd_d < 5.0 or hd_d > 22.0 or is_spot_seen(above):
+			continue
+		var hs := ambush_bonus(above) + 0.2 + randf() * 0.1
+		if hs > best_s:
+			best_s = hs
+			best = {"spot": under, "door": above, "hatch": which}
 	if best.is_empty():
 		return best
 	# one it can really walk to
@@ -843,6 +861,14 @@ func pick_ambush(m: Mimic, force := false) -> Dictionary:
 	if route.is_empty() or flat_dist(route[route.size() - 1], best.spot) > 2.0:
 		return {}
 	return best
+
+
+func hatch_ambush_begin(m: Mimic, which: String) -> void:
+	hatch_amb.begin(m, which)
+
+
+func hatch_ambush_opened(which: String) -> bool:
+	return hatch_amb != null and hatch_amb.on_opened(which)
 
 
 func _door_shut_near(p: Vector3) -> bool:
