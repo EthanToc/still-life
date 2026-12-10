@@ -187,6 +187,8 @@ func _ready() -> void:
 		add_child(load("res://scripts/dev_creature.gd").new())
 	if "--looks" in args:
 		add_child(load("res://scripts/dev_looks.gd").new())
+	if "--dress" in args:
+		add_child(load("res://scripts/dev_dress.gd").new())
 	if "--hands" in args:
 		add_child(load("res://scripts/dev_hands.gd").new())
 	if "--doorshot" in args:

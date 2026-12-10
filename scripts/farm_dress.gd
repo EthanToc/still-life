@@ -1,0 +1,581 @@
+class_name FarmDress
+extends RefCounted
+## The furnishing and dressing pass over the farmhouse: furniture and clutter,
+## curtains, pendant shades on the ceiling lights, a light tint per room, and
+## water stains / peeling paper. Everything is built from primitives like the
+## rest of the farm. Called once from Farm.build, after the nav graph exists.
+## Solid pieces keep clear of the nav links (tools/farm_check.gd checks).
+
+const UP := 2.8
+
+var f: Farm
+var rng := RandomNumberGenerator.new()
+
+
+static func run(farm: Farm) -> void:
+	var d := FarmDress.new()
+	d.f = farm
+	d.rng.seed = 5821
+	d.dress()
+
+
+func dress() -> void:
+	_hall()
+	_dining()
+	_kitchen()
+	_living()
+	_study()
+	_bath()
+	_casey()
+	_orla()
+	_sewing()
+	_bath_up()
+	_landing()
+	_curtains()
+	_pendants()
+	_tints()
+	_grime()
+	_spots()
+
+
+# ------------------------------------------------------------ helpers
+
+func m(n: String) -> ShaderMaterial:
+	return Props.mat(n)
+
+
+## A box with no collision.
+func b(size: Vector3, pos: Vector3, mat: String, rot := Vector3.ZERO, parent: Node3D = null) -> MeshInstance3D:
+	return Props.box(parent if parent else f.root, size, pos, m(mat), rot)
+
+
+func cy(r_top: float, r_bot: float, h: float, pos: Vector3, mat: String, parent: Node3D = null, segs := 10) -> MeshInstance3D:
+	return Props.cyl(parent if parent else f.root, r_top, r_bot, h, pos, m(mat), segs)
+
+
+## An empty node standing on the floor at `pos`, front towards +Z turned by yaw.
+func node(pos: Vector3, yaw := 0.0) -> Node3D:
+	var n := Node3D.new()
+	f.root.add_child(n)
+	n.position = pos
+	n.rotation.y = yaw
+	return n
+
+
+func solid(n: Node3D, size: Vector3, centre: Vector3) -> void:
+	Props.collider(n, size, centre)
+
+
+func pick(a: Array):
+	return a[rng.randi() % a.size()]
+
+
+## Rows of books on one shelf, in coloured runs with the odd gap and leaner.
+func books(n: Node3D, x0: float, x1: float, y: float, z: float, gap_h: float) -> void:
+	var x := x0
+	while x < x1 - 0.06:
+		if rng.randf() < 0.15:
+			x += rng.randf_range(0.05, 0.14)
+			continue
+		var w := minf(rng.randf_range(0.1, 0.24), x1 - x)
+		var h := minf(rng.randf_range(0.17, 0.3), gap_h - 0.04)
+		var mat: String = pick(["fabric_red", "fabric_green", "fabric_blue", "wood_dark", "card", "coat2", "pot"])
+		b(Vector3(w, h, 0.17), Vector3(x + w * 0.5, y + h * 0.5, z), mat, Vector3.ZERO, n)
+		x += w + 0.01
+		if rng.randf() < 0.12 and x < x1 - 0.15:
+			# one leaning on the last
+			b(Vector3(0.04, h, 0.16), Vector3(x + 0.06, y + h * 0.5, z), pick(["fabric_red", "card"]), Vector3(0, 0, 0.28), n)
+			x += 0.14
+
+
+func bookcase(pos: Vector3, yaw: float, w: float, h: float, d: float, shelves := 4) -> Node3D:
+	var n := node(pos, yaw)
+	b(Vector3(0.03, h, d), Vector3(-w * 0.5 + 0.015, h * 0.5, 0), "wood_dark", Vector3.ZERO, n)
+	b(Vector3(0.03, h, d), Vector3(w * 0.5 - 0.015, h * 0.5, 0), "wood_dark", Vector3.ZERO, n)
+	b(Vector3(w, h, 0.02), Vector3(0, h * 0.5, -d * 0.5 + 0.01), "wood_dark", Vector3.ZERO, n)
+	var gap := (h - 0.1) / shelves
+	for k in shelves + 1:
+		var y := 0.08 + k * gap
+		b(Vector3(w - 0.04, 0.03, d - 0.02), Vector3(0, y, 0.0), "wood", Vector3.ZERO, n)
+		if k < shelves:
+			books(n, -w * 0.5 + 0.05, w * 0.5 - 0.05, y + 0.015, -0.02, gap)
+	solid(n, Vector3(w, h, d), Vector3(0, h * 0.5, 0))
+	return n
+
+
+func trunk(pos: Vector3, yaw: float) -> void:
+	var n := node(pos, yaw)
+	b(Vector3(0.9, 0.34, 0.5), Vector3(0, 0.17, 0), "wood_dark", Vector3.ZERO, n)
+	b(Vector3(0.92, 0.1, 0.52), Vector3(0, 0.4, 0), "wood", Vector3.ZERO, n)
+	for x in [-0.3, 0.3]:
+		b(Vector3(0.05, 0.46, 0.54), Vector3(x, 0.23, 0), "brass", Vector3.ZERO, n)
+	b(Vector3(0.06, 0.08, 0.03), Vector3(0, 0.38, 0.27), "brass", Vector3.ZERO, n)
+	solid(n, Vector3(0.92, 0.46, 0.52), Vector3(0, 0.23, 0))
+
+
+func cabinet(pos: Vector3, yaw: float, w: float, h: float, d: float, mat: String, drawers: int) -> Node3D:
+	var n := node(pos, yaw)
+	b(Vector3(w, h, d), Vector3(0, h * 0.5, 0), mat, Vector3.ZERO, n)
+	for k in drawers:
+		var y := h * (k + 0.5) / drawers
+		b(Vector3(w - 0.06, h / drawers - 0.05, 0.02), Vector3(0, y, d * 0.5 + 0.005), "black" if mat == "metal" else "wood_dark", Vector3.ZERO, n)
+		b(Vector3(0.1, 0.02, 0.03), Vector3(0, y, d * 0.5 + 0.025), "brass", Vector3.ZERO, n)
+	solid(n, Vector3(w, h, d), Vector3(0, h * 0.5, 0))
+	return n
+
+
+func umbrella_stand(pos: Vector3) -> void:
+	var n := node(pos)
+	cy(0.12, 0.1, 0.5, Vector3(0, 0.25, 0), "pot", n, 10)
+	for k in 3:
+		var a := k * 2.1
+		var u := b(Vector3(0.022, 0.85, 0.022), Vector3(cos(a) * 0.03, 0.62, sin(a) * 0.03), "black", Vector3(sin(a) * 0.12, 0, -cos(a) * 0.12), n)
+		Props.sphere(n, 0.03, u.position + Vector3(0, 0.43, 0), m("wood_dark"))
+	solid(n, Vector3(0.26, 0.6, 0.26), Vector3(0, 0.3, 0))
+
+
+func tub(pos: Vector3, yaw: float) -> void:
+	var n := node(pos, yaw)
+	b(Vector3(1.6, 0.5, 0.09), Vector3(0, 0.3, 0.33), "white", Vector3.ZERO, n)
+	b(Vector3(1.6, 0.5, 0.09), Vector3(0, 0.3, -0.33), "white", Vector3.ZERO, n)
+	b(Vector3(0.09, 0.5, 0.75), Vector3(0.755, 0.3, 0), "white", Vector3.ZERO, n)
+	b(Vector3(0.09, 0.5, 0.75), Vector3(-0.755, 0.3, 0), "white", Vector3.ZERO, n)
+	b(Vector3(1.5, 0.04, 0.7), Vector3(0, 0.1, 0), "white", Vector3.ZERO, n)
+	b(Vector3(1.4, 0.01, 0.55), Vector3(0, 0.33, 0), "black", Vector3.ZERO, n)   # still, dark water
+	for x in [-0.7, 0.7]:
+		for z in [-0.28, 0.28]:
+			b(Vector3(0.08, 0.1, 0.08), Vector3(x, 0.05, z), "metal", Vector3.ZERO, n)
+	cy(0.02, 0.02, 0.22, Vector3(-0.68, 0.64, -0.0), "metal", n, 6)
+	solid(n, Vector3(1.6, 0.55, 0.75), Vector3(0, 0.275, 0))
+
+
+## A shower curtain hung half across, pooled in folds: a standing shape.
+func tub_curtain(x: float, z: float, along_z := false) -> void:
+	for k in 4:
+		var o := Vector3(x, 1.05, z)
+		var fold := Vector3(0.0, 0.0, 0.0)
+		fold.x = (k - 1.5) * 0.17 if not along_z else (0.0 if k % 2 == 0 else 0.03)
+		fold.z = (0.0 if k % 2 == 0 else 0.03) if not along_z else (k - 1.5) * 0.17
+		b(Vector3(0.2 if not along_z else 0.015, 1.5, 0.015 if not along_z else 0.2), o + fold, "sheet", Vector3(0, 0, 0.02 * (k - 1.5)))
+	b(Vector3(0.9 if not along_z else 0.02, 0.02, 0.02 if not along_z else 0.9), Vector3(x, 1.82, z), "metal")
+
+
+func dress_form(pos: Vector3, yaw: float, cloth: String) -> void:
+	var n := node(pos, yaw)
+	for a in [0.0, 2.1, 4.2]:
+		b(Vector3(0.3, 0.025, 0.04), Vector3(cos(a) * 0.12, 0.02, sin(a) * 0.12), "wood_dark", Vector3(0, -a, 0), n)
+	cy(0.02, 0.02, 0.9, Vector3(0, 0.47, 0), "wood_dark", n, 6)
+	cy(0.12, 0.17, 0.5, Vector3(0, 1.1, 0), cloth, n, 10)
+	cy(0.15, 0.12, 0.12, Vector3(0, 1.43, 0), cloth, n, 10)
+	b(Vector3(0.42, 0.07, 0.16), Vector3(0, 1.5, 0), cloth, Vector3.ZERO, n)
+	cy(0.04, 0.05, 0.08, Vector3(0, 1.58, 0), cloth, n, 8)
+	Props.sphere(n, 0.025, Vector3(0, 1.66, 0), m("brass"))
+	solid(n, Vector3(0.44, 1.7, 0.36), Vector3(0, 0.85, 0))
+
+
+func sheeted_piano(pos: Vector3, yaw: float) -> void:
+	var n := node(pos, yaw)
+	for x in [-0.66, 0.66]:
+		b(Vector3(0.07, 0.14, 0.07), Vector3(x, 0.07, 0.25), "black", Vector3.ZERO, n)
+		b(Vector3(0.07, 0.14, 0.07), Vector3(x, 0.07, -0.25), "black", Vector3.ZERO, n)
+	b(Vector3(1.5, 0.98, 0.66), Vector3(0, 0.63, 0), "dust_sheet", Vector3.ZERO, n)
+	b(Vector3(1.56, 0.05, 0.72), Vector3(0, 1.14, 0), "dust_sheet", Vector3.ZERO, n)
+	b(Vector3(0.7, 0.14, 0.5), Vector3(-0.3, 1.22, -0.02), "dust_sheet", Vector3(0.0, 0.2, 0.04), n)
+	b(Vector3(0.4, 0.12, 0.34), Vector3(0.4, 1.2, 0.05), "dust_sheet", Vector3(0.05, -0.3, -0.05), n)
+	for k in 7:
+		var h := rng.randf_range(0.18, 0.46)
+		b(Vector3(0.2, h, 0.04), Vector3(-0.66 + k * 0.22, 0.14 + h * 0.5 - 0.1, 0.35), "dust_sheet", Vector3(0, 0, rng.randf_range(-0.08, 0.08)), n)
+	solid(n, Vector3(1.56, 1.25, 0.72), Vector3(0, 0.62, 0))
+
+
+func stove(pos: Vector3, yaw: float) -> void:
+	var n := node(pos, yaw)
+	b(Vector3(0.62, 0.88, 0.62), Vector3(0, 0.44, 0), "black", Vector3.ZERO, n)
+	b(Vector3(0.66, 0.04, 0.66), Vector3(0, 0.9, 0), "metal", Vector3.ZERO, n)
+	for x in [-0.14, 0.14]:
+		for z in [-0.14, 0.14]:
+			cy(0.1, 0.1, 0.012, Vector3(x, 0.93, z), "black", n, 10)
+	b(Vector3(0.48, 0.4, 0.02), Vector3(0, 0.38, 0.32), "metal", Vector3.ZERO, n)
+	b(Vector3(0.4, 0.02, 0.04), Vector3(0, 0.62, 0.34), "metal", Vector3.ZERO, n)
+	cy(0.07, 0.09, 0.14, Vector3(0.14, 1.0, -0.14), "metal", n, 8)
+	solid(n, Vector3(0.64, 0.95, 0.64), Vector3(0, 0.47, 0))
+
+
+## Pictures that are somebody's, not just frames: tall or wide, hung at
+## uneven heights, one a little crooked.
+func frame(pos: Vector3, yaw: float, w: float, h: float, tilt := 0.0) -> void:
+	var n := node(pos, yaw)
+	n.rotation.z = tilt
+	n.position = pos
+	Props.box(n, Vector3(w, h, 0.03), Vector3.ZERO, m("wood_dark"))
+	Props.box(n, Vector3(w - 0.06, h - 0.06, 0.035), Vector3.ZERO, m(pick(["paper", "paper", "fabric_green", "fabric_blue"])))
+
+
+func lamp_small(pos: Vector3) -> void:
+	cy(0.03, 0.05, 0.22, pos + Vector3(0, 0.11, 0), "brass", null, 8)
+	cy(0.07, 0.12, 0.17, pos + Vector3(0, 0.3, 0), "shade", null, 10)
+
+
+# ------------------------------------------------------------ rooms
+
+func _hall() -> void:
+	umbrella_stand(Vector3(-0.95, 0.0, -1.75))
+	# a rail of coats by the door, behind the boots
+	b(Vector3(0.04, 0.05, 1.0), Vector3(-1.12, 1.72, -0.55), "wood_dark")
+	for k in 3:
+		var z := -0.28 - k * 0.27
+		b(Vector3(0.1, 0.78 - k * 0.06, 0.26), Vector3(-1.04, 1.3 - k * 0.03, z), "coat" if k != 1 else "coat2", Vector3(0, 0, 0.03))
+		b(Vector3(0.02, 0.05, 0.02), Vector3(-1.1, 1.69, z), "brass")
+	# a mirror and a barometer on the east wall, a runner of dust
+	b(Vector3(0.03, 0.74, 0.5), Vector3(-1.165, 1.55, -9.4), "wood_dark")
+	b(Vector3(0.036, 0.66, 0.42), Vector3(-1.162, 1.55, -9.4), "glass")
+	cy(0.12, 0.12, 0.03, Vector3(1.08, 1.6, -5.8), "brass", null, 12).rotation.z = PI * 0.5
+	b(Vector3(0.03, 0.2, 0.2), Vector3(1.1, 1.6, -5.8), "paper")
+	frame(Vector3(1.09, 1.55, -8.4), -PI * 0.5, 0.4, 0.5, 0.04)
+	frame(Vector3(1.09, 1.5, -9.2), -PI * 0.5, 0.26, 0.32)
+
+
+func _dining() -> void:
+	# sideboard on the north wall, with what's left on it
+	var sb := cabinet(Vector3(-4.95, 0, -5.675), 0.0, 1.6, 0.9, 0.45, "wood", 2)
+	b(Vector3(1.0, 0.012, 0.28), Vector3(0, 0.906, 0.0), "tablecloth", Vector3.ZERO, sb)
+	cy(0.05, 0.035, 0.28, Vector3(-0.55, 1.04, 0.0), "glass", sb, 8)
+	cy(0.12, 0.08, 0.08, Vector3(0.1, 0.94, 0.0), "pot", sb, 10)
+	for x in [0.5, 0.64]:
+		cy(0.012, 0.016, 0.24, Vector3(x, 1.02, 0.02), "brass", sb, 6)
+	# the shrouded piano under its sheet, a stool beside it
+	sheeted_piano(Vector3(-5.55, 0, -1.7), PI * 0.5)
+	cy(0.17, 0.17, 0.05, Vector3(-4.85, 0.48, -1.7), "fabric_red")
+	cy(0.03, 0.03, 0.46, Vector3(-4.85, 0.23, -1.7), "wood_dark", null, 6)
+	# a low hutch under the clock end of the south wall
+	var hu := cabinet(Vector3(-2.2, 0, -0.325), PI, 1.0, 1.3, 0.45, "wood_dark", 3)
+	b(Vector3(0.9, 0.5, 0.02), Vector3(0, 1.0, 0.24), "glass", Vector3.ZERO, hu)
+	# the table, laid for no-one
+	b(Vector3(0.28, 0.006, 1.6), Vector3(-3.6, 0.775, -3.0), "tablecloth", Vector3(0, PI * 0.5, 0))
+	for x in [-4.15, -3.1]:
+		for z in [-3.3, -2.7]:
+			cy(0.1, 0.09, 0.012, Vector3(x, 0.785, z), "white", null, 10)
+	for x in [-3.95, -3.3]:
+		cy(0.014, 0.018, 0.26, Vector3(x, 0.9, -3.0), "brass", null, 6)
+	cy(0.11, 0.07, 0.07, Vector3(-3.62, 0.81, -3.1), "pot", null, 10)
+	# a mirror and two pictures; one hangs wrong
+	frame(Vector3(-5.88, 1.5, -3.0), PI * 0.5, 0.5, 0.7, -0.05)
+	frame(Vector3(-2.4, 1.7, -5.88), 0.0, 0.3, 0.4)
+
+
+func _kitchen() -> void:
+	stove(Vector3(-5.59, 0, -9.0), PI * 0.5)
+	cy(0.09, 0.09, 0.14, Vector3(-5.59, 1.0, -8.9), "metal", null, 10)
+	# wall cupboards over the counter
+	b(Vector3(2.4, 0.65, 0.3), Vector3(-3.4, 1.95, -11.74), "wood_dark")
+	for x in [-4.2, -3.4, -2.6]:
+		b(Vector3(0.7, 0.55, 0.02), Vector3(x, 1.95, -11.57), "wood")
+		b(Vector3(0.03, 0.1, 0.03), Vector3(x + 0.28, 1.85, -11.55), "brass")
+	# pots hung on the wall by the stove, a chair pushed in
+	for k in 3:
+		cy(0.09, 0.07, 0.1 + 0.02 * k, Vector3(-5.78, 1.55, -9.9 + k * 0.28), "metal", null, 10).rotation.z = PI * 0.5
+	f._chair(Vector3(-5.35, 0, -10.5), PI * 0.5)
+	var lp := f.prop("laundry", Vector3(-1.6, 0, -7.9), 0.0)
+	lp.rotation.y = 0.5
+	f.prop("plant", Vector3(-1.75, 0, -6.7), 0.3)
+	# a sack of something and a crate by the fridge
+	b(Vector3(0.4, 0.34, 0.3), Vector3(-1.62, 0.17, -11.55), "card", Vector3(0, 0.4, 0))
+	frame(Vector3(-1.32, 1.6, -9.0), PI * 0.5, 0.3, 0.38)
+	frame(Vector3(-2.2, 1.7, -6.12), PI, 0.5, 0.36, 0.03)
+
+
+func _living() -> void:
+	bookcase(Vector3(1.475, 0, -0.9), PI * 0.5, 1.1, 1.8, 0.35)
+	# the sofa's throw and cushions
+	b(Vector3(0.62, 0.05, 0.55), Vector3(3.2, 0.5, -0.8), "fabric_green", Vector3(0, 0.2, 0.06))
+	for x in [2.85, 4.35]:
+		b(Vector3(0.4, 0.38, 0.12), Vector3(x, 0.62, -0.58), pick(["fabric_blue", "coat", "fabric_green"]), Vector3(0.0, 0.1, 0.12))
+	# a dead fire's mantel on the east wall under the pictures
+	b(Vector3(0.2, 0.05, 0.9), Vector3(5.78, 1.2, -1.0), "wood_dark")
+	cy(0.04, 0.05, 0.22, Vector3(5.78, 1.34, -0.7), "glass", null, 8)
+	cy(0.045, 0.045, 0.06, Vector3(5.78, 1.26, -1.2), "brass", null, 8)
+	# a footstool and a basket of wool
+	cy(0.19, 0.2, 0.28, Vector3(4.3, 0.14, -1.55), "fabric_red", null, 10)
+	b(Vector3(0.4, 0.2, 0.3), Vector3(2.4, 0.1, -4.55), "wicker")
+	for k in 3:
+		Props.sphere(f.root, 0.07, Vector3(2.32 + k * 0.08, 0.24 + (k % 2) * 0.02, -4.55), m(pick(["fabric_red", "fabric_blue", "shade"])))
+	frame(Vector3(3.2, 1.5, -4.88), 0.0, 0.7, 0.5)
+
+
+func _study() -> void:
+	bookcase(Vector3(2.2, 0, -5.275), PI, 1.3, 1.95, 0.3)
+	cabinet(Vector3(1.525, 0, -8.2), PI * 0.5, 0.6, 1.3, 0.42, "metal", 3)
+	# Walt's chair, his lamp and ledger on the desk
+	f._chair(Vector3(4.6, 0, -7.65), PI)
+	lamp_small(Vector3(5.1, 0.78, -8.55))
+	b(Vector3(0.3, 0.035, 0.22), Vector3(3.95, 0.8, -8.4), "fabric_red", Vector3(0, 0.3, 0))
+	cy(0.1, 0.1, 0.18, Vector3(3.8, 0.87, -8.65), "glass", null, 12)
+	# a rug, a waste basket, a map pinned over the desk
+	b(Vector3(1.8, 0.012, 1.2), Vector3(4.3, 0.018, -7.2), "fabric_green")
+	cy(0.12, 0.09, 0.28, Vector3(5.2, 0.14, -7.85), "wicker", null, 10)
+	frame(Vector3(4.6, 1.6, -8.88), 0.0, 0.8, 0.55)
+	frame(Vector3(3.6, 1.7, -8.88), 0.0, 0.3, 0.4, -0.04)
+	b(Vector3(0.45, 0.5, 0.5), Vector3(5.5, 0.25, -6.9), "card")
+
+
+func _bath() -> void:
+	tub(Vector3(4.8, 0, -9.485), PI)
+	tub_curtain(5.3, -9.78)
+	f.prop("laundry", Vector3(4.3, 0, -11.45), 0.8)
+	b(Vector3(0.5, 0.06, 0.3), Vector3(2.0, 0.01, -10.2), "fabric_blue")   # bath mat
+	b(Vector3(0.5, 0.65, 0.025), Vector3(2.9, 1.8, -11.86), "glass")        # mirror over the sink
+	b(Vector3(0.56, 0.71, 0.02), Vector3(2.9, 1.8, -11.875), "wood_dark")
+
+
+func _casey() -> void:
+	var y := UP
+	bookcase(Vector3(-5.75, y, -4.55), PI * 0.5, 0.9, 1.6, 0.3, 4)
+	trunk(Vector3(-4.6, y, -2.78), 0.0)
+	# rug, posters, a jacket over the chair
+	b(Vector3(1.6, 0.012, 1.1), Vector3(-4.2, y + 0.018, -3.9), "fabric_blue")
+	frame(Vector3(-5.0, y + 1.55, -5.88), 0.0, 0.5, 0.7)
+	frame(Vector3(-4.2, y + 1.65, -5.88), 0.0, 0.4, 0.3, 0.05)
+	frame(Vector3(-3.0, y + 1.5, -0.12), PI, 0.6, 0.45)
+	b(Vector3(0.12, 0.5, 0.36), Vector3(-3.0, y + 0.72, -1.35), "coat", Vector3(0.2, 0, 0))
+	b(Vector3(0.3, 0.05, 0.22), Vector3(-2.7, y + 0.78, -0.45), "paper", Vector3(0, 0.2, 0))   # their notebook
+
+
+func _orla() -> void:
+	var y := UP
+	f.prop("coat_rack", Vector3(-1.62, y, -11.55), PI * 0.5)
+	b(Vector3(0.015, 1.1, 0.55), Vector3(-5.88, y + 1.2, -11.0), "glass")    # a long mirror leaned on the wall
+	b(Vector3(0.025, 1.18, 0.62), Vector3(-5.895, y + 1.2, -11.0), "wood_dark")
+	b(Vector3(1.4, 0.012, 1.0), Vector3(-3.4, y + 0.018, -9.0), "fabric_red")
+	trunk(Vector3(-4.6, y, -8.0), 0.0)
+	frame(Vector3(-3.4, y + 1.7, -11.88), 0.0, 0.5, 0.4)
+	frame(Vector3(-1.32, y + 1.6, -8.5), PI * 0.5, 0.3, 0.4, -0.03)
+	cy(0.1, 0.07, 0.2, Vector3(-3.3, y + 0.65, -11.7), "glass", null, 10)
+
+
+func _sewing() -> void:
+	var y := UP
+	dress_form(Vector3(2.15, y, -0.95), 0.6, "coat")
+	dress_form(Vector3(5.45, y, -3.9), -2.6, "sheet")
+	f.prop("lamp", Vector3(1.75, y, -6.6), 0.0)
+	b(Vector3(0.4, 1.8, 1.2), Vector3(5.68, y + 0.9, -2.6), "wood_dark")
+	for k in 6:
+		b(Vector3(0.36, 0.24, 0.3), Vector3(5.64, y + 0.25 + k * 0.28, -2.2 - (k % 3) * 0.32), pick(["fabric_red", "fabric_green", "fabric_blue", "shade", "coat"]))
+	Props.collider(f.root, Vector3(0.45, 1.8, 1.2), Vector3(5.68, y + 0.9, -2.6))
+	b(Vector3(1.0, 0.012, 1.0), Vector3(3.4, y + 0.018, -4.6), "fabric_green")
+	frame(Vector3(3.0, y + 1.6, -7.88), 0.0, 0.5, 0.4)
+
+
+func _bath_up() -> void:
+	var y := UP
+	tub(Vector3(4.8, y, -8.52), 0.0)
+	tub_curtain(5.3, -8.25 - 0.0)
+	f.prop("laundry", Vector3(4.2, y, -11.4), 2.0)
+	b(Vector3(0.5, 0.65, 0.025), Vector3(2.9, y + 1.8, -11.86), "glass")
+	b(Vector3(0.56, 0.71, 0.02), Vector3(2.9, y + 1.8, -11.875), "wood_dark")
+
+
+func _landing() -> void:
+	var y := UP
+	b(Vector3(0.7, 0.012, 3.0), Vector3(0.3, y + 0.018, -2.8), "fabric_red")
+	b(Vector3(0.7, 0.012, 2.4), Vector3(0.45, y + 0.018, -9.2), "fabric_red")
+	frame(Vector3(1.09, y + 1.6, -4.7), -PI * 0.5, 0.4, 0.5, 0.03)
+	frame(Vector3(1.09, y + 1.6, -6.2), -PI * 0.5, 0.26, 0.34)
+	frame(Vector3(-1.09, y + 1.6, -4.4), PI * 0.5, 0.3, 0.4)
+	cy(0.1, 0.1, 0.03, Vector3(1.08, y + 1.9, -7.4), "brass", null, 12).rotation.z = PI * 0.5   # a wall clock, stopped
+	b(Vector3(0.03, 0.13, 0.01), Vector3(1.065, y + 1.93, -7.4), "black")
+
+
+# ------------------------------------------------------------ the shell
+
+## Curtains on the main house's windows, on the room side.
+func _curtains() -> void:
+	var mats := ["fabric_red", "fabric_green", "fabric_blue", "coat", "fabric_red", "coat2"]
+	var i := 0
+	for w in f.info.windows:
+		var c: float = w.c
+		var a: float = w.a
+		var bb: float = w.b
+		var axis: String = w.axis
+		var ok := false
+		if axis == "x" and (is_equal_approx(c, 0.0) or is_equal_approx(c, -12.0)) and a >= -6.01 and bb <= 6.01:
+			ok = true
+		if axis == "z" and (is_equal_approx(c, -6.0) or is_equal_approx(c, 6.0)) and a >= -12.01 and bb <= 0.01:
+			ok = true
+		if not ok:
+			continue
+		var mid := (a + bb) * 0.5
+		var width := bb - a
+		var sgn := 1.0   # which way is the room
+		if axis == "x":
+			sgn = -1.0 if is_equal_approx(c, 0.0) else 1.0
+		else:
+			sgn = 1.0 if is_equal_approx(c, -6.0) else -1.0
+		var off := sgn * (T * 0.5 + 0.06)
+		var mat: String = mats[i % mats.size()]
+		i += 1
+		var top: float = w.y1 + 0.14
+		var bot: float = w.y0 - 0.3
+		var hgt := top - bot
+		var ymid := (top + bot) * 0.5
+		var drawn := 0.3 + (0.05 if i % 3 == 0 else 0.0)
+		for side in [-1.0, 1.0]:
+			for fold in 2:
+				var span := drawn * 0.5
+				var along: float = mid + side * (width * 0.5 + 0.12 - span * (0.5 + fold) + 0.0)
+				var depth: float = off + sgn * 0.02 * fold
+				var sz := Vector3(span * 0.9, hgt, 0.04)
+				var pos := Vector3(along, ymid, c + depth)
+				if axis == "z":
+					sz = Vector3(0.04, hgt, span * 0.9)
+					pos = Vector3(c + depth, ymid, along)
+				b(sz, pos, mat)
+		var rod := Vector3(width + 0.7, 0.025, 0.025)
+		var rp := Vector3(mid, top + 0.05, c + off)
+		if axis == "z":
+			rod = Vector3(0.025, 0.025, width + 0.7)
+			rp = Vector3(c + off, top + 0.05, mid)
+		b(rod, rp, "brass")
+
+
+const T := 0.2
+
+
+## A shade under each house ceiling light.
+func _pendants() -> void:
+	for l in f.info.lights:
+		var n: OmniLight3D = l.node
+		var p := n.position
+		if absf(p.x) > 6.0 or p.z > 0.0 or p.z < -12.0:
+			continue
+		var floor_y := 0.0 if p.y < 3.0 else UP
+		var top := floor_y + 2.6
+		b(Vector3(0.012, 0.18, 0.012), Vector3(p.x, top - 0.09, p.z), "black")
+		cy(0.05, 0.2, 0.17, Vector3(p.x, top - 0.26, p.z), "shade", null, 12)
+		cy(0.2, 0.2, 0.005, Vector3(p.x, top - 0.176, p.z), "black", null, 12)
+
+
+const TINTS := {
+	"hall": Color(1.0, 0.78, 0.52), "dining": Color(1.0, 0.84, 0.64), "kitchen": Color(0.92, 0.96, 0.72),
+	"living": Color(1.0, 0.72, 0.46), "study": Color(0.84, 0.92, 0.62), "bath": Color(0.78, 0.9, 1.0),
+	"landing": Color(0.95, 0.82, 0.66), "casey": Color(0.86, 0.84, 1.0), "orla": Color(1.0, 0.72, 0.62),
+	"sewing": Color(1.0, 0.92, 0.62), "bath_up": Color(0.72, 0.92, 0.9),
+}
+
+
+## Each room its own colour of light, so you know where you are at a glance.
+func _tints() -> void:
+	for l in f.info.lights:
+		var n: OmniLight3D = l.node
+		var p := n.position
+		for r in f.info.rooms:
+			var rect: Rect2 = r.rect
+			if rect.has_point(Vector2(p.x, p.z)) and p.y > r.y0 and p.y < r.y1 and TINTS.has(r.id):
+				n.light_color = TINTS[r.id]
+
+
+# ------------------------------------------------------------ wear and grime
+
+## Water stains creeping down from the ceiling corners, paper peeling at the
+## seams, scuffs and dirt by the doors.
+func _grime() -> void:
+	# [wall axis, plane, along, floor y, inward sign]
+	var stains := [
+		["x", -6.0 + 0.0, -1.9, 0.0], ["x", -12.0, -5.2, 0.0], ["z", 6.0, -10.6, 0.0], ["z", -6.0, -9.9, 0.0],
+		["z", -6.0, -0.9, UP], ["x", 0.0, 4.6, UP], ["z", 6.0, -3.2, UP], ["x", -12.0, -3.0, UP],
+		["z", -1.2, -7.4, 0.0], ["x", -5.0, 5.0, 0.0], ["x", -9.0, 3.8, 0.0],
+	]
+	for s in stains:
+		_stain(s[0], s[1], s[2], s[3])
+	# peeling paper: curled strips at the seams
+	var peels := [
+		["x", -6.0, -5.9, 0.0, 1.0], ["z", -6.0, -0.5, 0.0, -1.0], ["x", -12.0, 5.9, 0.0, 1.0], ["z", 6.0, -9.2, 0.0, 1.0],
+		["z", -6.0, -11.6, UP, 1.0], ["x", 0.0, 5.7, UP, 1.0], ["z", 6.0, -0.8, UP, -1.0], ["z", -6.0, -5.5, UP, -1.0],
+		["x", -5.0, 4.9, 0.0, 1.0], ["x", -8.6, -1.5, 0.0, 1.0],
+	]
+	for p in peels:
+		_peel(p[0], p[1], p[2], p[3])
+	# dirt tracked in by the doors, boot marks, a spill in the kitchen
+	for p in [Vector3(0.0, 0.0, -0.8), Vector3(0.3, 0.0, -1.5), Vector3(-0.2, 0.0, -2.3)]:
+		b(Vector3(rng.randf_range(0.3, 0.6), 0.003, rng.randf_range(0.3, 0.5)), p + Vector3(0, 0.022, 0), "stain", Vector3(0, rng.randf_range(0, 3), 0))
+	b(Vector3(0.7, 0.003, 0.5), Vector3(-3.0, 0.017, -9.8), "stain", Vector3(0, 0.4, 0))
+	b(Vector3(0.9, 0.003, 0.4), Vector3(-3.6, UP + 0.017, -9.2), "stain", Vector3(0, 1.0, 0))
+
+
+## One stain on the room side of a wall: a ceiling blotch with a dribble.
+func _stain(axis: String, c: float, along: float, y0: float) -> void:
+	var inward := _room_side(axis, c, along)
+	var top := y0 + 2.6
+	var off: float = inward * (0.1 + 0.014)
+	var parts := [[0.0, 0.0, 0.7, 0.4], [0.18, -0.1, 0.5, 0.35], [-0.2, -0.04, 0.4, 0.3]]
+	for pr in parts:
+		var sz := Vector3(pr[2], pr[3], 0.004)
+		var pos := Vector3(along + pr[0], top - 0.2 + pr[1], c + off)
+		if axis == "z":
+			sz = Vector3(0.004, pr[3], pr[2])
+			pos = Vector3(c + off, top - 0.2 + pr[1], along + pr[0])
+		b(sz, pos, "stain", Vector3(0, 0, rng.randf_range(-0.2, 0.2)) if axis == "x" else Vector3(rng.randf_range(-0.2, 0.2), 0, 0))
+	var drip := rng.randf_range(0.6, 1.3)
+	var dsz := Vector3(0.07, drip, 0.004)
+	var dpos := Vector3(along + 0.1, top - 0.4 - drip * 0.5, c + off)
+	if axis == "z":
+		dsz = Vector3(0.004, drip, 0.07)
+		dpos = Vector3(c + off, top - 0.4 - drip * 0.5, along + 0.1)
+	b(dsz, dpos, "stain")
+
+
+func _peel(axis: String, c: float, along: float, y0: float) -> void:
+	var inward := _room_side(axis, c, along)
+	var off: float = inward * (0.1 + 0.03)
+	var h := rng.randf_range(0.5, 0.9)
+	var y := y0 + 1.7 - h * 0.5 + rng.randf_range(-0.3, 0.3)
+	var sz := Vector3(0.2, h, 0.01)
+	var pos := Vector3(along, y, c + off)
+	var rot := Vector3(0.0, 0.0, 0.0)
+	if axis == "x":
+		rot = Vector3(-inward * 0.35, 0, rng.randf_range(-0.1, 0.1))
+	else:
+		sz = Vector3(0.01, h, 0.2)
+		pos = Vector3(c + off, y, along)
+		rot = Vector3(rng.randf_range(-0.1, 0.1), 0, inward * 0.35)
+	b(sz, pos, "peel", rot)
+	var pz := pos
+	if axis == "x":
+		pz.z = c + inward * 0.104
+		b(Vector3(0.22, h, 0.004), pz, "mold")
+	else:
+		pz.x = c + inward * 0.104
+		b(Vector3(0.004, h, 0.22), pz, "mold")
+
+
+## Which side of a wall plane the room is, from the position along it.
+func _room_side(axis: String, c: float, along: float) -> float:
+	if axis == "x":
+		# walls along x at z = c: stand a little to the middle of the house
+		if is_equal_approx(c, 0.0):
+			return -1.0
+		if is_equal_approx(c, -12.0):
+			return 1.0
+		if is_equal_approx(c, -5.0) or is_equal_approx(c, -9.0):
+			return 1.0
+		if is_equal_approx(c, -8.6):
+			return 1.0
+		return 1.0
+	if is_equal_approx(c, -6.0):
+		return 1.0
+	if is_equal_approx(c, 6.0):
+		return -1.0
+	return -1.0
+
+
+# ------------------------------------------------------------ for the creature
+
+## Places beside the new real lamps, plants, racks and chairs where it can
+## stand in as a second one, and corners the new furniture makes.
+func _spots() -> void:
+	f._spot("kitchen", Vector3(-2.85, 0, -6.75), ["plant", "lamp", "laundry"], Vector3(-3.6, 0, -9.5))
+	f._spot("study", Vector3(5.55, 0, -7.2), ["coat_rack", "lamp", "plant"], Vector3(3.0, 0, -6.5))
+	f._spot("sewing", Vector3(2.4, UP, -1.9), ["lamp", "coat_rack", "plant"], Vector3(4.0, UP, -4.2))
+	f._spot("sewing", Vector3(2.4, UP, -6.8), ["lamp", "plant", "laundry"], Vector3(4.2, UP, -4.0))
+	f._spot("bath_up", Vector3(5.5, UP, -9.9), ["laundry", "plant"], Vector3(2.8, UP, -10.0))
+	f._spot("bath", Vector3(5.5, 0, -10.2), ["laundry", "plant"], Vector3(2.6, 0, -10.5))
+	f._spot("casey", Vector3(-5.5, UP, -3.3), ["laundry", "plant"], Vector3(-3.0, UP, -3.3))
