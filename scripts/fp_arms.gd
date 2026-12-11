@@ -219,6 +219,12 @@ func _process(delta: float) -> void:
 	visible = player.hidden == "" and not (hands != null and hands.held is SafeDial)   # the lock fills the view: the hand stays out of the way
 	if not visible:
 		return
+	# looking steeply down your own shoulders hang into view as cut-off stumps:
+	# with nothing in either hand, just don't draw the arms (the beam keeps working)
+	var idle := demo == "" and hands != null and hands.held == null and hands.focus == null and hands.focus_mimic == null
+	var down := -player.camera.global_transform.basis.z.y < -0.82   # past ~55 degrees down
+	_skel.get_parent().visible = not (idle and down)
+	_torch.visible = not (idle and down)
 	# a throw just happened? (the jar you carried left your hand at speed)
 	if _carried != null and (hands.held != _carried):
 		if is_instance_valid(_carried) and _carried.body.linear_velocity.length() > 2.5:

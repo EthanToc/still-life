@@ -14,8 +14,10 @@ var on_grab := Callable()
 var open := false
 var wheels: Array = [0.0, 0.0, 0.0, 0.0]   # fractional position of each wheel
 var _labels: Array = []                    # per wheel: 3 Label3Ds (above, mid, below)
-var _active := -1
-var _moved := false
+var _sel := 0                   # the wheel under the marker
+var _px := 1.5
+var _rolling := false
+var _marker: Node3D
 var _zoom: Tween
 var _view: Tween
 var _cam: Camera3D
@@ -62,6 +64,8 @@ func _build(mat: Material) -> void:
 			row.append(t)
 		_labels.append(row)
 	_refresh()
+	_marker = Props.box(self, Vector3(SPACING - 0.006, 0.006, 0.006), Vector3(0, -0.07, 0.04), Props.mat("white"))
+	_marker.visible = false
 	var body := StaticBody3D.new()
 	body.collision_layer = LAYER_GRAB
 	body.collision_mask = 0
@@ -87,7 +91,9 @@ func digits() -> Array:
 
 
 func prompt() -> String:
-	return "" if open else "Hold on a wheel and drag up or down: roll the number"
+	if open:
+		return ""
+	return "Hold a wheel and move the mouse up or down. Mouse left/right picks a wheel. E or right click: step back" if held else "Click: crouch in front of the lock"
 
 
 func _refresh() -> void:
@@ -107,19 +113,38 @@ func _refresh() -> void:
 			t.visible = absf(pos) < 1.15
 
 
-func _wheel_at(world_pt: Vector3) -> int:
-	var lx := (global_transform.affine_inverse() * world_pt).x
-	var n := wheels.size()
-	return clampi(int(floor(lx / SPACING + n * 0.5)), 0, n - 1)
-
-
-func grab(at: Vector3, cam: Camera3D) -> void:
+func grab(_at: Vector3, cam: Camera3D) -> void:
 	held = true
-	_moved = false
-	_active = _wheel_at(at)
+	_rolling = false
+	_px = float(wheels.size() - 1) * 0.5
+	_sel = int(floor(_px))
 	if on_grab.is_valid():
 		on_grab.call()
 	_frame(cam)
+	_mark()
+
+
+## A click while you're at the lock: take hold of the wheel under the marker.
+func click_in() -> void:
+	if not open:
+		_rolling = true
+
+
+func _process(_d: float) -> void:
+	if _rolling and not Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT):
+		_end_roll()
+
+
+func _end_roll() -> void:
+	_rolling = false
+	_snap(_sel)
+	check()
+
+
+func _mark() -> void:
+	if _marker != null:
+		_marker.position.x = (_sel - (wheels.size() - 1) * 0.5) * SPACING
+		_marker.visible = held and not open
 
 
 ## Swing the view onto the lock and zoom in, so the numbers read through the film look.
@@ -154,18 +179,25 @@ func _unframe() -> void:
 
 
 func drag(move: Vector3, cam: Camera3D) -> void:
-	if open or _active < 0:
+	if open:
 		return
 	var fwd := -cam.global_transform.basis.z
 	fwd.y = 0.0
 	fwd = fwd.normalized()
+	var right := cam.global_transform.basis.x
+	right.y = 0.0
+	right = right.normalized()
+	if not _rolling:
+		_px = clampf(_px + move.dot(right) / 0.02, 0.0, wheels.size() - 1.0)
+		_sel = int(floor(_px + 0.5))
+		_mark()
+		return
 	var up_move := move.dot(fwd)          # mouse up = number rolls up
 	if absf(up_move) < 0.0002:
 		return
-	var before := digit(_active)
-	wheels[_active] += up_move / PER_DIGIT
-	_moved = true
-	if digit(_active) != before:
+	var before := digit(_sel)
+	wheels[_sel] += up_move / PER_DIGIT
+	if digit(_sel) != before:
 		HandSfx.play(self, "latch", global_position, -8.0, 1.5 + randf() * 0.2, 3.0)
 		make_noise(global_position, 4.0, "tick")
 	_refresh()
@@ -173,14 +205,12 @@ func drag(move: Vector3, cam: Camera3D) -> void:
 
 func release() -> void:
 	held = false
-	var i := _active
-	_active = -1
+	_rolling = false
 	_unframe()
-	if i >= 0:
+	for i in wheels.size():
 		_snap(i)
-	if _moved:
-		check()
-	_moved = false
+	_mark()
+	check()
 
 
 func _snap(i: int) -> void:
@@ -198,6 +228,11 @@ func check() -> void:
 	if open or digits() != code:
 		return
 	open = true
+	if held:
+		held = false     # Hands lets go of it; step back from the lock
+		_rolling = false
+		_unframe()
+	_mark()
 	HandSfx.play(self, "latch", global_position, 0.0, 0.8, 6.0)
 	make_noise(global_position, 8.0, "tick")
 	if on_open.is_valid():
@@ -225,6 +260,4 @@ func load_state(d: Dictionary) -> void:
 
 
 func hand_point() -> Vector3:
-	var n := wheels.size()
-	var i := maxi(_active, 0)
-	return global_transform * Vector3((i - (n - 1) * 0.5) * SPACING, 0, 0.04)
+	return global_transform * Vector3(0, 0, 0.04)
