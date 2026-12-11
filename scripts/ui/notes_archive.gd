@@ -8,7 +8,6 @@ extends Control
 
 signal closed
 
-const PER_PAGE := 12
 const LEFT_ROWS := 8   # the left page also holds what I'm thinking
 
 var thought := ""              # what the character is thinking now (Ch1Story.goal())
@@ -126,9 +125,9 @@ func _show_paper(i: int) -> void:
 func _input(event: InputEvent) -> void:
 	if not visible:
 		return
-	if event is InputEventKey and event.pressed and not event.echo:
-		var back: bool = event.keycode == KEY_ESCAPE or event.is_action("notes") \
-			or (_reading >= 0 and (event.is_action("interact") or event.keycode == KEY_BACKSPACE))
+	if (event is InputEventKey or event is InputEventJoypadButton) and event.pressed and not (event is InputEventKey and event.echo):
+		var back: bool = GameSettings.is_back(event) or event.is_action("notes") \
+			or (_reading >= 0 and (event.is_action("interact") or (event is InputEventKey and event.keycode == KEY_BACKSPACE)))
 		if back:
 			get_viewport().set_input_as_handled()
 			if _reading >= 0:

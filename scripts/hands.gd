@@ -229,7 +229,7 @@ func _physics_process(_delta: float) -> void:
 	if held != null:
 		if not is_instance_valid(held):
 			held = null
-		elif not player.enabled or (not _sticky and not Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT) and not DisplayServer.get_name() == "headless" and not sim):
+		elif not player.enabled or (not _sticky and not Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT) and not Input.is_action_pressed("grab") and not DisplayServer.get_name() == "headless" and not sim):
 			release()
 		elif not held.held:
 			held = null

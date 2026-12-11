@@ -66,7 +66,8 @@ var _ringing := 0.0       # seconds it has been ringing
 var _down_t := 0.0        # seconds back on the ground floor after the power cut
 var _panel: ColorRect     # the breaker panel / trunk wheels, close up
 var _panel_text: Label
-var _mode := ""           # "panel", "trunk" while one is up close
+var _mode := ""           # "trunk" while the wheels are up close
+var _sel := 0             # the wheel a gamepad has picked
 var _ladder: Node3D
 var _fuel_box: Node3D
 var _moved_plant: Node3D
@@ -689,28 +690,6 @@ func _storm_cut() -> void:
 	c._power_cut()
 
 
-## Outside after the cut: the lamp in the sitting room window comes on by
-## itself, stands up and walks away (scripts/ch1_glimpse.gd). It is loose
-## now: flags.glimpsed / reveal_done start the roaming.
-func _tick_glimpse(delta: float, p: Vector3) -> void:
-	if f.get("glimpsed", false) or not f.get("power_cut", false) or c._indoors():
-		return
-	var d := p.distance_to(Ch1Glimpse.LAMP_AT)
-	if d > 26.0 or d < 5.0:
-		return
-	_out_t += delta
-	if _out_t < 8.0:
-		return
-	f.glimpsed = true
-	var g = load("res://scripts/ch1_glimpse.gd").new()
-	add_child(g)
-	g.done.connect(func():
-		f.reveal_done = true
-		if reveal != null:
-			reveal._go())   # the hall's second lamp is simply gone
-	g.play(c, _prop_near("lamp", Ch1Glimpse.LAMP_AT))
-
-
 func _ground(p: Vector3) -> bool:
 	return p.y > -0.5 and p.y < 2.0 and p.x > -6.0 and p.x < 6.0 and p.z > -17.2 and p.z < 0.0
 
@@ -1146,17 +1125,8 @@ func apply_power(flicker := false) -> void:
 	info.keypad_led.visible = false
 
 
-func _flip(i: int) -> void:
-	var sw: Array = f.get("sw", [true, true, true, true, false]).duplicate()
-	if i < 4:
-		sw[i] = not sw[i]
-		f.sw = sw
-		c._play(c.snd.click, 0.0)
-		c.player.made_sound.emit(c.player.global_position, 8.0, "click")
-		apply_power()
-		_panel_refresh()
-		return
-	# the fifth
+## The fifth breaker (the lab's), thrown from _panel_use.
+func _flip(_i: int) -> void:
 	if not f.get("handle_fitted", false):
 		if c.held("breaker_handle"):
 			f.handle_fitted = true
@@ -1303,41 +1273,40 @@ func _close_mode() -> void:
 
 func _panel_refresh() -> void:
 	var lines := []
-	if _mode == "panel":
-		var sw: Array = f.get("sw", [true, true, true, true, false])
-		lines.append("Breaker panel")
-		for i in 4:
-			lines.append("%d  [%s]  %s" % [i + 1, "ON " if sw[i] else "off", LABELS[i]])
-		var h := "handle" if f.get("handle_fitted", false) else "no handle"
-		lines.append("5  [%s]  (%s)" % ["off", h])
-		lines.append("")
-		lines.append("Labels crossed out and rewritten." if not c.has("wiring") else "Walt: 1 UP 2 CELLAR 3 YARD 4 DOWN")
-		lines.append("1-5 throw   E step back")
-	elif _mode == "trunk":
+	if _mode == "trunk":
 		var w: Array = f.get("wheels", [0, 0, 0, 0])
 		lines.append("Walt's trunk")
 		lines.append("Painted on the lid: AS IT WAS. '66.")
 		lines.append("")
 		for i in 4:
-			lines.append("%d  [ %d ]  %s" % [i + 1, w[i], WHEELS[i]])
+			lines.append("%s%d  [ %d ]  %s" % [">" if GameSettings.pad_active and i == _sel else " ", i + 1, w[i], WHEELS[i]])
 		lines.append("")
-		lines.append("1-4 turn   E step back")
+		lines.append("D-pad pick, A turn   B step back" if GameSettings.pad_active else "1-4 turn   E step back")
 	_panel_text.text = "\n".join(lines)
 
 
 func _unhandled_input(event: InputEvent) -> void:
-	if _mode == "" or not (event is InputEventKey) or not event.pressed or event.echo:
+	if _mode == "" or not (event is InputEventKey or event is InputEventJoypadButton) or not event.pressed or (event is InputEventKey and event.echo):
 		return
-	var k: int = event.keycode
-	if k == KEY_ESCAPE or event.is_action("interact") or event.is_action("inventory"):
+	var k: int = event.keycode if event is InputEventKey else 0
+	var pad := event is InputEventJoypadButton
+	if GameSettings.is_back(event) or event.is_action("inventory") or (event.is_action("interact") and not pad):
 		_close_mode()
 		get_viewport().set_input_as_handled()
 		return
 	var n := k - KEY_1
-	if _mode == "panel" and n >= 0 and n <= 4:
-		_flip(n)
+	if pad:
+		# D-pad picks a wheel, A turns it
+		if event.is_action("ui_left"):
+			_sel = (_sel + 3) % 4
+		elif event.is_action("ui_right") or event.is_action("ui_down"):
+			_sel = (_sel + 1) % 4
+		elif event.is_action("ui_up"):
+			_sel = (_sel + 3) % 4
+		elif event.is_action("interact"):
+			n = _sel
 		get_viewport().set_input_as_handled()
-	elif _mode == "trunk" and n >= 0 and n <= 3:
+	if _mode == "trunk" and n >= 0 and n <= 3:
 		var w: Array = f.get("wheels", [0, 0, 0, 0]).duplicate()
 		w[n] = (int(w[n]) + 1) % 10
 		f.wheels = w
@@ -1351,11 +1320,8 @@ func _unhandled_input(event: InputEvent) -> void:
 		else:
 			_panel_refresh()
 		get_viewport().set_input_as_handled()
-
-
-## Used from a test or a dev mode: throw a switch as if the panel were up.
-func flip(i: int) -> void:
-	_flip(i)
+	elif pad:
+		_panel_refresh()
 
 
 func set_wheels(w: Array) -> void:

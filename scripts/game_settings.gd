@@ -30,6 +30,33 @@ const KEYS := [
 const RESERVED := [KEY_ESCAPE, KEY_F1, KEY_F2, KEY_F3, KEY_F4, KEY_F5, KEY_F6,
 	KEY_F7, KEY_F8, KEY_F9, KEY_F10, KEY_F11, KEY_F12]
 
+## Gamepad buttons you can change, with their usual (Xbox-style) buttons. The
+## sticks, triggers and Start are fixed: left stick walks, right stick looks,
+## right trigger grabs and drags (the left mouse button), left trigger throws
+## (the right one), Start pauses, B goes back in menus.
+const PAD_KEYS := ["sprint", "crouch", "lean", "interact", "flashlight", "burst", "reload", "inventory", "notes"]
+const PAD_DEFAULTS := {
+	"interact": JOY_BUTTON_A, "crouch": JOY_BUTTON_B, "flashlight": JOY_BUTTON_X, "inventory": JOY_BUTTON_Y,
+	"sprint": JOY_BUTTON_LEFT_STICK, "lean": JOY_BUTTON_LEFT_SHOULDER, "burst": JOY_BUTTON_RIGHT_SHOULDER,
+	"reload": JOY_BUTTON_DPAD_DOWN, "notes": JOY_BUTTON_BACK,
+}
+const PAD_NAMES := {
+	JOY_BUTTON_A: "A", JOY_BUTTON_B: "B", JOY_BUTTON_X: "X", JOY_BUTTON_Y: "Y", JOY_BUTTON_BACK: "Back",
+	JOY_BUTTON_START: "Start", JOY_BUTTON_LEFT_STICK: "Stick press", JOY_BUTTON_RIGHT_STICK: "R press",
+	JOY_BUTTON_LEFT_SHOULDER: "LB", JOY_BUTTON_RIGHT_SHOULDER: "RB", JOY_BUTTON_DPAD_UP: "D-pad up",
+	JOY_BUTTON_DPAD_DOWN: "D-pad down", JOY_BUTTON_DPAD_LEFT: "D-pad left", JOY_BUTTON_DPAD_RIGHT: "D-pad right",
+	JOY_BUTTON_GUIDE: "Guide", JOY_BUTTON_MISC1: "Share",
+}
+## Graphics presets (Settings > Graphics). Low is for a Steam Deck or an old
+## laptop: hard shadows, one shadowed house lamp at a time, no beam haze.
+const PRESET_ORDER := ["low", "medium", "high"]
+const PRESETS := {
+	"low": {"quality": 0, "shadow_lights": 1, "haze": false, "detail_range": 14.0},
+	"medium": {"quality": 1, "shadow_lights": 2, "haze": true, "detail_range": 0.0},
+	"high": {"quality": 2, "shadow_lights": 2, "haze": true, "detail_range": 0.0},
+}
+const STICK_PX := 1300.0   # look speed at full right-stick push, in mouse pixels per second
+
 const SENS_BASE := 0.0022   # radians per mouse pixel at sensitivity 1.0
 
 static var sensitivity := 1.0     # 0.2 .. 3.0
@@ -58,9 +85,17 @@ static var sprint_toggle := false # run key toggles instead of hold
 static var quality := 2           # shadow detail: 0 low, 1 medium, 2 high
 static var vsync := true
 static var fps_cap := 0           # 0 = no cap
+static var playtest_log := true   # keep the quiet playtest notes in user://playtest/ (scripts/playtest.gd)
+static var preset := "high"       # graphics preset last picked: low, medium, high, or custom once a piece is changed (PRESETS)
+static var shadow_lights := 2     # how many house lamps cast shadows at once (scripts/looks.gd)
+static var detail_range := 0.0      # metres past which small props (under half a metre) aren't drawn; 0 = always (scripts/looks.gd)
+static var haze := true           # the torch's hazy beam
 static var calibrated := false    # the brightness check has been done
 static var volume := {"Master": 1.0, "Effects": 1.0, "Ambience": 1.0}
 static var keys := {}             # action -> [physical keycodes]; empty = project defaults
+static var pad := {}              # action -> [gamepad button indexes] you changed; others use PAD_DEFAULTS
+static var pad_sens := 1.0        # right stick look speed, 0.3 .. 3.0
+static var pad_active := false    # the last thing you pressed was on a gamepad: prompts show its buttons
 
 static var _loaded := false
 static var _defaults := {}
@@ -99,8 +134,18 @@ static func ensure_loaded() -> void:
 		vsync = bool(cf.get_value("picture", "vsync", vsync))
 		quality = clampi(int(cf.get_value("picture", "quality", quality)), 0, 2)
 		fps_cap = int(cf.get_value("picture", "fps_cap", fps_cap))
+		playtest_log = bool(cf.get_value("picture", "playtest_log", playtest_log))
+		preset = str(cf.get_value("picture", "preset", preset))
+		shadow_lights = clampi(int(cf.get_value("picture", "shadow_lights", shadow_lights)), 0, 3)
+		haze = bool(cf.get_value("picture", "haze", haze))
+		detail_range = clampf(float(cf.get_value("picture", "detail_range", detail_range)), 0.0, 60.0)
 		for b in volume:
 			volume[b] = clampf(float(cf.get_value("sound", b, 1.0)), 0.0, 1.0)
+		pad_sens = clampf(float(cf.get_value("look", "pad_sens", pad_sens)), 0.3, 3.0)
+		for a in PAD_KEYS:
+			var pv = cf.get_value("pad", a, []) if cf.has_section_key("pad", a) else []
+			if pv is Array and not pv.is_empty():
+				pad[a] = (pv as Array).map(func(e): return int(e))
 		for k in KEYS:
 			var v = cf.get_value("keys", k[0], []) if cf.has_section_key("keys", k[0]) else []
 			if v is Array and not v.is_empty():
@@ -134,11 +179,30 @@ static func save() -> void:
 	cf.set_value("picture", "vsync", vsync)
 	cf.set_value("picture", "quality", quality)
 	cf.set_value("picture", "fps_cap", fps_cap)
+	cf.set_value("picture", "playtest_log", playtest_log)
+	cf.set_value("picture", "preset", preset)
+	cf.set_value("picture", "shadow_lights", shadow_lights)
+	cf.set_value("picture", "haze", haze)
+	cf.set_value("picture", "detail_range", detail_range)
 	for b in volume:
 		cf.set_value("sound", b, volume[b])
+	cf.set_value("look", "pad_sens", pad_sens)
 	for a in keys:
 		cf.set_value("keys", a, keys[a])
+	for a in pad:
+		cf.set_value("pad", a, pad[a])
 	cf.save(PATH)
+
+
+static func set_preset(name: String) -> void:
+	if not PRESETS.has(name):
+		return
+	preset = name
+	quality = PRESETS[name].quality
+	shadow_lights = PRESETS[name].shadow_lights
+	haze = PRESETS[name].haze
+	detail_range = PRESETS[name].detail_range
+	apply()
 
 
 static func apply() -> void:
@@ -241,7 +305,89 @@ static func apply_keys() -> void:
 			var ev := InputEventKey.new()
 			ev.physical_keycode = code
 			InputMap.action_add_event(a, ev)
+	_pad_actions()
 	_menu_keys()
+
+
+## Gamepad: the stick axes join the walk actions, buttons join the rest, and
+## look / grab / throw actions exist for the sticks and triggers.
+static func _pad_actions() -> void:
+	for pair in [["move_left", JOY_AXIS_LEFT_X, -1.0], ["move_right", JOY_AXIS_LEFT_X, 1.0],
+			["move_forward", JOY_AXIS_LEFT_Y, -1.0], ["move_back", JOY_AXIS_LEFT_Y, 1.0],
+			["look_left", JOY_AXIS_RIGHT_X, -1.0], ["look_right", JOY_AXIS_RIGHT_X, 1.0],
+			["look_up", JOY_AXIS_RIGHT_Y, -1.0], ["look_down", JOY_AXIS_RIGHT_Y, 1.0],
+			["grab", JOY_AXIS_TRIGGER_RIGHT, 1.0], ["throw", JOY_AXIS_TRIGGER_LEFT, 1.0]]:
+		var a: String = pair[0]
+		if not InputMap.has_action(a):
+			InputMap.add_action(a, 0.5)
+		elif a.begins_with("look_") or a in ["grab", "throw"]:
+			InputMap.action_erase_events(a)
+		if a.begins_with("look_"):
+			InputMap.action_set_deadzone(a, 0.2)
+		elif a.begins_with("move_"):
+			InputMap.action_set_deadzone(a, 0.25)
+		var ev := InputEventJoypadMotion.new()
+		ev.axis = pair[1]
+		ev.axis_value = pair[2]
+		InputMap.action_add_event(a, ev)
+	for a in PAD_KEYS:
+		for b in pad_for(a):
+			var ev := InputEventJoypadButton.new()
+			ev.button_index = b
+			InputMap.action_add_event(a, ev)
+
+
+static func pad_for(action: String) -> Array:
+	if pad.has(action):
+		return pad[action]
+	return [PAD_DEFAULTS[action]] if PAD_DEFAULTS.has(action) else []
+
+
+static func pad_name(b: int) -> String:
+	return PAD_NAMES.get(b, "Button %d" % b)
+
+
+## Rebind a gamepad button; another action using it gets this one's old button (a swap).
+static func bind_pad(action: String, button: int) -> String:
+	var old: Array = pad_for(action).duplicate()
+	var swapped := ""
+	for a in PAD_KEYS:
+		if a != action and button in pad_for(a):
+			var theirs: Array = pad_for(a).duplicate()
+			theirs.erase(button)
+			if theirs.is_empty() and not old.is_empty() and old[0] != button:
+				theirs.append(old[0])
+			pad[a] = theirs
+			for k in KEYS:
+				if k[0] == a:
+					swapped = k[1]
+	pad[action] = [button]
+	apply_keys()
+	return swapped
+
+
+static func reset_pad() -> void:
+	pad.clear()
+	apply_keys()
+
+
+## Escape, or Start on a pad: the pause menu. Back also takes B.
+static func is_pause(event: InputEvent) -> bool:
+	if event is InputEventKey:
+		return event.pressed and not event.echo and event.keycode == KEY_ESCAPE
+	return event is InputEventJoypadButton and event.pressed and event.button_index == JOY_BUTTON_START
+
+
+static func is_back(event: InputEvent) -> bool:
+	return is_pause(event) or (event is InputEventJoypadButton and event.pressed and event.button_index == JOY_BUTTON_B)
+
+
+## Called with every input event (screen.gd) so prompts name the right buttons.
+static func note_input(event: InputEvent) -> void:
+	if event is InputEventJoypadButton or (event is InputEventJoypadMotion and absf(event.axis_value) > 0.6):
+		pad_active = true
+	elif event is InputEventKey or (event is InputEventMouseButton and event.pressed):
+		pad_active = false
 
 
 ## Menus move with the same keys you walk with (W/S up and down, A/D change
@@ -267,7 +413,16 @@ static func keys_for(action: String) -> Array:
 
 
 ## "C / Ctrl"
-static func key_text(action: String) -> String:
+static func key_text(action: String, keyboard_only := false) -> String:
+	if pad_active and not keyboard_only:
+		if action.begins_with("move_"):
+			return "L stick"
+		if action in PAD_KEYS:
+			var pn := []
+			for b in pad_for(action):
+				pn.append(pad_name(b))
+			if not pn.is_empty():
+				return " / ".join(pn)
 	var names := []
 	for code in keys_for(action):
 		names.append(key_name(code))
@@ -275,7 +430,9 @@ static func key_text(action: String) -> String:
 
 
 static func key_name(code: int) -> String:
-	var s := OS.get_keycode_string(DisplayServer.keyboard_get_keycode_from_physical(code))
+	var s := ""
+	if DisplayServer.get_name() != "headless":   # a headless run has no keyboard layout
+		s = OS.get_keycode_string(DisplayServer.keyboard_get_keycode_from_physical(code))
 	if s == "":
 		s = OS.get_keycode_string(code)
 	return s if s != "" else "?"

@@ -67,7 +67,6 @@ var _blend := 1.0
 ## the first part of the unfold, while the body comes out of the shape.
 var _unskin := false
 const UNSKIN := 0.5
-var _step_acc := 0.0
 var _landed := 0
 var _unfurled := 0
 var heat := 0.0           # how hard you've been staring at it (never shown)

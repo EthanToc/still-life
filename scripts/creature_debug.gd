@@ -42,7 +42,6 @@ var _watch_prev_views := {}
 var spec := 0            # 0 off, 1 follow the creature, 2 top-down
 var spec_cam: Camera3D
 var _lines: MeshInstance3D
-var _spec_yaw := 0.0
 
 const ITEMS := [
 	["bolt_cutters", "Bolt cutters", "item"], ["claw_hammer", "Claw hammer", "item"],

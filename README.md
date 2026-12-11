@@ -42,6 +42,45 @@ Effects / Ambience volume and every key (`scripts/game_settings.gd`, saved to
 skip the title; `-- --menu` forces it, `-- --uitest --out=DIR` photographs
 every menu.
 
+### Gamepad
+
+Plug a pad in and play; the prompts switch to its buttons. Left stick walks,
+right stick looks (Settings > Looks, comfort > Stick speed), right trigger
+grabs and drags (the left mouse button), left trigger throws (the right one),
+A uses, B crouches (and goes back in menus), X torch, Y pockets, LB lean (hold,
+then lean with the stick), RB torch burst, D-pad down new battery, Back papers,
+stick press runs, Start pauses. Buttons can be changed in Settings > Keys >
+Pad (sticks, triggers and Start are fixed).
+
+### Graphics presets
+
+Settings > Graphics has low, medium and high (shadow softness, how many house
+lamps cast shadows at once, the torch's haze, and drawing small props only
+within 14 m on low), plus vsync and a frame cap. Low draws about a third fewer
+objects than high (`-- --perf --perfdraw` measures it). Presets live in
+`GameSettings.PRESETS`.
+
+### Playtest notes
+
+Every real launch writes a small JSON-lines file of what happened to
+`user://playtest/` (Windows: `%APPDATA%\Godot\app_userdata\Still Life\playtest`):
+puzzle progress with times, stalls (3 minutes without progress), catches, chases,
+and frame rate every 30 s with where you were. It stays on the PC (Settings >
+Graphics > Play notes turns it off). Ask a tester to send the newest file, then
+`tools/playtest_report.py FOLDER_OR_FILE` prints the timeline. Dev runs (any
+`--` option) don't write notes unless `--playtestlog` is given.
+
+### Bot playthroughs (no window)
+
+`tools/botruns.sh [SEEDS] [MINUTES] [PARALLEL]` lets a bot walk the whole
+property while the creature hunts it, headless and silent, about 3.5x real
+time, and prints a summary (catches, chases, time per creature state, where the
+bot got stuck and what it walked into, a creature that stopped moving).
+Single run: `godot --headless --audio-driver Dummy --fixed-fps 60 -- --hunt
+--botrun --seed=3 --minutes=10 --out=run.json` (`--room=ID` sends the bot only
+to one room). The chain test (`--ch1chain`) still needs a renderer: run it
+under xvfb.
+
 ## How it works
 
 - **One creature.** Each night it gets faster and bolder, not more numerous.

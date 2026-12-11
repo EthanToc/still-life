@@ -103,6 +103,8 @@ var _yaw_hist := []
 var _turn_cd := 0.0
 var _armed := false
 var god := false          # dev (creature test menu): grabs happen but don't end the run
+## What happened this load, for the playtest log and the bot runs (tools/botruns.sh)
+var stats := {"catches": [], "chases": 0, "hunts": 0}
 var _god_cd := 0.0
 var _arrive_t := -1.0
 var _ease_t := 0.0
@@ -1116,6 +1118,7 @@ func hunt_length() -> float:
 
 
 func on_hunt_started() -> void:
+	stats.hunts += 1
 	player.shake = maxf(player.shake, 0.15)
 	_note("hunt starts")
 
@@ -1132,6 +1135,7 @@ func on_caught_in_act() -> void:
 
 
 func on_chase_started() -> void:
+	stats.chases += 1
 	player.shake = maxf(player.shake, 0.4)
 	_note("chase")
 
@@ -1174,6 +1178,7 @@ func _caught(m: Mimic, scare: String) -> void:
 		if _god_cd > 0.0:
 			return
 		_god_cd = 4.0
+		_record_catch(m, scare)
 		_note("GOD MODE: grabbed (%s) as %s at %s" % [scare, Mimic.State.keys()[m.state], _where(m.global_position)])
 		say("(God mode: it had you - %s)" % scare, 2.5)
 		player.shake = maxf(player.shake, 0.8)
@@ -1181,6 +1186,7 @@ func _caught(m: Mimic, scare: String) -> void:
 		m._end_hunt()
 		return
 	state = CAUGHT
+	_record_catch(m, scare)
 	deaths.append(Time.get_ticks_msec())
 	_note("CAUGHT (%s) as %s at %s" % [scare, Mimic.State.keys()[m.state], _where(m.global_position)])
 	brain.save()
@@ -1199,6 +1205,12 @@ func _caught(m: Mimic, scare: String) -> void:
 		_restart()
 		return
 	gs.play(scare, _restart)
+
+
+func _record_catch(m: Mimic, scare: String) -> void:
+	stats.catches.append({"t": snappedf(c.t, 0.1), "scare": scare, "as": Mimic.State.keys()[m.state],
+		"where": _where(m.global_position), "chapter_step": c.story.goal() if c.story != null else ""})
+	Playtest.event("caught", {"scare": scare, "as": Mimic.State.keys()[m.state], "where": _where(m.global_position)})
 
 
 func _restart() -> void:

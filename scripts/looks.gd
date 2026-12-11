@@ -11,6 +11,7 @@ const MOON_TINT := Color(0.55, 0.64, 0.85)
 var player: Player
 var info: Dictionary
 var _haze: MeshInstance3D
+var _detail_applied := 0.0
 var _moon_level := 0.0
 var _glints := {}   # CreatureBody -> [MeshInstance3D x3]
 var _glint_mat: ShaderMaterial
@@ -44,7 +45,7 @@ func _process(_delta: float) -> void:
 	RenderingServer.global_shader_parameter_set("flash_pos", fl.global_position if on else Vector3(0, -1000, 0))
 	RenderingServer.global_shader_parameter_set("flash_dir", -b.z.normalized())
 	RenderingServer.global_shader_parameter_set("flash_up", b.y.normalized())
-	_haze.visible = on
+	_haze.visible = on and GameSettings.haze
 	var p := get_parent()
 	var night: float = p.night if "night" in p else 1.0
 	_moon_level = smoothstep(0.35, 0.95, night)
@@ -55,6 +56,7 @@ func _process(_delta: float) -> void:
 	if _shadow_t <= 0.0:
 		_shadow_t = 0.25
 		_pick_shadows()
+		_apply_detail_range()
 
 
 # ------------------------------------------------------------ options to try
@@ -69,7 +71,7 @@ func _options(fl: SpotLight3D) -> void:
 		fl.spot_range = 5.0
 	else:
 		fl.spot_range = 13.0
-	shadowed_lights = 3 if GameSettings.clutter else 2
+	shadowed_lights = GameSettings.shadow_lights + (1 if GameSettings.clutter else 0)
 	if GameSettings.clutter and _dress == null and info.has("spots"):
 		_dress = load("res://scripts/hiding_clutter.gd").build(get_parent(), info.spots)
 	elif not GameSettings.clutter and _dress != null:
@@ -413,6 +415,28 @@ func _make_glints() -> Array:
 ## Room lights without shadows shine straight through walls into the next
 ## room. Every shadowed omni light is another set of render passes, so only
 ## the couple of lamps nearest you (on your floor) cast shadows.
+## Low graphics preset: small props (books, cups, tools) stop being drawn past
+## GameSettings.detail_range. Walks the world only when the setting changes.
+func _apply_detail_range() -> void:
+	if is_equal_approx(GameSettings.detail_range, _detail_applied):
+		return
+	_detail_applied = GameSettings.detail_range
+	var world: Node = get_parent().get("world")
+	if world == null:
+		return
+	var stack: Array = [world]
+	while not stack.is_empty():
+		var n: Node = stack.pop_back()
+		stack.append_array(n.get_children())
+		var mi := n as MeshInstance3D
+		if mi == null or mi.mesh == null:
+			continue
+		var small := mi.get_aabb().get_longest_axis_size() * maxf(mi.global_transform.basis.get_scale().x, 0.01) < 0.5
+		mi.visibility_range_end = GameSettings.detail_range if (small and GameSettings.detail_range > 0.0) else 0.0
+		mi.visibility_range_end_margin = 1.5
+		mi.visibility_range_fade_mode = GeometryInstance3D.VISIBILITY_RANGE_FADE_DISABLED
+
+
 func _pick_shadows() -> void:
 	if not info.has("lights"):
 		return

@@ -56,7 +56,6 @@ func setup(chapter) -> void:
 	m.billboard_mode = BaseMaterial3D.BILLBOARD_FIXED_Y
 	m.billboard_keep_scale = true
 	m.cull_mode = BaseMaterial3D.CULL_DISABLED
-	m.shadow_receive = false   # (no shadows on the drops)
 	q.material = m
 	_drops.mesh = q
 	_drops.emitting = false

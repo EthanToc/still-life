@@ -118,11 +118,6 @@ func lure_trust(id: String) -> float:
 	return maxf(0.1, 0.95 - 0.28 * uses.get("lure_" + id, 0))
 
 
-## Chance it checks a hiding place you're in, as it passes.
-func hide_check(id: String) -> float:
-	return clampf(0.1 + 0.3 * maxf(uses.get("hide_" + id, 0) - 1, 0), 0.1, 0.9)
-
-
 ## Chance a light switched on scares it out of a room while it hunts.
 func flush_chance() -> float:
 	return maxf(0.15, 0.9 - 0.25 * uses.get("flush", 0))

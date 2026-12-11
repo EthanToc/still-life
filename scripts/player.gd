@@ -9,7 +9,6 @@ signal burst_requested
 signal interact_requested
 signal made_sound(pos: Vector3, reach: float, kind: String)
 
-const SENS := 0.0022
 # set after the game warps the cursor, so the jump isn't read as a look
 var skip_motion := false
 ## Set by the level: wading through a cornfield, say.
@@ -184,32 +183,20 @@ func _unhandled_input(event: InputEvent) -> void:
 		var rel: Vector2 = event.screen_relative
 		if rel == Vector2.ZERO:
 			rel = event.relative * 4.0
-		if hands != null and hands.steals_look():
-			hands.drag_mouse(rel)
-			return
-		if _nudge_t >= 0.0 and rel.length() > 2.0:
-			_nudge_t = -1.0   # you looked yourself: it's yours
-		var sens := GameSettings.look_speed()
-		yaw -= rel.x * sens
-		pitch = clampf(pitch - rel.y * sens * (-1.0 if GameSettings.invert_y else 1.0), -1.35, 1.35)
-		if hidden != "" and not walk_in:
-			# you can only look out the way the gap faces
-			yaw = _hide_yaw + clampf(angle_difference(_hide_yaw, yaw), -0.9, 0.9)
-			pitch = clampf(pitch, -0.5, 0.4)
+		_look(rel)
 	elif event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT:
 		if not event.pressed:
 			if hands != null:
 				hands.click_up()
 		else:
-			if hands == null or not hands.press():
-				# a click works like E on anything you can use (Ethan); the
-				# night demo keeps its click-to-burst
-				if click_bursts:
-					burst_requested.emit()
-				else:
-					interact_requested.emit()
-			# a paper this opened mustn't take the same click and close again
-			get_viewport().set_input_as_handled()
+			_press()
+	elif event.is_action_pressed("grab"):
+		_press()      # right trigger on a pad: the left mouse button
+	elif event.is_action_released("grab"):
+		if hands != null:
+			hands.click_up()
+	elif event.is_action_pressed("throw") and hands != null and hands.throw():
+		get_viewport().set_input_as_handled()
 	elif event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_RIGHT and hands != null and hands.throw():
 		get_viewport().set_input_as_handled()
 	elif event.is_action_pressed("burst"):
@@ -234,6 +221,35 @@ func _unhandled_input(event: InputEvent) -> void:
 	elif event.is_action_pressed("interact"):
 		if hands == null or not hands.quick():
 			interact_requested.emit()
+
+
+## Turn the view by `rel` mouse pixels (a mouse move, or the right stick's push this frame).
+func _look(rel: Vector2) -> void:
+	if hands != null and hands.steals_look():
+		hands.drag_mouse(rel)
+		return
+	if _nudge_t >= 0.0 and rel.length() > 2.0:
+		_nudge_t = -1.0   # you looked yourself: it's yours
+	var sens := GameSettings.look_speed()
+	yaw -= rel.x * sens
+	pitch = clampf(pitch - rel.y * sens * (-1.0 if GameSettings.invert_y else 1.0), -1.35, 1.35)
+	if hidden != "" and not walk_in:
+		# you can only look out the way the gap faces
+		yaw = _hide_yaw + clampf(angle_difference(_hide_yaw, yaw), -0.9, 0.9)
+		pitch = clampf(pitch, -0.5, 0.4)
+
+
+## The left mouse button / right trigger: grab, or use what you're looking at.
+func _press() -> void:
+	if hands == null or not hands.press():
+		# a click works like E on anything you can use (Ethan); the
+		# night demo keeps its click-to-burst
+		if click_bursts:
+			burst_requested.emit()
+		else:
+			interact_requested.emit()
+	# a paper this opened mustn't take the same click and close again
+	get_viewport().set_input_as_handled()
 
 
 var sprint_on := false   # run toggled on (GameSettings.sprint_toggle)
@@ -280,6 +296,11 @@ func _tick_nudge(delta: float) -> void:
 
 func _physics_process(delta: float) -> void:
 	_tick_nudge(delta)
+	if enabled and not bot_on and Input.mouse_mode != Input.MOUSE_MODE_VISIBLE and InputMap.has_action("look_left"):
+		# the right stick looks (squared, so small pushes aim finely)
+		var stick := Input.get_vector("look_left", "look_right", "look_up", "look_down", 0.2)
+		if stick != Vector2.ZERO:
+			_look(stick * stick.length() * GameSettings.STICK_PX * GameSettings.pad_sens * delta)
 	rotation.y = yaw
 	head.rotation.x = pitch
 	if walk_in:

@@ -189,18 +189,6 @@ func _label(parent: Control, size: int, pos: Vector2) -> Label:
 	return l
 
 
-func _ink(parent: Control, pos: Vector2, size: Vector2) -> Label:
-	var l := Label.new()
-	l.position = pos
-	l.size = size
-	l.add_theme_font_size_override("font_size", 8)
-	l.add_theme_color_override("font_color", Color(0.13, 0.11, 0.09))
-	l.add_theme_constant_override("line_spacing", -2)
-	l.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	parent.add_child(l)
-	return l
-
-
 func _rect(parent: Control, c: Color) -> ColorRect:
 	var r := ColorRect.new()
 	r.set_anchors_preset(Control.PRESET_FULL_RECT)
@@ -235,7 +223,7 @@ func set_prompt(text: String, grab := false) -> void:
 	if text.begins_with("Hold and drag"):
 		prompt.text = text      # drawers: hand-drag only, no E / click
 	else:
-		prompt.text = (GameSettings.key_text("interact") + " / Click  " + text) if text != "" else ""
+		prompt.text = (GameSettings.key_text("interact") + ("  " if GameSettings.pad_active else " / Click  ") + text) if text != "" else ""
 	prompt.modulate = Color(0.9, 0.86, 0.74)
 
 

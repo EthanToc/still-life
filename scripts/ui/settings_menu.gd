@@ -29,6 +29,11 @@ var _display: Button
 var _cap_btn: Button
 var _quality_btn: Button
 var _waiting := ""          # action waiting for a key press
+var _pad_mode := false      # the keys page shows and changes gamepad buttons
+var _pad_btn: Button
+var _gfx: Control           # graphics: preset, shadows, vsync, frame cap
+var _gfx_first: Control
+var _preset_btn: Button
 
 
 func _ready() -> void:
@@ -42,6 +47,8 @@ func _ready() -> void:
 	_keys.visible = false
 	_build_looks()
 	_looks.visible = false
+	_build_gfx()
+	_gfx.visible = false
 
 
 func _build_main() -> void:
@@ -79,6 +86,7 @@ func _build_main() -> void:
 		GameSettings.fullscreen = not GameSettings.fullscreen
 		GameSettings.apply_display()
 		refresh_display())
+	_action(right, "Graphics", "change...", func(): _show_gfx())
 	var back := UIKit.button(pages[1], "Back", close)
 	back.position = Vector2(96, 134)
 	back.add_theme_font_size_override("font_size", 13)
@@ -126,20 +134,58 @@ func _build_looks() -> void:
 		func(on): GameSettings.torch_hold = on)
 	_toggle(right, "Toggle run", func(): return GameSettings.sprint_toggle,
 		func(on): GameSettings.sprint_toggle = on)
-	_quality_btn = _action(right, "Shadows", ["low", "medium", "high"][GameSettings.quality], func():
-		GameSettings.quality = (GameSettings.quality + 1) % 3
-		GameSettings.apply()
-		_quality_btn.text = ["low", "medium", "high"][GameSettings.quality])
-	_toggle(right, "Vsync", func(): return GameSettings.vsync,
-		func(on): GameSettings.vsync = on; GameSettings.apply())
-	_cap_btn = _action(right, "Frame cap", "off" if GameSettings.fps_cap == 0 else str(GameSettings.fps_cap), func():
-		var caps := [0, 30, 60, 120]
-		GameSettings.fps_cap = caps[(caps.find(GameSettings.fps_cap) + 1) % caps.size()]
-		GameSettings.apply()
-		_cap_btn.text = "off" if GameSettings.fps_cap == 0 else str(GameSettings.fps_cap))
+	_slider(right, "Stick speed", 0.3, 3.0, 0.1, GameSettings.pad_sens,
+		func(v): GameSettings.pad_sens = v, func(v): return "%.1f" % v)
 	var back := UIKit.button(pages[1], "Back", func(): _show_main())
 	back.position = Vector2(96, 134)
 	back.add_theme_font_size_override("font_size", 13)
+
+
+## Graphics: a preset (low suits a Steam Deck or an old laptop), then the
+## pieces it sets, each still changeable.
+func _build_gfx() -> void:
+	_gfx = _spread()
+	var pages := PaperArt.journal(_gfx)
+	var left := _column(pages[0])
+	var right := _column(pages[1])
+	_head(left, "Graphics")
+	_preset_btn = _action(left, "Preset", GameSettings.preset, func():
+		var order := GameSettings.PRESET_ORDER
+		var i := order.find(GameSettings.preset)
+		GameSettings.set_preset(order[(i + 1) % order.size()])
+		_refresh_gfx())
+	_gfx_first = _preset_btn
+	_quality_btn = _action(left, "Shadows", ["low", "medium", "high"][GameSettings.quality], func():
+		GameSettings.quality = (GameSettings.quality + 1) % 3
+		GameSettings.preset = "custom"
+		GameSettings.apply()
+		_refresh_gfx())
+	_toggle(left, "Vsync", func(): return GameSettings.vsync,
+		func(on): GameSettings.vsync = on; GameSettings.apply())
+	_cap_btn = _action(left, "Frame cap", "off" if GameSettings.fps_cap == 0 else str(GameSettings.fps_cap), func():
+		var caps := [0, 30, 60, 120]
+		GameSettings.fps_cap = caps[(caps.find(GameSettings.fps_cap) + 1) % caps.size()]
+		GameSettings.apply()
+		_refresh_gfx())
+	_head(right, "Playtest")
+	_toggle(right, "Play notes", func(): return GameSettings.playtest_log,
+		func(on): GameSettings.playtest_log = on)
+	var note := Label.new()
+	note.text = "A small file of what happened (deaths, where you got stuck, slow spots) is kept on this PC. It is never sent."
+	note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	note.custom_minimum_size = Vector2(120, 40)
+	note.add_theme_font_size_override("font_size", 9)
+	note.modulate = Color(1, 1, 1, 0.7)
+	right.add_child(note)
+	var back := UIKit.button(pages[1], "Back", func(): _show_main())
+	back.position = Vector2(96, 134)
+	back.add_theme_font_size_override("font_size", 13)
+
+
+func _refresh_gfx() -> void:
+	_preset_btn.text = GameSettings.preset
+	_quality_btn.text = ["low", "medium", "high"][GameSettings.quality]
+	_cap_btn.text = "off" if GameSettings.fps_cap == 0 else str(GameSettings.fps_cap)
 
 
 func _build_keys() -> void:
@@ -152,7 +198,7 @@ func _build_keys() -> void:
 	for i in GameSettings.KEYS.size():
 		var k: Array = GameSettings.KEYS[i]
 		var a: String = k[0]
-		var b := _action(cols[0 if i < half else 1], k[1], GameSettings.key_text(a), func(): _wait_for(a), 76.0)
+		var b := _action(cols[0 if i < half else 1], k[1], GameSettings.key_text(a, true), func(): _wait_for(a), 76.0)
 		b.add_theme_font_override("font", PaperArt.font("typed"))
 		b.add_theme_font_size_override("font_size", 8)
 		_key_buttons[a] = b
@@ -171,9 +217,17 @@ func _build_keys() -> void:
 	pages[0].add_child(foot)
 	UIKit.button(foot, "Back", func(): _show_main()).add_theme_font_size_override("font_size", 13)
 	UIKit.button(foot, "Usual keys", func():
-		GameSettings.reset_keys()
+		if _pad_mode:
+			GameSettings.reset_pad()
+		else:
+			GameSettings.reset_keys()
 		_refresh_keys()
-		_note.text = "Keys back how they were.").add_theme_font_size_override("font_size", 13)
+		_note.text = "Back how they were.").add_theme_font_size_override("font_size", 13)
+	_pad_btn = UIKit.button(foot, "Pad", func():
+		_pad_mode = not _pad_mode
+		_cancel_wait()
+		_note.text = "Gamepad buttons. Sticks and triggers are fixed." if _pad_mode else "Keyboard keys.")
+	_pad_btn.add_theme_font_size_override("font_size", 13)
 	_note = Label.new()
 	_note.position = Vector2(14, 136)
 	_note.size = Vector2(126, 12)
@@ -192,7 +246,7 @@ func close() -> void:
 	if _waiting != "":
 		_cancel_wait()
 		return
-	if _keys.visible or _looks.visible:
+	if _keys.visible or _looks.visible or _gfx.visible:
 		_show_main()
 		return
 	GameSettings.save()
@@ -204,6 +258,7 @@ func _show_main() -> void:
 	_cancel_wait()
 	_keys.visible = false
 	_looks.visible = false
+	_gfx.visible = false
 	_main.visible = true
 	_main_first.grab_focus()
 
@@ -213,6 +268,13 @@ func _show_looks() -> void:
 	_looks.visible = true
 	if _looks_first != null:
 		_looks_first.grab_focus()
+
+
+func _show_gfx() -> void:
+	_main.visible = false
+	_gfx.visible = true
+	_refresh_gfx()
+	_gfx_first.grab_focus()
 
 
 func _show_keys() -> void:
@@ -316,8 +378,11 @@ func _action(col: VBoxContainer, text: String, button_text: String, on_press: Ca
 
 func _wait_for(action: String) -> void:
 	_cancel_wait()
+	if _pad_mode and action not in GameSettings.PAD_KEYS:
+		_note.text = "That one is the left stick."
+		return
 	_waiting = action
-	_key_buttons[action].text = "press a key"
+	_key_buttons[action].text = "press a button" if _pad_mode else "press a key"
 	_note.text = "Esc to keep the old one."
 
 
@@ -328,13 +393,32 @@ func _cancel_wait() -> void:
 
 func _refresh_keys() -> void:
 	for a in _key_buttons:
-		_key_buttons[a].text = GameSettings.key_text(a)
+		if _pad_mode:
+			var names := []
+			for b in GameSettings.pad_for(a):
+				names.append(GameSettings.pad_name(b))
+			_key_buttons[a].text = " / ".join(names) if not names.is_empty() else ("L stick" if a.begins_with("move_") else "-")
+		else:
+			_key_buttons[a].text = GameSettings.key_text(a, true)
 
 
 func _input(event: InputEvent) -> void:
 	if not visible:
 		return
-	if _waiting != "" and event is InputEventKey and event.pressed and not event.echo:
+	if _waiting != "" and _pad_mode and event is InputEventJoypadButton and event.pressed:
+		get_viewport().set_input_as_handled()
+		var pa := _waiting
+		_waiting = ""
+		var psw := GameSettings.bind_pad(pa, event.button_index)
+		_refresh_keys()
+		_note.text = ("Swapped with \"%s\"." % psw) if psw != "" else "Done."
+		_key_buttons[pa].grab_focus()
+		return
+	if _waiting != "" and _pad_mode and event is InputEventKey and event.pressed and event.keycode == KEY_ESCAPE:
+		get_viewport().set_input_as_handled()
+		_cancel_wait()
+		return
+	if _waiting != "" and not _pad_mode and event is InputEventKey and event.pressed and not event.echo:
 		get_viewport().set_input_as_handled()
 		var code: int = event.physical_keycode if event.physical_keycode != 0 else event.keycode
 		if code == KEY_ESCAPE:
@@ -351,6 +435,6 @@ func _input(event: InputEvent) -> void:
 		_note.text = ("Swapped with \"%s\"." % swapped) if swapped != "" else "Done."
 		_key_buttons[a].grab_focus()
 		return
-	if event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_ESCAPE:
+	if GameSettings.is_back(event):
 		get_viewport().set_input_as_handled()
 		close()

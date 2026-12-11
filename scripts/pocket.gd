@@ -10,7 +10,6 @@ const DIG := 0.0022   # progress per pixel of mouse travel (a couple of seconds 
 var progress := 0.0
 var found := false
 var on_find := Callable()      # once, when your fingers close on something
-var empty_text := ""
 var coat: Node3D               # the coat mesh that sways while you dig
 var glint: Glint
 var _rustle: AudioStreamPlayer3D

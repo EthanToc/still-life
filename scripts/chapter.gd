@@ -140,6 +140,10 @@ func _ready() -> void:
 	story = Ch1Story.new()
 	add_child(story)
 	story.setup(self)
+	var pt := Playtest.new()
+	pt.name = "Playtest"
+	add_child(pt)
+	pt.setup(self)
 	_gate_audio = AudioStreamPlayer3D.new()
 	_gate_audio.unit_size = 8.0
 	add_child(_gate_audio)
@@ -208,6 +212,10 @@ func _ready() -> void:
 		add_child(load("res://scripts/dev_save.gd").new())
 	if "--corn" in args:
 		add_child(load("res://scripts/dev_corn.gd").new())
+	if "--botrun" in args:
+		add_child(load("res://scripts/dev_botrun.gd").new())
+	if "--perf" in args:
+		add_child(load("res://scripts/dev_perf.gd").new())
 	if "--ch1chain" in args or ("--ch1reveal" in args) or ("--ch1glimpse" in args):
 		add_child(load("res://scripts/dev_chain.gd").new())
 	if "--ch1breaks" in args:
@@ -242,6 +250,10 @@ func _bake_photos() -> void:
 	]
 	shots.append_array(story.shots())
 	for s in shots:
+		if DisplayServer.get_name() == "headless":
+			# no renderer to bake with (bot runs, tools/botruns.sh): blank prints
+			photos[s.id] = {"tex": ImageTexture.create_from_image(Image.create(4, 4, false, Image.FORMAT_RGBA8)), "caption": s.caption, "eye": s.eye}
+			continue
 		for n in s.hide:
 			n.visible = false
 		for n in s.get("show", []):
@@ -463,7 +475,7 @@ func _find_focus() -> void:
 
 
 func _unhandled_input(event: InputEvent) -> void:
-	if event is InputEventKey and event.pressed and not event.echo:
+	if (event is InputEventKey or event is InputEventJoypadButton) and event.pressed and not (event is InputEventKey and event.echo):
 		# keys are the player's (Settings > Keys): actions, not key codes
 		if ui.archive.visible:
 			return   # the papers handle their own keys
@@ -484,10 +496,10 @@ func _unhandled_input(event: InputEvent) -> void:
 			ui.lower_photo()
 			player.enabled = false
 			ui.archive.open(papers(), story.goal())
-		elif ui.inv_open and (event.is_action("move_forward") or event.keycode == KEY_UP):
+		elif ui.inv_open and (event.is_action("move_forward") or event.is_action("ui_up")):
 			ui.inv_sel = maxi(ui.inv_sel - 1, 0)
 			ui.refresh_inventory(pocket_items())
-		elif ui.inv_open and (event.is_action("move_back") or event.keycode == KEY_DOWN):
+		elif ui.inv_open and (event.is_action("move_back") or event.is_action("ui_down")):
 			ui.inv_sel = mini(ui.inv_sel + 1, pocket_items().size() - 1)
 			ui.refresh_inventory(pocket_items())
 		elif ui.inv_open and event.is_action("interact"):
@@ -496,7 +508,7 @@ func _unhandled_input(event: InputEvent) -> void:
 			_interact()
 		elif event.is_action("reload") and player.enabled:
 			_swap_battery()
-		elif event.keycode == KEY_ESCAPE and (ui.reading or ui.inv_open):
+		elif GameSettings.is_back(event) and (ui.reading or ui.inv_open):
 			# Esc puts things down first; the next Esc pauses (scripts/ui/menus.gd)
 			get_viewport().set_input_as_handled()
 			if ui.reading:

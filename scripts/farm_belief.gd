@@ -35,7 +35,6 @@ var recent := {}              # room id -> seconds since you were last in it (th
 var surprised := 0.0          # shows in the overlay for a few seconds
 var _acc := 0.0
 var _last := ""
-var _last_move := ""
 var _since := 0.0
 
 

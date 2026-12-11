@@ -75,35 +75,3 @@ static func splats(parent: Node3D, at: Vector3, r: float, n := 7, seed_ := 3) ->
 		var p := at + Vector3(rng.randf_range(-r, r), 0.002, rng.randf_range(-r, r))
 		var s := rng.randf_range(0.07, 0.16)
 		Props.box(parent, Vector3(s, 0.003, s * rng.randf_range(0.6, 1.4)), p, white(), Vector3(0, rng.randf() * TAU, 0))
-
-
-## A spider of cracks in a pane: lines out from `at` across a plane whose
-## normal is `n` (world), `r` long. Lives just in front of the glass.
-static func glass_cracks(parent: Node3D, at: Vector3, n: Vector3, r: float, legs := 7, seed_ := 4) -> Node3D:
-	var rng := RandomNumberGenerator.new()
-	rng.seed = seed_
-	var root := Node3D.new()
-	parent.add_child(root)
-	root.global_position = at
-	root.look_at(at + n, Vector3.UP if absf(n.y) < 0.9 else Vector3.RIGHT)
-	for k in legs:
-		var ang := TAU * k / legs + rng.randf_range(-0.3, 0.3)
-		var pos := Vector2.ZERO
-		var len := r * rng.randf_range(0.5, 1.0)
-		var segs := 3
-		for s in segs:
-			var l := len / segs
-			var a2 := ang + rng.randf_range(-0.35, 0.35)
-			var dir := Vector2(cos(a2), sin(a2))
-			var c := pos + dir * l * 0.5
-			Props.box(root, Vector3(l, 0.006, 0.002), Vector3(c.x, c.y, 0), crack(), Vector3(0, 0, a2))
-			pos += dir * l
-	# a ring or two joining the legs, as cracked glass does
-	for ring: float in [r * 0.3, r * 0.6]:
-		for k in legs:
-			if rng.randf() < 0.5:
-				continue
-			var a1 := TAU * (k + 0.5) / legs
-			var c: Vector2 = Vector2(cos(a1), sin(a1)) * ring
-			Props.box(root, Vector3(ring * TAU / legs * 0.9, 0.005, 0.002), Vector3(c.x, c.y, 0), crack(), Vector3(0, 0, a1 + PI * 0.5))
-	return root

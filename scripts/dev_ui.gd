@@ -106,6 +106,57 @@ func _run() -> void:
 	print("UITEST esc_keys_to_main=", m.settings._main.visible)
 	await _key(KEY_ESCAPE)
 	print("UITEST esc_settings_closed=", not m.settings.visible, " title=", m.title.visible)
+	# gamepad: buttons and sticks reach the same actions as the keys
+	var jb := InputEventJoypadButton.new()
+	jb.button_index = JOY_BUTTON_A
+	jb.pressed = true
+	Input.parse_input_event(jb)
+	await get_tree().process_frame
+	print("UITEST pad_A_interact=", Input.is_action_pressed("interact"))
+	jb = jb.duplicate()
+	jb.pressed = false
+	Input.parse_input_event(jb)
+	var jm := InputEventJoypadMotion.new()
+	jm.axis = JOY_AXIS_LEFT_X
+	jm.axis_value = 1.0
+	Input.parse_input_event(jm)
+	await get_tree().process_frame
+	print("UITEST stick_right_move=", Input.get_action_strength("move_right") > 0.9)
+	jm = jm.duplicate()
+	jm.axis_value = 0.0
+	Input.parse_input_event(jm)
+	jm = InputEventJoypadMotion.new()
+	jm.axis = JOY_AXIS_TRIGGER_RIGHT
+	jm.axis_value = 1.0
+	Input.parse_input_event(jm)
+	await get_tree().process_frame
+	print("UITEST trigger_grab=", Input.is_action_pressed("grab"))
+	jm = jm.duplicate()
+	jm.axis_value = 0.0
+	Input.parse_input_event(jm)
+	# the keys page in pad mode: rebind interact to X (swaps with the torch)
+	m._open_settings("title")
+	m.settings._show_keys()
+	m.settings._pad_mode = true
+	m.settings._refresh_keys()
+	await _snap("06a_pad_keys")
+	m.settings._wait_for("interact")
+	jb = InputEventJoypadButton.new()
+	jb.button_index = JOY_BUTTON_X
+	jb.pressed = true
+	Input.parse_input_event(jb)
+	await get_tree().process_frame
+	print("UITEST pad_rebind interact=", GameSettings.pad_for("interact"), " torch=", GameSettings.pad_for("flashlight"))
+	await _snap("06b_pad_swapped")
+	GameSettings.reset_pad()
+	m.settings._pad_mode = false
+	m.settings._show_gfx()
+	await _snap("06c_graphics")
+	GameSettings.set_preset("low")
+	print("UITEST preset_low=", GameSettings.quality, GameSettings.shadow_lights, GameSettings.haze)
+	GameSettings.set_preset("high")
+	m.settings.close()
+	m.settings.close()
 	m._open_bright("title")
 	await _snap("06_brightness")
 	m.bright._keep()

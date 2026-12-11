@@ -5,9 +5,7 @@ class_name UIKit
 
 const CREAM := Color(0.9, 0.86, 0.74)
 const DIM := Color(0.62, 0.58, 0.5)
-const PAPER := Color(0.83, 0.79, 0.68)
 const INK := Color(0.13, 0.11, 0.09)
-const INK_DIM := Color(0.13, 0.11, 0.09, 0.55)
 
 static var _dark: Theme
 static var _paper: Theme

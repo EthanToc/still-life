@@ -98,16 +98,6 @@ static func shriek() -> AudioStreamWAV:
 	return _wav(s)
 
 
-static func shutter() -> AudioStreamWAV:
-	var s := _buf(0.18)
-	for i in s.size():
-		var t := float(i) / RATE
-		var v := (randf() * 2.0 - 1.0)
-		var env := exp(-t * 120.0) + 0.7 * exp(-absf(t - 0.09) * 160.0)
-		s[i] = v * env * 0.7
-	return _wav(s)
-
-
 static func creak() -> AudioStreamWAV:
 	var s := _buf(0.7)
 	var y := 0.0

@@ -159,8 +159,10 @@ func set_gamma(g: float) -> void:
 	mat.set_shader_parameter("gamma", g)
 
 
-func _route_sound(n: Node) -> void:
-	GameSettings.route(n)
+func _route_sound(n) -> void:
+	# deferred: the node may already be freed (a save loading tears nodes down in the same frame)
+	if is_instance_valid(n):
+		GameSettings.route(n)
 
 
 func _layout() -> void:
@@ -178,6 +180,7 @@ func _layout() -> void:
 
 func _input(event: InputEvent) -> void:
 	get_viewport().set_input_as_handled()
+	GameSettings.note_input(event)
 	if event is InputEventKey and event.pressed and not event.echo and event.keycode in [KEY_ENTER, KEY_KP_ENTER] and event.alt_pressed:
 		GameSettings.toggle_fullscreen()
 		menus.settings.refresh_display()

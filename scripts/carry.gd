@@ -82,15 +82,25 @@ func save_state() -> Dictionary:
 
 
 func load_state(d: Dictionary) -> void:
-	body.global_position = d.get("pos", body.global_position)
-	body.global_rotation = d.get("rot", body.global_rotation)
-	body.linear_velocity = Vector3.ZERO
-	body.angular_velocity = Vector3.ZERO
-	body.sleeping = true
+	var xf := Transform3D(Basis.from_euler(d.get("rot", body.global_rotation)), d.get("pos", body.global_position))
+	_place(xf)
+	# a body made this same frame (a reload) ignores the node's new position
+	# and goes back to where it was built: put it again after the first physics step
+	get_tree().physics_frame.connect(func(): _place(xf), CONNECT_ONE_SHOT)
 	if bool(d.get("gone", false)):
 		_smash(false)
 	elif bool(d.get("spilled", false)) and not spilled:
 		_spill(false)
+
+
+func _place(xf: Transform3D) -> void:
+	if not is_instance_valid(body) or held:
+		return
+	body.global_transform = xf
+	PhysicsServer3D.body_set_state(body.get_rid(), PhysicsServer3D.BODY_STATE_TRANSFORM, xf)
+	body.linear_velocity = Vector3.ZERO
+	body.angular_velocity = Vector3.ZERO
+	body.sleeping = true
 
 
 func hand_point() -> Vector3:

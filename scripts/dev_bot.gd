@@ -26,6 +26,10 @@ var _visited: Dictionary = {}
 var says := ""
 var _door_t := {}
 var _clock := 0.0
+var stuck_count := 0     # times it gave up on a route (a stall in the nav or the doors)
+var stuck_rooms := {}
+var stuck_on := {}       # what it was walking into when it stuck: "Node name (script)" -> count
+var force_room := ""     # dev: always head for this room id (--room= in dev_botrun.gd)
 
 
 func setup(game: FarmHunt) -> void:
@@ -62,6 +66,10 @@ func _pick_goal() -> void:
 		if s > best_s:
 			best_s = s
 			best = r
+	if force_room != "":
+		for r in g.rooms:
+			if r.id == force_room:
+				best = r
 	var rc: Rect2 = best.rect
 	goal = Vector3(rc.get_center().x, float(best.y), rc.get_center().y)
 	goal_room = best.id
@@ -188,6 +196,15 @@ func _follow(delta: float, _k: float) -> void:
 	if stuck_t > 3.0:
 		stuck_t = 0.0
 		if me.distance_to(_last_pos) < 0.6:
+			stuck_count += 1
+			stuck_rooms[g._where(me)] = int(stuck_rooms.get(g._where(me), 0)) + 1
+			var q := PhysicsRayQueryParameters3D.create(me + Vector3(0, 0.6, 0), me + Vector3(0, 0.6, 0) + Vector3(to.x, 0, to.z).normalized() * 1.2)
+			q.exclude = [p.get_rid()]
+			var hit := p.get_world_3d().direct_space_state.intersect_ray(q)
+			if not hit.is_empty():
+				var col: Node = hit.collider
+				var what := "%s %s" % [col.name, col.get_script().resource_path.get_file() if col.get_script() != null else col.get_class()]
+				stuck_on[what] = int(stuck_on.get(what, 0)) + 1
 			_say("stuck, picking another way")
 			_pick_goal()
 		_last_pos = me

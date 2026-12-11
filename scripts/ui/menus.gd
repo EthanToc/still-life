@@ -133,7 +133,7 @@ func _build_title() -> void:
 		_del_title.visible = true
 		_del_title_all.button_pressed = false
 		_del_title.get_child(2).grab_focus()).name = "Delete"
-	UIKit.button(_title_buttons, "Quit", func(): get_tree().quit())
+	UIKit.button(_title_buttons, "Quit", func(): _quit())
 	_del_title = _delete_panel(title, Vector2(16, 90), func(all):
 		SaveGame.delete(all)
 		_open_title(),
@@ -204,7 +204,7 @@ func _build_pause() -> void:
 		get_tree().paused = false
 		get_tree().set_meta("show_menu", true)
 		get_tree().change_scene_to_file("res://boot.tscn"))
-	UIKit.button(_pause_buttons, "Quit the game", func(): get_tree().quit())
+	UIKit.button(_pause_buttons, "Quit the game", func(): _quit())
 	for b in _pause_buttons.get_children():
 		b.add_theme_font_size_override("font_size", 12)
 	_del_pause = _delete_panel(pages[1], Vector2(14, 24), func(all):
@@ -320,14 +320,21 @@ func _back() -> void:
 			settings.open()
 
 
+func _quit() -> void:
+	var pt = game.get_node_or_null("Playtest") if game != null else null
+	if pt != null:
+		pt.quit_note()
+	get_tree().quit()
+
+
 func _input(event: InputEvent) -> void:
-	if pause.visible and event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_ESCAPE:
+	if pause.visible and GameSettings.is_back(event):
 		get_viewport().set_input_as_handled()
 		resume()
 
 
 ## screen.gd: an event neither layer used (Esc pauses).
 func unhandled(event: InputEvent) -> void:
-	if event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_ESCAPE and can_pause():
+	if GameSettings.is_pause(event) and can_pause():
 		get_viewport().set_input_as_handled()
 		open_pause()

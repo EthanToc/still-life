@@ -94,7 +94,10 @@ func _keep() -> void:
 func _input(event: InputEvent) -> void:
 	if not visible:
 		return
-	if event is InputEventKey and event.pressed and not event.echo:
+	if event is InputEventJoypadButton and event.pressed and event.button_index in [JOY_BUTTON_A, JOY_BUTTON_START]:
+		get_viewport().set_input_as_handled()
+		_keep()
+	elif event is InputEventKey and event.pressed and not event.echo:
 		if event.keycode in [KEY_ENTER, KEY_KP_ENTER, KEY_E, KEY_ESCAPE, KEY_SPACE]:
 			get_viewport().set_input_as_handled()
 			_keep()
