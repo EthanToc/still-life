@@ -49,6 +49,14 @@ static var edge_dither := true   # dither only where light gives out and on the 
 static var clutter := false       # clutter and extra shadows round the hiding spots
 static var skin_match := false    # the creature's hide matches what it copies, tells only up close
 static var lens := false          # stronger grain and vignette, off-centre lens blur
+static var bob := 1.0             # head bob strength, 0 = still (comfort)
+static var shake_amt := 1.0       # camera shake strength, 0 = none (comfort)
+static var grain_amt := 1.0       # film grain strength, 0 .. 1.5
+static var reduce_flicker := false  # dying torch dims steadily instead of flickering
+static var torch_hold := false    # torch is on only while the key is held
+static var sprint_toggle := false # run key toggles instead of hold
+static var vsync := true
+static var fps_cap := 0           # 0 = no cap
 static var calibrated := false    # the brightness check has been done
 static var volume := {"Master": 1.0, "Effects": 1.0, "Ambience": 1.0}
 static var keys := {}             # action -> [physical keycodes]; empty = project defaults
@@ -81,6 +89,14 @@ static func ensure_loaded() -> void:
 		clutter = bool(cf.get_value("looks", "clutter", clutter))
 		skin_match = bool(cf.get_value("looks", "skin_match", skin_match))
 		lens = bool(cf.get_value("looks", "lens", lens))
+		bob = clampf(float(cf.get_value("comfort", "bob", bob)), 0.0, 1.0)
+		shake_amt = clampf(float(cf.get_value("comfort", "shake", shake_amt)), 0.0, 1.0)
+		grain_amt = clampf(float(cf.get_value("comfort", "grain", grain_amt)), 0.0, 1.5)
+		reduce_flicker = bool(cf.get_value("comfort", "reduce_flicker", reduce_flicker))
+		torch_hold = bool(cf.get_value("comfort", "torch_hold", torch_hold))
+		sprint_toggle = bool(cf.get_value("comfort", "sprint_toggle", sprint_toggle))
+		vsync = bool(cf.get_value("picture", "vsync", vsync))
+		fps_cap = int(cf.get_value("picture", "fps_cap", fps_cap))
 		for b in volume:
 			volume[b] = clampf(float(cf.get_value("sound", b, 1.0)), 0.0, 1.0)
 		for k in KEYS:
@@ -107,6 +123,14 @@ static func save() -> void:
 	cf.set_value("looks", "clutter", clutter)
 	cf.set_value("looks", "skin_match", skin_match)
 	cf.set_value("looks", "lens", lens)
+	cf.set_value("comfort", "bob", bob)
+	cf.set_value("comfort", "shake", shake_amt)
+	cf.set_value("comfort", "grain", grain_amt)
+	cf.set_value("comfort", "reduce_flicker", reduce_flicker)
+	cf.set_value("comfort", "torch_hold", torch_hold)
+	cf.set_value("comfort", "sprint_toggle", sprint_toggle)
+	cf.set_value("picture", "vsync", vsync)
+	cf.set_value("picture", "fps_cap", fps_cap)
 	for b in volume:
 		cf.set_value("sound", b, volume[b])
 	for a in keys:
@@ -126,6 +150,8 @@ static func apply() -> void:
 	g.call("torch_fall", 4.2 if tight_torch else 0.0)
 	g.call("edge_dither", 1.0 if edge_dither else 0.0)
 	g.call("skin_match", 1.0 if skin_match else 0.0)
+	DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_ENABLED if vsync else DisplayServer.VSYNC_DISABLED)
+	Engine.max_fps = fps_cap
 	apply_audio()
 	apply_keys()
 

@@ -146,7 +146,7 @@ func _process(_d: float) -> void:
 	if sub.size != want:
 		sub.size = want
 	mat.set_shader_parameter("color_levels", 32.0 if GameSettings.ps1 else 0.0)
-	mat.set_shader_parameter("grain", 0.16 if GameSettings.lens else 0.1)
+	mat.set_shader_parameter("grain", (0.16 if GameSettings.lens else 0.1) * GameSettings.grain_amt)
 	mat.set_shader_parameter("vignette", 0.6 if GameSettings.lens else 0.42)
 	mat.set_shader_parameter("edge_blur", 1.6 if GameSettings.lens else 1.0)
 	mat.set_shader_parameter("lens_radius", 2.6 if GameSettings.lens else 1.0)

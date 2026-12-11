@@ -217,13 +217,30 @@ func _unhandled_input(event: InputEvent) -> void:
 	elif event.is_action_pressed("crouch") and not event.is_echo():
 		if hidden == "" or walk_in:
 			crouch_on = not crouch_on
+	elif event.is_action_pressed("sprint") and GameSettings.sprint_toggle and not event.is_echo():
+		sprint_on = not sprint_on
+	elif event.is_action_released("flashlight") and GameSettings.torch_hold:
+		light_on = false
+		click_player.play()
 	elif event.is_action_pressed("flashlight"):
-		light_on = not light_on
+		if GameSettings.torch_hold:
+			if event.is_echo():
+				return
+			light_on = true
+		else:
+			light_on = not light_on
 		click_player.play()
 		made_sound.emit(global_position, 2.2, "click")
 	elif event.is_action_pressed("interact"):
 		if hands == null or not hands.quick():
 			interact_requested.emit()
+
+
+var sprint_on := false   # run toggled on (GameSettings.sprint_toggle)
+
+
+func _sprinting() -> bool:
+	return sprint_on if GameSettings.sprint_toggle else Input.is_action_pressed("sprint")
 
 
 var click_bursts := false   # night demo: left click overcharges the torch
@@ -291,12 +308,14 @@ func _physics_process(delta: float) -> void:
 				input.y = -1.0
 		else:
 			input = Vector2.ZERO
+	if input == Vector2.ZERO:
+		sprint_on = false
 	crouched = (enabled or bot_on) and (crouch_on or (not bot_on and Input.is_action_pressed("crouch")))
-	var speed := CREEP if crouched else (RUN if (bot_run if bot_on else Input.is_action_pressed("sprint")) else WALK)
+	var speed := CREEP if crouched else (RUN if (bot_run if bot_on else _sprinting()) else WALK)
 	if crawling:
 		crouched = false
 		crouch_on = false
-		speed = SCRAMBLE if Input.is_action_pressed("sprint") else CRAWL
+		speed = SCRAMBLE if _sprinting() else CRAWL
 	speed *= speed_scale
 	var dir := (transform.basis * Vector3(input.x, 0, input.y)).normalized()
 	var target := dir * speed
@@ -334,15 +353,15 @@ func _physics_process(delta: float) -> void:
 	if crawling:
 		# head low, rolling side to side with each pull forward
 		_pop = move_toward(_pop, 0.0, delta * 3.0)
-		head.position.y = 0.45 + _pop + sin(bob_t) * 0.02 * minf(hspeed, 1.0)
-		head.rotation.z = sin(bob_t) * 0.04 * minf(hspeed, 1.0)
+		head.position.y = 0.45 + _pop + sin(bob_t) * 0.02 * GameSettings.bob * minf(hspeed, 1.0)
+		head.rotation.z = sin(bob_t) * 0.04 * GameSettings.bob * minf(hspeed, 1.0)
 		head.position.z = 0.0
 	else:
 		# looking well down you bend at the waist: head lower and forward, so
 		# a low drawer is in arm's reach (Hands.in_reach) without crouching
 		_bend = move_toward(_bend, smoothstep(0.45, 1.1, -pitch) * (1.0 - 0.6 * _crouch), delta * 2.5)
 		_pop = move_toward(_pop, 0.0, delta * 3.0)
-		head.position.y = lerpf(1.55, 0.95, _crouch) - 0.42 * _bend + _pop + sin(bob_t * 2.0) * 0.025 * minf(hspeed, 1.0)
+		head.position.y = lerpf(1.55, 0.95, _crouch) - 0.42 * _bend + _pop + sin(bob_t * 2.0) * 0.025 * GameSettings.bob * minf(hspeed, 1.0)
 		head.position.z = -0.22 * _bend
 	_do_lean(lean_want, delta)
 
@@ -474,7 +493,7 @@ func _process(delta: float) -> void:
 			_flicker_t = randf_range(0.05, 0.4)
 			flashlight.set_meta("dip", randf() < (0.2 - battery) * 4.0)
 		e = lerpf(0.9, 2.3, battery / 0.2)
-		if flashlight.get_meta("dip", false):
+		if flashlight.get_meta("dip", false) and not GameSettings.reduce_flicker:
 			e *= 0.1
 			if not _was_dip and _fizz.stream != null and not _fizz.playing:
 				_fizz.play()
@@ -489,8 +508,8 @@ func _process(delta: float) -> void:
 			_flashlight_target(), minf(delta * 14.0, 1.0))
 	shake = maxf(shake - delta * 1.5, 0.0)
 	blind = maxf(blind - delta * 0.55, 0.0)
-	camera.h_offset = randf_range(-1, 1) * shake * 0.08
-	camera.v_offset = randf_range(-1, 1) * shake * 0.08
+	camera.h_offset = randf_range(-1, 1) * shake * 0.08 * GameSettings.shake_amt
+	camera.v_offset = randf_range(-1, 1) * shake * 0.08 * GameSettings.shake_amt
 
 
 ## Overcharge: a huge brief flare that also blinds you for a moment.

@@ -26,6 +26,7 @@ var _keys_first: Control
 var _note: Label
 var _key_buttons := {}      # action -> Button
 var _display: Button
+var _cap_btn: Button
 var _waiting := ""          # action waiting for a key press
 
 
@@ -53,7 +54,7 @@ func _build_main() -> void:
 	_toggle(left, "Invert mouse", func(): return GameSettings.invert_y,
 		func(on): GameSettings.invert_y = on)
 	_action(left, "Keys", "change...", func(): _show_keys())
-	_action(left, "Looks to try", "change...", func(): _show_looks())
+	_action(left, "Looks, comfort", "change...", func(): _show_looks())
 	_head(left, "View")
 	_slider(left, "Field of view", 60.0, 95.0, 1.0, GameSettings.fov,
 		func(v): GameSettings.fov = v, func(v): return "%d" % int(v))
@@ -111,7 +112,26 @@ func _build_looks() -> void:
 		func(on): GameSettings.skin_match = on; GameSettings.apply())
 	_toggle(left, "Heavy lens", func(): return GameSettings.lens,
 		func(on): GameSettings.lens = on; GameSettings.apply())
-	_head(right, "")
+	_head(right, "Comfort")
+	_slider(right, "Head bob", 0.0, 1.0, 0.1, GameSettings.bob,
+		func(v): GameSettings.bob = v, func(v): return "%d" % roundi(v * 10.0))
+	_slider(right, "Shake", 0.0, 1.0, 0.1, GameSettings.shake_amt,
+		func(v): GameSettings.shake_amt = v, func(v): return "%d" % roundi(v * 10.0))
+	_slider(right, "Film grain", 0.0, 1.5, 0.1, GameSettings.grain_amt,
+		func(v): GameSettings.grain_amt = v, func(v): return "%d" % roundi(v / 1.5 * 10.0))
+	_toggle(right, "Steady torch", func(): return GameSettings.reduce_flicker,
+		func(on): GameSettings.reduce_flicker = on)
+	_toggle(right, "Hold for torch", func(): return GameSettings.torch_hold,
+		func(on): GameSettings.torch_hold = on)
+	_toggle(right, "Toggle run", func(): return GameSettings.sprint_toggle,
+		func(on): GameSettings.sprint_toggle = on)
+	_toggle(right, "Vsync", func(): return GameSettings.vsync,
+		func(on): GameSettings.vsync = on; GameSettings.apply())
+	_cap_btn = _action(right, "Frame cap", "off" if GameSettings.fps_cap == 0 else str(GameSettings.fps_cap), func():
+		var caps := [0, 30, 60, 120]
+		GameSettings.fps_cap = caps[(caps.find(GameSettings.fps_cap) + 1) % caps.size()]
+		GameSettings.apply()
+		_cap_btn.text = "off" if GameSettings.fps_cap == 0 else str(GameSettings.fps_cap))
 	var back := UIKit.button(pages[1], "Back", func(): _show_main())
 	back.position = Vector2(96, 134)
 	back.add_theme_font_size_override("font_size", 13)
