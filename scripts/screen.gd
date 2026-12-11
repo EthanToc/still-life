@@ -142,6 +142,9 @@ const PS1_RES := Vector2i(256, 144)
 ## upscale, 256x144, colour depth 32 levels per channel) and the heavy lens
 ## raises grain, vignette and the soft edges. Everything else is in the shaders.
 func _process(_d: float) -> void:
+	var atlas: int = [1024, 2048, 4096][GameSettings.quality]
+	if sub.positional_shadow_atlas_size != atlas:
+		sub.positional_shadow_atlas_size = atlas
 	var want := PS1_RES if GameSettings.ps1 else RES
 	if sub.size != want:
 		sub.size = want

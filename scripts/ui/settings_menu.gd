@@ -27,6 +27,7 @@ var _note: Label
 var _key_buttons := {}      # action -> Button
 var _display: Button
 var _cap_btn: Button
+var _quality_btn: Button
 var _waiting := ""          # action waiting for a key press
 
 
@@ -125,6 +126,10 @@ func _build_looks() -> void:
 		func(on): GameSettings.torch_hold = on)
 	_toggle(right, "Toggle run", func(): return GameSettings.sprint_toggle,
 		func(on): GameSettings.sprint_toggle = on)
+	_quality_btn = _action(right, "Shadows", ["low", "medium", "high"][GameSettings.quality], func():
+		GameSettings.quality = (GameSettings.quality + 1) % 3
+		GameSettings.apply()
+		_quality_btn.text = ["low", "medium", "high"][GameSettings.quality])
 	_toggle(right, "Vsync", func(): return GameSettings.vsync,
 		func(on): GameSettings.vsync = on; GameSettings.apply())
 	_cap_btn = _action(right, "Frame cap", "off" if GameSettings.fps_cap == 0 else str(GameSettings.fps_cap), func():

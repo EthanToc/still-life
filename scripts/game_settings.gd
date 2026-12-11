@@ -55,6 +55,7 @@ static var grain_amt := 1.0       # film grain strength, 0 .. 1.5
 static var reduce_flicker := false  # dying torch dims steadily instead of flickering
 static var torch_hold := false    # torch is on only while the key is held
 static var sprint_toggle := false # run key toggles instead of hold
+static var quality := 2           # shadow detail: 0 low, 1 medium, 2 high
 static var vsync := true
 static var fps_cap := 0           # 0 = no cap
 static var calibrated := false    # the brightness check has been done
@@ -96,6 +97,7 @@ static func ensure_loaded() -> void:
 		torch_hold = bool(cf.get_value("comfort", "torch_hold", torch_hold))
 		sprint_toggle = bool(cf.get_value("comfort", "sprint_toggle", sprint_toggle))
 		vsync = bool(cf.get_value("picture", "vsync", vsync))
+		quality = clampi(int(cf.get_value("picture", "quality", quality)), 0, 2)
 		fps_cap = int(cf.get_value("picture", "fps_cap", fps_cap))
 		for b in volume:
 			volume[b] = clampf(float(cf.get_value("sound", b, 1.0)), 0.0, 1.0)
@@ -130,6 +132,7 @@ static func save() -> void:
 	cf.set_value("comfort", "torch_hold", torch_hold)
 	cf.set_value("comfort", "sprint_toggle", sprint_toggle)
 	cf.set_value("picture", "vsync", vsync)
+	cf.set_value("picture", "quality", quality)
 	cf.set_value("picture", "fps_cap", fps_cap)
 	for b in volume:
 		cf.set_value("sound", b, volume[b])
@@ -152,6 +155,9 @@ static func apply() -> void:
 	g.call("skin_match", 1.0 if skin_match else 0.0)
 	DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_ENABLED if vsync else DisplayServer.VSYNC_DISABLED)
 	Engine.max_fps = fps_cap
+	var q: RenderingServer.ShadowQuality = [RenderingServer.SHADOW_QUALITY_HARD, RenderingServer.SHADOW_QUALITY_SOFT_LOW, RenderingServer.SHADOW_QUALITY_SOFT_MEDIUM][quality]
+	RenderingServer.positional_soft_shadow_filter_set_quality(q)
+	RenderingServer.directional_soft_shadow_filter_set_quality(q)
 	apply_audio()
 	apply_keys()
 

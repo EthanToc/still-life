@@ -398,7 +398,7 @@ func _leave() -> void:
 	tw.tween_interval(4.5)
 	tw.tween_callback(func(): c._play(c.snd.get("thud", c.snd.knock), 6.0, c.info.gate_pos))
 	tw.tween_property(c.ui.fade, "color:a", 1.0, 1.2)
-	tw.tween_callback(func(): c.ui.title_card("Left her", "Out through the gate, and the road, and the morning.\nCasey is still in there.", 9.0))
+	tw.tween_callback(func(): c.ui.title_card("Left her", "Out through the gate, and the road, and the morning.\nCasey is still in there.\n\nThanks for playing the demo. Wishlist Still Life on Steam.", 9.0))
 	tw.tween_interval(10.0)
 	tw.tween_callback(func():
 		get_tree().set_meta("boot_scene", "res://chapter1.tscn")
@@ -1263,7 +1263,7 @@ func _descend() -> void:
 	record()
 	var tw := create_tween()
 	tw.tween_property(c.ui.fade, "color:a", 1.0, 2.0)
-	tw.tween_callback(func(): c.ui.title_card("End of chapter one", "The gate's power runs on down, under the farm.\nCasey went this way.", 8.0))
+	tw.tween_callback(func(): c.ui.title_card("End of chapter one", "The gate's power runs on down, under the farm.\nCasey went this way.\n\nThanks for playing the demo. Wishlist Still Life on Steam.", 9.0))
 	tw.tween_interval(9.0)
 	tw.tween_callback(func():
 		get_tree().set_meta("boot_scene", "res://chapter1.tscn")
