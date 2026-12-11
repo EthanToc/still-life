@@ -448,6 +448,8 @@ func _find_focus() -> void:
 		var d := to.length()
 		if d > it.r or story.blocked(it.id):
 			continue
+		if _walled_off(eye, it.pos, d):
+			continue
 		var dot := fwd.dot(to / maxf(d, 0.01))
 		var need := 0.9 if d > 0.9 else 0.6
 		if dot > need and dot > best:
@@ -460,6 +462,18 @@ func _find_focus() -> void:
 		ui.set_notice(hands.notice)
 	if player.enabled and Bg.may_grab() and Input.mouse_mode == Input.MOUSE_MODE_VISIBLE:
 		ui.set_prompt("Click to look around")
+
+
+## True when a wall or shut door stands between your eye and the spot, so
+## prompts don't show (or fire) through walls. Spots set into furniture get
+## 0.35 m of slack at the far end.
+func _walled_off(eye: Vector3, pos: Vector3, d: float) -> bool:
+	if d < 0.8:
+		return false
+	var q := PhysicsRayQueryParameters3D.create(eye, pos, Props.LAYER_WORLD)
+	q.exclude = [player.get_rid()]
+	var h := player.get_world_3d().direct_space_state.intersect_ray(q)
+	return not h.is_empty() and eye.distance_to(h.position) < d - 0.35
 
 
 func _unhandled_input(event: InputEvent) -> void:

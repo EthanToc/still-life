@@ -531,7 +531,7 @@ func _house() -> void:
 	boxc(Vector3(0.06, 0.9, 4.4), Vector3(-0.08, UP * 0.5 + 0.45 + 0.1, -6.4), "wood_dark")
 	wall("x", -8.6, -1.2, -0.1, 0.0, UP, "wall_hall", "wall_hall", [[-0.65, 0.8, 0.0, 2.05]])
 	door("cellar", Vector3(-0.65, 1.02, -8.62), Vector3(0.8, 2.05, 0.06))
-	inter("cellar_door", Vector3(-0.65, 1.1, -8.75), "A low door behind the stairs")
+	inter("cellar_door", Vector3(-0.65, 1.1, -8.75), "Cellar door")
 	stairs(-1.1, -0.1, -7.8, -4.6, 0.0, CELLAR, "wood_dark")
 	# porch
 	boxc(Vector3(5.0, 0.04, 2.4), Vector3(0, 0.02, 1.2), "wood", false)
