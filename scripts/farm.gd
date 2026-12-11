@@ -626,8 +626,8 @@ func _ground_furniture() -> void:
 	for k in 3:
 		_frame(Vector3(1.07, 1.35 + k * 0.32, -3.6 + (k - 1) * 0.35), -PI * 0.5, 0.22, 0.17)
 	inter("bureau", Vector3(0.8, 1.0, -3.6), "Envelopes on the bureau")
-	prop("phone_table", Vector3(0.85, 0, -10.0), -PI * 0.5)
-	inter("phone", Vector3(0.8, 0.9, -10.0), "The telephone")
+	prop("phone_table", Vector3(0.85, 0, -9.4), -PI * 0.5)
+	inter("phone", Vector3(0.8, 0.9, -9.4), "The telephone")
 	prop("coat_rack", Vector3(0.85, 0, -0.6))
 	# living room
 	prop("sofa", Vector3(3.6, 0, -0.9), PI)
