@@ -90,6 +90,7 @@ var _cut_t := 0.0
 var light: Ch1Light            # the lit lamp in the sitting room, once it has come on
 var _light_t := -1.0           # seconds until it comes on, counting down after the clock is wound
 var _garage_door: Node3D       # the roll-up door: shut until the garage key
+var _rollup_chain: Array = []   # the chain on the garage car door
 var _barn_leaves: Array = []   # the barn's two chained leaves
 var _barn_block: Node          # their collider
 var _key_nail: Node3D          # Walt's lockbox on Orla's dresser (garage key + batteries)
@@ -226,6 +227,14 @@ func _build_gates() -> void:
 	_garage_door = gd.node
 	Props.box(_garage_door, Vector3(0.1, 0.12, 0.07), Vector3(0.3, -0.05, 0.05), Props.mat("brass"))
 	Props.box(_garage_door, Vector3(0.12, 0.06, 0.07), Vector3(0.3, 0.05, 0.05), Props.mat("steel"))
+	# the car door onto the drive: a chain through its handle and round the track, padlocked
+	var ru: Node3D = info.doors["rollup"].node
+	_rollup_chain = [
+		Props.box(ru, Vector3(1.6, 0.07, 0.07), Vector3(-0.2, -1.15, -0.1), Props.mat("steel")),
+		Props.box(ru, Vector3(0.07, 0.9, 0.07), Vector3(-1.0, -0.7, -0.1), Props.mat("steel")),
+		Props.box(ru, Vector3(0.1, 0.16, 0.08), Vector3(0.6, -1.15, -0.1), Props.mat("brass")),
+		Props.box(ru, Vector3(0.3, 0.05, 0.05), Vector3(0.4, -1.0, -0.1), Props.mat("steel"), Vector3(0, 0, 0.5))]
+	_glint("rollup_door", Vector3(9.6, 0.25, -1.3))
 	for iy in [0.7, 1.4]:
 		_inter("garage_door", Vector3(5.5, iy, -4.2), "The garage door", 2.3)
 	_glint("garage_door", Vector3(5.6, 1.05, -3.8))
@@ -312,6 +321,10 @@ func _open_rollup(quiet := false) -> void:
 	_drop("rollup_door")
 	var d: Dictionary = c.info.doors["rollup"]
 	d.body.queue_free()
+	for ch in _rollup_chain:
+		if is_instance_valid(ch):
+			ch.queue_free()
+	_rollup_chain.clear()
 	if quiet:
 		d.node.position.y += 2.6
 		return
@@ -855,8 +868,11 @@ func use(id: String) -> bool:
 			c.ui.say("4 7 1 9.", 4.0)
 			return true
 		"rollup_door":
-			_open_rollup()
-			c.ui.say("It goes up on its rollers, shrieking. The drive is right there.", 4.0)
+			if c.held("bolt_cutters"):
+				_open_rollup()
+				c.ui.say("Snip. The chain drops, and you heave the door up on its rollers, shrieking. The drive is right there.", 5.0)
+			else:
+				c.ui.say("Chained shut from inside, a padlock the size of your fist. Walt's tools might help.", 4.0)
 			return true
 		"garage_door":
 			if c.held("garage_key"):

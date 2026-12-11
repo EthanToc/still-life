@@ -666,7 +666,7 @@ const TOOL_NAMES := {"crank": "the gear", "cellar_key": "the cellar key", "attic
 const NEEDS := {"clock": ["crank"], "cellar_door": ["cellar_key"], "attic_hatch": ["attic_key"],
 	"truck": ["glovebox_key"], "back_door": ["claw_hammer"], "storm_doors": ["bolt_cutters"],
 	"generator": ["fuel_can", "spark_plug"], "panel": ["breaker_handle"],
-	"garage_door": ["garage_key"], "barn_door": ["bolt_cutters"], "gh_ring": ["shovel"]}
+	"garage_door": ["garage_key"], "rollup_door": ["bolt_cutters"], "barn_door": ["bolt_cutters"], "gh_ring": ["shovel"]}
 
 var equipped := ""
 
