@@ -388,7 +388,7 @@ func _orla() -> void:
 	b(Vector3(0.015, 1.1, 0.55), Vector3(-5.88, y + 1.2, -11.0), "glass")    # a long mirror leaned on the wall
 	b(Vector3(0.025, 1.18, 0.62), Vector3(-5.895, y + 1.2, -11.0), "wood_dark")
 	b(Vector3(1.4, 0.012, 1.0), Vector3(-3.4, y + 0.018, -9.0), "fabric_red")
-	trunk(Vector3(-4.6, y, -8.0), 0.0)
+	trunk(Vector3(-4.0, y, -7.9), 0.0)
 	frame(Vector3(-3.4, y + 1.7, -11.88), 0.0, 0.5, 0.4)
 	frame(Vector3(-1.32, y + 1.6, -8.5), PI * 0.5, 0.3, 0.4, -0.03)
 	cy(0.1, 0.07, 0.2, Vector3(-3.3, y + 0.65, -11.7), "glass", null, 10)
