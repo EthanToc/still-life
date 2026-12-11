@@ -742,6 +742,8 @@ func _crawlspace() -> void:
 	for k in 3:
 		Props.box(root, Vector3(0.22, 0.07, 0.11), Vector3(r[2] + 0.35 + k * 0.17, CELLAR + 0.035, HOLE_Z + 0.2 - k * 0.25), m("brick"), Vector3(0, k * 0.7, 0))
 	inter("crawl_hole", Vector3(r[2] + 0.3, y - 0.2, HOLE_Z), "Gap", 1.6)
+	# and back: from the crawlspace side, once the grille's out of it
+	inter("crawl_hole_down", Vector3(r[2] - 0.35, y + 0.25, HOLE_Z), "Climb down", 1.4)
 	# underside of the floorboards, joists across them
 	slab(r[0], r[1], r[2], r[3], -0.2, "wood_dark", holes, "", 0.02)
 	# joists run front to back, so looking along the crawlspace you see down

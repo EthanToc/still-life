@@ -834,6 +834,8 @@ func blocked(id: String) -> bool:
 		return not (p.y < -0.4 and p.z > -12.0 and p.x > -1.25)
 	if id == "crawl_hole":
 		return not (p.y < -1.8 and p.x > Farm.CRAWL[2] - 0.05)
+	if id == "crawl_hole_down":
+		return not f.get("grille_out", false) or not (p.y > -1.5 and p.x < Farm.CRAWL[2] + 0.1)
 	return false
 
 
