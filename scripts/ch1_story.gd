@@ -59,8 +59,8 @@ var world: Node3D
 var f: Dictionary:
 	get: return c.flags
 
-var _ring: AudioStreamPlayer3D
-var _gen: AudioStreamPlayer3D
+var _ring: OccludedAudio
+var _gen: OccludedAudio
 var _ring_t := -1.0       # seconds until the phone rings (counting down), -1 not yet
 var _ringing := 0.0       # seconds it has been ringing
 var _down_t := 0.0        # seconds back on the ground floor after the power cut
@@ -113,16 +113,10 @@ func setup(chapter: Node) -> void:
 func _build() -> void:
 	var m := func(n: String): return Props.mat(n)
 	# the phone rings from the hall table; the generator runs in the cellar
-	_ring = AudioStreamPlayer3D.new()
-	_ring.unit_size = 5.0
-	_ring.stream = c.snd.ring
-	add_child(_ring)
-	_ring.global_position = Vector3(0.8, 0.9, -10.0)
-	_gen = AudioStreamPlayer3D.new()
-	_gen.unit_size = 4.0
-	_gen.stream = Sfx.recorded_loop("generator", _engine())
-	add_child(_gen)
-	_gen.global_position = Vector3(2.0, Farm.CELLAR + 0.6, -10.6)
+	# both are followable by ear: they pan to where they are, fall off quickly
+	# with distance and are muffled through walls and floors (OccludedAudio)
+	_ring = OccludedAudio.make(self, c.snd.ring, Vector3(0.8, 0.9, -10.0), 1.5, 40.0)
+	_gen = OccludedAudio.make(self, Sfx.recorded_loop("generator", _engine()), Vector3(2.0, Farm.CELLAR + 0.6, -10.6), 3.0, 35.0)
 	# --- cellar: the panel is close up now (one switch at a time is too
 	# fiddly to aim at), the steel door is something that can open
 	_drop("breaker")
@@ -227,20 +221,15 @@ func _build() -> void:
 ## from the garage pegboard), the greenhouse ring needs digging (a spade from
 ## the eaves storage). Tools are never used up, so none of this can strand you.
 func _build_gates() -> void:
-		# --- the garage's roll-up door: the opening is x 10, z -6.5..-3.5, 2.9 tall
-	_garage_door = Node3D.new()
-	world.add_child(_garage_door)
-	_garage_door.position = Vector3(10.0, 1.45, -5.0)
-	Props.box(_garage_door, Vector3(0.1, 2.9, 3.0), Vector3.ZERO, Props.mat("siding"))
-	for k in 5:
-		Props.box(_garage_door, Vector3(0.04, 0.05, 2.96), Vector3(-0.07, -1.2 + k * 0.6, 0), Props.mat("wood_dark"))
-	Props.box(_garage_door, Vector3(0.08, 0.1, 0.07), Vector3(-0.08, -1.3, 0.0), Props.mat("brass"))
-	Props.collider(_garage_door, Vector3(0.3, 2.9, 3.0), Vector3.ZERO).name = "block"
-	# a big door: look at any part of it (not just its middle) to use it
-	for iy in [0.7, 1.6, 2.4]:
-		for iz in [-6.1, -5.0, -3.9]:
-			_inter("garage_door", Vector3(9.5, iy, iz), "The garage door", 2.3)
-	_glint("garage_door", Vector3(9.9, 0.15, -5.0))
+	# --- the garage: its house door is padlocked until the garage key (the car
+	# door on the drive side is rusted shut)
+	var gd: Dictionary = info.doors["garage_in"]
+	_garage_door = gd.node
+	Props.box(_garage_door, Vector3(0.1, 0.12, 0.07), Vector3(0.3, -0.05, 0.05), Props.mat("brass"))
+	Props.box(_garage_door, Vector3(0.12, 0.06, 0.07), Vector3(0.3, 0.05, 0.05), Props.mat("steel"))
+	for iy in [0.7, 1.4]:
+		_inter("garage_door", Vector3(5.5, iy, -4.2), "The garage door", 2.3)
+	_glint("garage_door", Vector3(5.6, 1.05, -3.8))
 	# --- the barn: two leaves on a chain, the opening x -1.6..1.6, z -22
 	var block := Props.collider(world, Vector3(3.2, 4.9, 0.3), Vector3(0, 2.45, -46.0))
 	_barn_block = block
@@ -311,15 +300,25 @@ func _open_safe() -> void:
 func _open_garage(quiet := false) -> void:
 	f.open_garage = true
 	_drop("garage_door")
-	var blk := _garage_door.get_node_or_null("block")
-	if blk != null:
-		blk.queue_free()
 	if quiet:
-		_garage_door.position.y = 4.4
+		c._open_door_quiet("garage_in")
 		return
-	c._play(c.snd.creak, 2.0, _garage_door.global_position)
 	c.player.made_sound.emit(_garage_door.global_position, 14.0, "bang")
-	create_tween().tween_property(_garage_door, "position:y", 4.4, 2.6).set_trans(Tween.TRANS_SINE)
+	c._open_door("garage_in")
+
+
+## The car door onto the drive: heaved up by hand from inside, and loud.
+func _open_rollup(quiet := false) -> void:
+	f.open_rollup = true
+	_drop("rollup_door")
+	var d: Dictionary = c.info.doors["rollup"]
+	d.body.queue_free()
+	if quiet:
+		d.node.position.y += 2.6
+		return
+	c._play(c.snd.creak, 3.0, d.node.global_position)
+	c.player.made_sound.emit(d.node.global_position, 30.0, "bang")
+	create_tween().tween_property(d.node, "position:y", d.node.position.y + 2.6, 2.2).set_trans(Tween.TRANS_SINE)
 
 
 func _open_barn(quiet := false) -> void:
@@ -410,11 +409,8 @@ func _fit_clock_crank() -> void:
 	_clock_crank.noise = c.hands.noise
 	_clock_crank.click_reach = 14.0
 	_clock_crank.on_done = _wound
-	# you have to look at the clock to crank it: the lamp behind you goes
-	_clock_crank.on_grab = _lamp_vanish
-	_clock_crank.on_turn = func(pr: float):
-		if pr > 0.02:
-			_lamp_vanish()
+	# the crank stays on the clock. Nothing happens to the lamp while you wind:
+	# it goes only when the clock strikes, with your eyes still on the case.
 
 
 ## The clock's wound: it strikes, far too loud, and drops the cellar key.
@@ -834,6 +830,8 @@ func blocked(id: String) -> bool:
 		return not (p.y < -0.4 and p.z > -12.0 and p.x > -1.25)
 	if id == "crawl_hole":
 		return not (p.y < -1.8 and p.x > Farm.CRAWL[2] - 0.05)
+	if id == "crawl_hole_down":
+		return not f.get("grille_out", false) or not (p.y > -1.5 and p.x < Farm.CRAWL[2] + 0.1)
 	return false
 
 
@@ -867,6 +865,10 @@ func use(id: String) -> bool:
 			return true
 		"calendar":
 			c.ui.say("4 7 1 9.", 4.0)
+			return true
+		"rollup_door":
+			_open_rollup()
+			c.ui.say("It goes up on its rollers, shrieking. The drive is right there.", 4.0)
 			return true
 		"garage_door":
 			if c.held("garage_key"):
@@ -1456,6 +1458,8 @@ func restore() -> void:
 		_open_steel(true)
 	if f.get("open_garage", false):
 		_open_garage(true)
+	if f.get("open_rollup", false):
+		_open_rollup(true)
 	if f.get("open_barn", false):
 		_open_barn(true)
 	if f.get("garage_key", false) or c.has("garage_key"):

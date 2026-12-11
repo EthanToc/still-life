@@ -110,12 +110,11 @@ func bookcase(pos: Vector3, yaw: float, w: float, h: float, d: float, shelves :=
 
 func trunk(pos: Vector3, yaw: float) -> void:
 	var n := node(pos, yaw)
-	b(Vector3(0.9, 0.34, 0.5), Vector3(0, 0.17, 0), "wood_dark", Vector3.ZERO, n)
-	b(Vector3(0.92, 0.1, 0.52), Vector3(0, 0.4, 0), "wood", Vector3.ZERO, n)
+	# an open box with a lid you lift (FurnitureFill / PhysLid)
+	FurnitureFill.chest(n, 0.9, 0.36, 0.5, "wood_dark", "wood", FurnitureFill.ROOM_THROW, ["fabric_red", "sheet", "paper", "fabric_blue"], 0.1)
 	for x in [-0.3, 0.3]:
-		b(Vector3(0.05, 0.46, 0.54), Vector3(x, 0.23, 0), "brass", Vector3.ZERO, n)
-	b(Vector3(0.06, 0.08, 0.03), Vector3(0, 0.38, 0.27), "brass", Vector3.ZERO, n)
-	solid(n, Vector3(0.92, 0.46, 0.52), Vector3(0, 0.23, 0))
+		b(Vector3(0.05, 0.3, 0.012), Vector3(x, 0.2, 0.256), "brass", Vector3.ZERO, n)
+	b(Vector3(0.06, 0.08, 0.03), Vector3(0, 0.34, 0.26), "brass", Vector3.ZERO, n)
 
 
 func cabinet(pos: Vector3, yaw: float, w: float, h: float, d: float, mat: String, drawers: int, theme := "study") -> Node3D:
@@ -345,7 +344,7 @@ func _living() -> void:
 
 
 func _study() -> void:
-	bookcase(Vector3(2.2, 0, -5.275), PI, 1.3, 1.95, 0.3)
+	bookcase(Vector3(1.375, 0, -8.2), PI * 0.5, 1.3, 1.95, 0.3)
 	cabinet(Vector3(1.525, 0, -8.2), PI * 0.5, 0.6, 1.3, 0.42, "metal", 3)
 	# Walt's chair, his lamp and ledger on the desk
 	f._chair(Vector3(4.6, 0, -7.65), PI)

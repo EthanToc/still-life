@@ -213,7 +213,7 @@ func _vault(pl: Player) -> void:
 	var floor_y: float = win.floor
 	var sill: float = win.y0 - floor_y           # sill height above the floor
 	var c := Vector3(_centre.x, floor_y, _centre.z)
-	var to := c + out * 0.9
+	var to := _landing(c, out)
 	pl.enabled = false
 	pl.set_physics_process(false)
 	var layer := pl.collision_layer
@@ -252,6 +252,34 @@ func _vault(pl: Player) -> void:
 		pl.set_physics_process(true)
 		pl.enabled = true
 		climbing = false)
+
+
+## Where you come down: the nearest spot past the window where a person fits
+## (furniture, the stove, a wall of the greenhouse can sit right under it), so
+## you never land inside something and get pushed about. Falls back to the
+## plain spot a stride out if nothing's clear.
+func _landing(c: Vector3, out: Vector3) -> Vector3:
+	var along := Vector3(out.z, 0, -out.x)
+	var space := get_world_3d().direct_space_state
+	var cap := CapsuleShape3D.new()
+	cap.radius = 0.3
+	cap.height = 1.7
+	var q := PhysicsShapeQueryParameters3D.new()
+	q.shape = cap
+	q.collision_mask = 1
+	var best := c + out * 0.9
+	var best_cost := 99.0
+	for dist in [0.9, 1.1, 1.35, 1.7, 2.1]:
+		for lat in [0.0, 0.5, -0.5, 1.0, -1.0]:
+			var cost: float = dist + absf(lat) * 0.8
+			if cost >= best_cost:
+				continue
+			var p: Vector3 = c + out * dist + along * lat
+			q.transform = Transform3D(Basis.IDENTITY, p + Vector3(0, 0.95 + 0.08, 0))
+			if space.intersect_shape(q, 1).is_empty():
+				best = p
+				best_cost = cost
+	return best
 
 
 func _crunch(db: float) -> void:

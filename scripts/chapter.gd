@@ -44,7 +44,7 @@ var snd := {}
 var _gate_t := -1.0
 var batteries := 0
 var _low_warned := false
-var _gate_audio: AudioStreamPlayer3D
+var _gate_audio: OccludedAudio
 var ambience: Ambience          # night beds and far-off sounds; set ambience.raining for rain
 ## Rooms with bare earth, stone or concrete underfoot; every other room is boards
 const DIRT_ROOMS := ["cellar", "root_cellar", "stair_foot", "coal_room", "crawlspace", "tunnel",
@@ -140,10 +140,7 @@ func _ready() -> void:
 	story = Ch1Story.new()
 	add_child(story)
 	story.setup(self)
-	_gate_audio = AudioStreamPlayer3D.new()
-	_gate_audio.unit_size = 8.0
-	add_child(_gate_audio)
-	_gate_audio.global_position = info.gate_pos + Vector3(0, 0, 0.5)
+	_gate_audio = OccludedAudio.make(self, null, info.gate_pos + Vector3(0, 0, 0.5), 8.0, 80.0)
 	if "--open" in args:
 		flags.open = true
 		_open_shortcuts()
@@ -216,6 +213,10 @@ func _ready() -> void:
 		add_child(load("res://scripts/dev_breaks.gd").new())
 	if "--tense" in args:
 		add_child(load("res://scripts/dev_tense.gd").new())
+	if "--clrcheck" in args:
+		add_child(load("res://scripts/dev_clr.gd").new())
+	if "--windowcheck" in args:
+		add_child(load("res://scripts/dev_windows.gd").new())
 	if "--hatchamb" in args:
 		add_child(load("res://scripts/dev_hatchamb.gd").new())
 	if "--keycheck" in args:
@@ -702,6 +703,8 @@ func _wants(target: String, item: String) -> bool:
 			return player.global_position.y >= -0.4 and not flags.get("open_storm", false)
 		"garage_door":
 			return not flags.get("open_garage", false)
+		"rollup_door":
+			return not flags.get("open_rollup", false)
 		"barn_door":
 			return not flags.get("open_barn", false)
 		"gh_ring":
@@ -742,12 +745,7 @@ func _play(stream: AudioStream, db := 0.0, at = null) -> void:
 		p.play()
 		a = p
 	else:
-		var p3 := AudioStreamPlayer3D.new()
-		p3.stream = stream
-		p3.volume_db = db
-		p3.unit_size = 6.0
-		add_child(p3)
-		p3.global_position = at
+		var p3 := OccludedAudio.make(self, stream, at, 5.0, 60.0, db)
 		p3.play()
 		a = p3
 	get_tree().create_timer(6.0).timeout.connect(a.queue_free)
@@ -1020,8 +1018,9 @@ func _use(id: String) -> void:
 			else:
 				ui.say("", 4.0)
 		"crawl_hole":
-			ui.say("", 3.5)
-			_fade_to(info.crawl.hole_in, true)
+			_squeeze_east(true)
+		"crawl_hole_down":
+			_squeeze_east(false)
 		"crawl_vent":
 			if not flags.get("open_vent", false):
 				ui.say("Vent kicked out.", 5.0)
@@ -1037,6 +1036,13 @@ func _use(id: String) -> void:
 				ui.say("", 5.0)
 		"potting_bench":
 			ui.say("", 4.0)
+
+
+func _open_door_quiet(id: String) -> void:
+	var d: Dictionary = info.doors[id]
+	if _to_phys_door(d) == null:
+		d.body.queue_free()
+		d.node.rotation.y += 1.4
 
 
 func _open_door(id: String) -> void:
@@ -1283,6 +1289,37 @@ func _rise_through(which: String) -> void:
 	tw.tween_method(_rise_step.bind(cx, cz, floor_y), 0.0, 1.0, 0.8).set_trans(Tween.TRANS_SINE)
 	tw.tween_method(func(t: float): _place_player(Vector3(lerpf(cx, out.x, t), 0.05, lerpf(cz, out.z, t))), 0.0, 1.0, 0.3).set_trans(Tween.TRANS_SINE)
 	tw.tween_callback(func(): _end_transit(h))
+
+
+## The gap in the east stem wall, between the main cellar and the
+## crawlspace: haul yourself up and in, or lower yourself down and out.
+func _squeeze_east(up: bool) -> void:
+	if _transit:
+		return
+	var wx: float = Farm.CRAWL[2] + 0.4        # at the wall's foot, cellar side
+	var inx: float = Farm.CRAWL[2] - 0.7       # in under the floor
+	var z: float = Farm.HOLE_Z
+	var floor_y: float = info.crawl.y + 0.05
+	var cel := Farm.CELLAR + 0.05
+	_transit = true
+	player.enabled = false
+	var from := player.global_position
+	_play(snd.get("cloth", snd.creak), -8.0, from)
+	var tw := create_tween()
+	if up:
+		tw.tween_method(func(t: float): _place_player(from.lerp(Vector3(wx, cel, z), t)), 0.0, 1.0, 0.3).set_trans(Tween.TRANS_SINE)
+		tw.tween_callback(func(): player.set_crawl(true))
+		tw.tween_method(func(t: float): _place_player(Vector3(wx, lerpf(cel, floor_y, t), z)), 0.0, 1.0, 0.8).set_trans(Tween.TRANS_SINE)
+		tw.tween_method(func(t: float): _place_player(Vector3(lerpf(wx, inx, t), floor_y, z)), 0.0, 1.0, 0.6).set_trans(Tween.TRANS_SINE)
+	else:
+		tw.tween_method(func(t: float): _place_player(from.lerp(Vector3(inx, floor_y, z), t)), 0.0, 1.0, 0.25).set_trans(Tween.TRANS_SINE)
+		tw.tween_method(func(t: float): _place_player(Vector3(lerpf(inx, wx, t), floor_y, z)), 0.0, 1.0, 0.6).set_trans(Tween.TRANS_SINE)
+		tw.tween_method(func(t: float): _place_player(Vector3(wx, lerpf(floor_y, cel, t), z)), 0.0, 1.0, 0.45).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
+		tw.tween_callback(func():
+			player.set_crawl(false)
+			_play(snd.get("thud", snd.knock), -3.0, Vector3(wx, cel, z))
+			player.made_sound.emit(Vector3(wx, cel, z), 5.0, "thud"))
+	tw.tween_callback(func(): _end_transit({}))
 
 
 ## The gap in the wall between the root cellar and the crawlspace: haul
