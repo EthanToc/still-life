@@ -395,11 +395,8 @@ func _fit_clock_crank() -> void:
 	_clock_crank.noise = c.hands.noise
 	_clock_crank.click_reach = 14.0
 	_clock_crank.on_done = _wound
-	# you have to look at the clock to crank it: the lamp behind you goes
-	_clock_crank.on_grab = _lamp_vanish
-	_clock_crank.on_turn = func(pr: float):
-		if pr > 0.02:
-			_lamp_vanish()
+	# the crank stays on the clock. Nothing happens to the lamp while you wind:
+	# it goes only when the clock strikes, with your eyes still on the case.
 
 
 ## The clock's wound: it strikes, far too loud, and drops the cellar key.
