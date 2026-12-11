@@ -78,7 +78,6 @@ var _steel: Node3D
 var _last_photo: Node3D
 var _glints := {}         # id -> Glint: things that catch the torch, off once done
 var _tin_tip: Node3D
-var _clock_crank: CrankWheel
 var _winch: CrankWheel
 var _grille: Node3D       # rusted grille over the crawlspace's gap into the cellar
 var _out_t := 0.0
@@ -404,27 +403,16 @@ func _leave() -> void:
 		get_tree().change_scene_to_file("res://boot.tscn"))
 
 
-func _fit_clock_crank() -> void:
-	_clock_crank = CrankWheel.make(world, Vector3(-0.63, 1.53, -1.2), Vector3(1, 0, 0), 0.07, 3.0, "the clock's crank", Props.mat("brass"))
-	_clock_crank.noise = c.hands.noise
-	_clock_crank.click_reach = 14.0
-	_clock_crank.on_done = _wound
-	# the crank stays on the clock. Nothing happens to the lamp while you wind:
-	# it goes only when the clock strikes, with your eyes still on the case.
-
-
-## The clock's wound: it strikes, far too loud, and drops the cellar key.
+## The gear's in: the clock strikes, far too loud, and the case unlocks.
 func _wound() -> void:
 	if f.get("wound", false):
 		return
 	f.wound = true
-	_lamp_vanish()
 	_light_t = randf_range(70.0, 110.0)
 	c._play(c.snd.ring, 4.0, Vector3(-0.8, 1.5, -1.2))
 	c.player.made_sound.emit(Vector3(-0.8, 1.5, -1.2), 30.0, "bang")
 	c.ui.say("Case open.", 5.0)
 	_case_open()
-	c.player.nudge_to(Vector3(-0.68, 0.95, -1.2), 0.7)   # the key, in its case
 
 
 # the cellar key: a brass key that falls out of the clock case, clinks on the
@@ -905,6 +893,7 @@ func use(id: String) -> bool:
 				_key.queue_free()
 				_key = null
 			c._give("cellar_key", "Cellar key", "item", "A heavy key, newer than the house.")
+			_lamp_vanish()   # you turn round with the key and the lamp is gone
 			return true
 		"crawl_grille":
 			c.ui.say("Stuck.", 4.0)
@@ -922,16 +911,14 @@ func use(id: String) -> bool:
 			if not cut:
 				c.ui.say("Ticking." if c.has("crank") else "Ticking.", 3.5)
 				return true
-			if _clock_crank != null and not f.get("wound", false):
-				_clock_crank.spin_out()       # E: wind it in a hurry
-			elif c.held("crank") and not f.get("wound", false):
-				# fit the crank; then you turn it by hand (CrankWheel)
+			if c.held("crank") and not f.get("wound", false):
+				# Ethan 2026-12-11: fit the gear and the clock goes off by itself, loud;
+				# the case unlocks and swings open. No winding.
 				f.crank_fitted = true
 				tells_sync()
 				c.items = c.items.filter(func(it): return it.id != "crank")
-				_fit_clock_crank()
 				c._play(c.snd.click, -2.0, Vector3(-0.64, 1.53, -1.2))
-				c.ui.say("Hold and turn.", 4.0)
+				_wound()
 			elif f.get("wound", false):
 				c.ui.say("")
 			elif f.get("phone_answered", false):
@@ -1422,10 +1409,6 @@ func restore() -> void:
 	tells_sync()
 	if f.get("grille_out", false):
 		_grille_out()
-	if f.get("crank_fitted", false) and _clock_crank == null:
-		_fit_clock_crank()
-	if f.get("wound", false) and _clock_crank != null:
-		_clock_crank.done = true
 	if f.get("case_open", false) or f.get("wound", false):
 		_case_open(true)
 	if (c.has("cellar_key") or f.get("open", false)) and _key != null:

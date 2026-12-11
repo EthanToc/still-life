@@ -136,31 +136,15 @@ func _chain() -> void:
 	c.equip("")
 	c._use("clock")
 	await _put_down()
-	ok(s._clock_crank == null and c.has("crank"), "crank still in a pocket: the clock doesn't take it")
+	ok(not f.get("wound", false) and c.has("crank"), "crank still in a pocket: the clock doesn't take it")
 	ok(c._need_hint("clock") != "", "the clock tells you to take the crank out")
 	await _use("clock")
-	ok(s._clock_crank != null and not c.has("crank"), "the crank fits the clock's keyhole")
-	# turn it by hand: circle the mouse (as Hands feeds it), either way round
-	await _at(Vector3(0.3, 0.05, -1.2), Vector3(-0.63, 1.53, -1.2))
-	var cam: Camera3D = c.player.camera
-	var rgt := cam.global_transform.basis.x
-	rgt.y = 0.0
-	rgt = rgt.normalized()
-	var fw := -cam.global_transform.basis.z
-	fw.y = 0.0
-	fw = fw.normalized()
-	for i in 400:
-		var ph := -i * 0.12              # clockwise on screen
-		var rel := Vector2(-sin(ph), -cos(ph)) * 0.04 * 0.12 * 80.0
-		s._clock_crank.drag((rgt * rel.x - fw * rel.y), cam)
-		if f.get("wound", false):
-			break
-	print("  crank angle after circling: ", s._clock_crank.angle, " dir ", s._clock_crank._dir)
 	await _wait(0.3)
-	ok(f.get("wound", false) and f.get("case_open", false) and not c.has("cellar_key"), "wind the clock: chime, the case swings open")
+	ok(not c.has("crank") and f.get("wound", false) and f.get("case_open", false) and not c.has("cellar_key"), "place the gear: the clock goes off, the case unlocks and swings open (no winding)")
+	ok(not f.get("lamp_vanished", false), "the lamp is still there while you're at the case")
 	await _use("clock_key")
 	ok(c.has("cellar_key"), "the cellar key, from inside the case")
-	ok(f.get("lamp_vanished", false) and s.reveal == null and not f.get("reveal_done", false), "cranking the clock, your back to it: the lamp is gone when you turn round")
+	ok(f.get("lamp_vanished", false) and s.reveal == null and not f.get("reveal_done", false), "you take the key, turn round: the lamp is gone")
 	print("  goal: ", s.goal())
 	# some time later a light comes on in the sitting room
 	ok(s._light_t > 60.0, "the light waits a minute or more after the chime")
