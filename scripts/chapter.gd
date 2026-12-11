@@ -159,7 +159,7 @@ func _ready() -> void:
 	if not saved.is_empty():
 		load_state(saved.chapter)
 		SaveGame.restore_grabs(saved)
-		ui.say("You go on from where you wrote last.", 3.0)
+		ui.say("", 3.0)
 	else:
 		SaveGame.taken.clear()
 		_give("postcard", "Postcard from Casey", "note")
@@ -317,7 +317,7 @@ func _process(delta: float) -> void:
 	_tick_crawl(delta)
 	if player.battery < 0.15 and player.light_on and not _low_warned:
 		_low_warned = true
-		ui.say("The torch is going yellow. R to change the battery, if you have one." if batteries > 0 else "The torch is going yellow. You need batteries.", 3.5)
+		ui.say("Torch low. R: new battery." if batteries > 0 else "Torch low. Find batteries.", 3.5)
 	elif player.battery > 0.3:
 		_low_warned = false
 	if Input.mouse_mode == Input.MOUSE_MODE_CONFINED_HIDDEN:
@@ -577,15 +577,15 @@ func _use_item() -> void:
 		"photo":
 			ui.hold_photo(it.id, photos[it.id].tex, photos[it.id].caption)
 			player.enabled = true
-			ui.say("Hold it up against the room. Right click to lower it.", 3.0)
+			ui.say("Right click: lower.", 3.0)
 		"item" when TOOL_NAMES.has(it.id):
 			player.enabled = true
 			if equipped == it.id:
 				equip("")
-				ui.say("You put " + String(TOOL_NAMES[it.id]) + " away.", 2.0)
+				ui.say("", 2.0)
 			else:
 				equip(it.id)
-				ui.say("You take out " + String(TOOL_NAMES[it.id]) + ". Go up to what it's for.", 3.0)
+				ui.say("Holding " + String(TOOL_NAMES[it.id]) + ".", 3.0)
 		_:
 			player.enabled = true
 			ui.say(it.get("desc", it.name), 3.0)
@@ -616,16 +616,16 @@ func _battery_item() -> void:
 
 func _swap_battery() -> void:
 	if batteries <= 0:
-		ui.say("No spare batteries.")
+		ui.say("No batteries.")
 		return
 	if player.battery > 0.9:
-		ui.say("The torch is still bright. Save the spare.")
+		ui.say("Torch still fine.")
 		return
 	batteries -= 1
 	player.battery = 1.0
 	_battery_item()
 	_play(snd.click, -6.0)
-	ui.say("You thumb the old battery out and push in a fresh one.", 2.5)
+	ui.say("", 2.5)
 
 
 func _give(id: String, name: String, kind: String, desc := "") -> void:
@@ -782,43 +782,43 @@ func _use(id: String) -> void:
 	var cut: bool = flags.get("power_cut", false)
 	match id:
 		"car":
-			ui.say("Your car. It isn't going anywhere now either." if flags.get("gate_closed", false) else "Your car. Casey's postcard is in your pocket (" + GameSettings.key_text("notes") + ").")
+			ui.say("" if flags.get("gate_closed", false) else "Postcard: (" + GameSettings.key_text("notes") + ").")
 		"keypad":
 			if cut:
-				ui.say("Dead. Not even the little light.")
+				ui.say("No power.")
 			else:
 				_play(snd.click, -6.0)
-				ui.say("The light's green. You press the button. Nothing. The gate stays shut." if flags.get("gate_closed", false) else "The light's green. The gate's open.")
+				ui.say("Gate won't open." if flags.get("gate_closed", false) else "")
 		"gate":
-			ui.say("Chain-link on a steel frame, taller than the hedges. The motor housing is warm." if flags.get("gate_closed", false) else "The gate stands open. The hedges either side are taller than you.")
+			ui.say("Gate shut." if flags.get("gate_closed", false) else "")
 		"fridge":
 			_give("fridge", "House rules (fridge)", "note")
 			_read("fridge")
 		"drawer":
 			if _find_battery("drawer"):
-				ui.say("Cutlery, string, matches, and a battery.")
+				ui.say("A battery.")
 			else:
-				ui.say("Cutlery, string, matches.")
+				ui.say("Nothing.")
 		"bath_cabinet":
 			if _find_battery("bath_cabinet"):
-				ui.say("Aspirin, a razor, curlers. Two batteries rolling loose on the shelf.")
+				ui.say("Two batteries.")
 				_find_battery("bath_cabinet_2")
 			else:
-				ui.say("Aspirin, a razor, curlers.")
+				ui.say("Nothing.")
 		"nightstand":
 			if _find_battery("nightstand"):
-				ui.say("A Bible, reading glasses, and the battery out of her alarm clock. The clock stopped at 3:12.", 4.0)
+				ui.say("A battery.", 4.0)
 			else:
-				ui.say("A Bible and her reading glasses. The alarm clock stopped at 3:12.")
+				ui.say("Nothing.")
 		"chairs":
 			flags.counted = flags.get("counted", 0) + 1
-			ui.say("You count them. Seven." if flags.counted == 1 else "Seven. You count again. Seven.")
+			ui.say("Seven." if flags.counted == 1 else "Seven.")
 		"likeness_dining":
 			if not has("dining_1989"):
 				_give("dining_1989", "Likeness: dining room, 1989", "photo")
-				ui.say("A photograph of this room, dated 1989 on the back. You take it off its nail.")
+				ui.say("A photograph.")
 			else:
-				ui.say("A pale square on the wallpaper where it hung.")
+				ui.say("")
 		"polaroid_1":
 			_give("polaroid_1", "Casey's Polaroid: day 1", "photo")
 			_read("polaroid_1")
@@ -826,12 +826,12 @@ func _use(id: String) -> void:
 			if held("crank") and not flags.get("wound", false):
 				flags.wound = true
 				_play(snd.ring, 4.0, Vector3(-0.8, 1.5, -1.2))
-				ui.say("You wind it. It strikes, far too loud. Something drops inside the case: a key.", 5.0)
+				ui.say("A key drops inside the case.", 5.0)
 				_give("cellar_key", "Cellar key", "item", "A heavy key, newer than the house.")
 			elif flags.get("wound", false):
-				ui.say("Ticking now. Ten past two, it says. It isn't.")
+				ui.say("")
 			else:
-				ui.say("Stopped at ten past two. A gear is missing from its side.")
+				ui.say("A gear is missing.")
 		"bureau":
 			_give("envelopes", "Envelopes, P.O. Box 19", "note")
 			_read("envelopes")
@@ -842,7 +842,7 @@ func _use(id: String) -> void:
 				ui.say("Dead.")
 			else:
 				_play(snd.dial, -8.0)
-				ui.say("A dial tone. You don't know who you'd call.")
+				ui.say("")
 		"desk":
 			_give("stubs", "Cheque stubs", "note")
 			_give("sketch", "Walt's wiring sketch", "note")
@@ -851,144 +851,144 @@ func _use(id: String) -> void:
 		"cellar_door":
 			if held("cellar_key") or flags.get("open", false):
 				_open_door("cellar")
-				ui.say("The key turns. Cold air comes up the stairs.")
+				ui.say("Unlocked.")
 			else:
-				ui.say("Locked. The deadbolt is newer than the door.")
+				ui.say("Locked.")
 		"casey_bag":
 			_give("casey_bag", "Envelope (Casey's bag)", "note")
 			if not has("journal"):
 				_give("journal", "Casey's journal", "item", "Casey's journal, half full. Sit somewhere quiet to write in it (that saves).")
-				flags.after_read = func(): ui.say("Under the envelope: Casey's journal. You keep it. Sit somewhere quiet and you can write in it.", 5.0)
+				flags.after_read = func(): ui.say("Casey's journal.", 5.0)
 			_read("casey_bag")
 		"inventory":
 			_give("inventory", "Orla's ledger page", "note")
 			_read("inventory")
 		"camera":
-			ui.say("A big wooden camera on a tripod.", 4.5)
+			ui.say("", 4.5)
 		"landing_window":
-			ui.say("A light is burning in the barn.", 4.0)
+			ui.say("", 4.0)
 		"attic_hatch":
 			if flags.get("open", false) or flags.get("open_attic", false) or held("attic_key"):
 				_fade_to(info.attic_up)
 			else:
-				ui.say("A hatch in the ceiling. Bolted from above. There must be another way up here.", 6.0)
+				ui.say("Bolted from above.", 6.0)
 		"attic_down":
 			if not flags.get("open_attic", false):
 				flags.open_attic = true
-				ui.say("The hatch is bolted on this side. You draw the bolt and let it down. Now it opens from the landing too.", 4.5)
+				ui.say("Unbolted.", 4.5)
 			_fade_to(info.attic_down)
 		"albums":
-			ui.say("Likeness albums, one for every year from 1966. Every room, every year.", 4.0)
+			ui.say("", 4.0)
 		"trunk":
-			ui.say("Walt's trunk. A number lock, four wheels.")
+			ui.say("Four-digit lock.")
 		"generator":
-			ui.say("A generator. The fuel gauge reads empty.")
+			ui.say("Needs fuel.")
 		"breaker":
-			ui.say("Five switches. The fifth has no handle.", 4.0)
+			ui.say("Fifth switch has no handle.", 4.0)
 		"steel_door":
-			ui.say("Steel, newer than anything else down here. No handle on this side.")
+			ui.say("No handle.")
 		"chute":
-			ui.say("You haul yourself up the chute and out into the yard. There's no getting back down that way.", 4.0)
+			ui.say("", 4.0)
 			_fade_to(info.chute_out)
 		"barn_bench":
 			if _find_battery("barn_bench"):
-				ui.say("A work lamp over Walt's bench. A battery in the tray.", 4.0)
+				ui.say("A battery.", 4.0)
 			else:
-				ui.say("A work lamp over Walt's bench.", 4.0)
+				ui.say("", 4.0)
 		"winch":
-			ui.say("A winch for the loft ladder. The ladder's been hauled up. It'll be loud.")
+			ui.say("Turn to lower the ladder. Loud.")
 		"truck":
 			if flags.get("glovebox_open", false):
-				ui.say("Walt's truck. The glovebox is open.")
+				ui.say("Open.")
 			elif held("glovebox_key"):
 				flags.glovebox_open = true
-				ui.say("The little brass key fits the glovebox.", 3.0)
+				ui.say("Glovebox open.", 3.0)
 				_find_battery("glovebox")
 				_find_battery("glovebox_2")
 				_give("glovebox", "Walt's card (glovebox)", "note")
 				_read("glovebox")
 			else:
-				ui.say("Walt's truck. The glovebox is locked.")
+				ui.say("Glovebox locked.")
 		"pegboard":
 			if not has("bolt_cutters"):
 				_give("bolt_cutters", "Bolt cutters", "item", "Long-handled bolt cutters off Walt's pegboard.")
 				flags.rain_due = true   # by the time you're back out, it's pouring (rain.gd)
-				ui.say("Every tool hangs inside its own painted outline. One outline is empty. You lift the bolt cutters off theirs.", 4.5)
+				ui.say("Bolt cutters.", 4.5)
 			else:
-				ui.say("Every tool hangs inside its own painted outline. Two are empty now.")
+				ui.say("")
 		"hammer":
 			if not has("claw_hammer"):
 				_give("claw_hammer", "Claw hammer", "item", "Walt's claw hammer. Good for pulling nails.")
-				ui.say("A claw hammer on the bench.", 4.0)
+				ui.say("Claw hammer.", 4.0)
 			else:
-				ui.say("Sawdust, and a jar of bent nails.")
+				ui.say("")
 		"back_door":
 			if player.global_position.z < Farm.REAR:
-				ui.say("The back door. It doesn't give at all, as if it's held from inside.")
+				ui.say("Nailed shut.")
 			elif held("claw_hammer"):
-				ui.say("You get the claw under each board and lean. The nails shriek coming out. The door opens on the dark behind the house.", 5.0)
+				ui.say("Boards off.", 5.0)
 				_open_back()
 			else:
-				ui.say("Boards nailed across it.", 4.0)
+				ui.say("Nailed shut.", 4.0)
 		"storm_doors":
 			if player.global_position.y < -0.4:
-				ui.say("Storm doors, overhead. You push. A chain rattles on the other side.")
+				ui.say("Chained.")
 			elif held("bolt_cutters"):
-				ui.say("The cutters bite through the chain. You haul the doors open on steps going down under the house.", 4.5)
+				ui.say("Chain cut.", 4.5)
 				_open_storm()
 			else:
-				ui.say("Storm doors over the cellar steps. Chained.", 4.0)
+				ui.say("Chained.", 4.0)
 		"foot_door":
 			if player.global_position.z < -12.0:
-				ui.say("Bolted from the other side.")
+				ui.say("Bolted.")
 			else:
-				ui.say("You draw the bolt. The door opens on the foot of a second staircase.", 4.0)
+				ui.say("Unbolted.", 4.0)
 				flags.open_foot = true
 				_open_door("foot")
 		"wardrobe_door":
 			if player.global_position.z > -6.0:
-				ui.say("The closet's back panel moves when you lean on it. It swings through into Orla's wardrobe, among her coats.", 4.5)
+				ui.say("", 4.5)
 				flags.open_wardrobe = true
 				_open_door("wardrobe")
 			else:
-				ui.say("Orla's coats, smelling of mothballs. The back panel doesn't budge.")
+				ui.say("")
 		"laundry_chute":
-			ui.say("You fold yourself into the chute feet first and let go. A long, dark drop, and then coal.", 4.5)
+			ui.say("", 4.5)
 			_fade_to(info.chute_land)
 		"coal_bin":
-			ui.say("Behind the bin, a gap in the bricks. Empty.", 5.0)
+			ui.say("", 5.0)
 		"crawl_panel":
-			ui.say("You push the panel up. A crawl space under the roof boards, running back toward the main attic.", 4.0)
+			ui.say("", 4.0)
 			_fade_to(info.attic_crawl)
 		"crawl_back":
 			_fade_to(info.eaves_in)
 		"tunnel_ladder":
 			if _bin_on_trap():
-				ui.say("The trapdoor won't lift. Something heavy is on it.", 4.0)
+				ui.say("Blocked.", 4.0)
 				_play(snd.get("thud", snd.cloth), -6.0)
 			else:
-				ui.say("You climb. The trapdoor lifts on straw and lamplight: the barn.", 3.5)
+				ui.say("", 3.5)
 				_fade_to(info.tunnel_top)
 		"barn_trap":
 			if _bin_on_trap():
-				ui.say("A trapdoor under the straw, with the feed bin on top of it.", 4.0)
+				ui.say("Blocked.", 4.0)
 			else:
-				ui.say("A trapdoor under the straw. A ladder goes down into a brick tunnel, running toward the house.", 4.0)
+				ui.say("", 4.0)
 				_fade_to(info.tunnel_bottom)
 		"freezer":
-			ui.say("A chest freezer. Empty.")
+			ui.say("")
 		"pantry_shelves":
 			if _find_battery("pantry"):
-				ui.say("Jars and tins. A battery behind the peaches.", 4.0)
+				ui.say("A battery.", 4.0)
 			else:
-				ui.say("Jars and tins.", 4.0)
+				ui.say("", 4.0)
 		"back_wardrobe":
-			ui.say("Empty hangers, and a man's suit bag, empty too.")
+			ui.say("")
 		"garage_drawers":
 			if _find_battery("garage_drawers"):
-				ui.say("A chest of drawers, each one painted with a tool's outline. A battery in the top one.")
+				ui.say("A battery.")
 			else:
-				ui.say("A chest of drawers, each one painted with a tool's outline.")
+				ui.say("")
 		"dining_hatch", "kitchen_hatch", "rug_hatch":
 			var which := id.split("_")[0]
 			if not flags.get("open_hatch_" + which, false):
@@ -997,14 +997,14 @@ func _use(id: String) -> void:
 				_open_hatch(which)
 				if not flags.get("hatch_found_" + which, false):
 					flags["hatch_found_" + which] = true
-					ui.say("A ring set flush in the boards. You lift: a square trapdoor, and under it a cold smell of dirt. The space under the house.", 4.5)
+					ui.say("", 4.5)
 			else:
 				_drop_through(which)
 		"dining_hatch_up", "kitchen_hatch_up", "rug_hatch_up":
 			var which := id.split("_")[0]
 			if not flags.get("open_hatch_" + which, false):
 				_open_hatch(which)
-				ui.say("You put your shoulder to the boards overhead. They lift, hinges grinding, and light falls in.", 3.5)
+				ui.say("", 3.5)
 			_rise_through(which)
 		"dining_lid", "kitchen_lid", "rug_lid":
 			_close_hatch(id.split("_")[0])
@@ -1014,27 +1014,27 @@ func _use(id: String) -> void:
 			_squeeze_through(false)
 		"crawl_nest":
 			if _find_battery("crawl_nest"):
-				ui.say("Sacking and empty tins, pressed flat into the dirt. Someone has lain here a long time. A battery in one of the tins.", 5.0)
+				ui.say("A battery.", 5.0)
 			else:
-				ui.say("Sacking and empty tins, pressed flat into the dirt. Someone has lain here a long time.", 4.0)
+				ui.say("", 4.0)
 		"crawl_hole":
-			ui.say("You get your elbows over the edge and haul yourself up into the gap, belly on the dirt.", 3.5)
+			ui.say("", 3.5)
 			_fade_to(info.crawl.hole_in, true)
 		"crawl_vent":
 			if not flags.get("open_vent", false):
-				ui.say("A vent grille, screwed in from this side. Rusted. You get on your back and kick until it bursts out into the little well beyond.", 5.0)
+				ui.say("Vent kicked out.", 5.0)
 				_open_vent()
 			else:
-				ui.say("You squirm out through the vent, push the grating up, and roll onto the grass.", 3.5)
+				ui.say("", 3.5)
 				_fade_to(info.crawl.vent_out)
 		"vent_well":
 			if flags.get("open_vent", false):
-				ui.say("You lift the grating, drop into the well and wriggle in through the vent.", 3.5)
+				ui.say("", 3.5)
 				_fade_to(info.crawl.vent_in, true)
 			else:
-				ui.say("A grating over a little well beside the wall.", 5.0)
+				ui.say("", 5.0)
 		"potting_bench":
-			ui.say("Seed trays. Everything in here is dead but the big plants.", 4.0)
+			ui.say("", 4.0)
 
 
 func _open_door(id: String) -> void:
@@ -1080,20 +1080,20 @@ func _take(id: String) -> void:
 		_find_battery(id.substr(4))
 		match id:
 			"bat:nightstand":
-				ui.say("The battery out of her alarm clock. The clock stopped at 3:12.", 4.0)
+				ui.say("A battery.", 4.0)
 			"bat:pantry_jar":
-				ui.say("A battery, in the broken glass among Orla's buttons.", 3.5)
+				ui.say("A battery.", 3.5)
 			"bat:woodshed_tin":
-				ui.say("A battery, rolled out of the tin with a handful of nails.", 3.5)
+				ui.say("A battery.", 3.5)
 			"bat:bath_cabinet", "bat:bath_cabinet_2":
-				ui.say("A battery, rolling loose behind the aspirin.", 3.0)
+				ui.say("A battery.", 3.0)
 			_:
 				ui.say("A battery.", 2.0)
 		return
 	match id:
 		"crank":
 			_give("crank", "Clock gear", "item", "A brass gear, worn smooth on one side.")
-			ui.say("A brass gear.", 3.0)
+			ui.say("Brass gear.", 3.0)
 		"stubs":
 			_give("stubs", "Cheque stubs", "note")
 			_read("stubs")
@@ -1101,15 +1101,15 @@ func _take(id: String) -> void:
 			_give("sketch", "Walt's wiring sketch", "note")
 			_read("sketch")
 		"glovebox_key":
-			_give("glovebox_key", "Small brass key", "item", "A little brass key. The jackdaw had it in its nest.")
-			ui.say("A little brass key.", 3.5)
+			_give("glovebox_key", "Small brass key", "item", "Brass key. The jackdaw had it in its nest.")
+			ui.say("Brass key.", 3.5)
 		"casey_brick":
 			_give("casey_brick", "Casey's note (behind the brick)", "note")
 			_read("casey_brick")
 		"coat_hall":
-			ui.say("Casey's coat. Gloves and a pencil stub in the pockets.", 5.0)
+			ui.say("", 5.0)
 		"coat_mud":
-			ui.say("Walt's work coat. Baler twine in the pockets.", 4.0)
+			ui.say("", 4.0)
 
 
 ## The feed bin still standing on the barn trapdoor?
@@ -1218,7 +1218,7 @@ func _sync_hatches() -> void:
 			lid.pos = lid.home if open else Vector3(0, -80, 0)
 		var down := _inter_of(which + "_hatch")
 		if not down.is_empty():
-			down.prompt = "Drop down through the trapdoor" if open else "A trapdoor in the floor"
+			down.prompt = "Drop down through the trapdoor" if open else "Trapdoor"
 		var up := _inter_of(which + "_hatch_up")
 		if not up.is_empty():
 			up.prompt = "Climb out through the trapdoor" if open else "Push the trapdoor up"
@@ -1257,7 +1257,7 @@ func _drop_through(which: String) -> void:
 		_end_transit(h)
 		if not flags.get("crawled", false):
 			flags.crawled = true
-			ui.say("You drop into the dirt and lie flat. Joists an inch from your head. Pull the trapdoor shut, or leave it open.", 5.0))
+			ui.say("", 5.0))
 
 
 ## Up through the hole: pull yourself up and out onto the boards.
@@ -1456,7 +1456,7 @@ func _close_gate() -> void:
 	_gate_t = 0.0
 	_gate_audio.stream = snd.drone
 	_gate_audio.play()
-	ui.say("Behind you, a motor whines. The gate is closing.", 4.0)
+	ui.say("The gate is closing.", 4.0)
 	player.nudge_to(info.gate_pos + Vector3(0, -0.3, 0), 1.1)
 
 
@@ -1486,7 +1486,7 @@ func _power_cut() -> void:
 		tw.tween_interval(0.15)
 	tw.tween_callback(func(): _set_power(false); _play(snd.pop, -2.0))
 	tw.tween_interval(1.2)
-	tw.tween_callback(func(): ui.say("The power's gone. All of it. The gate won't open without it.", 5.0))
+	tw.tween_callback(func(): ui.say("Power out.", 5.0))
 	# in the dark, upstairs, the landing chair moves: to the top of the
 	# stairs, facing whoever comes up. One soft scrape overhead.
 	tw.tween_interval(4.0)

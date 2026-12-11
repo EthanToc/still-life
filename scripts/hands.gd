@@ -214,13 +214,13 @@ func _first_hint(g: Grabbable) -> void:
 	_hinted[k] = true
 	match k:
 		"door":
-			hint.call("Hold the left button and move the mouse to swing it: back to pull, forward to push. Slowly is quieter.")
+			hint.call("Hold left button, move mouse: pull or push.")
 		"drawer":
-			hint.call("Hold the left button and pull the mouse back to slide it out.")
+			hint.call("Hold left button, pull back.")
 		"pocket":
-			hint.call("Hold the left button and work the mouse about to rummage.")
+			hint.call("Hold left button, move mouse.")
 		"carry":
-			hint.call("Let go to put it down. Right click to throw it: things land loud.")
+			hint.call("Right click: throw.")
 
 
 func _aim_point() -> Vector3:
