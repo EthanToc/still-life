@@ -102,6 +102,27 @@ func _run() -> void:
 	for a in OS.get_cmdline_user_args():
 		if a.begins_with("--dump="):
 			_dump(info, a.substr(7))
+	# 4. nothing under a solid staircase can be walked into: points inside the mass
+	# (0.3 under the tread line) must be inside a collider
+	var under := 0
+	for st in info.get("stairs", []):
+		if not st.solid:
+			continue
+		var ybot := minf(st.ys, st.ye)
+		for t in [0.1, 0.3, 0.5, 0.7, 0.9]:
+			for fx in [0.1, 0.5, 0.9]:
+				var yl: float = st.ys + (st.ye - st.ys) * t
+				var y := yl - 0.3
+				if y < ybot + 0.03:
+					continue
+				var q := PhysicsPointQueryParameters3D.new()
+				q.position = Vector3(st.x0 + (st.x1 - st.x0) * fx, y, st.zs + (st.ze - st.zs) * t)
+				q.collision_mask = 1
+				if space.intersect_point(q, 1).is_empty():
+					print("OPEN under stair at ", q.position)
+					bad += 1
+					under += 1
+	print("stairs: ", info.get("stairs", []).size(), " flights, ", under, " open spots under solid ones")
 	print("FARM CHECK: ", "OK" if bad == 0 else "%d problems" % bad)
 	quit(1 if bad > 0 else 0)
 
