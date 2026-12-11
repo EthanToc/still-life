@@ -62,6 +62,11 @@ func _run() -> void:
 			if g.body.global_position.y < -0.1:
 				bad += 1
 	print("FILL drawers=%d cupboard_doors=%d stash=%d carry=%d fallen=%d" % [drawers, doors, stash, carries, bad])
+	_audit_fronts()
+	if "--views" in OS.get_cmdline_user_args():
+		await _views()
+		get_tree().quit()
+		return
 	# open everything in the kitchen and dining room, look
 	for g in Grabbable.all:
 		if g is PhysDrawer and g.global_position.distance_to(Vector3(-3.4, 0.8, -11.3)) < 1.5:
@@ -91,3 +96,89 @@ func _run() -> void:
 			print("FILL took ", g.label, " held=", c.hands.held, " ", c.hands.held is Carry)
 			break
 	get_tree().quit()
+
+
+## One shot of each cluster of drawers, lids and cupboard doors, all opened.
+func _views() -> void:
+	var seen := []
+	var n := 0
+	for g in Grabbable.all:
+		if not (g is PhysDrawer or g is PhysLid or (g is PhysDoor and g.small)):
+			continue
+		var gp: Vector3 = g.global_position
+		var far := true
+		for q in seen:
+			if q.distance_to(gp) < 1.3:
+				far = false
+		if not far:
+			continue
+		seen.append(gp)
+		for o in Grabbable.all:
+			if o.global_position.distance_to(gp) > 1.3:
+				continue
+			if o is PhysDrawer:
+				o._auto = o.travel
+			elif o is PhysLid:
+				o.v = 3.0
+			elif o is PhysDoor and o.small:
+				o._auto = 1.6
+		var out: Vector3 = g.global_transform.basis.z
+		if g is PhysDoor:
+			out = Vector3(0, 0, 1).rotated(Vector3.UP, g.yaw0)
+		var look := gp + Vector3(0, 0.1, 0)
+		var best := gp
+		var free := -1.0
+		for sgn in [1.0, -1.0]:
+			var cand: Vector3 = gp + out * sgn * 1.3
+			cand.y = gp.y - fposmod(gp.y, 3.0) if false else 0.0
+			best = cand if sgn > 0.0 else best
+		await _at(Vector3(gp.x + out.x * 1.2, _floor_y(gp.y), gp.z + out.z * 1.2) + Vector3(0, 0.05, 0), look)
+		await _snap("v%02d_%s_%d_%d" % [n, g.get_class().to_lower() if false else (g.label.replace(" ", "_")), roundi(gp.x), roundi(gp.z)])
+		n += 1
+
+
+func _floor_y(y: float) -> float:
+	# upstairs floors sit at Farm.UP (and the attic above): the highest one below y
+	var best := 0.0
+	for f in [0.0, Farm.UP, Farm.ATTIC]:
+		if f <= y + 0.3 and f > best:
+			best = f
+	return best
+
+
+## Is the open side of each drawer, lid and cupboard actually open air (and
+## the other side solid)? Catches a piece facing into its wall.
+func _audit_fronts() -> void:
+	var space := p.get_world_3d().direct_space_state
+	var bad := 0
+	for g in Grabbable.all:
+		if not (g is PhysDrawer or g is PhysLid or (g is PhysDoor and g.small)):
+			continue
+		var out: Vector3
+		var at: Vector3 = g.global_position
+		if g is PhysDoor:
+			at = g.global_transform * Vector3(g.width * 0.5, g.height * 0.5, 0)
+			out = Vector3(0, 0, 1).rotated(Vector3.UP, g.yaw0)
+		else:
+			out = g.global_transform.basis.z.normalized()
+			if g is PhysLid:
+				at += Vector3(0, 0.1, 0)
+			if g is PhysDrawer:
+				at = g.tray.global_position
+		var a := _solid(space, at + out * 0.25)
+		var b := _solid(space, at - out * 0.25)
+		if g is PhysDoor:
+			if a or b:
+				print("FILL BAD door faces a wall at ", at, " front=", a, " back=", b)
+				bad += 1
+		elif a:
+			print("FILL BAD front blocked: ", g.label, " at ", g.global_position)
+			bad += 1
+	print("FILL audit done, suspect=%d" % bad)
+
+
+func _solid(space: PhysicsDirectSpaceState3D, pos: Vector3) -> bool:
+	var q := PhysicsPointQueryParameters3D.new()
+	q.position = pos
+	q.collision_mask = 1
+	return not space.intersect_point(q, 1).is_empty()

@@ -641,6 +641,7 @@ func _ground_furniture() -> void:
 	Props.collider(root, Vector3(0.6, 0.7, 0.6), Vector3(2.0, 0.35, -0.6))
 	# study: Walt's desk
 	boxc(Vector3(1.6, 0.78, 0.8), Vector3(4.6, 0.39, -8.4), "wood_dark")
+	FurnitureFill.row_at(root, Vector3(4.6, 0, -8.4), 0.0, 0.8, 0.66, [-0.35], "study")   # (the puzzle drawer is the one at +0.35)
 	prop("dresser", Vector3(5.6, 0, -5.8), -PI * 0.5)
 	# bath
 	prop("toilet", Vector3(5.5, 0, -11.5), -PI * 0.5)
@@ -909,6 +910,7 @@ func _upstairs() -> void:
 	prop("sink", Vector3(3.0, y, -11.7))
 	# Casey's room: a desk under the window, a lamp, a chair
 	boxc(Vector3(1.2, 0.75, 0.6), Vector3(-3.0, y + 0.375, -0.45), "wood")
+	FurnitureFill.row_at(root, Vector3(-3.0, y, -0.45), PI, 0.6, 0.63, [-0.28, 0.28], "bedroom", 0.45, 0.13)
 	prop("lamp", Vector3(-5.5, y, -5.4))
 	_chair(Vector3(-3.0, y, -1.1), PI)
 	# Orla's room: a wardrobe and her chair by the window
@@ -981,6 +983,7 @@ func _barn() -> void:
 	boxc(Vector3(0.5, 0.6, 0.4), Vector3(3.5, 3.3, -53), "metal")  # the fuel can
 	# Walt's bench and the lamp left burning over it (you see it from the landing)
 	boxc(Vector3(2.4, 0.9, 0.7), Vector3(-3.6, 0.45, -47), "wood_dark")
+	FurnitureFill.row_at(root, Vector3(-3.6, 0, -47), PI, 0.7, 0.72, [-0.75, 0.0, 0.75], "tools", 0.65, 0.16)
 	var lamp := light(Vector3(-3.6, 1.9, -47.3), 1.6, 8.0, Color(1.0, 0.82, 0.5), false)
 	info.barn_lamp = lamp
 	inter("barn_bench", Vector3(-3.6, 1.0, -47.3), "Walt's bench")
@@ -1024,6 +1027,7 @@ func _garage() -> void:
 	boxc(Vector3(0.8, 0.9, 2.0), Vector3(17.4, 0.45, -2.4), "wood_dark")
 	# Walt's bench along the back wall, the claw hammer left on it
 	boxc(Vector3(2.4, 0.9, 0.7), Vector3(12.4, 0.45, -8.5), "wood_dark")
+	FurnitureFill.row_at(root, Vector3(12.4, 0, -8.5), 0.0, 0.7, 0.72, [-0.75, 0.0, 0.75], "tools", 0.65, 0.16)
 	Props.box(root, Vector3(0.32, 0.04, 0.1), Vector3(12.0, 0.92, -8.4), m("steel"))
 	inter("hammer", Vector3(12.0, 1.0, -8.2), "Walt's bench")
 	# the passage from the living room to the garage: walled in, so the
@@ -1070,6 +1074,7 @@ func _greenhouse() -> void:
 		r.rotation.z = -s * 0.4
 	# benches of dead seedlings and the big plants
 	boxc(Vector3(6.0, 0.8, 0.8), Vector3(-12.0, 0.4, -11.0), "wood")
+	FurnitureFill.row_at(root, Vector3(-12.0, 0, -11.0), 0.0, 0.8, 0.66, [-2.0, -0.7, 0.7, 2.0], "tools", 0.8, 0.16)
 	inter("potting_bench", Vector3(-12.0, 1.0, -10.6), "The potting bench")
 	for p in [Vector3(-15.5, 0, -6.0), Vector3(-13.0, 0, -6.0), Vector3(-10.5, 0, -6.0), Vector3(-15.5, 0, -8.5)]:
 		prop("plant", p)
@@ -1207,7 +1212,11 @@ func _rear_wing() -> void:
 	Props.box(root, Vector3(0.05, 0.05, 1.8), Vector3(-5.88, 1.75, -13.4), m("wood_dark"))
 	for k in 3:
 		Props.box(root, Vector3(0.14, 0.85, 0.4), Vector3(-5.78, 1.3, -12.8 - k * 0.55), m("coat"))
-	boxc(Vector3(1.0, 0.85, 0.65), Vector3(-4.0, 0.425, -12.45), "white")
+	var frz := Node3D.new()   # the chest freezer: a lid you lift (FurnitureFill)
+	root.add_child(frz)
+	frz.position = Vector3(-4.0, 0, -12.45)
+	frz.rotation.y = PI
+	FurnitureFill.chest(frz, 1.0, 0.8, 0.65, "white", "white", FurnitureFill.FRIDGE_THROW, ["white", "card", "fabric_blue"], 0.05)
 	inter("freezer", Vector3(-4.0, 1.0, -12.9), "The chest freezer")
 	prop("coat_rack", Vector3(-1.7, 0, -16.7))
 	# pantry: shelves floor to ceiling, a tall broom cupboard you could stand in
@@ -1215,7 +1224,7 @@ func _rear_wing() -> void:
 	boxc(Vector3(2.6, 2.2, 0.4), Vector3(3.2, 1.1, z0 + 0.3), "wood")
 	for k in 10:
 		Props.box(root, Vector3(0.25, 0.22, 0.25), Vector3(5.7, 0.55 + (k % 4) * 0.5, -13.4 - k * 0.32), m("card"))
-	boxc(Vector3(0.7, 2.1, 0.55), Vector3(5.55, 1.05, -12.45), "wood_dark")
+	FurnitureFill.tall_cupboard(root, Vector3(5.55, 0, -12.45), PI, 0.7, 2.1, 0.55)   # the broom cupboard: a door, shelves
 	inter("pantry_shelves", Vector3(5.4, 1.2, -14.9), "Pantry shelves")
 	for r in [Vector3(-3.6, 2.4, -14.6), Vector3(0.0, 2.4, -12.4), Vector3(3.6, 2.4, -14.6)]:
 		light(r, 1.1, 6.0)

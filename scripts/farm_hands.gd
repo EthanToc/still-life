@@ -237,6 +237,7 @@ static func _hideaways(c: Node, world: Node3D) -> void:
 	Hideaway.closet(world, Vector3(10.1, 0, -7.6), Vector3(1, 0, 0), "garage_locker", 0.9, 0.7, 2.0, true)
 	Hideaway.wardrobe(world, Vector3(16.0, 0, -8.05), Vector3(0, 0, 1), "garage_cabinet", 1.1, 0.8, 1.9)
 	for hw in Hideaway.all:
+		FurnitureFill.stock_hideaway(world, hw)
 		hw.player = c.player
 		hw.entered.connect(func(): c.player.set_walk_in(hw.id))
 		hw.left.connect(func(): if c.player.hidden == hw.id: c.player.set_walk_in(""))
