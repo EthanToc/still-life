@@ -115,8 +115,8 @@ func _build() -> void:
 	# the phone rings from the hall table; the generator runs in the cellar
 	# both are followable by ear: they pan to where they are, fall off quickly
 	# with distance and are muffled through walls and floors (OccludedAudio)
-	_ring = OccludedAudio.make(self, c.snd.ring, Vector3(0.8, 0.9, -10.0), 1.5, 40.0)
-	_gen = OccludedAudio.make(self, Sfx.recorded_loop("generator", _engine()), Vector3(2.0, Farm.CELLAR + 0.6, -10.6), 3.0, 35.0)
+	_ring = OccludedAudio.make(self, c.snd.ring, Vector3(0.8, 0.9, -10.0), 1.5, 40.0, Mix.PHONE)
+	_gen = OccludedAudio.make(self, Sfx.recorded_loop("generator", _engine()), Vector3(2.0, Farm.CELLAR + 0.6, -10.6), 3.0, 35.0, Mix.GENERATOR)
 	# --- cellar: the panel is close up now (one switch at a time is too
 	# fiddly to aim at), the steel door is something that can open
 	_drop("breaker")
@@ -328,7 +328,8 @@ func _open_rollup(quiet := false) -> void:
 	if quiet:
 		d.node.position.y += 2.6
 		return
-	c._play(c.snd.creak, 3.0, d.node.global_position)
+	HandSfx.play(c, "chain_cut", d.node.global_position + Vector3(0, 1.0, 0), -2.0, 1.0, 5.0)
+	c._play(c.snd.creak, -1.0, d.node.global_position)   # the door heaved up on its rollers
 	c.player.made_sound.emit(d.node.global_position, 30.0, "bang")
 	create_tween().tween_property(d.node, "position:y", d.node.position.y + 2.6, 2.2).set_trans(Tween.TRANS_SINE)
 
@@ -346,7 +347,8 @@ func _open_barn(quiet := false) -> void:
 		_barn_leaves[0].rotation.y = sw[0]
 		_barn_leaves[1].rotation.y = sw[1]
 		return
-	c._play(c.snd.creak, 2.0, Vector3(0, 1.5, -46.0))
+	HandSfx.play(c, "chain_cut", Vector3(0, 1.0, -46.0), -2.0, 1.0, 5.0)
+	c._play(c.snd.creak, 0.0, Vector3(0, 1.5, -46.0))   # the leaves swinging back
 	c.player.made_sound.emit(Vector3(0, 1.0, -46.0), 16.0, "bang")
 	var tw := create_tween().set_parallel()
 	tw.tween_property(_barn_leaves[0], "rotation:y", sw[0], 1.4)

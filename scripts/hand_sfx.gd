@@ -27,6 +27,12 @@ static func get_sound(id: String) -> AudioStream:
 	return _cache[id]
 
 
+## A chain cut with bolt cutters: the snap, the links sliding off, the heap
+## landing. (Recorded only in practice: audio/hands/chain_cut_1..2.)
+static func chain_cut() -> AudioStreamWAV:
+	return clink()
+
+
 ## Heavy furniture dragged across floorboards (barricades), looped. The synth
 ## stand-in is the drawer runners, slowed.
 static func scrape_loop() -> AudioStreamWAV:
@@ -263,7 +269,7 @@ static func play(parent: Node, id: String, pos: Vector3, db := 0.0, pitch := 1.0
 		return
 	var p := AudioStreamPlayer3D.new()
 	p.stream = get_sound(id)
-	p.volume_db = db
+	p.volume_db = db + (0.0 if id == "shatter" or id == "chain_cut" else Mix.HANDS)
 	p.pitch_scale = pitch
 	p.unit_size = unit
 	parent.add_child(p)
@@ -287,6 +293,6 @@ static func set_level(p: AudioStreamPlayer3D, level: float, max_db := 0.0) -> vo
 		if p.playing:
 			p.stop()
 		return
-	p.volume_db = max_db + linear_to_db(clampf(level, 0.0, 1.0))
+	p.volume_db = max_db + Mix.HANDS + linear_to_db(clampf(level, 0.0, 1.0))
 	if not p.playing:
 		p.play(randf() * 0.8)

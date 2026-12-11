@@ -737,6 +737,7 @@ func _play(stream: AudioStream, db := 0.0, at = null) -> void:
 	if _loading:
 		return   # replaying a save: what happened then makes no sound now
 	var a: Node
+	db += Mix.ONE_SHOT
 	if at == null:
 		var p := AudioStreamPlayer.new()
 		p.stream = stream

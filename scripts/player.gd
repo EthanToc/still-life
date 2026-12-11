@@ -121,7 +121,7 @@ func _ready() -> void:
 
 	step_player = AudioStreamPlayer.new()
 	step_player.stream = Sfx.step()
-	step_player.volume_db = -14.0
+	step_player.volume_db = -14.0 + Mix.FOOTSTEP
 	add_child(step_player)
 	for s in ["wood", "grass", "dirt", "mud"]:
 		_steps[s] = Sfx.recorded("step_" + s, step_player.stream, "player")
@@ -347,7 +347,7 @@ func _physics_process(delta: float) -> void:
 			else:
 				step_player.stream = _steps.get(surface, step_player.stream)
 				step_player.pitch_scale = randf_range(0.8, 1.1)
-				step_player.volume_db = -14.0 if crouched else 0.0
+				step_player.volume_db = (-14.0 if crouched else 0.0) + Mix.FOOTSTEP
 				step_player.play()
 	_crouch = move_toward(_crouch, 1.0 if crouched else 0.0, delta * 4.0)
 	if crawling:

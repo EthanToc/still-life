@@ -166,7 +166,7 @@ func _break(fresh: bool) -> void:
 		var area: float = (win.b - win.a) * (win.y1 - win.y0)
 		var big := clampf(area / 2.0, 0.3, 1.4)
 		var tone := clampf(1.25 - big * 0.3 + float(hash(str(_centre)) % 100) / 100.0 * 0.15, 0.85, 1.3)
-		HandSfx.play(self, "shatter", _centre, 5.0 + big * 2.0, tone, 10.0)
+		HandSfx.play(self, "shatter", _centre, 0.0 + big * 2.0, tone, 10.0)
 		make_noise(_centre, 18.0 + big * 8.0, "smash")
 		for k in 4:
 			get_tree().create_timer(0.12 + k * randf_range(0.1, 0.3)).timeout.connect(func():
