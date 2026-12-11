@@ -26,6 +26,7 @@ var _keys_first: Control
 var _note: Label
 var _key_buttons := {}      # action -> Button
 var _display: Button
+var _lighting_btn: Button
 var _cap_btn: Button
 var _quality_btn: Button
 var _waiting := ""          # action waiting for a key press
@@ -62,10 +63,6 @@ func _build_main() -> void:
 	_slider(left, "Brightness", 0.6, 1.8, 0.1, GameSettings.brightness,
 		func(v): GameSettings.brightness = v; GameSettings.calibrated = true,
 		func(v): return "%d" % roundi((v - 0.6) / 1.2 * 10.0))
-	_toggle(left, "Smooth light", func(): return GameSettings.smooth_light,
-		func(on): GameSettings.smooth_light = on; GameSettings.apply())
-	_toggle(left, "Smooth night sight", func(): return GameSettings.smooth_night,
-		func(on): GameSettings.smooth_night = on; GameSettings.apply())
 	_toggle(left, "Guide my eyes", func(): return GameSettings.nudge,
 		func(on): GameSettings.nudge = on)
 	_head(right, "Sound")
@@ -79,6 +76,10 @@ func _build_main() -> void:
 		GameSettings.fullscreen = not GameSettings.fullscreen
 		GameSettings.apply_display()
 		refresh_display())
+	_lighting_btn = _action(right, "Lighting", "dither" if GameSettings.dither else "smooth", func():
+		GameSettings.dither = not GameSettings.dither
+		GameSettings.apply()
+		_lighting_btn.text = "dither" if GameSettings.dither else "smooth")
 	var back := UIKit.button(pages[1], "Back", close)
 	back.position = Vector2(96, 134)
 	back.add_theme_font_size_override("font_size", 13)
