@@ -295,6 +295,15 @@ func stairs(x0: float, x1: float, z_start: float, z_end: float, y_start: float, 
 			ybot = ytop - 0.22  # open treads: room underneath
 		var hh := maxf(ytop - ybot, 0.04)
 		Props.box(root, Vector3(x1 - x0, hh, absf(zb - za)), Vector3((x0 + x1) * 0.5, ybot + hh * 0.5, (za + zb) * 0.5), m(mat))
+		# the mass under the treads is solid too (the walker's ramp below is only a
+		# thin plate): a block that stops 0.25 under each tread top, just below the plate
+		if solid:
+			var ctop := ytop - 0.25
+			if ctop - ybot > 0.03:
+				Props.collider(root, Vector3(x1 - x0, ctop - ybot, absf(zb - za)), Vector3((x0 + x1) * 0.5, (ctop + ybot) * 0.5, (za + zb) * 0.5))
+	if not info.has("stairs"):
+		info["stairs"] = []
+	info.stairs.append({"x0": x0, "x1": x1, "zs": z_start, "ze": z_end, "ys": y_start, "ye": y_end, "solid": solid})
 	var L := sqrt(dz * dz + dy * dy)
 	var body := StaticBody3D.new()
 	body.collision_layer = 1
