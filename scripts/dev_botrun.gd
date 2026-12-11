@@ -25,6 +25,7 @@ var _min_dist := 999.0
 var _seen_t := 0.0
 var _rooms := {}
 var _first_chase := -1.0
+var _trail: Array = []     # [t, bot position] every 0.5 s
 var _still_t := 0.0
 var _still_pos := Vector3.ZERO
 var _still_events: Array = []
@@ -68,6 +69,10 @@ func _process(delta: float) -> void:
 			v.disable_3d = true
 			if v != get_tree().root:
 				v.render_target_update_mode = SubViewport.UPDATE_DISABLED
+		if "--navcheck" in OS.get_cmdline_user_args():
+			_navcheck()
+			get_tree().quit()
+			return
 		bot = load("res://scripts/dev_bot.gd").new()
 		g.add_child(bot)
 		bot.force_room = room
@@ -86,6 +91,7 @@ func _process(delta: float) -> void:
 			Performance.get_monitor(Performance.TIME_NAVIGATION_PROCESS) * 1000.0, Performance.get_monitor(Performance.RENDER_TOTAL_OBJECTS_IN_FRAME),
 			Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME)])
 	var me: Vector3 = c.player.global_position
+	_trail.append([t, me])
 	var room = g.room_at(me)
 	_rooms[room.id if room != null else "outside"] = true
 	if not g.mimics.is_empty():
@@ -121,7 +127,21 @@ func _viewports(n: Node) -> Array:
 func _finish() -> void:
 	var catches: Array = g.stats.catches
 	var wall := (Time.get_ticks_msec() - _wall0) / 1000.0
+	# was the bot walking when each grab came? (a bot stuck against a door is a sitting target)
+	var moving := 0
+	for ct in catches:
+		var then: Vector3 = Vector3.ZERO
+		var now: Vector3 = Vector3.ZERO
+		for e in _trail:
+			if e[0] <= ct.t - 6.0:
+				then = e[1]
+			if e[0] <= ct.t:
+				now = e[1]
+		ct["bot_moved_m"] = snappedf(then.distance_to(now), 0.1)
+		if ct["bot_moved_m"] > 2.0:
+			moving += 1
 	var res := {
+		"moving_catches": moving,
 		"seed": seed_n, "minutes": minutes,
 		"catches": catches.size(), "catch_list": catches,
 		"first_catch": catches[0].t if not catches.is_empty() else -1.0,
@@ -136,3 +156,31 @@ func _finish() -> void:
 	f.close()
 	print("BOTRUN done ", out)
 	get_tree().quit()
+
+
+## `--navcheck`: every nav link, walked by a ray at knee and chest height. Prints
+## the links something solid (not a door) stands across, with what it is.
+func _navcheck() -> void:
+	var pts: Dictionary = c.info.nav.points
+	var space: PhysicsDirectSpaceState3D = c.player.get_world_3d().direct_space_state
+	var n := 0
+	for l in c.info.nav.links:
+		if not (pts.has(l[0]) and pts.has(l[1])):
+			continue
+		var a: Vector3 = pts[l[0]]
+		var b: Vector3 = pts[l[1]]
+		if absf(a.y - b.y) > 1.0:
+			continue   # stairs and drops: not a straight walk
+		for h in [0.5, 1.4]:
+			var q := PhysicsRayQueryParameters3D.create(a + Vector3(0, h, 0), b + Vector3(0, h, 0))
+			q.exclude = [c.player.get_rid()]
+			var hit: Dictionary = space.intersect_ray(q)
+			if hit.is_empty():
+				continue
+			var col: Node = hit.collider
+			if col.get_parent() is PhysDoor or col.get_parent().name.begins_with("Door"):
+				continue
+			print("NAVBLOCK %s -> %s (gate '%s') at y+%.1f hits %s/%s at %s" % [l[0], l[1], l[2] if l.size() > 2 else "", h, col.get_parent().name, col.name, hit.position.snapped(Vector3.ONE * 0.1)])
+			n += 1
+			break
+	print("NAVCHECK done, %d blocked links of %d" % [n, c.info.nav.links.size()])

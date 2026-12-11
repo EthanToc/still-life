@@ -203,7 +203,7 @@ func _follow(delta: float, _k: float) -> void:
 			var hit := p.get_world_3d().direct_space_state.intersect_ray(q)
 			if not hit.is_empty():
 				var col: Node = hit.collider
-				var what := "%s %s" % [col.name, col.get_script().resource_path.get_file() if col.get_script() != null else col.get_class()]
+				var what := "%s/%s %s at (%.1f, %.1f, %.1f) in %s" % [col.get_parent().name, col.name, col.get_script().resource_path.get_file() if col.get_script() != null else col.get_class(), hit.position.x, hit.position.y, hit.position.z, g._where(me)]
 				stuck_on[what] = int(stuck_on.get(what, 0)) + 1
 			_say("stuck, picking another way")
 			_pick_goal()

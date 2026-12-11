@@ -16,6 +16,17 @@ def episodes(r):
     return n
 eps = sum(episodes(r) for r in runs)
 print(f"catches: {eps} separate ({catches} grabs counting repeats within 30 s of each other) = {eps / mins * 10:.1f} per 10 min; runs with none: {sum(1 for r in runs if r['catches'] == 0)}/{n}")
+def moving_eps(r):
+    n, last = 0, -999
+    for c in r["catch_list"]:
+        if c.get("bot_moved_m", 0) > 2.0 and c["t"] - last > 30: n += 1
+        if c.get("bot_moved_m", 0) > 2.0: last = c["t"]
+    return n
+me_ = sum(moving_eps(r) for r in runs)
+print(f"catches while the bot was walking (moved over 2 m in the 6 s before): {me_} separate = {me_ / mins * 10:.1f} per 10 min  <- the fair measure; the rest hit a bot stuck at a door")
+mfc = [min((c["t"] for c in r["catch_list"] if c.get("bot_moved_m", 0) > 2.0), default=-1) for r in runs]
+mfc = [x for x in mfc if x >= 0]
+if mfc: print(f"first catch while walking: median {sorted(mfc)[len(mfc)//2]:.0f}s")
 fc = [r["first_catch"] for r in runs if r["first_catch"] >= 0]
 if fc: print(f"first catch: median {sorted(fc)[len(fc)//2]:.0f}s, earliest {min(fc):.0f}s")
 print(f"chases: {sum(r['chases'] for r in runs)}, hunts: {sum(r['hunts'] for r in runs)}")
