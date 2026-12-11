@@ -219,7 +219,7 @@ static func _barricades(world: Node3D) -> void:
 	# kitchen, beside its door from the hall
 	Barricade.make(world, Vector3(-1.55, 0, -9.25), Vector3(-1.55, 0, -10.5), -PI * 0.5, _door_near(Vector3(-1.2, 0, -10.5)), "the sideboard")
 	# living room, beside its door from the hall
-	Barricade.make(world, Vector3(1.55, 0, -1.45), Vector3(1.55, 0, -2.5), PI * 0.5, _door_near(Vector3(1.2, 0, -2.5)), "the dresser")
+	Barricade.make(world, Vector3(1.55, 0, -5.9), Vector3(1.55, 0, -7.0), PI * 0.5, _door_near(Vector3(1.2, 0, -7.0)), "the dresser")
 	# Orla's bedroom upstairs
 	Barricade.make(world, Vector3(-1.55, up, -8.9), Vector3(-1.55, up, -10.2), -PI * 0.5, _door_near(Vector3(-1.2, up, -10.2)), "the chest of drawers")
 

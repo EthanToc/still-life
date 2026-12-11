@@ -345,7 +345,7 @@ func _living() -> void:
 
 
 func _study() -> void:
-	bookcase(Vector3(2.2, 0, -5.275), PI, 1.3, 1.95, 0.3)
+	bookcase(Vector3(1.375, 0, -8.2), PI * 0.5, 1.3, 1.95, 0.3)
 	cabinet(Vector3(1.525, 0, -8.2), PI * 0.5, 0.6, 1.3, 0.42, "metal", 3)
 	# Walt's chair, his lamp and ledger on the desk
 	f._chair(Vector3(4.6, 0, -7.65), PI)

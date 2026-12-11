@@ -1044,6 +1044,13 @@ func _use(id: String) -> void:
 			ui.say("", 4.0)
 
 
+func _open_door_quiet(id: String) -> void:
+	var d: Dictionary = info.doors[id]
+	if _to_phys_door(d) == null:
+		d.body.queue_free()
+		d.node.rotation.y += 1.4
+
+
 func _open_door(id: String) -> void:
 	var d: Dictionary = info.doors[id]
 	info.inter = info.inter.filter(func(it): return it.id != id + "_door")
