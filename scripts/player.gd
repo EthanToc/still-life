@@ -89,7 +89,7 @@ var _scrape: AudioStreamPlayer
 
 func _ready() -> void:
 	collision_layer = LAYER_PLAYER
-	collision_mask = 1 | 2
+	collision_mask = 1 | 2 | 64   # 64: the open fronts of floor cupboards
 	var cs := CollisionShape3D.new()
 	var cap := CapsuleShape3D.new()
 	cap.radius = 0.28
@@ -450,7 +450,7 @@ func unhide(at: Vector3) -> void:
 	holding = false
 	head.position = Vector3(0, 1.55, 0)
 	collision_layer = LAYER_PLAYER
-	collision_mask = 1 | 2
+	collision_mask = 1 | 2 | 64   # 64: the open fronts of floor cupboards
 	global_position = Vector3(at.x, 0.05, at.z)
 	_eye_h = 1.55
 	head.position.y = 1.55

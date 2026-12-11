@@ -595,7 +595,7 @@ func _ground_furniture() -> void:
 	# kitchen: fridge with the house rules, table, the drawer
 	prop("fridge", Vector3(-1.8, 0, -11.4), PI)
 	inter("fridge", Vector3(-1.8, 1.3, -11.0), "Read the note on the fridge")
-	boxc(Vector3(2.4, 0.9, 0.6), Vector3(-3.4, 0.45, -11.6), "counter")
+	FurnitureFill.counter(root, Vector3(-3.4, 0, -11.6))   # drawers over cupboards that open (FurnitureFill)
 	# downstairs bathroom: a medicine cabinet over the sink
 	# (its medicine cabinet over the sink is a real cupboard: FarmHands)
 	# dining room: seven chairs round the table, the 1989 likeness on the wall

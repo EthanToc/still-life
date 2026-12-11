@@ -78,7 +78,7 @@ static func restore_grabs(data: Dictionary) -> void:
 	var grabs: Dictionary = data.get("grabs", {})
 	taken = (data.get("taken", []) as Array).duplicate()
 	for g in Grabbable.all.duplicate():
-		if g is Pickup and is_instance_valid(g) and g.persist_key() in taken:
+		if (g is Pickup or g is DrawerStash) and is_instance_valid(g) and g.persist_key() in taken:
 			g.queue_free()
 			continue
 		if is_instance_valid(g) and grabs.has(g.persist_key()):

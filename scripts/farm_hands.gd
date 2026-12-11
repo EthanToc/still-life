@@ -27,6 +27,7 @@ static func build(c: Node, world: Node3D, info: Dictionary, all_open := false) -
 	_doors(world, info, all_open)
 	_fit_doors(world)
 	_storage(c, world)
+	FurnitureFill.build(c, world)   # every other drawer and cupboard
 	_pockets(c, world)
 	_carry(world)
 	_barricades(world)
