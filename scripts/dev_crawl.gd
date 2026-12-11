@@ -91,5 +91,16 @@ func _run() -> void:
 	c._use("rug_hatch")
 	await _wait(80)
 	print("CRAWL rug pos ", p.global_position, " crawling ", p.crawling)
+	# the east gap: up from the cellar and back down
+	p.global_position = Vector3(-0.6, -2.55, -10.0)
+	p.velocity = Vector3.ZERO
+	await _wait(10)
+	c._use("crawl_hole")   # the grille first
+	c._use("crawl_hole")
+	await _wait(150)
+	print("CRAWL east up ", p.global_position, " crawling ", p.crawling, " enabled ", p.enabled)
+	c._use("crawl_hole_down")
+	await _wait(150)
+	print("CRAWL east down ", p.global_position, " crawling ", p.crawling, " enabled ", p.enabled)
 	print("CRAWL done")
 	get_tree().quit()

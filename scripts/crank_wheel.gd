@@ -78,12 +78,13 @@ func progress() -> float:
 
 
 func save_state() -> Dictionary:
-	return {"angle": angle}
+	return {"angle": angle, "dir": _dir}
 
 
 func load_state(d: Dictionary) -> void:
 	angle = float(d.get("angle", 0.0))
-	_arm.rotation.z = angle
+	_dir = float(d.get("dir", _dir))
+	_arm.rotation.z = angle * (_dir if _dir != 0.0 else 1.0)
 
 
 func prompt() -> String:
@@ -92,7 +93,7 @@ func prompt() -> String:
 
 func grab(_at: Vector3, _cam: Camera3D) -> void:
 	held = true
-	_hand_pos = Vector2(cos(angle), sin(angle))
+	_hand_pos = Vector2(cos(_arm.rotation.z), sin(_arm.rotation.z))
 	if on_grab.is_valid():
 		on_grab.call()
 
@@ -158,4 +159,6 @@ func _turn(d: float) -> void:
 
 
 func hand_point() -> Vector3:
-	return global_transform * Vector3(cos(angle) * radius, sin(angle) * radius, 0.08)
+	# follow the visible handle (it turns by angle * _dir), not the raw angle
+	var a := _arm.rotation.z
+	return global_transform * Vector3(cos(a) * radius, sin(a) * radius, 0.08)

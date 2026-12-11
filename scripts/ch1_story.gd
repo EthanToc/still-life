@@ -227,20 +227,15 @@ func _build() -> void:
 ## from the garage pegboard), the greenhouse ring needs digging (a spade from
 ## the eaves storage). Tools are never used up, so none of this can strand you.
 func _build_gates() -> void:
-		# --- the garage's roll-up door: the opening is x 10, z -6.5..-3.5, 2.9 tall
-	_garage_door = Node3D.new()
-	world.add_child(_garage_door)
-	_garage_door.position = Vector3(10.0, 1.45, -5.0)
-	Props.box(_garage_door, Vector3(0.1, 2.9, 3.0), Vector3.ZERO, Props.mat("siding"))
-	for k in 5:
-		Props.box(_garage_door, Vector3(0.04, 0.05, 2.96), Vector3(-0.07, -1.2 + k * 0.6, 0), Props.mat("wood_dark"))
-	Props.box(_garage_door, Vector3(0.08, 0.1, 0.07), Vector3(-0.08, -1.3, 0.0), Props.mat("brass"))
-	Props.collider(_garage_door, Vector3(0.3, 2.9, 3.0), Vector3.ZERO).name = "block"
-	# a big door: look at any part of it (not just its middle) to use it
-	for iy in [0.7, 1.6, 2.4]:
-		for iz in [-6.1, -5.0, -3.9]:
-			_inter("garage_door", Vector3(9.5, iy, iz), "The garage door", 2.3)
-	_glint("garage_door", Vector3(9.9, 0.15, -5.0))
+	# --- the garage: its house door is padlocked until the garage key (the car
+	# door on the drive side is rusted shut)
+	var gd: Dictionary = info.doors["garage_in"]
+	_garage_door = gd.node
+	Props.box(_garage_door, Vector3(0.1, 0.12, 0.07), Vector3(0.3, -0.05, 0.05), Props.mat("brass"))
+	Props.box(_garage_door, Vector3(0.12, 0.06, 0.07), Vector3(0.3, 0.05, 0.05), Props.mat("steel"))
+	for iy in [0.7, 1.4]:
+		_inter("garage_door", Vector3(5.5, iy, -4.2), "The garage door", 2.3)
+	_glint("garage_door", Vector3(5.6, 1.05, -3.8))
 	# --- the barn: two leaves on a chain, the opening x -1.6..1.6, z -22
 	var block := Props.collider(world, Vector3(3.2, 4.9, 0.3), Vector3(0, 2.45, -46.0))
 	_barn_block = block
@@ -311,15 +306,11 @@ func _open_safe() -> void:
 func _open_garage(quiet := false) -> void:
 	f.open_garage = true
 	_drop("garage_door")
-	var blk := _garage_door.get_node_or_null("block")
-	if blk != null:
-		blk.queue_free()
 	if quiet:
-		_garage_door.position.y = 4.4
+		c._open_door_quiet("garage_in")
 		return
-	c._play(c.snd.creak, 2.0, _garage_door.global_position)
 	c.player.made_sound.emit(_garage_door.global_position, 14.0, "bang")
-	create_tween().tween_property(_garage_door, "position:y", 4.4, 2.6).set_trans(Tween.TRANS_SINE)
+	c._open_door("garage_in")
 
 
 func _open_barn(quiet := false) -> void:
@@ -834,6 +825,8 @@ func blocked(id: String) -> bool:
 		return not (p.y < -0.4 and p.z > -12.0 and p.x > -1.25)
 	if id == "crawl_hole":
 		return not (p.y < -1.8 and p.x > Farm.CRAWL[2] - 0.05)
+	if id == "crawl_hole_down":
+		return not f.get("grille_out", false) or not (p.y > -1.5 and p.x < Farm.CRAWL[2] + 0.1)
 	return false
 
 
