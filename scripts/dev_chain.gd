@@ -213,6 +213,8 @@ func _chain() -> void:
 	ok(not f.get("open_garage", false), "the garage key in a pocket: the door stays shut")
 	await _use("garage_door")
 	ok(f.get("open_garage", false), "the key in hand opens the garage")
+	await _use("rollup_door")
+	ok(f.get("open_rollup", false), "the car door heaves up from inside")
 	await _wait(3.0)
 	# garage: bolt cutters and the plug (the pegboard is behind the shut door)
 	await _use("pegboard")

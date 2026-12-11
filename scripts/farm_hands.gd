@@ -89,7 +89,11 @@ static func _doors(world: Node3D, info: Dictionary, all_open: bool) -> void:
 			open = 0.0
 		if all_open:
 			open = 1.5
-		var d := PhysDoor.make(world, hinge, along, width - 0.04, h - 0.03, swing, wood, open)
+		# the greenhouse door is glazed
+		var leaf := wood
+		if dw.axis == "z" and absf(dw.c + 6.0) < 0.1 and absf(dw.centre + 7.3) < 0.1:
+			leaf = Props.mat("glass")
+		var d := PhysDoor.make(world, hinge, along, width - 0.04, h - 0.03, swing, leaf, open)
 		d.name = "Door_%d" % n
 		n += 1
 	info["phys_doors"] = n

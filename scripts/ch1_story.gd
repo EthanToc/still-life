@@ -307,6 +307,20 @@ func _open_garage(quiet := false) -> void:
 	c._open_door("garage_in")
 
 
+## The car door onto the drive: heaved up by hand from inside, and loud.
+func _open_rollup(quiet := false) -> void:
+	f.open_rollup = true
+	_drop("rollup_door")
+	var d: Dictionary = c.info.doors["rollup"]
+	d.body.queue_free()
+	if quiet:
+		d.node.position.y += 2.6
+		return
+	c._play(c.snd.creak, 3.0, d.node.global_position)
+	c.player.made_sound.emit(d.node.global_position, 30.0, "bang")
+	create_tween().tween_property(d.node, "position:y", d.node.position.y + 2.6, 2.2).set_trans(Tween.TRANS_SINE)
+
+
 func _open_barn(quiet := false) -> void:
 	f.open_barn = true
 	_drop("barn_door")
@@ -851,6 +865,10 @@ func use(id: String) -> bool:
 			return true
 		"calendar":
 			c.ui.say("4 7 1 9.", 4.0)
+			return true
+		"rollup_door":
+			_open_rollup()
+			c.ui.say("It goes up on its rollers, shrieking. The drive is right there.", 4.0)
 			return true
 		"garage_door":
 			if c.held("garage_key"):
@@ -1440,6 +1458,8 @@ func restore() -> void:
 		_open_steel(true)
 	if f.get("open_garage", false):
 		_open_garage(true)
+	if f.get("open_rollup", false):
+		_open_rollup(true)
 	if f.get("open_barn", false):
 		_open_barn(true)
 	if f.get("garage_key", false) or c.has("garage_key"):

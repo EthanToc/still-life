@@ -1017,21 +1017,17 @@ func _garage() -> void:
 	# pulled in beside the house, joined to it by a roofed breezeway
 	# (built onto the house's east wall: one 12 m bay and workshop from x 6, with
 	# a house door at x 6 z -4.2 and the car door on the south wall)
-	wall("x", -1.0, 6.0, 18.0, 0.0, 3.2, "concrete", "siding", [])
+	wall("x", -1.0, 6.0, 18.0, 0.0, 3.2, "concrete", "siding", [[9.0, 3.4, 0.0, 2.5]])
 	wall("x", -9.0, 6.0, 18.0, 0.0, 3.2, "siding", "concrete", [])
 	wall("z", 18.0, -9.0, -1.0, 0.0, 3.2, "concrete", "siding", [])
 	Props.box(root, Vector3(12.6, 0.15, 8.6), Vector3(12.0, 3.28, -5.0), m("roof"))
-	# the roll-up car door in the south wall: shut, rusted to its rails
-	var ru := Node3D.new()
-	root.add_child(ru)
-	ru.position = Vector3(9.0, 0, -0.88)
-	Props.box(ru, Vector3(3.4, 2.5, 0.08), Vector3(0, 1.25, 0), m("siding"))
+	# the roll-up car door in the south wall: heave it up from inside (Ch1Story)
+	door("rollup", Vector3(9.0, 1.25, -1.0), Vector3(3.4, 2.5, 0.1), "siding")
+	var ru: Node3D = info.doors["rollup"].node
 	for k in 8:
-		Props.box(ru, Vector3(3.3, 0.05, 0.03), Vector3(0, 0.25 + k * 0.3, 0.05), m("wood_dark"))
-	Props.box(ru, Vector3(3.6, 0.1, 0.12), Vector3(0, 2.52, 0.02), m("wood_dark"))
-	Props.box(ru, Vector3(0.1, 2.5, 0.12), Vector3(-1.75, 1.25, 0.02), m("wood_dark"))
-	Props.box(ru, Vector3(0.1, 2.5, 0.12), Vector3(1.75, 1.25, 0.02), m("wood_dark"))
-	Props.box(ru, Vector3(0.12, 0.08, 0.06), Vector3(0, 0.1, 0.07), m("steel"))
+		Props.box(ru, Vector3(3.3, 0.05, 0.03), Vector3(0, -1.0 + k * 0.3, -0.07), m("wood_dark"))
+	Props.box(ru, Vector3(0.14, 0.08, 0.06), Vector3(0, -1.15, -0.07), m("steel"))
+	inter("rollup_door", Vector3(9.0, 1.1, -1.9), "The garage door", 1.9)
 	Props.box(root, Vector3(8.0, 0.02, 8.0), Vector3(14.0, 0.01, -5.0), m("concrete"))
 	room("garage", 6.0, -9.0, 18.0, -1.0, 0.0)
 	# Walt's truck, up on blocks
@@ -1548,6 +1544,7 @@ func _creature_data() -> void:
 		_l(k[0], k[1])
 	# the garage and the barn are shut until you open them (Ch1Story)
 	_l("living_e", "breeze", "garage")
+	_l("breeze", "yard_e", "rollup")
 	_l("breeze", "garage")
 	_l("barn_door", "barn", "barn")
 	# --- ground floor

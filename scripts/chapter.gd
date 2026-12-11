@@ -703,6 +703,8 @@ func _wants(target: String, item: String) -> bool:
 			return player.global_position.y >= -0.4 and not flags.get("open_storm", false)
 		"garage_door":
 			return not flags.get("open_garage", false)
+		"rollup_door":
+			return not flags.get("open_rollup", false)
 		"barn_door":
 			return not flags.get("open_barn", false)
 		"gh_ring":
