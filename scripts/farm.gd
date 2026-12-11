@@ -74,6 +74,11 @@ var info := {
 }
 
 
+## Child count of the world when the structure was done: everything after it is
+## dressing (tools: scripts/dev_audit.gd).
+static var dress_from := 0
+
+
 static func build(r: Node3D) -> Dictionary:
 	var f := Farm.new()
 	f.root = r
@@ -95,6 +100,7 @@ static func build(r: Node3D) -> Dictionary:
 	f._cornfield()
 	f._dressing()
 	f._creature_data()
+	dress_from = r.get_child_count()
 	FarmDress.run(f)
 	FarmSky.add(r)
 	return f.info
@@ -593,7 +599,11 @@ func _ground_furniture() -> void:
 	# downstairs bathroom: a medicine cabinet over the sink
 	# (its medicine cabinet over the sink is a real cupboard: FarmHands)
 	# dining room: seven chairs round the table, the 1989 likeness on the wall
-	prop("table", Vector3(-3.6, 0, -3.0))
+	var dtable := prop("table", Vector3(-3.6, 0, -3.0))
+	# the table prop brings its own two end chairs; the seven below already stand there
+	for kid in dtable.get_children():
+		if kid.find_child("chair", true, false) != null:
+			kid.queue_free()
 	var chairs := []
 	var cpos := [Vector3(-4.6, 0, -3.6), Vector3(-3.6, 0, -3.8), Vector3(-2.6, 0, -3.6),
 		Vector3(-4.6, 0, -2.4), Vector3(-3.6, 0, -2.2), Vector3(-2.6, 0, -2.4), Vector3(-5.4, 0, -3.0)]
@@ -616,8 +626,8 @@ func _ground_furniture() -> void:
 	for k in 3:
 		_frame(Vector3(1.07, 1.35 + k * 0.32, -3.6 + (k - 1) * 0.35), -PI * 0.5, 0.22, 0.17)
 	inter("bureau", Vector3(0.8, 1.0, -3.6), "Envelopes on the bureau")
-	prop("phone_table", Vector3(0.85, 0, -10.0), -PI * 0.5)
-	inter("phone", Vector3(0.8, 0.9, -10.0), "The telephone")
+	prop("phone_table", Vector3(0.85, 0, -9.4), -PI * 0.5)
+	inter("phone", Vector3(0.8, 0.9, -9.4), "The telephone")
 	prop("coat_rack", Vector3(0.85, 0, -0.6))
 	# living room
 	prop("sofa", Vector3(3.6, 0, -0.9), PI)
@@ -1087,7 +1097,7 @@ func _dressing() -> void:
 	# living room: pictures over the plant and the armchair, newspapers,
 	# a vase and an ashtray on the coffee table
 	_frame(Vector3(2.2, 1.55, -4.88), 0.0, 0.42, 0.52)
-	_frame(Vector3(5.2, 1.6, -4.88), 0.0, 0.6, 0.42)
+	_frame(Vector3(5.45, 1.6, -4.88), 0.0, 0.6, 0.42)
 	_frame(Vector3(5.88, 1.6, -1.6), -PI * 0.5, 0.36, 0.44)
 	for k in 4:
 		d.call(Vector3(0.42, 0.012, 0.3), Vector3(5.55, 0.006 + k * 0.012, -2.55), "paper", Vector3(0, k * 0.21, 0))
