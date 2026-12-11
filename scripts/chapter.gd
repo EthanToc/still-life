@@ -204,6 +204,8 @@ func _ready() -> void:
 		add_child(load("res://scripts/dev_hands.gd").new())
 	if "--fill" in args:
 		add_child(load("res://scripts/dev_fill.gd").new())
+	if "--whatwas" in args:
+		add_child(load("res://scripts/dev_whatwas.gd").new())
 	if "--doorshot" in args:
 		add_child(load("res://scripts/dev_door.gd").new())
 	if "--hunttest" in args:

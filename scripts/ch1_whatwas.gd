@@ -75,6 +75,13 @@ func run(chapter: Node, d: Dictionary) -> void:
 	cam.fov = c.player.camera.fov
 	cam.look_at(look_at_p)
 	cam.current = true
+	# the memory is lit: a cold lamp-less glow, so you can see what it was
+	var lamp := OmniLight3D.new()
+	lamp.light_color = Color(0.75, 0.85, 1.0)
+	lamp.light_energy = 3.0
+	lamp.omni_range = 7.0
+	cam.add_child(lamp)
+	lamp.position = Vector3(0.3, 0.5, -0.5)
 	var tw2 := create_tween()
 	tw2.tween_property(c.ui.fade, "color:a", 0.0, 0.2)
 	await get_tree().create_timer(LOOK + HOLD).timeout
