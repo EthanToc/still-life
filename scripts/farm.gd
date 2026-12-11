@@ -605,8 +605,9 @@ func _ground_furniture() -> void:
 		if kid.find_child("chair", true, false) != null:
 			kid.queue_free()
 	var chairs := []
-	var cpos := [Vector3(-4.6, 0, -3.6), Vector3(-3.6, 0, -3.8), Vector3(-2.6, 0, -3.6),
-		Vector3(-4.6, 0, -2.4), Vector3(-3.6, 0, -2.2), Vector3(-2.6, 0, -2.4), Vector3(-5.4, 0, -3.0)]
+	# tucked in close and bunched along the table so there's 1 m+ to walk round it
+	var cpos := [Vector3(-4.3, 0, -3.62), Vector3(-3.6, 0, -3.66), Vector3(-2.9, 0, -3.62),
+		Vector3(-4.3, 0, -2.38), Vector3(-3.6, 0, -2.34), Vector3(-2.9, 0, -2.38), Vector3(-4.6, 0, -3.0)]
 	for i in cpos.size():
 		var p: Vector3 = cpos[i]
 		var ch := _chair(p, atan2(-3.6 - p.x, -3.0 - p.z))

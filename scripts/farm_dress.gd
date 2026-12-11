@@ -282,9 +282,9 @@ func _dining() -> void:
 	for x in [0.5, 0.64]:
 		cy(0.012, 0.016, 0.24, Vector3(x, 1.02, 0.02), "brass", sb, 6)
 	# the shrouded piano under its sheet, a stool beside it
-	sheeted_piano(Vector3(-5.55, 0, -1.55), PI * 0.5)
-	cy(0.17, 0.17, 0.05, Vector3(-4.85, 0.48, -1.55), "fabric_red")
-	cy(0.03, 0.03, 0.46, Vector3(-4.85, 0.23, -1.55), "wood_dark", null, 6)
+	sheeted_piano(Vector3(-5.55, 0, -0.95), PI * 0.5)
+	cy(0.17, 0.17, 0.05, Vector3(-4.85, 0.48, -0.75), "fabric_red")
+	cy(0.03, 0.03, 0.46, Vector3(-4.85, 0.23, -0.75), "wood_dark", null, 6)
 	# a low hutch under the clock end of the south wall
 	var hu := cabinet(Vector3(-2.2, 0, -0.325), PI, 1.0, 1.3, 0.45, "wood_dark", 3)
 	b(Vector3(0.9, 0.5, 0.02), Vector3(0, 1.0, 0.24), "glass", Vector3.ZERO, hu)
