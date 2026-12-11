@@ -124,6 +124,29 @@ func _run() -> void:
 			await _shot("chase_%d" % k, 0.05)
 		get_tree().quit()
 		return
+	if "--lamps" in OS.get_cmdline_user_args():
+		# each kind of fixture, lit, seen from below and from across the room
+		c.ui.visible = false
+		var views := [
+			["hall", Vector3(0, 0.05, -5.5), 0.0, 0.5, Vector3(0, 0.05, -3.0)],
+			["dining", Vector3(-3.6, 0.05, -5.5), 0.0, 0.45, Vector3(-3.6, 0.05, -3.0)],
+			["upstairs", Vector3(-3.6, 2.85, -6.0), 0.0, 0.4, Vector3(-3.6, 2.85, -3.0)],
+			["garage", Vector3(9.0, 0.05, -8.0), 0.0, 0.4, Vector3(9.0, 0.05, -5.0)],
+			["cellar", Vector3(0.0, -2.55, -3.0), 0.0, 0.3, Vector3(0.0, -2.55, -6.0)],
+			["yard", Vector3(0.0, 0.05, 11.0), -PI * 0.5, 0.35, Vector3(2.4, 0.05, 7.0)],
+			["porch", Vector3(0.0, 0.05, 4.5), 0.0, 0.3, Vector3(0.9, 0.05, 0.4)],
+			["barn", Vector3(-3.6, 0.05, -44.0), PI, 0.3, Vector3(-3.6, 0.05, -47.3)],
+		]
+		for v in views:
+			var at: Vector3 = v[1]
+			var tgt: Vector3 = v[4]
+			var yaw := atan2(-(tgt.x - at.x), -(tgt.z - at.z))
+			p.light_on = false
+			for lift in [0.4, 0.9]:
+				await _at(at, yaw, lift)
+				await _shot("lamp_%s_%d" % [v[0], int(lift * 10)], 1.0)
+		get_tree().quit()
+		return
 	if "--grass" in OS.get_cmdline_user_args():
 		c.ui.visible = false
 		p.light_on = true

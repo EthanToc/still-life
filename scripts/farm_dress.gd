@@ -36,8 +36,8 @@ func dress() -> void:
 	_greenhouse()
 	_rear()
 	_curtains()
-	_pendants()
 	_tints()
+	Fixtures.build_all(f.info)
 	_grime()
 	_spots()
 	_tidy_decals()
@@ -507,20 +507,6 @@ func _curtain_floor(strip: AABB, bot: float, top: float) -> float:
 		if foot.intersects(bb) and bb.end.y > low and bb.end.y < top:
 			low = bb.end.y + 0.01
 	return low
-
-
-## A shade under each house ceiling light.
-func _pendants() -> void:
-	for l in f.info.lights:
-		var n: OmniLight3D = l.node
-		var p := n.position
-		if absf(p.x) > 6.0 or p.z > 0.0 or p.z < -17.2 or p.y < 1.0:
-			continue
-		var floor_y := 0.0 if p.y < 3.0 else UP
-		var top := floor_y + 2.6
-		b(Vector3(0.012, 0.18, 0.012), Vector3(p.x, top - 0.09, p.z), "black")
-		cy(0.05, 0.2, 0.17, Vector3(p.x, top - 0.26, p.z), "shade", null, 12)
-		cy(0.2, 0.2, 0.005, Vector3(p.x, top - 0.176, p.z), "black", null, 12)
 
 
 const TINTS := {
