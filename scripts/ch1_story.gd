@@ -59,8 +59,8 @@ var world: Node3D
 var f: Dictionary:
 	get: return c.flags
 
-var _ring: AudioStreamPlayer3D
-var _gen: AudioStreamPlayer3D
+var _ring: OccludedAudio
+var _gen: OccludedAudio
 var _ring_t := -1.0       # seconds until the phone rings (counting down), -1 not yet
 var _ringing := 0.0       # seconds it has been ringing
 var _down_t := 0.0        # seconds back on the ground floor after the power cut
@@ -79,7 +79,6 @@ var _steel: Node3D
 var _last_photo: Node3D
 var _glints := {}         # id -> Glint: things that catch the torch, off once done
 var _tin_tip: Node3D
-var _clock_crank: CrankWheel
 var _winch: CrankWheel
 var _grille: Node3D       # rusted grille over the crawlspace's gap into the cellar
 var _out_t := 0.0
@@ -92,6 +91,7 @@ var _cut_t := 0.0
 var light: Ch1Light            # the lit lamp in the sitting room, once it has come on
 var _light_t := -1.0           # seconds until it comes on, counting down after the clock is wound
 var _garage_door: Node3D       # the roll-up door: shut until the garage key
+var _rollup_chain: Array = []   # the chain on the garage car door
 var _barn_leaves: Array = []   # the barn's two chained leaves
 var _barn_block: Node          # their collider
 var _key_nail: Node3D          # Walt's lockbox on Orla's dresser (garage key + batteries)
@@ -114,16 +114,10 @@ func setup(chapter: Node) -> void:
 func _build() -> void:
 	var m := func(n: String): return Props.mat(n)
 	# the phone rings from the hall table; the generator runs in the cellar
-	_ring = AudioStreamPlayer3D.new()
-	_ring.unit_size = 5.0
-	_ring.stream = c.snd.ring
-	add_child(_ring)
-	_ring.global_position = Vector3(0.8, 0.9, -10.0)
-	_gen = AudioStreamPlayer3D.new()
-	_gen.unit_size = 4.0
-	_gen.stream = Sfx.recorded_loop("generator", _engine())
-	add_child(_gen)
-	_gen.global_position = Vector3(2.0, Farm.CELLAR + 0.6, -10.6)
+	# both are followable by ear: they pan to where they are, fall off quickly
+	# with distance and are muffled through walls and floors (OccludedAudio)
+	_ring = OccludedAudio.make(self, c.snd.ring, Vector3(0.8, 0.9, -10.0), 1.5, 40.0, Mix.PHONE)
+	_gen = OccludedAudio.make(self, Sfx.recorded_loop("generator", _engine()), Vector3(2.0, Farm.CELLAR + 0.6, -10.6), 3.0, 35.0, Mix.GENERATOR)
 	# --- cellar: the panel is close up now (one switch at a time is too
 	# fiddly to aim at), the steel door is something that can open
 	_drop("breaker")
@@ -228,20 +222,23 @@ func _build() -> void:
 ## from the garage pegboard), the greenhouse ring needs digging (a spade from
 ## the eaves storage). Tools are never used up, so none of this can strand you.
 func _build_gates() -> void:
-		# --- the garage's roll-up door: the opening is x 10, z -6.5..-3.5, 2.9 tall
-	_garage_door = Node3D.new()
-	world.add_child(_garage_door)
-	_garage_door.position = Vector3(10.0, 1.45, -5.0)
-	Props.box(_garage_door, Vector3(0.1, 2.9, 3.0), Vector3.ZERO, Props.mat("siding"))
-	for k in 5:
-		Props.box(_garage_door, Vector3(0.04, 0.05, 2.96), Vector3(-0.07, -1.2 + k * 0.6, 0), Props.mat("wood_dark"))
-	Props.box(_garage_door, Vector3(0.08, 0.1, 0.07), Vector3(-0.08, -1.3, 0.0), Props.mat("brass"))
-	Props.collider(_garage_door, Vector3(0.3, 2.9, 3.0), Vector3.ZERO).name = "block"
-	# a big door: look at any part of it (not just its middle) to use it
-	for iy in [0.7, 1.6, 2.4]:
-		for iz in [-6.1, -5.0, -3.9]:
-			_inter("garage_door", Vector3(9.5, iy, iz), "The garage door", 2.3)
-	_glint("garage_door", Vector3(9.9, 0.15, -5.0))
+	# --- the garage: its house door is padlocked until the garage key (the car
+	# door on the drive side is rusted shut)
+	var gd: Dictionary = info.doors["garage_in"]
+	_garage_door = gd.node
+	Props.box(_garage_door, Vector3(0.1, 0.12, 0.07), Vector3(0.3, -0.05, 0.05), Props.mat("brass"))
+	Props.box(_garage_door, Vector3(0.12, 0.06, 0.07), Vector3(0.3, 0.05, 0.05), Props.mat("steel"))
+	# the car door onto the drive: a chain through its handle and round the track, padlocked
+	var ru: Node3D = info.doors["rollup"].node
+	_rollup_chain = [
+		Props.box(ru, Vector3(1.6, 0.07, 0.07), Vector3(-0.2, -1.15, -0.1), Props.mat("steel")),
+		Props.box(ru, Vector3(0.07, 0.9, 0.07), Vector3(-1.0, -0.7, -0.1), Props.mat("steel")),
+		Props.box(ru, Vector3(0.1, 0.16, 0.08), Vector3(0.6, -1.15, -0.1), Props.mat("brass")),
+		Props.box(ru, Vector3(0.3, 0.05, 0.05), Vector3(0.4, -1.0, -0.1), Props.mat("steel"), Vector3(0, 0, 0.5))]
+	_glint("rollup_door", Vector3(9.6, 0.25, -1.3))
+	for iy in [0.7, 1.4]:
+		_inter("garage_door", Vector3(5.5, iy, -4.2), "The garage door", 2.3)
+	_glint("garage_door", Vector3(5.6, 1.05, -3.8))
 	# --- the barn: two leaves on a chain, the opening x -1.6..1.6, z -22
 	var block := Props.collider(world, Vector3(3.2, 4.9, 0.3), Vector3(0, 2.45, -46.0))
 	_barn_block = block
@@ -275,7 +272,7 @@ func _build_gates() -> void:
 	_safe = SafeDial.make(world, _key_nail.position + Vector3(-0.15, 0.11, 0), Vector3(-1, 0, 0), 0.05, SAFE_CODE, Props.mat("brass"))
 	_safe.noise = c.hands.noise
 	_safe.on_open = _open_safe
-	_safe.on_grab = func(): if not f.get("garage_key", false): c.ui.say("The money box. Four number wheels.", 5.0)
+	_safe.on_grab = func(): if not f.get("garage_key", false): c.ui.say("Four-digit lock.", 5.0)
 	_glint("safe", _key_nail.position + Vector3(-0.15, 0.2, 0))
 	# the code, pencilled in the kitchen calendar's margin (a different floor)
 	_inter("calendar", Vector3(-5.4, 1.5, -9.2), "The calendar", 1.6)
@@ -306,21 +303,36 @@ func _open_safe() -> void:
 	c._give("garage_key", "Garage key", "item", "A brass key on a loop of string. The tag says GARAGE in Walt's capitals.")
 	c.batteries += 2
 	c._battery_item()
-	c.ui.say("The money box opens: a garage key and two batteries.", 4.0)
+	c.ui.say("Garage key, two batteries.", 4.0)
 
 
 func _open_garage(quiet := false) -> void:
 	f.open_garage = true
 	_drop("garage_door")
-	var blk := _garage_door.get_node_or_null("block")
-	if blk != null:
-		blk.queue_free()
 	if quiet:
-		_garage_door.position.y = 4.4
+		c._open_door_quiet("garage_in")
 		return
-	c._play(c.snd.creak, 2.0, _garage_door.global_position)
 	c.player.made_sound.emit(_garage_door.global_position, 14.0, "bang")
-	create_tween().tween_property(_garage_door, "position:y", 4.4, 2.6).set_trans(Tween.TRANS_SINE)
+	c._open_door("garage_in")
+
+
+## The car door onto the drive: heaved up by hand from inside, and loud.
+func _open_rollup(quiet := false) -> void:
+	f.open_rollup = true
+	_drop("rollup_door")
+	var d: Dictionary = c.info.doors["rollup"]
+	d.body.queue_free()
+	for ch in _rollup_chain:
+		if is_instance_valid(ch):
+			ch.queue_free()
+	_rollup_chain.clear()
+	if quiet:
+		d.node.position.y += 2.6
+		return
+	HandSfx.play(c, "chain_cut", d.node.global_position + Vector3(0, 1.0, 0), -2.0, 1.0, 5.0)
+	c._play(c.snd.creak, -1.0, d.node.global_position)   # the door heaved up on its rollers
+	c.player.made_sound.emit(d.node.global_position, 30.0, "bang")
+	create_tween().tween_property(d.node, "position:y", d.node.position.y + 2.6, 2.2).set_trans(Tween.TRANS_SINE)
 
 
 func _open_barn(quiet := false) -> void:
@@ -336,7 +348,8 @@ func _open_barn(quiet := false) -> void:
 		_barn_leaves[0].rotation.y = sw[0]
 		_barn_leaves[1].rotation.y = sw[1]
 		return
-	c._play(c.snd.creak, 2.0, Vector3(0, 1.5, -46.0))
+	HandSfx.play(c, "chain_cut", Vector3(0, 1.0, -46.0), -2.0, 1.0, 5.0)
+	c._play(c.snd.creak, 0.0, Vector3(0, 1.5, -46.0))   # the leaves swinging back
 	c.player.made_sound.emit(Vector3(0, 1.0, -46.0), 16.0, "bang")
 	var tw := create_tween().set_parallel()
 	tw.tween_property(_barn_leaves[0], "rotation:y", sw[0], 1.4)
@@ -366,16 +379,16 @@ func _car() -> void:
 	if not f.get("car_tried", false):
 		f.car_tried = true
 		c._play(c.snd.tick, -4.0, c.info.car.node.global_position)
-		c.ui.say("The engine turns over, coughs and dies. The needle's on empty, and the plug is wet and black. You came the last twenty miles on fumes.", 6.0)
+		c.ui.say("No fuel. Plug fouled.", 6.0)
 	elif not gone.is_empty():
-		c.ui.say("Still dead. What " + " and ".join(gone) + " there was went into the generator.", 4.0)
+		c.ui.say("Still dead. Used up: " + ", ".join(gone) + ".", 4.0)
 	else:
 		var need := []
 		if not fuel:
 			need.append("petrol")
 		if not plug:
 			need.append("a spark plug")
-		c.ui.say("Still dead. It wants " + " and ".join(need) + ".", 3.5)
+		c.ui.say("Needs " + " and ".join(need) + ".", 3.5)
 
 
 ## The early way out: through the gate. Casey stays.
@@ -387,9 +400,10 @@ func _leave() -> void:
 		c.hunt.stand_down()
 	c.items = c.items.filter(func(it): return it.id != "fuel_can" and it.id != "spark_plug")
 	c.player.enabled = false
-	c.ui.say("You tip the can in and thread the plug. The key turns. It catches. You don't look at the house.", 5.0)
+	c.ui.say("", 5.0)
 	var eng := AudioStreamPlayer3D.new()
 	eng.unit_size = 10.0
+	eng.volume_db = -18.0   # the truck pulling away: a little more than the drive in, still under the night
 	eng.stream = Sfx.recorded_loop("run", _engine(), "truck")
 	add_child(eng)
 	eng.global_position = c.info.car.node.global_position
@@ -406,30 +420,16 @@ func _leave() -> void:
 		get_tree().change_scene_to_file("res://boot.tscn"))
 
 
-func _fit_clock_crank() -> void:
-	_clock_crank = CrankWheel.make(world, Vector3(-0.63, 1.53, -1.2), Vector3(1, 0, 0), 0.07, 3.0, "the clock's crank", Props.mat("brass"))
-	_clock_crank.noise = c.hands.noise
-	_clock_crank.click_reach = 14.0
-	_clock_crank.on_done = _wound
-	# you have to look at the clock to crank it: the lamp behind you goes
-	_clock_crank.on_grab = _lamp_vanish
-	_clock_crank.on_turn = func(pr: float):
-		if pr > 0.02:
-			_lamp_vanish()
-
-
-## The clock's wound: it strikes, far too loud, and drops the cellar key.
+## The gear's in: the clock strikes, far too loud, and the case unlocks.
 func _wound() -> void:
 	if f.get("wound", false):
 		return
 	f.wound = true
-	_lamp_vanish()
 	_light_t = randf_range(70.0, 110.0)
 	c._play(c.snd.ring, 4.0, Vector3(-0.8, 1.5, -1.2))
 	c.player.made_sound.emit(Vector3(-0.8, 1.5, -1.2), 30.0, "bang")
-	c.ui.say("It catches and starts to tick. Then it strikes, far too loud. The case swings open.", 5.0)
+	c.ui.say("Case open.", 5.0)
 	_case_open()
-	c.player.nudge_to(Vector3(-0.68, 0.95, -1.2), 0.7)   # the key, in its case
 
 
 # the cellar key: a brass key that falls out of the clock case, clinks on the
@@ -506,7 +506,7 @@ func _make_winch() -> void:
 			HandSfx.play(_ladder, "slam", Vector3(2.9, 0.3, -51.85), 6.0, 0.6, 10.0)
 			c.player.made_sound.emit(Vector3(2.9, 0.3, -51.85), 55.0, "bang")
 			c.player.nudge_to(Vector3(2.9, 1.2, -51.85), 0.8)
-			c.ui.say("The ladder slams down onto the boards.", 3.0)
+			c.ui.say("", 3.0)
 
 
 ## Taking the cutters off Walt's pegboard wakes the truck: it turns over by
@@ -641,7 +641,7 @@ func _process(delta: float) -> void:
 	if c.ui.holding == "polaroid_gh" and not f.get("lined_up_gh", false):
 		if c.player.camera.global_position.distance_to(c.photos.polaroid_gh.eye) < 0.9:
 			f.lined_up_gh = true
-			c.ui.say("Lined up, it's the same room. Except the big pot by the bench: in the photo it stands on the bare ring in the soil.", 6.0)
+			c.ui.say("The big pot is out of place.", 6.0)
 
 
 ## The power cut comes from reading the bureau envelopes; if you never do,
@@ -678,8 +678,33 @@ func _tick_cut(delta: float, p: Vector3) -> void:
 	# bureau. A lightning strike takes it, so the storm seems the cause.
 	if c._indoors():
 		_pre_t += delta
-	if (p.y > 2.0 and _pre_t > 20.0) or _pre_t > 70.0:
+		_tick_house(p)
+	if (p.y > 2.0 and _pre_t > 26.0) or _pre_t > 85.0:
 		_storm_cut()
+
+
+## The quiet before the cut (Ethan, 2026-12-11): a few ordinary old-house
+## sounds, soft and spread out, so the cut lands harder. [indoors secs,
+## sound, dB, where]. Nothing here is the creature; it is only the house.
+const HOUSE_SOUNDS := [
+	[12.0, "tick", -14.0, Vector3(0.0, 1.6, -3.5)],       # the hall clock, once
+	[24.0, "knock", -20.0, Vector3(-4.0, 1.0, -10.0)],    # a pipe, far off in the kitchen
+	[41.0, "board", -16.0, Vector3(0.0, 3.2, -6.0)],      # a board settling overhead
+	[58.0, "creak", -18.0, Vector3(0.0, 1.2, -5.0)],      # the front door shifting in its frame
+	[72.0, "tick", -12.0, Vector3(0.0, 1.6, -3.5)],       # the clock again, then nothing
+]
+var _house_i := 0
+
+
+func _tick_house(p: Vector3) -> void:
+	if _house_i >= HOUSE_SOUNDS.size() or f.get("gate_closed", false) == false:
+		return
+	var h: Array = HOUSE_SOUNDS[_house_i]
+	if _pre_t < h[0]:
+		return
+	_house_i += 1
+	if c.snd.has(h[1]):
+		c._play(c.snd[h[1]], h[2], h[3])
 
 
 func _storm_cut() -> void:
@@ -719,7 +744,7 @@ func _tick_phone(delta: float, p: Vector3) -> void:
 				f.rang = true
 				if _ground(p) and p.distance_to(_ring.global_position) < 11.0:
 					c.player.nudge_to(_ring.global_position)
-				c.ui.say("The telephone is ringing. The line was dead.", 4.0)
+				c.ui.say("", 4.0)
 		return
 	_ringing += delta
 	if _ringing > 30.0:
@@ -813,6 +838,8 @@ func blocked(id: String) -> bool:
 		return not (p.y < -0.4 and p.z > -12.0 and p.x > -1.25)
 	if id == "crawl_hole":
 		return not (p.y < -1.8 and p.x > Farm.CRAWL[2] - 0.05)
+	if id == "crawl_hole_down":
+		return not f.get("grille_out", false) or not (p.y > -1.5 and p.x < Farm.CRAWL[2] + 0.1)
 	return false
 
 
@@ -825,48 +852,55 @@ func use(id: String) -> bool:
 				_ring.stop()
 				f.phone_answered = true
 				c._play(c.snd.tick, -4.0)
-				c.ui.say("You lift the receiver. Only ticking.", 6.0)
+				c.ui.say("", 6.0)
 				c.player.made_sound.emit(c.player.global_position, 4.0, "voice")
 			elif f.get("phone_answered", false):
 				if f.get("wound", false):
 					c._play(c.snd.dial, -10.0)
-					c.ui.say("The receiver's off the hook. The ticking has stopped.", 4.5)
+					c.ui.say("", 4.5)
 				else:
 					c._play(c.snd.tick, -6.0)
-					c.ui.say("Still ticking down the line. Out in the hall, the clock is silent.", 4.0)
+					c.ui.say("", 4.0)
 			elif cut:
-				c.ui.say("Dead. Not even a hum.")
+				c.ui.say("Dead.")
 			else:
 				c._play(c.snd.dial, -8.0)
-				c.ui.say("A dial tone. You don't know who you'd call.")
+				c.ui.say("")
 			return true
 		"farm_map":
 			c._give("farm_map", "Walt's map", "note")
 			c._read("farm_map")
 			return true
 		"calendar":
-			c.ui.say("Pencilled in the margin: 4 7 1 9.", 4.0)
+			c.ui.say("4 7 1 9.", 4.0)
+			return true
+		"rollup_door":
+			if c.held("bolt_cutters"):
+				_open_rollup()
+				c.ui.say("Snip. The chain drops, and you heave the door up on its rollers, shrieking. The drive is right there.", 5.0)
+			else:
+				c.ui.say("Chained shut from inside, a padlock the size of your fist. Walt's tools might help.", 4.0)
 			return true
 		"garage_door":
 			if c.held("garage_key"):
 				_open_garage()
-				c.ui.say("The padlock gives. You haul the door up on its rollers, and the garage breathes out.", 4.0)
+				c.ui.say("Open.", 4.0)
 			else:
-				c.ui.say("Rolled shut. Padlocked.", 4.0)
+				c.ui.say("Padlocked.", 4.0)
 			return true
 		"barn_door":
 			if c.held("bolt_cutters"):
 				_open_barn()
-				c.ui.say("The cutters bite through the chain. It drops in the dust, and the doors swing out on their own.", 4.5)
+				c.ui.say("Chain cut.", 4.5)
 			else:
-				c.ui.say("Chained shut. A heavy padlock.", 6.0)
+				c.ui.say("Chained.", 6.0)
 			return true
 		"spade":
 			c._give("shovel", "Spade", "item", "A spade, the blade worn bright. Earth dried on it.")
 			f.spade_taken = true
 			_drop("spade")
 			_spade.visible = false
-			c.ui.say("A spade.", 3.5)
+			c.ui.say("Spade.", 3.5)
 			return true
 		"car":
 			if not f.get("gate_closed", false):
@@ -875,16 +909,17 @@ func use(id: String) -> bool:
 			return true
 		"clock_key":
 			if not f.get("case_open", false):
-				c.ui.say("A key hangs behind the glass. The case is locked.", 4.0)
+				c.ui.say("Locked.", 4.0)
 				return true
 			_drop("clock_key")
 			if _key != null:
 				_key.queue_free()
 				_key = null
 			c._give("cellar_key", "Cellar key", "item", "A heavy key, newer than the house.")
+			_lamp_vanish()   # you turn round with the key and the lamp is gone
 			return true
 		"crawl_grille":
-			c.ui.say("A rusted grille. Through it, the cellar. It won't budge from this side.", 4.0)
+			c.ui.say("Stuck.", 4.0)
 			return true
 		"crawl_hole":
 			if not f.get("grille_out", false):
@@ -892,45 +927,43 @@ func use(id: String) -> bool:
 				_grille_out()
 				c._play(c.snd.knock, 2.0, Vector3(Farm.CRAWL[2], Farm.CRAWL_Y + 0.4, Farm.HOLE_Z))
 				c.player.made_sound.emit(c.player.global_position, 18.0, "bang")
-				c.ui.say("A rusted grille in the gap. You thump it with the heel of your hand until it falls in under the house.", 4.5)
+				c.ui.say("", 4.5)
 				return true
 			return false
 		"clock":
 			if not cut:
 				c.ui.say("Ticking." if c.has("crank") else "Ticking.", 3.5)
 				return true
-			if _clock_crank != null and not f.get("wound", false):
-				_clock_crank.spin_out()       # E: wind it in a hurry
-			elif c.held("crank") and not f.get("wound", false):
-				# fit the crank; then you turn it by hand (CrankWheel)
+			if c.held("crank") and not f.get("wound", false):
+				# Ethan 2026-12-11: fit the gear and the clock goes off by itself, loud;
+				# the case unlocks and swings open. No winding.
 				f.crank_fitted = true
 				tells_sync()
 				c.items = c.items.filter(func(it): return it.id != "crank")
-				_fit_clock_crank()
 				c._play(c.snd.click, -2.0, Vector3(-0.64, 1.53, -1.2))
-				c.ui.say("The gear drops onto its spindle. Hold it and turn.", 4.0)
+				_wound()
 			elif f.get("wound", false):
-				c.ui.say("Ticking. Ten past two.")
+				c.ui.say("")
 			elif f.get("phone_answered", false):
-				c.ui.say("Stopped at ten past two. It needs winding.", 4.5)
+				c.ui.say("Needs winding.", 4.5)
 			else:
-				c.ui.say("Stopped at ten past two. It needs winding.", 4.5)
+				c.ui.say("Needs winding.", 4.5)
 			return true
 		"chairs":
 			f.counted = f.get("counted", 0) + 1
 			var n := 8 if (f.get("chair8", false) and not f.get("chair8_gone", false)) else 7
 			if n == 8:
-				c.ui.say("You count them. Eight. You count again. Eight. One is pulled out, as if someone got up.", 4.5)
+				c.ui.say("Eight.", 4.5)
 			elif f.get("chair8_gone", false):
-				c.ui.say("Seven. You count twice. Seven.")
+				c.ui.say("Seven.")
 			else:
-				c.ui.say("You count them. Seven." if f.counted == 1 else "Seven. You count again. Seven.")
+				c.ui.say("Seven." if f.counted == 1 else "Seven.")
 			return true
 		"casey_desk":
 			if not c.has("polaroid_gh"):
 				c._give("polaroid_gh", "Casey's Polaroid: the greenhouse", "photo")
 				c._give("casey_notes", "Casey's notebook pages", "note")
-				f.after_read = func(): c.ui.say("Tucked in the pages, a Polaroid of the greenhouse. Tab to hold it up.", 4.0)
+				f.after_read = func(): c.ui.say("A Polaroid. Tab: hold it up.", 4.0)
 				c._read("casey_notes")
 			else:
 				c._read("casey_notes")
@@ -941,13 +974,13 @@ func use(id: String) -> bool:
 			return true
 		"winch":
 			if f.get("ladder_down", false):
-				c.ui.say("The ladder's down.")
+				c.ui.say("")
 			else:
-				c.ui.say("You crank as fast as you can. The ratchet clacks like a gun going off, over and over.", 4.0)
+				c.ui.say("", 4.0)
 				_winch.spin_out()
 			return true
 		"loft_ladder":
-			c.ui.say("You climb into the loft. Hay dust, and the smell of petrol.", 3.0)
+			c.ui.say("", 3.0)
 			c._fade_to(Vector3(2.6, 3.05, -52.7))
 			return true
 		"loft_down":
@@ -962,24 +995,24 @@ func use(id: String) -> bool:
 			# the can clangs off the loft boards: out here in the dark that carries
 			c._play(c.snd.get("thud", c.snd.knock), 4.0, Vector3(3.5, 3.3, -53.0))
 			c.player.made_sound.emit(Vector3(3.5, 3.3, -53.0), 45.0, "bang")
-			c.ui.say("A jerry can, heavy, sloshing. It clangs against the boards. Everything out there heard that.", 4.5)
+			c.ui.say("Fuel can.", 4.5)
 			return true
 		"pegboard":
 			if not c.has("bolt_cutters"):
 				c._give("bolt_cutters", "Bolt cutters", "item", "Long-handled bolt cutters off Walt's pegboard.")
 				f.rain_due = true   # by the time you're back out, it's pouring (rain.gd)
-				c.ui.say("Chalked under the hand drill: PLUGS. You take the bolt cutters.", 6.0)
+				c.ui.say("PLUGS.", 6.0)
 				_truck_event()
 			else:
-				c.ui.say("Chalked under the hand drill: PLUGS.", 5.0)
+				c.ui.say("PLUGS.", 5.0)
 			f.saw_pegboard = true
 			tells_sync()
 			return true
 		"gh_ring":
 			if f.get("tin", false):
-				c.ui.say("The hole where Casey's tin was.")
+				c.ui.say("")
 			elif not c.held("shovel"):
-				c.ui.say("Packed earth in a pot-sized ring. You'd need to dig.", 6.0)
+				c.ui.say("Needs digging.", 6.0)
 			else:
 				# Ethan (2026-12-08): find it, take it. The dug soil is the tell.
 				f.tin = true
@@ -987,7 +1020,7 @@ func use(id: String) -> bool:
 				if _tin_tip != null:
 					_tin_tip.visible = false
 				c._play(c.snd.cloth, -4.0)
-				c.ui.say("You dig. A tin, Casey's.", 4.0)
+				c.ui.say("A tin.", 4.0)
 				c._give("breaker_handle", "Switch handle (Casey's tin)", "item", "A black bakelite switch handle.")
 				c._give("casey_tin", "Casey's tin", "note")
 				c._read("casey_tin")
@@ -995,7 +1028,7 @@ func use(id: String) -> bool:
 		"albums":
 			c._give("album_1966", "Likeness album, 1966", "note")
 			tells_sync()
-			c.ui.say("You take down the first album. Pencilled inside the cover: TRUNK 6012.", 6.0)
+			c.ui.say("TRUNK 6012.", 6.0)
 			f.after_read = null
 			c._read("album_1966")
 			return true
@@ -1018,7 +1051,7 @@ func use(id: String) -> bool:
 			if f.get("steel_open", false):
 				_descend()
 			else:
-				c.ui.say("Steel door. No handle on this side.", 6.0)
+				c.ui.say("No handle.", 6.0)
 			return true
 	return false
 
@@ -1028,7 +1061,7 @@ func take(id: String) -> bool:
 	match id:
 		"spark_plug":
 			c._give("spark_plug", "Spark plug", "item", "A spark plug, cleaned and wrapped in oilcloth.")
-			c.ui.say("A spark plug, wrapped in oilcloth.", 4.0)
+			c.ui.say("Spark plug.", 4.0)
 			return true
 		"money_note":
 			c._give("money_note", "Orla's note", "note")
@@ -1055,7 +1088,7 @@ func _ladder_down(slow := false) -> void:
 
 func _generator() -> void:
 	if f.get("gen_on", false):
-		c.ui.say("It hammers away. The whole cellar shakes with it.")
+		c.ui.say("")
 		return
 	var miss := []
 	if not f.get("fueled", false):
@@ -1064,7 +1097,7 @@ func _generator() -> void:
 			tells_sync()
 			c.items = c.items.filter(func(it): return it.id != "fuel_can")
 			c._play(c.snd.cloth, -6.0)
-			c.ui.say("You tip the can in. It glugs for a long time.", 3.0)
+			c.ui.say("", 3.0)
 			return
 		miss.append("the fuel gauge reads empty")
 	if not f.get("plugged", false):
@@ -1073,7 +1106,7 @@ func _generator() -> void:
 			tells_sync()
 			c.items = c.items.filter(func(it): return it.id != "spark_plug")
 			c._play(c.snd.click, -4.0)
-			c.ui.say("You thread the spark plug in and push the lead back on.", 3.0)
+			c.ui.say("", 3.0)
 			return
 		miss.append("the spark plug's been taken out, the lead hangs loose")
 	if not miss.is_empty():
@@ -1087,12 +1120,12 @@ func _generator() -> void:
 	c._play(c.snd.knock, 0.0, _gen.global_position)
 	c.player.made_sound.emit(_gen.global_position, 22.0, "bang")
 	if f.pulls < 3:
-		c.ui.say("You haul on the cord. It coughs, and dies." if f.pulls == 1 else "Again. It coughs twice, nearly catches, dies.", 3.0)
+		c.ui.say("" if f.pulls == 1 else "", 3.0)
 		return
 	f.gen_on = true
 	f.pulls = 0
 	_gen.play()
-	c.ui.say("It catches with a roar. Overhead, all through the house, the lights stutter back on.", 4.5)
+	c.ui.say("Power on.", 4.5)
 	apply_power(true)
 
 
@@ -1133,20 +1166,20 @@ func _flip(_i: int) -> void:
 			c.items = c.items.filter(func(it): return it.id != "breaker_handle")
 			tells_sync()
 			c._play(c.snd.click, -2.0)
-			c.ui.say("Casey's handle fits the fifth switch exactly.", 3.0)
+			c.ui.say("Handle fitted.", 3.0)
 		else:
-			c.ui.say("The fifth switch has no handle. Just a square stub.", 3.0)
+			c.ui.say("No handle.", 3.0)
 		_panel_refresh()
 		return
 	c._play(c.snd.knock, 2.0)
 	c.player.made_sound.emit(c.player.global_position, 16.0, "bang")
 	if not f.get("gen_on", false):
-		c.ui.say("It goes over with a clunk. Nothing. There's no power to the panel.", 3.5)
+		c.ui.say("No power.", 3.5)
 		_panel_refresh()
 		return
 	if true:
 		f.steel_open = true
-		c.ui.say("The fifth goes over with a clunk you feel in your teeth. The lights sag. Behind the steel door, something heavy draws back.", 5.5)
+		c.ui.say("", 5.5)
 		_open_steel()
 	_panel_refresh()
 
@@ -1157,7 +1190,7 @@ func _flip(_i: int) -> void:
 ## loud.
 func _panel_use() -> void:
 	if f.get("steel_open", false):
-		c.ui.say("All five over. The generator labours under it.")
+		c.ui.say("")
 		return
 	if not f.get("handle_fitted", false):
 		if c.held("breaker_handle"):
@@ -1165,14 +1198,14 @@ func _panel_use() -> void:
 			c.items = c.items.filter(func(it): return it.id != "breaker_handle")
 			tells_sync()
 			c._play(c.snd.click, -2.0)
-			c.ui.say("The fifth switch has no handle. Casey's fits.", 4.5)
+			c.ui.say("Handle fits.", 4.5)
 		else:
-			c.ui.say("The fifth switch has no handle.", 6.0)
+			c.ui.say("No handle.", 6.0)
 			f.saw_panel = true
 		return
 	if not f.get("gen_on", false):
 		c._play(c.snd.click, -2.0)
-		c.ui.say("The fifth goes over and drops straight back. There's no power to the panel.", 6.0)
+		c.ui.say("No power.", 6.0)
 		return
 	_flip(4)
 
@@ -1223,7 +1256,7 @@ func _descend() -> void:
 	if not c.has("polaroid_last"):
 		c._give("polaroid_last", "Casey's last Polaroid", "photo")
 		c.ui.hold_photo("polaroid_last", c.photos["polaroid_last"].tex, c.photos["polaroid_last"].caption)
-		c.ui.say("On the top step, a Polaroid. The dining room, from low down, at the height of a seat. Nothing written on it.", 6.0)
+		c.ui.say("A Polaroid.", 6.0)
 		return
 	c.ui.lower_photo()
 	c.player.enabled = false
@@ -1315,7 +1348,7 @@ func _unhandled_input(event: InputEvent) -> void:
 			f.trunk_open = true
 			c._play(c.snd.creak, -2.0, Vector3(2.0, Farm.ATTIC + 0.5, -10.0))
 			_close_mode()
-			c.ui.say("The last wheel clicks home and the hasp drops open.", 3.0)
+			c.ui.say("Open.", 3.0)
 			use("trunk")
 		else:
 			_panel_refresh()
@@ -1358,7 +1391,7 @@ func goal() -> String:
 		need.append("The plug's missing.")
 	if f.get("gen_on", false):
 		if not f.get("handle_fitted", false) and not c.has("breaker_handle"):
-			return "The house has power again. Not the gate. The fifth switch has no handle." + ((" Casey took it off and buried it." if f.get("spade_taken", false) else " Casey took it off and hid it.") if c.has("casey_notes") else "")
+			return "The house has power again. Not the gate. No handle." + ((" Casey took it off and buried it." if f.get("spade_taken", false) else " Casey took it off and hid it.") if c.has("casey_notes") else "")
 		return "That's everything the panel needs."
 	if need.is_empty():
 		return "I've got what the generator needs."
@@ -1386,10 +1419,6 @@ func restore() -> void:
 	tells_sync()
 	if f.get("grille_out", false):
 		_grille_out()
-	if f.get("crank_fitted", false) and _clock_crank == null:
-		_fit_clock_crank()
-	if f.get("wound", false) and _clock_crank != null:
-		_clock_crank.done = true
 	if f.get("case_open", false) or f.get("wound", false):
 		_case_open(true)
 	if (c.has("cellar_key") or f.get("open", false)) and _key != null:
@@ -1422,6 +1451,8 @@ func restore() -> void:
 		_open_steel(true)
 	if f.get("open_garage", false):
 		_open_garage(true)
+	if f.get("open_rollup", false):
+		_open_rollup(true)
 	if f.get("open_barn", false):
 		_open_barn(true)
 	if f.get("garage_key", false) or c.has("garage_key"):

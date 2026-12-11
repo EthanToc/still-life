@@ -376,8 +376,8 @@ void light() {
 	if (smooth_light > 0.5 && edge_dither > 0.5) {
 		// smooth where it's lit, ordered dither where the light gives out and
 		// all over the creature's dim parts, so its outline breaks up there
-		float w = 1.0 - smoothstep(0.22, 0.5, i);
-		w = max(w, is_mimic * (1.0 - smoothstep(0.3, 0.95, i)));
+		float w = 1.0 - smoothstep(0.4, 0.75, i);
+		w = max(w, is_mimic * (1.0 - smoothstep(0.4, 1.1, i)));
 		q = mix(lv, dstep(lv, b, 0.0), w) / light_levels;
 	}
 	if (fog_end > 0.0) q *= 1.0 - smoothstep(fog_end * 0.55, fog_end, fdist);

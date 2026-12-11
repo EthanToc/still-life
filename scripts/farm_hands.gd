@@ -27,6 +27,7 @@ static func build(c: Node, world: Node3D, info: Dictionary, all_open := false) -
 	_doors(world, info, all_open)
 	_fit_doors(world)
 	_storage(c, world)
+	FurnitureFill.build(c, world)   # every other drawer and cupboard
 	_pockets(c, world)
 	_carry(world)
 	_barricades(world)
@@ -88,7 +89,11 @@ static func _doors(world: Node3D, info: Dictionary, all_open: bool) -> void:
 			open = 0.0
 		if all_open:
 			open = 1.5
-		var d := PhysDoor.make(world, hinge, along, width - 0.04, h - 0.03, swing, wood, open)
+		# the greenhouse door is glazed
+		var leaf := wood
+		if dw.axis == "z" and absf(dw.c + 6.0) < 0.1 and absf(dw.centre + 7.3) < 0.1:
+			leaf = Props.mat("glass")
+		var d := PhysDoor.make(world, hinge, along, width - 0.04, h - 0.03, swing, leaf, open)
 		d.name = "Door_%d" % n
 		n += 1
 	info["phys_doors"] = n
@@ -218,7 +223,7 @@ static func _barricades(world: Node3D) -> void:
 	# kitchen, beside its door from the hall
 	Barricade.make(world, Vector3(-1.55, 0, -9.25), Vector3(-1.55, 0, -10.5), -PI * 0.5, _door_near(Vector3(-1.2, 0, -10.5)), "the sideboard")
 	# living room, beside its door from the hall
-	Barricade.make(world, Vector3(1.55, 0, -1.45), Vector3(1.55, 0, -2.5), PI * 0.5, _door_near(Vector3(1.2, 0, -2.5)), "the dresser")
+	Barricade.make(world, Vector3(1.55, 0, -5.9), Vector3(1.55, 0, -7.0), PI * 0.5, _door_near(Vector3(1.2, 0, -7.0)), "the dresser")
 	# Orla's bedroom upstairs
 	Barricade.make(world, Vector3(-1.55, up, -8.9), Vector3(-1.55, up, -10.2), -PI * 0.5, _door_near(Vector3(-1.2, up, -10.2)), "the chest of drawers")
 
@@ -236,6 +241,7 @@ static func _hideaways(c: Node, world: Node3D) -> void:
 	Hideaway.closet(world, Vector3(10.1, 0, -7.6), Vector3(1, 0, 0), "garage_locker", 0.9, 0.7, 2.0, true)
 	Hideaway.wardrobe(world, Vector3(16.0, 0, -8.05), Vector3(0, 0, 1), "garage_cabinet", 1.1, 0.8, 1.9)
 	for hw in Hideaway.all:
+		FurnitureFill.stock_hideaway(world, hw)
 		hw.player = c.player
 		hw.entered.connect(func(): c.player.set_walk_in(hw.id))
 		hw.left.connect(func(): if c.player.hidden == hw.id: c.player.set_walk_in(""))

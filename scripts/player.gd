@@ -88,7 +88,7 @@ var _scrape: AudioStreamPlayer
 
 func _ready() -> void:
 	collision_layer = LAYER_PLAYER
-	collision_mask = 1 | 2
+	collision_mask = 1 | 2 | 64   # 64: the open fronts of floor cupboards
 	var cs := CollisionShape3D.new()
 	var cap := CapsuleShape3D.new()
 	cap.radius = 0.28
@@ -120,7 +120,7 @@ func _ready() -> void:
 
 	step_player = AudioStreamPlayer.new()
 	step_player.stream = Sfx.step()
-	step_player.volume_db = -14.0
+	step_player.volume_db = -14.0 + Mix.FOOTSTEP
 	add_child(step_player)
 	for s in ["wood", "grass", "dirt", "mud"]:
 		_steps[s] = Sfx.recorded("step_" + s, step_player.stream, "player")
@@ -368,7 +368,7 @@ func _physics_process(delta: float) -> void:
 			else:
 				step_player.stream = _steps.get(surface, step_player.stream)
 				step_player.pitch_scale = randf_range(0.8, 1.1)
-				step_player.volume_db = -14.0 if crouched else 0.0
+				step_player.volume_db = (-14.0 if crouched else 0.0) + Mix.FOOTSTEP
 				step_player.play()
 	_crouch = move_toward(_crouch, 1.0 if crouched else 0.0, delta * 4.0)
 	if crawling:
@@ -471,7 +471,7 @@ func unhide(at: Vector3) -> void:
 	holding = false
 	head.position = Vector3(0, 1.55, 0)
 	collision_layer = LAYER_PLAYER
-	collision_mask = 1 | 2
+	collision_mask = 1 | 2 | 64   # 64: the open fronts of floor cupboards
 	global_position = Vector3(at.x, 0.05, at.z)
 	_eye_h = 1.55
 	head.position.y = 1.55

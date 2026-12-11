@@ -136,31 +136,15 @@ func _chain() -> void:
 	c.equip("")
 	c._use("clock")
 	await _put_down()
-	ok(s._clock_crank == null and c.has("crank"), "crank still in a pocket: the clock doesn't take it")
+	ok(not f.get("wound", false) and c.has("crank"), "crank still in a pocket: the clock doesn't take it")
 	ok(c._need_hint("clock") != "", "the clock tells you to take the crank out")
 	await _use("clock")
-	ok(s._clock_crank != null and not c.has("crank"), "the crank fits the clock's keyhole")
-	# turn it by hand: circle the mouse (as Hands feeds it), either way round
-	await _at(Vector3(0.3, 0.05, -1.2), Vector3(-0.63, 1.53, -1.2))
-	var cam: Camera3D = c.player.camera
-	var rgt := cam.global_transform.basis.x
-	rgt.y = 0.0
-	rgt = rgt.normalized()
-	var fw := -cam.global_transform.basis.z
-	fw.y = 0.0
-	fw = fw.normalized()
-	for i in 400:
-		var ph := -i * 0.12              # clockwise on screen
-		var rel := Vector2(-sin(ph), -cos(ph)) * 0.04 * 0.12 * 80.0
-		s._clock_crank.drag((rgt * rel.x - fw * rel.y), cam)
-		if f.get("wound", false):
-			break
-	print("  crank angle after circling: ", s._clock_crank.angle, " dir ", s._clock_crank._dir)
 	await _wait(0.3)
-	ok(f.get("wound", false) and f.get("case_open", false) and not c.has("cellar_key"), "wind the clock: chime, the case swings open")
+	ok(not c.has("crank") and f.get("wound", false) and f.get("case_open", false) and not c.has("cellar_key"), "place the gear: the clock goes off, the case unlocks and swings open (no winding)")
+	ok(not f.get("lamp_vanished", false), "the lamp is still there while you're at the case")
 	await _use("clock_key")
 	ok(c.has("cellar_key"), "the cellar key, from inside the case")
-	ok(f.get("lamp_vanished", false) and s.reveal == null and not f.get("reveal_done", false), "cranking the clock, your back to it: the lamp is gone when you turn round")
+	ok(f.get("lamp_vanished", false) and s.reveal == null and not f.get("reveal_done", false), "you take the key, turn round: the lamp is gone")
 	print("  goal: ", s.goal())
 	# some time later a light comes on in the sitting room
 	ok(s._light_t > 60.0, "the light waits a minute or more after the chime")
@@ -213,10 +197,17 @@ func _chain() -> void:
 	ok(not f.get("open_garage", false), "the garage key in a pocket: the door stays shut")
 	await _use("garage_door")
 	ok(f.get("open_garage", false), "the key in hand opens the garage")
-	await _wait(3.0)
+	c.equip("")
+	c._use("rollup_door")
+	await get_tree().process_frame
+	ok(not f.get("open_rollup", false), "the car door is chained: no cutters yet")
+	await _wait(6.0)
 	# garage: bolt cutters and the plug (the pegboard is behind the shut door)
 	await _use("pegboard")
 	ok(c.ui.message.text.contains("PLUGS") and c.has("bolt_cutters"), "pegboard: bolt cutters, chalk says plugs")
+	await _use("rollup_door")
+	ok(f.get("open_rollup", false) and c.has("bolt_cutters"), "cutters cut the car door's chain and are kept")
+	await _wait(3.0)
 	ok(c.info.garage_drawers[1].label.contains("drill"), "the drill drawer is labelled")
 	c._take("spark_plug")
 	ok(c.has("spark_plug"), "the spark plug from the drill drawer")

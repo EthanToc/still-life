@@ -90,6 +90,11 @@ static var preset := "high"       # graphics preset last picked: low, medium, hi
 static var shadow_lights := 2     # how many house lamps cast shadows at once (scripts/looks.gd)
 static var detail_range := 0.0      # metres past which small props (under half a metre) aren't drawn; 0 = always (scripts/looks.gd)
 static var haze := true           # the torch's hazy beam
+## One switch for the whole lighting style (Ethan, 2026-12-11). Dither: smooth
+## where the torch is bright, ordered dither where light is dim, on the
+## creature's dim parts and in the no-torch night vision. Smooth: no dither
+## anywhere. Live; F-less quick key `;` and a button in the ` debug menu.
+static var dither := true
 static var calibrated := false    # the brightness check has been done
 static var volume := {"Master": 1.0, "Effects": 1.0, "Ambience": 1.0}
 static var keys := {}             # action -> [physical keycodes]; empty = project defaults
@@ -119,6 +124,7 @@ static func ensure_loaded() -> void:
 		fullscreen = bool(cf.get_value("picture", "fullscreen", fullscreen))
 		smooth_light = bool(cf.get_value("picture", "smooth_light", smooth_light))
 		smooth_night = bool(cf.get_value("picture", "smooth_night", smooth_night))
+		dither = bool(cf.get_value("picture", "dither", dither))
 		ps1 = bool(cf.get_value("looks", "ps1", ps1))
 		tight_torch = bool(cf.get_value("looks", "tight_torch", tight_torch))
 		edge_dither = bool(cf.get_value("looks", "edge_dither", edge_dither))
@@ -164,6 +170,7 @@ static func save() -> void:
 	cf.set_value("picture", "fullscreen", fullscreen)
 	cf.set_value("picture", "smooth_light", smooth_light)
 	cf.set_value("picture", "smooth_night", smooth_night)
+	cf.set_value("picture", "dither", dither)
 	cf.set_value("looks", "ps1", ps1)
 	cf.set_value("looks", "tight_torch", tight_torch)
 	cf.set_value("looks", "edge_dither", edge_dither)
@@ -206,7 +213,10 @@ static func set_preset(name: String) -> void:
 
 
 static func apply() -> void:
-	RenderingServer.global_shader_parameter_set("smooth_light", 1.0 if smooth_light else 0.0)
+	# the master switch decides both: the old two toggles are no longer in the menu
+	smooth_light = true
+	smooth_night = not dither
+	RenderingServer.global_shader_parameter_set("smooth_light", 1.0)
 	RenderingServer.global_shader_parameter_set("smooth_night", 1.0 if smooth_night else 0.0)
 	var g := RenderingServer.global_shader_parameter_set
 	g.call("ps1", 1.0 if ps1 else 0.0)
@@ -215,7 +225,7 @@ static func apply() -> void:
 	g.call("fog_end", 11.0 if ps1 else 0.0)
 	g.call("torch_cone", 19.0 if tight_torch else 27.0)
 	g.call("torch_fall", 4.2 if tight_torch else 0.0)
-	g.call("edge_dither", 1.0 if edge_dither else 0.0)
+	g.call("edge_dither", 1.0 if (edge_dither and dither) else 0.0)
 	g.call("skin_match", 1.0 if skin_match else 0.0)
 	DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_ENABLED if vsync else DisplayServer.VSYNC_DISABLED)
 	Engine.max_fps = fps_cap

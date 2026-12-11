@@ -23,7 +23,7 @@ const SPOTS := [
 ## A tool that gets used up needs its "done" flag here too, or the count
 ## would drop when it's spent and the next checkpoint would be missed.
 const MARKS := ["item:cellar_key", "item:bolt_cutters", "item:claw_hammer",
-	"flag:open_back", "flag:open_storm", "flag:open_attic", "flag:wound", "flag:crawled",
+	"flag:open_back", "flag:open_storm", "flag:open_attic", "flag:wound", "flag:light_on", "flag:open_garage", "flag:open_barn", "flag:crawled",
 	"item:garage_key", "item:spark_plug", "flag:plugged", "item:fuel_can", "flag:fueled",
 	"item:shovel", "item:breaker_handle", "flag:handle_fitted", "flag:gen_on", "flag:steel_open"]
 ## Lines Casey's journal gets, in your hand, one per save.

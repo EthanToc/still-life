@@ -1190,6 +1190,7 @@ func _caught(m: Mimic, scare: String) -> void:
 	deaths.append(Time.get_ticks_msec())
 	_note("CAUGHT (%s) as %s at %s" % [scare, Mimic.State.keys()[m.state], _where(m.global_position)])
 	brain.save()
+	Ch1WhatWas.note(get_tree(), scare, m)   # the retry opens on what it was
 	m.visible = false
 	m.set_process(false)
 	if player.walk_in:
@@ -1217,6 +1218,7 @@ func _restart() -> void:
 	if SaveGame.exists():
 		c.load_game()
 	else:
+		get_tree().remove_meta("what_was_that")   # nothing to load it into
 		get_tree().set_meta("boot_scene", "res://chapter1.tscn")
 		get_tree().change_scene_to_file("res://boot.tscn")
 

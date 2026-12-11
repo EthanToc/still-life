@@ -110,16 +110,22 @@ func bookcase(pos: Vector3, yaw: float, w: float, h: float, d: float, shelves :=
 
 func trunk(pos: Vector3, yaw: float) -> void:
 	var n := node(pos, yaw)
-	b(Vector3(0.9, 0.34, 0.5), Vector3(0, 0.17, 0), "wood_dark", Vector3.ZERO, n)
-	b(Vector3(0.92, 0.1, 0.52), Vector3(0, 0.4, 0), "wood", Vector3.ZERO, n)
+	# an open box with a lid you lift (FurnitureFill / PhysLid)
+	FurnitureFill.chest(n, 0.9, 0.36, 0.5, "wood_dark", "wood", FurnitureFill.ROOM_THROW, ["fabric_red", "sheet", "paper", "fabric_blue"], 0.1)
 	for x in [-0.3, 0.3]:
-		b(Vector3(0.05, 0.46, 0.54), Vector3(x, 0.23, 0), "brass", Vector3.ZERO, n)
-	b(Vector3(0.06, 0.08, 0.03), Vector3(0, 0.38, 0.27), "brass", Vector3.ZERO, n)
-	solid(n, Vector3(0.92, 0.46, 0.52), Vector3(0, 0.23, 0))
+		b(Vector3(0.05, 0.3, 0.012), Vector3(x, 0.2, 0.256), "brass", Vector3.ZERO, n)
+	b(Vector3(0.06, 0.08, 0.03), Vector3(0, 0.34, 0.26), "brass", Vector3.ZERO, n)
 
 
-func cabinet(pos: Vector3, yaw: float, w: float, h: float, d: float, mat: String, drawers: int) -> Node3D:
+func cabinet(pos: Vector3, yaw: float, w: float, h: float, d: float, mat: String, drawers: int, theme := "study") -> Node3D:
 	var n := node(pos, yaw)
+	# its drawers open (FurnitureFill); a tall wooden one only below the glazing
+	if mat == "metal":
+		FurnitureFill.drawers_on(n, w, h, d, drawers, theme, mat)
+	elif h > 1.0:
+		FurnitureFill.drawers_on(n, w, 0.72, d, 2, theme, mat)
+	else:
+		FurnitureFill.drawers_on(n, w, h, d, drawers, theme, mat)
 	if mat == "metal":
 		b(Vector3(w, h, d), Vector3(0, h * 0.5, 0), mat, Vector3.ZERO, n)
 		for k in drawers:
@@ -275,18 +281,18 @@ func _hall() -> void:
 
 func _dining() -> void:
 	# sideboard on the north wall, with what's left on it
-	var sb := cabinet(Vector3(-4.95, 0, -5.675), 0.0, 1.6, 0.9, 0.45, "wood", 2)
+	var sb := cabinet(Vector3(-4.95, 0, -5.675), 0.0, 1.6, 0.9, 0.45, "wood", 2, "kitchen")
 	b(Vector3(1.0, 0.012, 0.28), Vector3(0, 0.906, 0.0), "tablecloth", Vector3.ZERO, sb)
 	cy(0.05, 0.035, 0.28, Vector3(-0.55, 1.04, 0.0), "glass", sb, 8)
 	Cc0.model(sb, "brass_pot", Vector3(0.24, 0.18, 0.24), Vector3(0.1, 0.99, 0.0))
 	for x in [0.5, 0.64]:
 		cy(0.012, 0.016, 0.24, Vector3(x, 1.02, 0.02), "brass", sb, 6)
 	# the shrouded piano under its sheet, a stool beside it
-	sheeted_piano(Vector3(-5.55, 0, -1.55), PI * 0.5)
-	cy(0.17, 0.17, 0.05, Vector3(-4.85, 0.48, -1.55), "fabric_red")
-	cy(0.03, 0.03, 0.46, Vector3(-4.85, 0.23, -1.55), "wood_dark", null, 6)
+	sheeted_piano(Vector3(-5.55, 0, -0.95), PI * 0.5)
+	cy(0.17, 0.17, 0.05, Vector3(-4.85, 0.48, -0.75), "fabric_red")
+	cy(0.03, 0.03, 0.46, Vector3(-4.85, 0.23, -0.75), "wood_dark", null, 6)
 	# a low hutch under the clock end of the south wall
-	var hu := cabinet(Vector3(-2.2, 0, -0.325), PI, 1.0, 1.3, 0.45, "wood_dark", 3)
+	var hu := cabinet(Vector3(-2.2, 0, -0.325), PI, 1.0, 1.3, 0.45, "wood_dark", 3, "kitchen")
 	b(Vector3(0.9, 0.5, 0.02), Vector3(0, 1.0, 0.24), "glass", Vector3.ZERO, hu)
 	# the table, laid for no-one
 	b(Vector3(0.28, 0.006, 1.6), Vector3(-3.6, 0.775, -3.0), "tablecloth", Vector3(0, PI * 0.5, 0))
@@ -305,10 +311,7 @@ func _kitchen() -> void:
 	stove(Vector3(-5.59, 0, -9.0), PI * 0.5)
 	Cc0.model(f.root, "pot", Vector3(0.26, 0.16, 0.2), Vector3(-5.59, 1.01, -8.9))
 	# wall cupboards over the counter
-	b(Vector3(2.4, 0.65, 0.3), Vector3(-3.4, 1.95, -11.74), "wood_dark")
-	for x in [-4.2, -3.4, -2.6]:
-		b(Vector3(0.7, 0.55, 0.02), Vector3(x, 1.95, -11.57), "wood")
-		b(Vector3(0.03, 0.1, 0.03), Vector3(x + 0.28, 1.85, -11.55), "brass")
+	FurnitureFill.wall_cupboard(f.root, Vector3(-3.4, 0, -11.74), 2.4, 1.625, 2.275, 0.3, 3)   # real doors, shelves inside
 	# pots hung on the wall by the stove, a chair pushed in
 	for k in 3:
 		Cc0.model(f.root, "brass_pot", Vector3(0.14 + 0.02 * k, 0.18, 0.2), Vector3(-5.78, 1.55, -9.9 + k * 0.28), PI * 0.5)
@@ -341,7 +344,7 @@ func _living() -> void:
 
 
 func _study() -> void:
-	bookcase(Vector3(2.2, 0, -5.275), PI, 1.3, 1.95, 0.3)
+	bookcase(Vector3(1.375, 0, -8.2), PI * 0.5, 1.3, 1.95, 0.3)
 	cabinet(Vector3(1.525, 0, -8.2), PI * 0.5, 0.6, 1.3, 0.42, "metal", 3)
 	# Walt's chair, his lamp and ledger on the desk
 	f._chair(Vector3(4.6, 0, -7.65), PI)
@@ -384,7 +387,7 @@ func _orla() -> void:
 	b(Vector3(0.015, 1.1, 0.55), Vector3(-5.88, y + 1.2, -11.0), "glass")    # a long mirror leaned on the wall
 	b(Vector3(0.025, 1.18, 0.62), Vector3(-5.895, y + 1.2, -11.0), "wood_dark")
 	b(Vector3(1.4, 0.012, 1.0), Vector3(-3.4, y + 0.018, -9.0), "fabric_red")
-	trunk(Vector3(-4.6, y, -8.0), 0.0)
+	trunk(Vector3(-4.0, y, -7.9), 0.0)
 	frame(Vector3(-3.4, y + 1.7, -11.88), 0.0, 0.5, 0.4)
 	frame(Vector3(-1.32, y + 1.6, -8.5), PI * 0.5, 0.3, 0.4, -0.03)
 	cy(0.1, 0.07, 0.2, Vector3(-3.3, y + 0.65, -11.7), "glass", null, 10)
@@ -838,7 +841,7 @@ func _rear() -> void:
 	# back bedroom: a dresser, a rug, a nightstand, pictures
 	f.prop("dresser", Vector3(-5.65, y, -13.55), PI * 0.5)
 	b(Vector3(1.6, 0.012, 1.2), Vector3(-4.6, y + 0.018, -15.0), "fabric_blue")
-	cabinet(Vector3(-3.35, y, -16.85), 0.0, 0.4, 0.5, 0.4, "wood_dark", 1)
+	cabinet(Vector3(-3.35, y, -16.85), 0.0, 0.4, 0.5, 0.4, "wood_dark", 1, "bedroom")
 	frame(Vector3(-5.88, y + 1.6, -15.9), PI * 0.5, 0.34, 0.44)
 	frame(Vector3(-2.0, y + 1.7, -17.08), 0.0, 0.5, 0.36, -0.04)   # between the two windows
 	# eaves: a steamer trunk, rolled rug, suitcases, a stopped cot

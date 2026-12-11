@@ -119,6 +119,7 @@ static func _knock_downs(c: Node, world: Node3D) -> void:
 	Carry.knockables.append(tin)
 	tin.body.set_meta("notice", "A coffee tin on a shelf over the bench, out of reach.")
 	Glint.attach(tin.body, Vector3(0, 0.09, 0))
+	Ch1Teach.build(c, world)   # the porch: door, drawer, cup, tin (first minute)
 
 
 ## Things to throw, left where they'd be: stones in the yard, bricks by the
