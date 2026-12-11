@@ -400,6 +400,7 @@ func _leave() -> void:
 	c.ui.say("", 5.0)
 	var eng := AudioStreamPlayer3D.new()
 	eng.unit_size = 10.0
+	eng.volume_db = -18.0   # the truck pulling away: a little more than the drive in, still under the night
 	eng.stream = Sfx.recorded_loop("run", _engine(), "truck")
 	add_child(eng)
 	eng.global_position = c.info.car.node.global_position

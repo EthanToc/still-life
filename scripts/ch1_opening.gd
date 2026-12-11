@@ -29,6 +29,9 @@ var _gate_s := 0.0       # where the gate is along the path
 var _look := Vector3.ZERO
 var _done := false
 var _creaked := false
+## The car heard from inside it: a low hum under the night ambience, not on
+## top of it (the recording is -16 dB RMS and the farm bed -35).
+const ENGINE_DB := -22.0
 var _engine: AudioStreamPlayer3D
 
 
@@ -62,7 +65,7 @@ func setup(chapter: Node) -> void:
 	_engine = AudioStreamPlayer3D.new()
 	_engine.stream = Sfx.recorded_loop("run", Sfx._wav(_rumble(), true), "truck")
 	_engine.unit_size = 6.0
-	_engine.volume_db = -4.0
+	_engine.volume_db = ENGINE_DB
 	car.node.add_child(_engine)
 	_engine.position = Vector3(0, 0.6, 1.6)
 	_engine.play()
