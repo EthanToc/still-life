@@ -677,8 +677,33 @@ func _tick_cut(delta: float, p: Vector3) -> void:
 	# bureau. A lightning strike takes it, so the storm seems the cause.
 	if c._indoors():
 		_pre_t += delta
-	if (p.y > 2.0 and _pre_t > 20.0) or _pre_t > 70.0:
+		_tick_house(p)
+	if (p.y > 2.0 and _pre_t > 26.0) or _pre_t > 85.0:
 		_storm_cut()
+
+
+## The quiet before the cut (Ethan, 2026-12-11): a few ordinary old-house
+## sounds, soft and spread out, so the cut lands harder. [indoors secs,
+## sound, dB, where]. Nothing here is the creature; it is only the house.
+const HOUSE_SOUNDS := [
+	[12.0, "tick", -14.0, Vector3(0.0, 1.6, -3.5)],       # the hall clock, once
+	[24.0, "knock", -20.0, Vector3(-4.0, 1.0, -10.0)],    # a pipe, far off in the kitchen
+	[41.0, "board", -16.0, Vector3(0.0, 3.2, -6.0)],      # a board settling overhead
+	[58.0, "creak", -18.0, Vector3(0.0, 1.2, -5.0)],      # the front door shifting in its frame
+	[72.0, "tick", -12.0, Vector3(0.0, 1.6, -3.5)],       # the clock again, then nothing
+]
+var _house_i := 0
+
+
+func _tick_house(p: Vector3) -> void:
+	if _house_i >= HOUSE_SOUNDS.size() or f.get("gate_closed", false) == false:
+		return
+	var h: Array = HOUSE_SOUNDS[_house_i]
+	if _pre_t < h[0]:
+		return
+	_house_i += 1
+	if c.snd.has(h[1]):
+		c._play(c.snd[h[1]], h[2], h[3])
 
 
 func _storm_cut() -> void:

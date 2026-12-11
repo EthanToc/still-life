@@ -23,6 +23,8 @@ const NOTES := {
 		"5th handle's with the pots. not yet."],
 	"glovebox": ["Walt's glovebox",
 		"A torch, dead. Two batteries in a sandwich bag."],
+	"porch_note": ["Folded note, under the tin",
+		"Orla. Milk money's in the tin. Porch light off by nine, the moths. W."],
 	"inventory": ["Orla's ledger: sitting room",
 		"Settee. Armchairs 2. Standard lamp. Fern. Footstool."],
 }
@@ -157,6 +159,7 @@ func _ready() -> void:
 		load_state(saved.chapter)
 		SaveGame.restore_grabs(saved)
 		ui.say("", 3.0)
+		Ch1WhatWas.maybe(self)
 	else:
 		SaveGame.taken.clear()
 		_give("postcard", "Postcard from Casey", "note")
@@ -1100,6 +1103,10 @@ func _take(id: String) -> void:
 				ui.say("A battery.", 2.0)
 		return
 	match id:
+		"porch_note":
+			flags.porch_note = true
+			_give("porch_note", "Note from the tin", "note")
+			_read("porch_note")
 		"crank":
 			_give("crank", "Clock gear", "item", "A brass gear, worn smooth on one side.")
 			ui.say("Brass gear.", 3.0)
