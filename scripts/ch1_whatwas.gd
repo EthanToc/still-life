@@ -8,6 +8,8 @@ extends Node
 ## which way it faced); the chapter starts this node when a save loads.
 ## Only scares where it was disguised in plain sight (ambush, wall).
 
+## Off (Ethan, 2026-12-11): it felt like a killcam. Kept for reference.
+const ENABLED := false
 const HOLD := 0.8
 const UNFOLD := 1.1
 const LOOK := 0.6
@@ -19,7 +21,7 @@ var kind := ""
 
 
 static func note(tree: SceneTree, scare: String, m: Node) -> void:
-	if scare not in ["ambush", "wall"] or m.kind == "":
+	if not ENABLED or scare not in ["ambush", "wall"] or m.kind == "":
 		return
 	tree.set_meta("what_was_that", {"kind": m.kind, "pos": m.global_position, "yaw": m.rotation.y})
 
