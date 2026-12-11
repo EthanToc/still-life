@@ -222,6 +222,8 @@ func flash_save() -> void:
 
 
 func say(text: String, secs := 3.5) -> void:
+	if text == "":
+		return   # the act speaks for itself
 	message.text = text
 	_msg_t = secs
 
