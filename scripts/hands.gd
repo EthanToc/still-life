@@ -101,6 +101,9 @@ var _sticky := false
 func press() -> bool:
 	_press_ms = Time.get_ticks_msec()
 	_travel = 0.0
+	if held is SafeDial and _sticky:
+		held.click_in()    # at the lock: this click takes hold of a wheel
+		return true
 	if held != null and _sticky:
 		release()          # put the carried thing down
 		return true
@@ -118,6 +121,8 @@ func press() -> bool:
 	_first_hint(held)
 	if not is_instance_valid(held) or held.is_queued_for_deletion():
 		held = null
+	elif held is SafeDial and not (held as SafeDial).open:
+		_sticky = true     # a click puts you at the lock until E or right click
 	return true
 
 
@@ -145,6 +150,9 @@ func release() -> void:
 
 
 func throw() -> bool:
+	if held is SafeDial:
+		release()          # right click steps back from the lock
+		return true
 	if held is Carry:
 		var c: Carry = held
 		held = null
