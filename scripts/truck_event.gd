@@ -51,7 +51,7 @@ func _go() -> void:
 
 
 func _player(s: AudioStream, db: float, unit: float) -> AudioStreamPlayer3D:
-	var p := AudioStreamPlayer3D.new()
+	var p := OccludedAudio.new()   # blares through the house walls, muffled
 	p.stream = s
 	p.volume_db = db
 	p.unit_size = unit

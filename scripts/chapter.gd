@@ -44,7 +44,7 @@ var snd := {}
 var _gate_t := -1.0
 var batteries := 0
 var _low_warned := false
-var _gate_audio: AudioStreamPlayer3D
+var _gate_audio: OccludedAudio
 var ambience: Ambience          # night beds and far-off sounds; set ambience.raining for rain
 ## Rooms with bare earth, stone or concrete underfoot; every other room is boards
 const DIRT_ROOMS := ["cellar", "root_cellar", "stair_foot", "coal_room", "crawlspace", "tunnel",
@@ -140,10 +140,7 @@ func _ready() -> void:
 	story = Ch1Story.new()
 	add_child(story)
 	story.setup(self)
-	_gate_audio = AudioStreamPlayer3D.new()
-	_gate_audio.unit_size = 8.0
-	add_child(_gate_audio)
-	_gate_audio.global_position = info.gate_pos + Vector3(0, 0, 0.5)
+	_gate_audio = OccludedAudio.make(self, null, info.gate_pos + Vector3(0, 0, 0.5), 8.0, 80.0)
 	if "--open" in args:
 		flags.open = true
 		_open_shortcuts()
@@ -746,12 +743,7 @@ func _play(stream: AudioStream, db := 0.0, at = null) -> void:
 		p.play()
 		a = p
 	else:
-		var p3 := AudioStreamPlayer3D.new()
-		p3.stream = stream
-		p3.volume_db = db
-		p3.unit_size = 6.0
-		add_child(p3)
-		p3.global_position = at
+		var p3 := OccludedAudio.make(self, stream, at, 5.0, 60.0, db)
 		p3.play()
 		a = p3
 	get_tree().create_timer(6.0).timeout.connect(a.queue_free)

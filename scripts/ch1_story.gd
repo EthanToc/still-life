@@ -59,8 +59,8 @@ var world: Node3D
 var f: Dictionary:
 	get: return c.flags
 
-var _ring: AudioStreamPlayer3D
-var _gen: AudioStreamPlayer3D
+var _ring: OccludedAudio
+var _gen: OccludedAudio
 var _ring_t := -1.0       # seconds until the phone rings (counting down), -1 not yet
 var _ringing := 0.0       # seconds it has been ringing
 var _down_t := 0.0        # seconds back on the ground floor after the power cut
@@ -113,16 +113,10 @@ func setup(chapter: Node) -> void:
 func _build() -> void:
 	var m := func(n: String): return Props.mat(n)
 	# the phone rings from the hall table; the generator runs in the cellar
-	_ring = AudioStreamPlayer3D.new()
-	_ring.unit_size = 5.0
-	_ring.stream = c.snd.ring
-	add_child(_ring)
-	_ring.global_position = Vector3(0.8, 0.9, -10.0)
-	_gen = AudioStreamPlayer3D.new()
-	_gen.unit_size = 4.0
-	_gen.stream = Sfx.recorded_loop("generator", _engine())
-	add_child(_gen)
-	_gen.global_position = Vector3(2.0, Farm.CELLAR + 0.6, -10.6)
+	# both are followable by ear: they pan to where they are, fall off quickly
+	# with distance and are muffled through walls and floors (OccludedAudio)
+	_ring = OccludedAudio.make(self, c.snd.ring, Vector3(0.8, 0.9, -10.0), 1.5, 40.0)
+	_gen = OccludedAudio.make(self, Sfx.recorded_loop("generator", _engine()), Vector3(2.0, Farm.CELLAR + 0.6, -10.6), 3.0, 35.0)
 	# --- cellar: the panel is close up now (one switch at a time is too
 	# fiddly to aim at), the steel door is something that can open
 	_drop("breaker")
