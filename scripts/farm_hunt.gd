@@ -15,7 +15,7 @@ extends Node3D
 ## - every sound it makes comes from where it really is; it calls before a
 ##   hunt; it breathes (and one finger shadow shows) while disguised
 ## - the Director keeps a guaranteed quiet after every peak, and after a
-##   catch you come back to a breather; two catches in five minutes or three
+##   catch you come back to a breather; three catches in five minutes or eight
 ##   minutes without progress and it eases off (slower to move, slower to
 ##   strike, more forgiving up close)
 ##
@@ -31,8 +31,8 @@ const SEE_HALF_ANGLE := 27.0
 const WALL_CUT := 0.4
 const ARRIVE_DIST := 14.0     # it first turns up at least this far from you
 const ARRIVE_AFTER := 25.0    # seconds of quiet after the reveal before it's loose
-const HUNT_EVERY := 300.0   # Ethan 2026-12-10: about every 5 minutes; the rest is stalking, noise, flee and lost-you triggers
-const HUNT_LENGTH := 28.0
+const HUNT_EVERY := 140.0   # Ethan 2026-12-12: more aggressive (was 300 s); the rest is stalking, noise, flee and lost-you triggers
+const HUNT_LENGTH := 38.0
 const FLOORS := [Farm.CELLAR, 0.0, Farm.UP, Farm.ATTIC]
 const LOG_PATH := "user://creature_log.txt"
 # Lost you (Ethan's playtest, 2026-12-08: too easy to stay away from it).
@@ -41,11 +41,11 @@ const LOG_PATH := "user://creature_log.txt"
 # you are, and it goes there: out of sight, fast, by its own ways if they're
 # quicker (Farm._creature_ways). Never in a breather, slower and further
 # off when it's easing.
-const FAR_DIST := 16.0
-const FAR_AFTER := 30.0
-const FAR_AFTER_EASED := 60.0
-const RELOCATE_NEAR := 8.0     # it folds up at least this far from you (11 when easing)
-const RELOCATE_FAR := 15.0
+const FAR_DIST := 13.0
+const FAR_AFTER := 18.0
+const FAR_AFTER_EASED := 32.0
+const RELOCATE_NEAR := 6.0     # it folds up at least this far from you (8 when easing)
+const RELOCATE_FAR := 12.0
 
 ## Catches this session (msec), kept across the reload a catch causes.
 static var deaths: Array = []
@@ -77,17 +77,17 @@ var _hunt_far := false     # this hunt started with it a long way off you
 var nav_pos := {}
 var multi_floor := true    # Mimic: waypoints carry their floor's height
 var night := 0
-var agitation := 1.0
-var move_interval := 12.0
+var agitation := 1.25
+var move_interval := 8.0
 var charge_time := 1.8
-var close_grace := 1.5
+var close_grace := 1.1
 var pounce_range := 2.0
 var touch_range := 1.0
 var power_on := false      # no switch or breaker errands (yet)
 var max_hop := 7.0         # cover is further apart outdoors than in the old house
 var watch_cd := 40.0
 var anger := 0.0
-var hunt_cd := 45.0
+var hunt_cd := 35.0
 var since_hunt := 0.0
 var sounds: Array = []
 var last_heard := Vector3.ZERO
@@ -588,7 +588,7 @@ func _process(delta: float) -> void:
 	_log_states()
 
 
-## Struggling (two catches in five minutes, or three minutes stuck): it
+## Struggling (three catches in five minutes, or eight minutes stuck): it
 ## moves less often, warns longer before it strikes and gives you more
 ## room up close. Back to normal once you're getting on.
 func _ease(delta: float) -> void:
@@ -600,10 +600,12 @@ func _ease(delta: float) -> void:
 	if e != _easing:
 		_easing = e
 		_note("easing off" if e else "back to normal")
-	move_interval = 16.0 if e else 12.0
-	charge_time = 2.5 if e else 1.8
-	close_grace = 2.3 if e else 1.5
-	agitation = 0.75 if e else 1.0
+	# Ethan 2026-12-12 ("more aggressive"): easing is a nudge now, not a
+	# retreat; it still warns a little longer before it strikes
+	move_interval = 10.0 if e else 8.0
+	charge_time = 2.2 if e else 1.8
+	close_grace = 1.6 if e else 1.1
+	agitation = 1.0 if e else 1.25
 
 
 ## It comes onto the farm: somewhere well away from you, out of sight and
@@ -780,7 +782,7 @@ func mimic_hears_player(m: Mimic) -> bool:
 ## The loudest thing it can hear: your feet (running 8 m, walking 3.2,
 ## creeping 1.1 in the open) or anything you made a sound with (doors,
 ## drawers, the winch, the generator...); every wall or floor between cuts
-## it to 40%.
+## it to 40%, except your footsteps through the floor (_steps_through_floor).
 func heard_by(m: Mimic) -> Dictionary:
 	var best := {}
 	var best_k := 0.0
@@ -789,6 +791,8 @@ func heard_by(m: Mimic) -> Dictionary:
 	if n > 0.0:
 		var reach := (8.0 if n > 1.5 else (3.2 if n > 0.75 else 1.1)) * wet
 		var k := audible(player.global_position, m.global_position, reach)
+		if _farm_room(player.global_position) != null or _farm_room(m.global_position) != null:
+			k = maxf(k, _steps_through_floor(player.global_position, m.global_position, reach))
 		if k > best_k:
 			best_k = k
 			best = {"pos": player.global_position, "kind": "steps", "k": k}
@@ -799,6 +803,24 @@ func heard_by(m: Mimic) -> Dictionary:
 			best = e.duplicate()
 			best["k"] = k
 	return best
+
+
+## Footsteps on old boards carry up and down through the floor (Ethan's
+## playtest 2026-12-12: it ignored him walking right under it). Counted as
+## structure noise: the horizontal distance plus a metre per floor, the
+## floor taking a little off rather than a wall's 60%, and only the walls
+## on its own level between. Walking under it is heard about 2 m round;
+## running carries much further; creeping still doesn't.
+func _steps_through_floor(from: Vector3, to: Vector3, reach: float) -> float:
+	var floors := roundi(absf(from.y - to.y) / Farm.UP)
+	if floors < 1 or floors > 2:
+		return 0.0
+	var d := flat_dist(from, to) + 1.0 * floors
+	var r := reach * 1.3 * pow(0.8, floors)
+	var level := Vector3(from.x, to.y, from.z)
+	if flat_dist(from, to) > 0.5:
+		r *= pow(WALL_CUT, _walls_between(level + Vector3(0, 1.0, 0), to + Vector3(0, 1.0, 0)))
+	return 1.0 - d / r if d < r else 0.0
 
 
 ## Can it take you from where it stands? Same floor, and nothing solid
@@ -1006,7 +1028,7 @@ func leash(why: String) -> void:
 	var you = room_at(player.global_position)
 	if you == null:
 		return
-	var k := clampf((far_t - far_after() * 0.5) / 60.0, 0.25, 1.0) * (0.5 if _easing else 1.0)
+	var k := clampf((far_t - far_after() * 0.5) / 60.0, 0.25, 1.0) * (0.75 if _easing else 1.0)
 	belief.hint(you.id, k)
 	_note("LEASH (%s): told it you're round %s (%.2f); it thinks %s" % [why, you.id, k, belief.top(3)])
 
@@ -1018,7 +1040,7 @@ func leash(why: String) -> void:
 func relocate_spots(m: Mimic) -> Array:
 	var you := player.global_position
 	var your_room = room_at(you)
-	var near := RELOCATE_NEAR + (3.0 if _easing else 0.0)
+	var near := RELOCATE_NEAR + (2.0 if _easing else 0.0)
 	# the room: drawn from what it believes, squared so the likeliest wins most
 	var total := 0.0
 	var ws := []
@@ -1092,9 +1114,9 @@ func _tick_hunts(delta: float) -> void:
 		if m.state == Mimic.State.HUNTING or m.hunt_wind > 0.0:
 			return
 	# lost you for a while: the next hunt comes sooner
-	var lost := 0.0 if _easing else clampf(far_t / far_after(), 0.0, 1.0)
+	var lost := clampf(far_t / far_after(), 0.0, 1.0) * (0.5 if _easing else 1.0)
 	hunt_cd -= delta * (1.0 + anger * 0.6 + lost)
-	if since_hunt < 25.0 or (hunt_cd > 0.0 and anger < 1.6):
+	if since_hunt < 20.0 or (hunt_cd > 0.0 and anger < 1.6):
 		return
 	for m in mimics:
 		if m.state == Mimic.State.HIDING and not is_mimic_seen(m):
@@ -1108,15 +1130,20 @@ func _tick_hunts(delta: float) -> void:
 				_hunt_far = true
 			else:
 				_hunt_far = false
+				# Ethan 2026-12-12: hunts lean your way (Alien: Isolation's
+				# director); a nudge to your area, never your spot
+				var you = room_at(player.global_position)
+				if you != null:
+					belief.hint(you.id, 0.2 if _easing else 0.35)
 			m.begin_hunt()
 			anger = 0.0
-			hunt_cd = HUNT_EVERY * randf_range(0.85, 1.2) * (1.4 if _easing else 1.0)
+			hunt_cd = HUNT_EVERY * randf_range(0.85, 1.2) * (1.15 if _easing else 1.0)
 			since_hunt = 0.0
 			return
 
 
 func hunt_length() -> float:
-	return HUNT_LENGTH * randf_range(0.85, 1.15) * (0.75 if _easing else (1.35 if _hunt_far else 1.0))
+	return HUNT_LENGTH * randf_range(0.85, 1.15) * (0.9 if _easing else (1.35 if _hunt_far else 1.0))
 
 
 func on_hunt_started() -> void:

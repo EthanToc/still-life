@@ -20,12 +20,12 @@ const MAX_HOP := 5.5      # it creeps prop by prop, never across the whole house
 const CRAWL_SPEED := 2.0
 const SNEAK_SPEED := 1.6   # moving between disguises: careful, nearly silent
 const BOLT_SPEED := 3.8
-const CHASE_SPEED := 3.1  # faster than walking, slower than running
-const HUNT_SPEED := 1.45  # a prowl: slower than you walk
-const CHASE_MIN := 12.0    # a chase lasts at least this long
-const CHASE_GIVE_UP := 7.0 # seconds without seeing or hearing you before it quits
+const CHASE_SPEED := 3.35 # faster than walking, a touch slower than running
+const HUNT_SPEED := 1.7   # a prowl: still slower than you walk
+const CHASE_MIN := 14.0    # a chase lasts at least this long
+const CHASE_GIVE_UP := 9.0 # seconds without seeing or hearing you before it quits
 const CHASE_MAX := 35.0
-const LOPE_SPEED := 3.0    # going to find you from a long way off, unseen and unheard
+const LOPE_SPEED := 3.4    # going to find you from a long way off, unseen and unheard
 const LOPE_AWAY := 14.0    # ...while it's further than this from you
 
 var game: Node
@@ -1218,7 +1218,7 @@ func _note_flee() -> void:
 func _pursue(dist: float) -> bool:
 	var h: float = game.brain.flee_habit
 	if "_easing" in game and game._easing:
-		h = minf(h, 1.5)
+		h = minf(h, 2.0)
 	if h < 2.0:
 		return false
 	var why := ""
