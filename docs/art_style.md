@@ -25,7 +25,9 @@ walls. These rules apply to anything new.
   map its material names in `Cc0.KENNEY` / `KENNEY_FOR`.
 - Poly Haven: add it to `assets.json` with a triangle budget and the game
   material for each slot, run `fetch.mjs` then `models.py`, place it with
-  `Cc0.model()`.
+  `Cc0.model()` (or `Cc0.thing()` for small things set down, hung or tipped).
+  Options: `keep`/`drop` pick pieces out of a set, `split` gives a tool a wooden
+  handle and a steel head, `weld` stops round shapes tearing when decimated.
 - CC0 only. Log the URL in `ASSET_SOURCES.md`.
 
 ## Test runs
