@@ -70,6 +70,9 @@ const MATS := {
 	"peel": [Color(0.6, 0.55, 0.42), Color(0.5, 0.45, 0.34), 0],
 	"mold": [Color(0.13, 0.15, 0.11), Color(0.1, 0.12, 0.09), 0],
 	"brick": [Color(0.38, 0.22, 0.17), Color(0.3, 0.17, 0.13), 3],
+	# painted tin and bottle glass, for the tools and shelf things
+	"red_paint": [Color(0.4, 0.14, 0.11), Color(0.32, 0.11, 0.09), 0],
+	"bottle": [Color(0.14, 0.23, 0.16), Color(0.1, 0.18, 0.13), 0],
 }
 
 static var _cache := {}

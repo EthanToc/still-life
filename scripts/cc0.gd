@@ -19,7 +19,7 @@ const DETAIL := {
 	"fabric_green": ["cloth", 0], "fabric_blue": ["cloth", 0], "coat": ["burlap", 0],
 	"coat2": ["burlap", 0], "jacket": ["burlap", 0], "tarp": ["burlap", 0], "sheet": ["cloth", 0],
 	"dust_sheet": ["cloth", 0], "shade": ["cloth", 0], "tablecloth": ["cloth", 0],
-	"metal": ["metal", 0], "steel": ["metal", 0], "brass": ["metal", 0],
+	"metal": ["metal", 0], "steel": ["metal", 0], "brass": ["metal", 0], "red_paint": ["metal", 0],
 }
 
 ## Kenney furniture material -> game material, then any change for one model
@@ -68,6 +68,17 @@ static func kenney(parent: Node3D, mname: String, size: Vector3, centre: Vector3
 		for i in mi.mesh.get_surface_count():
 			var from: String = mi.mesh.surface_get_material(i).resource_name
 			mi.set_surface_override_material(i, Props._m(own.get(from, KENNEY.get(from, "white")), ctx))
+	return n
+
+
+## A small thing set down or hung: the model fills the box `size` about
+## `centre`, then turns by `rot` there (so a flat or laid-down one is easy).
+static func thing(parent: Node3D, mname: String, size: Vector3, centre: Vector3, rot := Vector3.ZERO) -> Node3D:
+	var n := Node3D.new()
+	parent.add_child(n)
+	n.position = centre
+	n.rotation = rot
+	model(n, mname, size, Vector3.ZERO)
 	return n
 
 

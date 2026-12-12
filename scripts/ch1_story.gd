@@ -142,7 +142,10 @@ func _build() -> void:
 	for k in 10:
 		Props.box(_ladder, Vector3(0.44, 0.04, 0.05), Vector3(0, 0.25 + k * 0.32, 0), m.call("wood"))
 	_ladder.position = Vector3(2.9, 2.75, -51.85)
-	_fuel_box = _node_at(Vector3(3.5, 3.3, -53.0))
+	_fuel_box = Node3D.new()   # the fuel can in the loft: gone once you take it
+	world.add_child(_fuel_box)
+	_fuel_box.position = Vector3(3.5, 3.3, -53.0)
+	Cc0.thing(_fuel_box, "jerrycan", Vector3(0.42, 0.56, 0.22), Vector3(0, -0.02, 0), Vector3(0, 0.5, 0))
 	# --- garage: paint each drawer with its tool, the plug in the drill's
 	if info.has("garage_drawers"):
 		var tools := ["a saw", "a hand drill", "a wrench", "a plane"]
@@ -283,9 +286,7 @@ func _build_gates() -> void:
 	world.add_child(_spade)
 	_spade.position = Vector3(5.75, up, -13.6)
 	_spade.rotation.z = 0.12
-	Props.box(_spade, Vector3(0.04, 1.3, 0.04), Vector3(0, 0.75, 0), Props.mat("wood"))
-	Props.box(_spade, Vector3(0.28, 0.06, 0.04), Vector3(0, 1.4, 0), Props.mat("wood"))
-	Props.box(_spade, Vector3(0.22, 0.3, 0.025), Vector3(0, 0.12, 0), Props.mat("steel"))
+	Cc0.thing(_spade, "spade", Vector3(0.24, 1.43, 0.07), Vector3(0, 0.715, 0), Vector3(0, PI * 0.5, 0))
 	_inter("spade", Vector3(5.3, up + 0.9, -13.6), "A spade against the wall", 1.7)
 	_glint("spade", Vector3(5.72, up + 0.22, -13.6))
 

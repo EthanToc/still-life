@@ -999,7 +999,7 @@ func _barn() -> void:
 	slab(-6.0, -56, 6.0, -52, 3.0, "wood")
 	for k in 4:
 		boxc(Vector3(1.1, 0.6, 0.5), Vector3(-4.0 + k * 1.3, 3.3, -54.5), "hay")
-	boxc(Vector3(0.5, 0.6, 0.4), Vector3(3.5, 3.3, -53), "metal")  # the fuel can
+	Props.collider(root, Vector3(0.5, 0.6, 0.4), Vector3(3.5, 3.3, -53))  # the fuel can (Ch1Story draws it)
 	# Walt's bench and the lamp left burning over it (you see it from the landing)
 	boxc(Vector3(2.4, 0.9, 0.7), Vector3(-3.6, 0.45, -47), "wood_dark")
 	FurnitureFill.row_at(root, Vector3(-3.6, 0, -47), PI, 0.7, 0.72, [-0.75, 0.0, 0.75], "tools", 0.65, 0.16)
@@ -1059,7 +1059,10 @@ func _garage() -> void:
 	# Walt's bench along the back wall, the claw hammer left on it
 	boxc(Vector3(2.4, 0.9, 0.7), Vector3(12.4, 0.45, -8.5), "wood_dark")
 	FurnitureFill.row_at(root, Vector3(12.4, 0, -8.5), 0.0, 0.7, 0.72, [-0.75, 0.0, 0.75], "tools", 0.65, 0.16)
-	Props.box(root, Vector3(0.32, 0.04, 0.1), Vector3(12.0, 0.92, -8.4), m("steel"))
+	# a claw hammer: wooden handle, steel head, the two claws curving back
+	Props.box(root, Vector3(0.28, 0.028, 0.036), Vector3(11.98, 0.916, -8.4), m("wood"))
+	Props.box(root, Vector3(0.045, 0.045, 0.085), Vector3(12.14, 0.924, -8.388), m("steel"))
+	Props.box(root, Vector3(0.028, 0.026, 0.06), Vector3(12.132, 0.92, -8.455), m("steel"), Vector3(0, -0.3, 0))
 	inter("hammer", Vector3(12.0, 1.0, -8.2), "Walt's bench")
 	# the locked house door into the garage (Ch1Story's padlock; the garage key opens it)
 	door("garage_in", Vector3(6.0, 1.05, -4.2), Vector3(1.0, 2.1, 0.06))
@@ -1133,8 +1136,7 @@ func _dressing() -> void:
 	d.call(Vector3(2.6, 0.012, 2.0), Vector3(-3.6, 0.018, -3.0), "fabric_green")
 	d.call(Vector3(0.9, 0.012, 0.6), Vector3(3.0, 0.018, -11.0), "wicker")
 	# hall: boots by the front door, a radio on the bureau
-	for k in 2:
-		d.call(Vector3(0.11, 0.24, 0.26), Vector3(-0.85 + k * 0.14, 0.12, -0.35), "black")
+	Cc0.thing(root, "boots", Vector3(0.3, 0.34, 0.28), Vector3(-0.78, 0.17, -0.35), Vector3(0, PI, 0))
 	d.call(Vector3(0.24, 0.22, 0.36), Vector3(0.9, 1.01, -4.0), "wood_dark")
 	d.call(Vector3(0.012, 0.12, 0.2), Vector3(0.775, 1.03, -4.0), "shade")
 	Props.cyl(root, 0.025, 0.025, 0.02, Vector3(0.77, 0.96, -3.9), m("brass")).rotation.z = PI * 0.5
@@ -1155,7 +1157,7 @@ func _dressing() -> void:
 		Props.cyl(root, 0.05, 0.05, 0.16, Vector3(-5.76, 1.745, -11.5 + k * 0.17), m("glass" if k % 2 == 0 else "pot"), 8)
 	for k in 3:
 		d.call(Vector3(0.015, 0.22, 0.22), Vector3(-5.84, 1.78, -10.65 + k * 0.08), "white", Vector3(0, 0, 0.15))
-	Props.cyl(root, 0.08, 0.1, 0.18, Vector3(-2.6, 0.99, -11.6), m("metal"), 10)
+	Cc0.thing(root, "jug", Vector3(0.26, 0.22, 0.17), Vector3(-2.6, 1.01, -11.6), Vector3(0, 0.4, 0))
 	d.call(Vector3(0.36, 0.2, 0.26), Vector3(-4.2, 1.0, -11.62), "wood_dark")
 	# study: a typewriter and loose papers on Walt's desk, a framed map
 	d.call(Vector3(0.34, 0.1, 0.3), Vector3(4.3, 0.83, -8.45), "black")
@@ -1380,8 +1382,10 @@ func _yard_cover() -> void:
 	Props.box(tr, Vector3(1.2, 0.9, 2.4), Vector3(0, 1.0, 0), m("fabric_red"))
 	Props.box(tr, Vector3(0.9, 0.9, 0.9), Vector3(0, 1.85, 0.5), m("fabric_red"))
 	for wx in [-0.8, 0.8]:
-		Props.cyl(tr, 0.7, 0.7, 0.35, Vector3(wx, 0.7, 0.6), m("black")).rotation.z = PI * 0.5
-		Props.cyl(tr, 0.4, 0.4, 0.25, Vector3(wx, 0.4, -0.9), m("black")).rotation.z = PI * 0.5
+		Cc0.thing(tr, "tyre", Vector3(1.4, 1.4, 0.36), Vector3(wx, 0.7, 0.6), Vector3(0, PI * 0.5, 0))
+		Cc0.thing(tr, "tyre", Vector3(0.8, 0.8, 0.26), Vector3(wx, 0.4, -0.9), Vector3(0, PI * 0.5, 0))
+		Props.cyl(tr, 0.42, 0.42, 0.16, Vector3(wx, 0.7, 0.6), m("fabric_red")).rotation.z = PI * 0.5   # rims
+		Props.cyl(tr, 0.24, 0.24, 0.12, Vector3(wx, 0.4, -0.9), m("metal")).rotation.z = PI * 0.5
 	Props.collider(tr, Vector3(2.0, 2.3, 2.8), Vector3(0, 1.15, 0))
 	# the clothesline, west of the house, two sheets left out
 	for px in [-14.0, -8.0]:
