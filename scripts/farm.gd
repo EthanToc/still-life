@@ -935,7 +935,7 @@ func _upstairs() -> void:
 	# Orla's room: a wardrobe and her chair by the window
 	boxc(Vector3(1.2, 2.0, 0.6), Vector3(-5.6, y + 1.0, -7.0), "wood_dark")
 	prop("armchair", Vector3(-5.4, y, -8.6), PI * 0.5)   # clear of the bed head (z -9.54)
-	prop("plant", Vector3(-2.9, y, -7.8))   # was inside the bed corner
+	prop("plant", Vector3(-2.0, y, -8.3))   # beside the dresser, off to the left of the lockbox (was in front of it)
 	# a chair on the landing that shouldn't be there
 	# (in the corner by the window, clear of the walkway beside the stairwell)
 	info["landing_chair"] = _chair(Vector3(-0.8, y, -11.3), 0.0)

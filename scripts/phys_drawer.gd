@@ -53,6 +53,11 @@ func _build(mat: Material) -> void:
 	tag(tray)
 	var th := 0.018
 	var inside := Props.mat("wood_dark")
+	# the opening: a dark panel that stays put, just proud of the furniture's own
+	# face, so the model's painted-on drawer front and handle behind don't show
+	# through when the real drawer slides out (Ethan 2026-12-12: it looked like
+	# pulling a drawer out of a drawer)
+	Props.box(self, Vector3(w_ + 0.03, h_ + 0.03, 0.008), Vector3(0, 0, -0.002), Props.mat("black"))
 	# front, proud of the carcass by a hair; the box behind it
 	Props.box(tray, Vector3(w_, h_, th), Vector3(0, 0, -th * 0.5 + 0.012), mat)
 	Props.box(tray, Vector3(w_ - 0.04, th, depth), Vector3(0, -h_ * 0.5 + 0.02, -depth * 0.5), inside)
