@@ -975,6 +975,8 @@ func _watch_player(delta: float) -> void:
 ## or down a floor counts as further.
 func _tick_far(delta: float) -> void:
 	_reloc_cd -= delta
+	if mimics.is_empty():
+		return   # removed from the test menu
 	var m: Mimic = mimics[0]
 	var you := player.global_position
 	var d := flat_dist(m.global_position, you) + absf(m.global_position.y - you.y) * 2.0

@@ -404,7 +404,7 @@ func _yard() -> void:
 	# your car, pulled in on the gravel beside the drive, nose to the east,
 	# the driver's door toward the house (the opening drive ends here)
 	var car: Dictionary = Car.build(root)
-	car.node.position = CAR_AT
+	car.node.position = CAR_AT + Vector3(0, 0.05, 0)   # tyres were 80 mm into the gravel
 	car.node.rotation.y = PI * 0.5
 	info.car = car
 	inter("car", Vector3(6.4, 1.0, 9.5), "Your car")
@@ -631,8 +631,8 @@ func _ground_furniture() -> void:
 		chairs.append(ch)
 	inter("chairs", Vector3(-3.6, 0.9, -3.0), "Count the chairs", 2.4)
 	# (beside the hall doorway, not over it: Ethan saw the door swing through it)
-	_frame(Vector3(-4.9, 1.6, -5.88), 0.0, 0.5, 0.4)
-	inter("likeness_dining", Vector3(-4.9, 1.6, -5.8), "Likeness")
+	_frame(Vector3(-5.5, 1.6, -5.88), 0.0, 0.5, 0.4)
+	inter("likeness_dining", Vector3(-5.5, 1.6, -5.8), "Likeness")
 	inter("polaroid_1", Vector3(-3.2, 0.82, -3.0), "Polaroid")
 	Props.box(root, Vector3(0.1, 0.005, 0.12), Vector3(-3.2, 0.785, -3.0), m("white"))
 	info.likeness["dining_1989"] = {"eye": Vector3(-3.6, 1.55, -0.6), "look": Vector3(-3.6, 0.7, -4.5), "hide": [chairs[6]]}
@@ -1051,7 +1051,7 @@ func _garage() -> void:
 		for bz in [-1.6, 1.6]:
 			Props.box(tr, Vector3(0.4, 0.35, 0.4), Vector3(bx, -0.175, bz), m("concrete"))
 	Props.collider(tr, Vector3(2.1, 2.1, 5.1), Vector3(0, 1.0, 0))
-	inter("truck", Vector3(13.0, 1.2, -5.0), "Walt's truck")
+	inter("truck", Vector3(13.2, 1.3, -3.8), "Walt's truck")   # the cab door, on the aisle side (was inside the truck body: never prompted)
 	# the pegboard with its painted outlines
 	boxc(Vector3(0.05, 1.2, 2.4), Vector3(17.85, 1.5, -5.0), "card")
 	inter("pegboard", Vector3(17.5, 1.5, -5.0), "Walt's pegboard")
@@ -1140,8 +1140,7 @@ func _dressing() -> void:
 	Props.cyl(root, 0.025, 0.025, 0.02, Vector3(0.77, 0.96, -3.9), m("brass")).rotation.z = PI * 0.5
 	# living room: pictures over the plant and the armchair, newspapers,
 	# a vase and an ashtray on the coffee table
-	_frame(Vector3(2.2, 1.55, -4.88), 0.0, 0.42, 0.52)
-	_frame(Vector3(5.45, 1.6, -4.88), 0.0, 0.6, 0.42)
+	_frame(Vector3(3.9, 1.6, -4.575), 0.0, 0.42, 0.52)   # on the chimney breast (the wall that was here is open now)
 	_frame(Vector3(5.88, 1.6, -1.6), -PI * 0.5, 0.36, 0.44)
 	for k in 4:
 		d.call(Vector3(0.42, 0.012, 0.3), Vector3(5.55, 0.006 + k * 0.012, -2.55), "paper", Vector3(0, k * 0.21, 0))
@@ -1247,7 +1246,7 @@ func _rear_wing() -> void:
 	info.back_out = Vector3(-2.6, 0.05, z0 - 1.2)
 	# mudroom: boot bench, coats on hooks, the chest freezer, a coat stand
 	boxc(Vector3(0.4, 0.45, 1.6), Vector3(-5.75, 0.225, -13.4), "wood")
-	Props.box(root, Vector3(0.05, 0.05, 1.8), Vector3(-5.88, 1.75, -13.4), m("wood_dark"))
+	Props.box(root, Vector3(0.05, 0.05, 1.5), Vector3(-5.88, 1.75, -13.35), m("wood_dark"))   # stops short of the window
 	for k in 3:
 		Props.box(root, Vector3(0.14, 0.85, 0.4), Vector3(-5.78, 1.3, -12.8 - k * 0.55), m("coat"))
 	var frz := Node3D.new()   # the chest freezer: a lid you lift (FurnitureFill)

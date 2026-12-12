@@ -48,7 +48,7 @@ const ITEMS := [
 	["shovel", "Spade", "item"], ["fuel_can", "Fuel can", "item"], ["spark_plug", "Spark plug", "item"],
 	["garage_key", "Garage key", "item"], ["cellar_key", "Cellar key", "item"],
 	["crank", "Clock crank", "item"], ["breaker_handle", "Switch handle (Casey's tin)", "item"],
-	["glovebox_key", "Small brass key", "item"], ["journal", "Casey's journal", "item"],
+	["glovebox_key", "Small brass key", "item"], ["attic_key", "Attic key", "item"], ["journal", "Casey's journal", "item"],
 ]
 
 
@@ -1066,12 +1066,10 @@ func _cycle_spectate() -> void:
 	spec = (spec + 1) % 3
 	if spec == 0:
 		c.player.camera.make_current()
-		c.player.enabled = _was_enabled
+		c.player.enabled = _was_enabled and not _open
 		_lines.visible = false
 		_say("Spectate off")
 	else:
-		if spec == 1:
-			_was_enabled = c.player.enabled if _was_enabled else _was_enabled
 		c.player.enabled = false
 		spec_cam.make_current()
 		_say("Spectate: " + ("follow (A/D turn, close the menu to watch)" if spec == 1 else "top-down"))

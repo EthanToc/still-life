@@ -244,8 +244,8 @@ func _process(delta: float) -> void:
 		# a hand on something stays on it: no sway, no bob
 		var off := Vector3.ZERO if w.size() > 5 else Vector3(_sway.x * 0.35, _sway.y * 0.35, 0) + bob
 		_w[s] = (_w[s] as Vector3).lerp((w[0] as Vector3) + off, k)
-		_f[s] = (_f[s] as Vector3).slerp((w[1] as Vector3).normalized(), k)
-		_u[s] = (_u[s] as Vector3).slerp((w[2] as Vector3).normalized(), k)
+		_f[s] = (_f[s] as Vector3).lerp((w[1] as Vector3).normalized(), k).normalized()   # not slerp: it complained its axis wasn't unit, 700x a run
+		_u[s] = (_u[s] as Vector3).lerp((w[2] as Vector3).normalized(), k).normalized()
 		var c: Array = _c[s]
 		for j in 5:
 			c[j] = lerpf(c[j], w[3][j], minf(delta * 12.0, 1.0) if not _fresh else 1.0)

@@ -238,11 +238,24 @@ func _ready() -> void:
 		add_child(load("res://scripts/dev_crawl.gd").new())
 	if "--hudcheck" in args:
 		add_child(load("res://scripts/dev_hudcheck.gd").new())
+	if _has_arg_prefix(args, "--snap="):
+		add_child(load("res://scripts/dev_snap.gd").new())
+	if "--dbgtest" in args:
+		add_child(load("res://scripts/dev_dbgtest.gd").new())
+	if "--focuscheck" in args:
+		add_child(load("res://scripts/dev_focus.gd").new())
 	if "--ch1walk" in args:
 		add_child(load("res://scripts/dev_walk.gd").new())
 	if "--ch1tour" in args:
 		var tour = load("res://scripts/dev_tour.gd").new()
 		add_child(tour)
+
+
+func _has_arg_prefix(args: PackedStringArray, pre: String) -> bool:
+	for a in args:
+		if a.begins_with(pre):
+			return true
+	return false
 
 
 # ------------------------------------------------------------ photographs

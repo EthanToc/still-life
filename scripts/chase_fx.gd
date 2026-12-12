@@ -221,6 +221,12 @@ func _make_bus(n: String) -> int:
 	return i
 
 
+func _route_id(id: int) -> void:
+	var n := instance_from_id(id) as Node
+	if n != null and is_instance_valid(n):
+		_route(n)
+
+
 func _route(n: Node) -> void:
 	if _is_mine(n):
 		return
@@ -232,7 +238,7 @@ func _route(n: Node) -> void:
 
 func _on_node_added(n: Node) -> void:
 	if n is AudioStreamPlayer or n is AudioStreamPlayer3D or n is AudioStreamPlayer2D:
-		_route.call_deferred(n)
+		_route_id.call_deferred(n.get_instance_id())   # by id: the node may be freed before the deferred call
 
 
 func _is_mine(n: Node) -> bool:

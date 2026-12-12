@@ -82,6 +82,7 @@ var _tin_tip: Node3D
 var _winch: CrankWheel
 var _grille: Node3D       # rusted grille over the crawlspace's gap into the cellar
 var _out_t := 0.0
+var _gate_t := 0.0
 var _pre_t := 0.0         # seconds since the gate shut, before the power cut
 var _tl: Dictionary       # Ch1Tells: the chain objects' wear, paint and spills
 var reveal: Node          # Ch1Reveal while the lamp in the hall is there
@@ -116,7 +117,7 @@ func _build() -> void:
 	# the phone rings from the hall table; the generator runs in the cellar
 	# both are followable by ear: they pan to where they are, fall off quickly
 	# with distance and are muffled through walls and floors (OccludedAudio)
-	_ring = OccludedAudio.make(self, c.snd.ring, Vector3(0.8, 0.9, -10.0), 1.5, 40.0, Mix.PHONE)
+	_ring = OccludedAudio.make(self, c.snd.ring, Vector3(0.8, 0.9, -10.0), 3.0, 70.0, Mix.PHONE + 6.0)
 	_gen = OccludedAudio.make(self, Sfx.recorded_loop("generator", _engine()), Vector3(2.0, Farm.CELLAR + 0.6, -10.6), 3.0, 35.0, Mix.GENERATOR)
 	# --- cellar: the panel is close up now (one switch at a time is too
 	# fiddly to aim at), the steel door is something that can open
@@ -676,10 +677,13 @@ func _tick_cut(delta: float, p: Vector3) -> void:
 	# Ethan (2026-12-08): the lights go at a scripted moment in the first
 	# exploration. About 70 s indoors, or the first trip upstairs, or the
 	# bureau. A lightning strike takes it, so the storm seems the cause.
+	# Ethan 2026-12-12: cut sooner (he never got to the phone). Indoors 40 s,
+	# 10 s after going up, or 70 s after the gate whatever you're doing.
+	_gate_t += delta
 	if c._indoors():
 		_pre_t += delta
 		_tick_house(p)
-	if (p.y > 2.0 and _pre_t > 26.0) or _pre_t > 85.0:
+	if (p.y > 2.0 and _pre_t > 10.0) or _pre_t > 40.0 or _gate_t > 70.0:
 		_storm_cut()
 
 
@@ -687,11 +691,11 @@ func _tick_cut(delta: float, p: Vector3) -> void:
 ## sounds, soft and spread out, so the cut lands harder. [indoors secs,
 ## sound, dB, where]. Nothing here is the creature; it is only the house.
 const HOUSE_SOUNDS := [
-	[12.0, "tick", -14.0, Vector3(0.0, 1.6, -3.5)],       # the hall clock, once
-	[24.0, "knock", -20.0, Vector3(-4.0, 1.0, -10.0)],    # a pipe, far off in the kitchen
-	[41.0, "board", -16.0, Vector3(0.0, 3.2, -6.0)],      # a board settling overhead
-	[58.0, "creak", -18.0, Vector3(0.0, 1.2, -5.0)],      # the front door shifting in its frame
-	[72.0, "tick", -12.0, Vector3(0.0, 1.6, -3.5)],       # the clock again, then nothing
+	[6.0, "tick", -14.0, Vector3(0.0, 1.6, -3.5)],       # the hall clock, once
+	[13.0, "knock", -20.0, Vector3(-4.0, 1.0, -10.0)],    # a pipe, far off in the kitchen
+	[21.0, "board", -16.0, Vector3(0.0, 3.2, -6.0)],      # a board settling overhead
+	[29.0, "creak", -18.0, Vector3(0.0, 1.2, -5.0)],      # the front door shifting in its frame
+	[36.0, "tick", -12.0, Vector3(0.0, 1.6, -3.5)],       # the clock again, then nothing
 ]
 var _house_i := 0
 
@@ -727,13 +731,9 @@ func _tick_phone(delta: float, p: Vector3) -> void:
 	if not f.get("power_cut", false) or f.get("phone_answered", false):
 		return
 	if _ring_t < 0.0:
-		# wait until you've been somewhere else and come back down
-		if _ground(p):
-			_down_t += delta
-		if (f.get("went_up", false) and _down_t > 2.0) or _down_t > 14.0:
-			_ring_t = 1.5
-		if p.y > 2.0:
-			f.went_up = true
+		# Ethan 2026-12-12: it rang while he was elsewhere and he never heard it.
+		# Ring a few seconds after the cut, wherever you are.
+		_ring_t = 3.0
 		return
 	if not _ring.playing:
 		_ring_t -= delta
@@ -749,7 +749,7 @@ func _tick_phone(delta: float, p: Vector3) -> void:
 	_ringing += delta
 	if _ringing > 30.0:
 		_ring.stop()
-		_ring_t = 40.0
+		_ring_t = 8.0
 
 
 func _tick_doubt(delta: float, p: Vector3) -> void:

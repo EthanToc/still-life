@@ -230,6 +230,10 @@ func _tidy_decals() -> void:
 		keep_out.append(_opening(d.axis, d.c, d.centre - d.width * 0.5 - 0.05, d.centre + d.width * 0.5 + 0.05, d.y0, d.top + 0.05))
 	for w in f.info.windows:
 		keep_out.append(_opening(w.axis, w.c, w.a - 0.05, w.b + 0.05, w.y0 - 0.05, w.y1 + 0.05))
+	# walls that were taken out when the rooms merged (great room, kitchen-dining): decals left there floated
+	keep_out.append(AABB(Vector3(1.7, -0.1, -5.0), Vector3(3.8, 3.0, 0.2)))
+	keep_out.append(AABB(Vector3(-5.0, -0.1, -6.1), Vector3(2.8, 3.0, 0.22)))
+	keep_out.append(AABB(Vector3(-1.7, 0.9, -8.7), Vector3(0.4, 0.5, 0.4)))   # a stain on nothing, beside the stairs
 	for fr in f.root.find_children("frame_*", "Node3D", true, false):
 		var box := AABB()
 		var first := true
@@ -304,7 +308,7 @@ func _dining() -> void:
 	Cc0.model(f.root, "pot", Vector3(0.28, 0.13, 0.2), Vector3(-3.62, 0.835, -3.1))
 	# a mirror and two pictures; one hangs wrong
 	frame(Vector3(-5.88, 1.5, -4.35), PI * 0.5, 0.5, 0.7, -0.05)   # not over the west window (z -3.6..-2.4)
-	frame(Vector3(-2.05, 1.7, -5.88), 0.0, 0.3, 0.4)   # clear of the kitchen door's casing
+	frame(Vector3(-1.6, 1.7, -5.88), 0.0, 0.3, 0.4)   # clear of the kitchen door's casing
 
 
 func _kitchen() -> void:
@@ -322,11 +326,10 @@ func _kitchen() -> void:
 	# a sack of something and a crate by the fridge
 	Cc0.model(f.root, "carton", Vector3(0.4, 0.34, 0.3), Vector3(-1.62, 0.17, -11.55), 0.4)
 	frame(Vector3(-1.32, 1.6, -9.0), PI * 0.5, 0.3, 0.38)
-	frame(Vector3(-1.9, 1.7, -6.12), PI, 0.5, 0.36, 0.03)
 
 
 func _living() -> void:
-	bookcase(Vector3(1.475, 0, -0.9), PI * 0.5, 1.1, 1.8, 0.35)
+	bookcase(Vector3(1.475, 0, -0.45), PI * 0.5, 0.8, 1.8, 0.35)   # clear of the wide opening (z -0.9..-3.7)
 	# the sofa's throw and cushions
 	b(Vector3(0.62, 0.05, 0.55), Vector3(3.2, 0.5, -0.8), "fabric_green", Vector3(0, 0.2, 0.06))
 	for x in [2.85, 4.35]:
@@ -340,7 +343,6 @@ func _living() -> void:
 	Cc0.model(f.root, "basket", Vector3(0.42, 0.2, 0.32), Vector3(2.4, 0.1, -4.55))
 	for k in 3:
 		Props.sphere(f.root, 0.07, Vector3(2.32 + k * 0.08, 0.24 + (k % 2) * 0.02, -4.55), m(pick(["fabric_red", "fabric_blue", "shade"])))
-	frame(Vector3(2.74, 1.5, -4.88), 0.0, 0.5, 0.36)   # west of the study door (x 3.1..4.1)
 
 
 func _study() -> void:
@@ -364,8 +366,8 @@ func _bath() -> void:
 	tub_curtain(5.3, -9.78)
 	f.prop("laundry", Vector3(4.3, 0, -11.45), 0.8)
 	b(Vector3(0.5, 0.06, 0.3), Vector3(2.0, 0.01, -10.2), "fabric_blue")   # bath mat
-	b(Vector3(0.5, 0.65, 0.025), Vector3(2.9, 1.8, -11.86), "glass")        # mirror over the sink
-	b(Vector3(0.56, 0.71, 0.02), Vector3(2.9, 1.8, -11.875), "wood_dark")
+	b(Vector3(0.5, 0.65, 0.025), Vector3(4.4, 1.8, -11.86), "glass")        # mirror over the sink (was by the door: the door hit it)
+	b(Vector3(0.56, 0.71, 0.02), Vector3(4.4, 1.8, -11.875), "wood_dark")
 
 
 func _casey() -> void:
