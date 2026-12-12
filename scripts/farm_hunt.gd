@@ -782,7 +782,7 @@ func mimic_hears_player(m: Mimic) -> bool:
 ## The loudest thing it can hear: your feet (running 8 m, walking 3.2,
 ## creeping 1.1 in the open) or anything you made a sound with (doors,
 ## drawers, the winch, the generator...); every wall or floor between cuts
-## it to 40%.
+## it to 40%, except your footsteps through the floor (_steps_through_floor).
 func heard_by(m: Mimic) -> Dictionary:
 	var best := {}
 	var best_k := 0.0
@@ -791,6 +791,8 @@ func heard_by(m: Mimic) -> Dictionary:
 	if n > 0.0:
 		var reach := (8.0 if n > 1.5 else (3.2 if n > 0.75 else 1.1)) * wet
 		var k := audible(player.global_position, m.global_position, reach)
+		if _farm_room(player.global_position) != null or _farm_room(m.global_position) != null:
+			k = maxf(k, _steps_through_floor(player.global_position, m.global_position, reach))
 		if k > best_k:
 			best_k = k
 			best = {"pos": player.global_position, "kind": "steps", "k": k}
@@ -801,6 +803,24 @@ func heard_by(m: Mimic) -> Dictionary:
 			best = e.duplicate()
 			best["k"] = k
 	return best
+
+
+## Footsteps on old boards carry up and down through the floor (Ethan's
+## playtest 2026-12-12: it ignored him walking right under it). Counted as
+## structure noise: the horizontal distance plus a metre per floor, the
+## floor taking a little off rather than a wall's 60%, and only the walls
+## on its own level between. Walking under it is heard about 2 m round;
+## running carries much further; creeping still doesn't.
+func _steps_through_floor(from: Vector3, to: Vector3, reach: float) -> float:
+	var floors := roundi(absf(from.y - to.y) / Farm.UP)
+	if floors < 1 or floors > 2:
+		return 0.0
+	var d := flat_dist(from, to) + 1.0 * floors
+	var r := reach * 1.3 * pow(0.8, floors)
+	var level := Vector3(from.x, to.y, from.z)
+	if flat_dist(from, to) > 0.5:
+		r *= pow(WALL_CUT, _walls_between(level + Vector3(0, 1.0, 0), to + Vector3(0, 1.0, 0)))
+	return 1.0 - d / r if d < r else 0.0
 
 
 ## Can it take you from where it stands? Same floor, and nothing solid
