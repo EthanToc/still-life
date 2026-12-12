@@ -301,10 +301,10 @@ func _open_safe() -> void:
 	var tw := create_tween()
 	tw.tween_property(_safe_lid, "rotation:z", -1.7, 0.6)
 	c._play(c.snd.click, -4.0)
-	c._give("garage_key", "Garage key", "item", "A brass key on a loop of string. The tag says GARAGE in Walt's capitals.")
+	c._give("garage_key", "Brass key", "item", "A brass key on a loop of string, the tag worn blank.")
 	c.batteries += 2
 	c._battery_item()
-	c.ui.say("Garage key, two batteries.", 4.0)
+	c.ui.say("A key on a string, two batteries.", 4.0)
 
 
 func _open_garage(quiet := false) -> void:
@@ -915,7 +915,7 @@ func use(id: String) -> bool:
 			if _key != null:
 				_key.queue_free()
 				_key = null
-			c._give("cellar_key", "Cellar key", "item", "A heavy key, newer than the house.")
+			c._give("cellar_key", "Heavy key", "item", "A heavy key, newer than the house.")
 			_lamp_vanish()   # you turn round with the key and the lamp is gone
 			return true
 		"crawl_grille":
@@ -1021,7 +1021,7 @@ func use(id: String) -> bool:
 					_tin_tip.visible = false
 				c._play(c.snd.cloth, -4.0)
 				c.ui.say("A tin.", 4.0)
-				c._give("breaker_handle", "Switch handle (Casey's tin)", "item", "A black bakelite switch handle.")
+				c._give("breaker_handle", "Black handle", "item", "A black bakelite switch handle.")
 				c._give("casey_tin", "Casey's tin", "note")
 				c._read("casey_tin")
 			return true
@@ -1197,7 +1197,7 @@ func _panel_use() -> void:
 		c.ui.say("")
 		return
 	if not f.get("handle_fitted", false):
-		if c.held("breaker_handle"):
+		if c.has("breaker_handle"):   # in your pockets is enough here (Ethan 2026-12-12)
 			f.handle_fitted = true
 			c.items = c.items.filter(func(it): return it.id != "breaker_handle")
 			tells_sync()

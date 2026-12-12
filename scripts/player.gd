@@ -111,7 +111,7 @@ func _ready() -> void:
 	flashlight.top_level = true
 	flashlight.light_color = Color(1.0, 0.93, 0.8)
 	flashlight.light_energy = 3.2
-	flashlight.spot_range = 13.0
+	flashlight.spot_range = 32.0
 	flashlight.spot_angle = 27.0
 	flashlight.spot_attenuation = 0.9
 	flashlight.spot_angle_attenuation = 0.6
