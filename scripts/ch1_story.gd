@@ -1050,8 +1050,12 @@ func use(id: String) -> bool:
 		"steel_door":
 			if f.get("steel_open", false):
 				_descend()
+			elif f.get("handle_fitted", false):
+				c.ui.say("Dead.", 4.0)   # the switch is fitted: it needs the power on, then the throw
+			elif c.has("breaker_handle"):
+				c.ui.say("Dead. The handle in your pocket fits a switch box.", 5.0)
 			else:
-				c.ui.say("No handle.", 6.0)
+				c.ui.say("Dead. Nothing here to open it.", 5.0)
 			return true
 	return false
 

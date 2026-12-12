@@ -296,7 +296,10 @@ func _chain() -> void:
 	ok(c.info.lights[0].node.visible, "the house lights are back")
 	ok(not c.info.keypad_led.visible, "the gate keypad stays dead")
 	print("  goal: ", s.goal())
-	await _use("panel")   # fit the handle
+	c.equip("")   # not in hand: the pockets alone must be enough (Ethan's playthrough)
+	c._use("panel")
+	await get_tree().process_frame
+	await _put_down()
 	ok(f.get("handle_fitted", false), "the handle fits the fifth")
 	await _use("panel")   # throw it
 	ok(f.get("steel_open", false), "generator running + the fifth: the steel door draws back")

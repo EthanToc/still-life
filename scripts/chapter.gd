@@ -802,6 +802,14 @@ func _use(id: String) -> void:
 	if id.begins_with("journal_"):
 		save_points.use(id)
 		return
+	# Ethan 2026-12-12: he had the switch handle in his pockets and the panel said
+	# "No handle", because only the item in your hand counts. If you carry what
+	# this needs and it would do something, take it out for him.
+	if NEEDS.has(id) and not (equipped != "" and NEEDS[id].has(equipped) and _wants(id, equipped)):
+		for it_id in NEEDS[id]:
+			if has(it_id) and _wants(id, it_id):
+				equip(it_id)
+				break
 	var hint := _need_hint(id)
 	if hint != "":
 		var t := get_tree().create_timer(0.0)
