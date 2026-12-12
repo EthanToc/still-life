@@ -12,14 +12,14 @@ extends Node
 ##   hunts, and it withdraws to a far disguise; soft shifts still happen.
 ## - menace rises while it's within ~8 m and you can hear or see it; at the
 ##   top it breaks off and goes "backstage" (a far disguise).
-## - struggling (2 deaths in 5 min, or 3 min without progress): relax twice
-##   as long, hunt odds halved, until the next bit of progress.
+## - struggling (3 deaths in 5 min, or 8 min without progress): relax 1.4x
+##   as long, a quarter of hunts skipped, until the next bit of progress.
 ## F11 shows the overlay. Intensity is logged once a second to
 ## user://tension_log.csv for charting against the plan.
 
 enum Phase { BUILD, PEAK, FADE, RELAX }
 const PHASE_NAMES := ["BUILD", "PEAK", "FADE", "RELAX"]
-const RELAX_SECS := 90.0
+const RELAX_SECS := 50.0   # Ethan 2026-12-12: more aggressive (was 90)
 const MENACE_RANGE := 8.0
 const MENACE_TOP := 1.0
 
@@ -83,7 +83,7 @@ func on_death() -> void:
 
 func struggling() -> bool:
 	var recent := _deaths.filter(func(t): return _clock - t < 300.0)
-	return recent.size() >= 2 or _since_progress > 180.0
+	return recent.size() >= 3 or _since_progress > 480.0
 
 
 ## A scripted beat (or anything that must end in a breather) is over.
@@ -98,7 +98,7 @@ func can_hunt() -> bool:
 	if phase != Phase.BUILD:
 		last_block = "phase " + PHASE_NAMES[phase]
 		return false
-	if struggling() and randf() < 0.5:
+	if struggling() and randf() < 0.25:
 		last_block = "easing off (struggling)"
 		return false
 	last_block = ""
@@ -114,7 +114,7 @@ func _set_phase(p: int) -> void:
 	phase = p
 	phase_t = 0.0
 	if p == Phase.RELAX:
-		relax_len = RELAX_SECS * (2.0 if struggling() else 1.0)
+		relax_len = RELAX_SECS * (1.4 if struggling() else 1.0)
 		_withdraw_all()
 
 
@@ -152,12 +152,12 @@ func _process(delta: float) -> void:
 				near = true
 				add(delta * (0.12 if seen else 0.04))
 	if near:
-		menace = minf(menace + delta / 25.0, MENACE_TOP)
+		menace = minf(menace + delta / 40.0, MENACE_TOP)
 	else:
 		menace = maxf(menace - delta / 40.0, 0.0)
 	if menace >= MENACE_TOP and phase != Phase.RELAX:
 		# it's been on top of you long enough: it backs off for a while
-		menace = 0.4
+		menace = 0.5
 		_set_phase(Phase.RELAX)
 	if not active:
 		intensity = maxf(intensity - delta / 60.0, 0.0)
@@ -169,7 +169,7 @@ func _process(delta: float) -> void:
 			if phase_t > 4.0 and not active:
 				_set_phase(Phase.FADE)
 		Phase.FADE:
-			if intensity < 0.4 and not active:
+			if intensity < 0.5 and not active:
 				_set_phase(Phase.RELAX)
 		Phase.RELAX:
 			if phase_t > relax_len and not active:
