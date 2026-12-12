@@ -1,0 +1,8 @@
+.godot/
+*.import
+export/
+.DS_Store
+build/
+*.uid
+__pycache__/
+override.cfg

@@ -1,0 +1,393 @@
+extends Node
+## Dev only. `-- --ch1chain` plays chapter 1's whole puzzle chain by script
+## (standing where you'd stand, using what you'd use, in order, wrong turns
+## included) and prints PASS/FAIL for every step, then quits.
+## `-- --ch1reveal --out=DIR` films the floor-lamp reveal from the player's
+## eyes: wind the clock, the chime, turn round, catch it, it bolts.
+
+var c: Node
+var s: Ch1Story
+var out := "/tmp/reveal"
+var fails := 0
+var frame := 0
+
+
+func _ready() -> void:
+	c = get_parent()
+	for a in OS.get_cmdline_user_args():
+		if a.begins_with("--out="):
+			out = a.substr(6)
+	if "--introfilm" in OS.get_cmdline_user_args():
+		DirAccess.make_dir_recursive_absolute(out)
+		for i in (30 * 32 if not "--introshort" in OS.get_cmdline_user_args() else 30 * 4):
+			await _snap(1.0 / 30.0)
+		get_tree().quit()
+		return
+	await get_tree().create_timer(5.0).timeout
+	s = c.story
+	if "--ch1glimpse" in OS.get_cmdline_user_args():
+		await _glimpse_film()
+	elif "--ch1reveal" in OS.get_cmdline_user_args():
+		await _reveal()
+	else:
+		await _chain()
+	get_tree().quit()
+
+
+func ok(cond: bool, what: String) -> void:
+	print(("PASS  " if cond else "FAIL  ") + what)
+	if not cond:
+		fails += 1
+
+
+func _at(pos: Vector3, look: Vector3) -> void:
+	var p: Player = c.player
+	p.global_position = pos
+	p.velocity = Vector3.ZERO
+	var to := look - (pos + Vector3(0, 1.6, 0))
+	p.yaw = atan2(-to.x, -to.z)
+	p.pitch = atan2(to.y, Vector2(to.x, to.z).length())
+	for i in 3:
+		await get_tree().physics_frame
+
+
+func _wait(t: float) -> void:
+	await get_tree().create_timer(t).timeout
+
+
+## Close the paper if one is up (E), and run what it chains to.
+func _put_down() -> void:
+	for i in 3:
+		if c.ui.reading:
+			c._interact()
+			await get_tree().process_frame
+
+
+func _use(id: String) -> void:
+	# what the player would do: take the right thing out of a pocket first
+	for it in c.NEEDS.get(id, []):
+		if c.has(it) and c._wants(id, it):
+			c.equip(it)
+			break
+	c._use(id)
+	await get_tree().process_frame
+	await _put_down()
+
+
+func _shot(name: String) -> void:
+	await get_tree().create_timer(0.3).timeout
+	await RenderingServer.frame_post_draw
+	get_tree().root.get_texture().get_image().save_png("%s_%s.png" % [out, name])
+
+
+func _chain() -> void:
+	var f: Dictionary = c.flags
+	c.player.drain = 0.0
+	c.player.battery = 1.0
+	c.player.light_on = true
+	# arrival
+	await _at(Vector3(0, 0.05, 2.0), Vector3(0, 1.0, -3.0))
+	await _wait(0.5)
+	ok(f.get("gate_closed", false), "the gate shuts as you reach the porch")
+	await _wait(1.3)
+	var to_gate: Vector3 = c.info.gate_pos - c.player.camera.global_position
+	ok(c.player.forward().dot(to_gate.normalized()) > 0.9, "your view is eased round to the closing gate")
+	print("  goal: ", s.goal())
+	await _use("chairs")
+	ok(c.ui.message.text.contains("Seven"), "seven chairs before the power cut")
+	# sequence breaks closed (walkthrough audit): the clock won't take the
+	# crank before the cut; the crawlspace gap is grilled from below
+	c._take("crank")
+	await _use("clock")
+	ok(not f.get("wound", false) and not c.has("cellar_key"), "before the power cut the clock is ticking: no key")
+	c.items = c.items.filter(func(it): return it.id != "crank")
+	ok(s._grille != null and not f.get("grille_out", false), "a grille blocks the crawlspace gap into the cellar")
+	await _use("crawl_grille")
+	ok(s._grille != null, "it won't budge from the crawlspace side")
+	await _use("bureau")
+	await _wait(2.5)
+	ok(f.get("power_cut", false), "the power dies at the bureau")
+	print("  goal: ", s.goal())
+	# upstairs: the lamp is placed, Casey's desk
+	await _at(Vector3(-3.0, Farm.UP + 0.05, -1.6), Vector3(-3.0, Farm.UP + 0.8, -0.5))
+	await _wait(0.3)
+	ok(not f.get("lamp_placed", false), "no second lamp yet: it waits for the phone call")
+	await _use("casey_desk")
+	ok(c.has("polaroid_gh") and c.has("casey_notes"), "Casey's desk: notebook pages and the greenhouse Polaroid")
+	await _use("sitter_letter")
+	ok(c.has("sitter_1987"), "the 1987 sitter's letter")
+	# back down: the phone rings
+	await _at(Vector3(0.0, 0.05, -9.0), Vector3(0.8, 0.9, -10.0))
+	await _wait(6.5)
+	ok(s._ring.playing, "back downstairs, the dead phone rings")
+	print("  goal: ", s.goal())
+	await _use("phone")
+	ok(f.get("phone_answered", false), "answered: ticking down the line")
+	await _wait(0.3)
+	ok(f.get("lamp_placed", false) and s.reveal != null, "after the call a second tall lamp stands in the hall")
+	print("  goal: ", s.goal())
+	await _use("chairs")
+	ok(c.ui.message.text.contains("Eight"), "eight chairs after the power cut")
+	await _use("clock")
+	ok(not f.get("wound", false), "no winding without the crank")
+	c._take("crank")
+	# (Ethan, 2026-12-08) in a pocket isn't in your hand: nothing happens
+	# till you take it out
+	c.equip("")
+	c._use("clock")
+	await _put_down()
+	ok(not f.get("wound", false) and c.has("crank"), "crank still in a pocket: the clock doesn't take it")
+	ok(c._need_hint("clock") != "", "the clock tells you to take the crank out")
+	await _use("clock")
+	await _wait(0.3)
+	ok(not c.has("crank") and f.get("wound", false) and f.get("case_open", false) and not c.has("cellar_key"), "place the gear: the clock goes off, the case unlocks and swings open (no winding)")
+	ok(not f.get("lamp_vanished", false), "the lamp is still there while you're at the case")
+	await _use("clock_key")
+	ok(c.has("cellar_key"), "the cellar key, from inside the case")
+	ok(f.get("lamp_vanished", false) and s.reveal == null and not f.get("reveal_done", false), "you take the key, turn round: the lamp is gone")
+	print("  goal: ", s.goal())
+	# some time later a light comes on in the sitting room
+	ok(s._light_t > 60.0, "the light waits a minute or more after the chime")
+	s._light_t = 0.5
+	await _at(Vector3(0.0, 0.05, -8.0), Vector3(0.8, 1.2, -10.0))
+	await _wait(1.5)
+	ok(f.get("light_on", false) and s.light != null, "a light comes on in the sitting room")
+	await _at(Vector3(6.0, 0.05, 6.0), Vector3(5.4, 1.2, -2.95))
+	await _wait(0.5)
+	await _shot("light_outside")
+	ok(not f.get("reveal_done", false), "from outside it does nothing: it waits for you to walk in")
+	if c.hunt != null:
+		c.hunt.god = true   # the rest of the test teleports about
+	await _at(Vector3(2.0, 0.05, -2.4), Vector3(5.4, 1.2, -2.95))
+	await _wait(1.0)
+	await _shot("light_unfold")
+	await _wait(2.0)
+	await _shot("light_up")
+	await _wait(2.0)
+	ok(f.get("reveal_done", false) and s.light == null, "walk in: it stands up, turns to you, and the real creature takes over")
+	if c.hunt != null:
+		print("  mimic state: ", c.hunt.mimics[0].state if not c.hunt.mimics.is_empty() else -1)
+		ok(not c.hunt.mimics.is_empty() and not c.hunt.mimics[0].bt_is_chasing() and c.hunt.mimics[0].state != Mimic.State.HIDING, "it goes looking for you: no automatic chase")
+	# cellar
+	await _use("cellar_door")
+	await _at(Vector3(2.0, Farm.CELLAR + 0.05, -9.2), Vector3(2.0, Farm.CELLAR + 0.6, -10.6))
+	await _use("generator")
+	ok(f.get("saw_gen", false), "the generator: dry, no spark plug")
+	print("  goal: ", s.goal())
+	await _use("steel_door")
+	ok(not f.get("steel_open", false), "the steel door is shut")
+	# the nail beside the generator, the shut garage, the chained barn
+	await _at(Vector3(-2.8, Farm.UP + 0.05, -7.4), Vector3(-1.8, Farm.UP + 1.0, -7.35))
+	ok(s._safe != null and not s._safe.open, "a lockbox on Orla's dresser")
+	c._take("money_note")
+	ok(c.has("money_note"), "Orla's note about the money box")
+	c.ui.reading = false; c.player.enabled = true
+	await _use("calendar")
+	s._safe.set_digits([1, 2, 3, 4])
+	ok(not c.has("garage_key"), "a wrong code leaves the lockbox shut")
+	var bats: int = c.batteries
+	s._safe.set_digits([4, 7, 1, 9])
+	ok(c.batteries == bats + 2, "the lockbox gives two batteries")
+	ok(c.has("garage_key"), "the garage key")
+	print("  goal: ", s.goal())
+	await _at(Vector3(8.6, 0.05, -5.0), Vector3(10.0, 1.2, -5.0))
+	c.equip("")
+	c._use("garage_door")
+	await get_tree().process_frame
+	ok(not f.get("open_garage", false), "the garage key in a pocket: the door stays shut")
+	await _use("garage_door")
+	ok(f.get("open_garage", false), "the key in hand opens the garage")
+	c.equip("")
+	c._use("rollup_door")
+	await get_tree().process_frame
+	ok(not f.get("open_rollup", false), "the car door is chained: no cutters yet")
+	await _wait(6.0)
+	# garage: bolt cutters and the plug (the pegboard is behind the shut door)
+	await _use("pegboard")
+	ok(c.ui.message.text.contains("PLUGS") and c.has("bolt_cutters"), "pegboard: bolt cutters, chalk says plugs")
+	await _use("rollup_door")
+	ok(f.get("open_rollup", false) and c.has("bolt_cutters"), "cutters cut the car door's chain and are kept")
+	await _wait(3.0)
+	ok(c.info.garage_drawers[1].label.contains("drill"), "the drill drawer is labelled")
+	c._take("spark_plug")
+	ok(c.has("spark_plug"), "the spark plug from the drill drawer")
+	# barn: chained until the cutters
+	await _at(Vector3(0.0, 0.05, -44.5), Vector3(0.0, 1.2, -46.0))
+	c.equip("")
+	c._use("barn_door")
+	await get_tree().process_frame
+	ok(not f.get("open_barn", false), "the barn is chained: no cutters in hand")
+	await _use("barn_door")
+	ok(f.get("open_barn", false) and c.has("bolt_cutters"), "cutters open the barn and are kept")
+	await _wait(1.8)
+	await _at(Vector3(2.0, 0.05, -50.4), Vector3(2.0, 0.4, -51.6))
+	await _use("winch")
+	await _wait(3.0)
+	await _wait(5.0)
+	ok(f.get("ladder_down", false) and absf(s._ladder.position.y) < 0.05, "the winch lowers the loft ladder")
+	await _use("loft_ladder")
+	await _wait(1.0)
+	ok(c.player.global_position.y > 2.9, "up the ladder into the loft")
+	await _use("fuel_can")
+	ok(c.has("fuel_can"), "the fuel can")
+	await _use("loft_down")
+	await _wait(1.0)
+	ok(c.player.global_position.y < 0.5, "back down the ladder")
+	# greenhouse: dig needs the spade, from the mudroom
+	await _at(Vector3(-10.5, 0.05, -8.0), Vector3(-11.6, 0.3, -9.2))
+	await _use("gh_ring")
+	ok(not c.has("breaker_handle"), "no spade: the ring is packed too hard to scrape")
+	await _at(Vector3(4.6, Farm.UP + 0.05, -13.6), Vector3(5.75, Farm.UP + 0.3, -13.6))
+	await _use("spade")
+	ok(c.has("shovel"), "the spade in the eaves storage")
+	await _at(Vector3(-10.5, 0.05, -8.0), Vector3(-11.6, 0.3, -9.2))
+	await _use("gh_ring")
+	ok(c.has("breaker_handle"), "dig in the ring: Casey's tin, the switch handle")
+	await _at(Vector3(-8.0, 0.05, -7.6), Vector3(-12.5, 0.6, -8.0))
+	c.ui.hold_photo("polaroid_gh", c.photos.polaroid_gh.tex, c.photos.polaroid_gh.caption)
+	await _wait(0.3)
+	print("  lined up (optional): ", f.get("lined_up_gh", false))
+	await _shot("greenhouse_lined_up")
+	c.ui.lower_photo()
+	await _use("gh_ring")
+	ok(c.has("breaker_handle"), "Casey's tin: the switch handle")
+	# the car: it won't start, and it takes the generator's fuel and plug
+	await _at(Vector3(5.6, 0.05, 9.5), Vector3(6.4, 1.0, 9.5))
+	ok(c.has("fuel_can") and c.has("spark_plug"), "both parts are in your pockets")
+	var keep_items: Array = c.items.duplicate()
+	await _use("car")
+	ok(f.get("ending", "") == "" and s._car_arm > 0.0, "the car: first E only asks")
+	s._car_arm = 0.0   # walked away, it lapsed
+	await _use("car")
+	ok(f.get("ending", "") == "", "a second E long after is just a new ask")
+	# softlock check: use the fuel in the generator instead, then try the car
+	c.items = keep_items.filter(func(it): return it.id != "spark_plug")
+	await _use("car")
+	await _use("car")
+	ok(f.get("ending", "") == "" and c.ui.message.text.contains("spark plug"), "only fuel: the car says it wants a plug, nothing is used up")
+	c.items = keep_items
+	# attic
+	await _use("albums")
+	ok(c.has("album_1966"), "the 1966 likeness album")
+	s._open_mode("trunk")
+	await _shot("trunk")
+	s._close_mode()
+	s.set_wheels([7, 1, 2, 1])
+	ok(not f.get("trunk_open", false), "today's counts don't open the trunk")
+	s.set_wheels([6, 0, 1, 2])
+	await _use("trunk")
+	ok(c.has("wiring") and c.has("carbon"), "1966's counts open it: wiring map and the 1958 carbon")
+	print("  goal: ", s.goal())
+	# back to the cellar
+	await _at(Vector3(2.0, Farm.CELLAR + 0.05, -9.2), Vector3(2.0, Farm.CELLAR + 0.6, -10.6))
+	await _use("generator")
+	await _use("generator")
+	ok(f.get("fueled", false) and f.get("plugged", false), "fuel in, plug in")
+	for i in 3:
+		await _use("generator")
+	ok(f.get("gen_on", false), "three pulls and it runs")
+	await _at(Vector3(4.0, Farm.CELLAR + 0.05, -10.4), Vector3(4.4, Farm.CELLAR + 1.5, -11.85))
+	await _shot("panel")
+	c.ui.goal = s.goal()
+	c.ui.show_inventory(c.items)
+	await _shot("pockets")
+	c.ui.hide_inventory()
+	await _wait(1.0)
+	ok(c.info.lights[0].node.visible, "the house lights are back")
+	ok(not c.info.keypad_led.visible, "the gate keypad stays dead")
+	print("  goal: ", s.goal())
+	c.equip("")   # not in hand: the pockets alone must be enough (Ethan's playthrough)
+	c._use("panel")
+	await get_tree().process_frame
+	await _put_down()
+	ok(f.get("handle_fitted", false), "the handle fits the fifth")
+	await _use("panel")   # throw it
+	ok(f.get("steel_open", false), "generator running + the fifth: the steel door draws back")
+	await _wait(4.5)
+	await _at(Vector3(2.4, Farm.CELLAR + 0.05, -1.2), Vector3(2.4, Farm.CELLAR + 1.0, 0.5))
+	await _use("steel_door")
+	ok(c.has("polaroid_last"), "Casey's last Polaroid on the top step")
+	await _wait(0.5)
+	await RenderingServer.frame_post_draw
+	get_viewport().get_texture().get_image().save_png(out + "_last_polaroid.png")
+	# saving: everything above survives a save and a load
+	var st: Dictionary = c.save_state()
+	ok(st.flags.get("steel_open", false) and st.flags.get("gen_on", false), "the chain is in the save")
+	# the early way out: both parts + E twice (last, it ends the chapter)
+	await _at(Vector3(5.6, 0.05, 9.5), Vector3(6.4, 1.0, 9.5))
+	c._give("fuel_can", "Fuel can", "item")
+	c._give("spark_plug", "Spark plug", "item")
+	await _use("car")
+	await _use("car")
+	ok(f.get("ending", "") == "car" and not c.has("fuel_can"), "E twice with fuel and plug: you drive out through the gate")
+	ok(f.get("record", {}).get("ending", "") == "car", "the ending is recorded")
+	print("RESULT: %d failed" % fails)
+
+
+## The reveal, filmed from your eyes at 15 fps of game time.
+func _reveal() -> void:
+	DirAccess.make_dir_recursive_absolute(out)
+	var f: Dictionary = c.flags
+	f.gate_closed = true
+	c._power_cut()
+	await _wait(3.0)
+	c.player.drain = 0.0
+	c.player.battery = 1.0
+	c.player.light_on = true
+	c.player.enabled = false
+	c._give("crank", "Clock crank", "item")
+	# you go up, the lamp arrives
+	await _at(Vector3(0, Farm.UP + 0.05, -6.0), Vector3(0, Farm.UP + 1.0, -9.0))
+	await _wait(0.3)
+	# come down the hall from the stairs' foot, see it: just a lamp
+	await _at(Vector3(0.4, 0.05, -0.6), Vector3(-0.82, 1.3, -3.95))
+	for i in 20:
+		await _snap()
+	# turn to the clock and wind it
+	await _turn(Vector3(-0.2, 0.05, -1.4), Vector3(-0.82, 1.3, -3.95), Vector3(-0.9, 1.45, -1.2), 12)
+	c._use("clock")
+	for i in 45:   # 3 s of chime with your back to it
+		await _snap()
+	# glance back
+	await _turn(Vector3(-0.2, 0.05, -1.4), Vector3(-0.9, 1.45, -1.2), Vector3(-0.82, 1.4, -3.95), 7)
+	for i in 50:
+		var b = c.story.reveal.body if c.story.reveal != null else null
+		if b != null and c.story.reveal.state == "run":
+			var tgt: Vector3 = b.global_position + Vector3(0, 1.1, 0)
+			var p: Player = c.player
+			var to := tgt - p.camera.global_position
+			p.yaw = lerp_angle(p.yaw, atan2(-to.x, -to.z), 0.25)
+		await _snap()
+	print("reveal frames: ", frame, " state at end: ", "gone" if c.story.reveal == null else c.story.reveal.state)
+
+
+func _turn(at: Vector3, a: Vector3, b: Vector3, n: int) -> void:
+	for i in n:
+		var u := smoothstep(0.0, 1.0, float(i + 1) / n)
+		await _at(at, a.lerp(b, u))
+		await _snap()
+
+
+func _snap(dt := 1.0 / 15.0) -> void:
+	await get_tree().create_timer(dt).timeout
+	await RenderingServer.frame_post_draw
+	get_tree().root.get_texture().get_image().save_png("%s/r_%04d.png" % [out, frame])
+	frame += 1
+
+
+## The lamp in the window, from the yard: frames every half second.
+func _glimpse_film() -> void:
+	c.flags.gate_closed = true
+	c._power_cut()
+	await _wait(3.0)
+	var at: Vector3 = Vector3(9.5, 0.05, -2.5)
+	await _at(at, Vector3(5.4, 1.3, -2.5))
+	c.flags.glimpsed = true
+	var g = load("res://scripts/ch1_glimpse.gd").new()
+	c.story.add_child(g)
+	g.play(c, c.story._prop_near("lamp", Ch1Glimpse.LAMP_AT))
+	DirAccess.make_dir_recursive_absolute(out)
+	for i in 28:
+		await _wait(0.5)
+		await RenderingServer.frame_post_draw
+		get_tree().root.get_texture().get_image().save_png("%s/g_%03d.png" % [out, i])
