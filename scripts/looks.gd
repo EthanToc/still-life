@@ -68,9 +68,9 @@ func _options(fl: SpotLight3D) -> void:
 		# a narrow beam (the player's own flare/widen still scales it) that
 		# runs out a few metres off; the shader fades the light to match
 		fl.spot_angle *= 19.0 / 27.0
-		fl.spot_range = 5.0
+		fl.spot_range = 15.0   # was 5 (Ethan 2026-12-12: much further)
 	else:
-		fl.spot_range = 13.0
+		fl.spot_range = 32.0
 	shadowed_lights = GameSettings.shadow_lights + (1 if GameSettings.clutter else 0)
 	if GameSettings.clutter and _dress == null and info.has("spots"):
 		_dress = load("res://scripts/hiding_clutter.gd").build(get_parent(), info.spots)

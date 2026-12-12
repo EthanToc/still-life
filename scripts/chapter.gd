@@ -661,6 +661,23 @@ func _swap_battery() -> void:
 	ui.say("", 2.5)
 
 
+## What goes through your head when you pick a tool or key up (Ethan 2026-12-12:
+## more inner thoughts, never where anything is or what it opens).
+const THOUGHTS := {
+	"crank": "Worn smooth on one side. Something turns on this.",
+	"cellar_key": "Newer than the house. Odd.",
+	"garage_key": "The string is new. The key isn't.",
+	"glovebox_key": "Tiny. Whoever hid it meant to come back.",
+	"bolt_cutters": "Heavy. Chain would give before these do.",
+	"claw_hammer": "Walt's. Nails would come out easy.",
+	"shovel": "Earth still fresh on the blade. Someone's been digging.",
+	"fuel_can": "Full. I'd rather not drop it.",
+	"spark_plug": "Clean. Someone kept this one back.",
+	"breaker_handle": "Casey kept it somewhere she thought was safe.",
+	"journal": "Her handwriting gets smaller toward the end.",
+}
+
+
 func _give(id: String, name: String, kind: String, desc := "") -> void:
 	for it in items:
 		if it.id == id:
@@ -669,6 +686,11 @@ func _give(id: String, name: String, kind: String, desc := "") -> void:
 	if kind == "item" and not _loading and ui != null:
 		# a key or tool joins your pockets: a clink and its name, faint on the screen
 		ui.show_item(name, 3.5)
+		if THOUGHTS.has(id):
+			var th: String = THOUGHTS[id]
+			get_tree().create_timer(1.2).timeout.connect(func():
+				if ui != null and not ui.reading:
+					ui.say(th, 4.5))
 		HandSfx.play(self, "clink", player.global_position + Vector3(0, 1.0, 0), -4.0, 1.0, 4.0)
 	if hunt != null and hunt.director != null:
 		hunt.director.on_progress()   # getting somewhere: the creature needn't ease off
@@ -688,10 +710,10 @@ func has(id: String) -> bool:
 # torch keeps the other.
 
 ## What each tool is called in a prompt.
-const TOOL_NAMES := {"crank": "the gear", "cellar_key": "the cellar key", "attic_key": "the attic key",
+const TOOL_NAMES := {"crank": "the gear", "cellar_key": "the heavy key", "attic_key": "the iron key",
 	"glovebox_key": "the little key", "claw_hammer": "the hammer", "bolt_cutters": "the bolt cutters",
-	"fuel_can": "the fuel can", "spark_plug": "the spark plug", "breaker_handle": "the switch handle",
-	"garage_key": "the garage key", "shovel": "the spade"}
+	"fuel_can": "the fuel can", "spark_plug": "the spark plug", "breaker_handle": "the black handle",
+	"garage_key": "the brass key on string", "shovel": "the spade"}
 ## What each thing in the world needs in your hand.
 const NEEDS := {"clock": ["crank"], "cellar_door": ["cellar_key"], "attic_hatch": ["attic_key"],
 	"truck": ["glovebox_key"], "back_door": ["claw_hammer"], "storm_doors": ["bolt_cutters"],
@@ -802,14 +824,6 @@ func _use(id: String) -> void:
 	if id.begins_with("journal_"):
 		save_points.use(id)
 		return
-	# Ethan 2026-12-12: he had the switch handle in his pockets and the panel said
-	# "No handle", because only the item in your hand counts. If you carry what
-	# this needs and it would do something, take it out for him.
-	if NEEDS.has(id) and not (equipped != "" and NEEDS[id].has(equipped) and _wants(id, equipped)):
-		for it_id in NEEDS[id]:
-			if has(it_id) and _wants(id, it_id):
-				equip(it_id)
-				break
 	var hint := _need_hint(id)
 	if hint != "":
 		var t := get_tree().create_timer(0.0)
@@ -866,7 +880,7 @@ func _use(id: String) -> void:
 				flags.wound = true
 				_play(snd.ring, 4.0, Vector3(-0.8, 1.5, -1.2))
 				ui.say("A key drops inside the case.", 5.0)
-				_give("cellar_key", "Cellar key", "item", "A heavy key, newer than the house.")
+				_give("cellar_key", "Heavy key", "item", "A heavy key, newer than the house.")
 			elif flags.get("wound", false):
 				ui.say("")
 			else:

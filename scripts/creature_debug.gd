@@ -47,7 +47,7 @@ const ITEMS := [
 	["bolt_cutters", "Bolt cutters", "item"], ["claw_hammer", "Claw hammer", "item"],
 	["shovel", "Spade", "item"], ["fuel_can", "Fuel can", "item"], ["spark_plug", "Spark plug", "item"],
 	["garage_key", "Garage key", "item"], ["cellar_key", "Cellar key", "item"],
-	["crank", "Clock crank", "item"], ["breaker_handle", "Switch handle (Casey's tin)", "item"],
+	["crank", "Clock crank", "item"], ["breaker_handle", "Black handle", "item"],
 	["glovebox_key", "Small brass key", "item"], ["attic_key", "Attic key", "item"], ["journal", "Casey's journal", "item"],
 ]
 

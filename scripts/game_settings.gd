@@ -71,7 +71,7 @@ static var smooth_night := false  # true: the no-torch night vision loses its di
 ## light is smooth and the disguises truer. Tight torch and edge dither on by default (Ethan, 2026-12-10), the rest off; scripts/looks.gd
 ## and scripts/screen.gd read them every frame.
 static var ps1 := false           # PS1 look: low res, vertex snap, affine warp, colour depth, short sight
-static var tight_torch := true   # narrow beam, light gone past ~4 m
+static var tight_torch := true   # narrow beam, light gone past ~14 m
 static var edge_dither := true   # dither only where light gives out and on the creature's dim parts
 static var clutter := false       # clutter and extra shadows round the hiding spots
 static var skin_match := false    # the creature's hide matches what it copies, tells only up close
@@ -224,7 +224,7 @@ static func apply() -> void:
 	g.call("ps1_affine", 0.6)
 	g.call("fog_end", 11.0 if ps1 else 0.0)
 	g.call("torch_cone", 19.0 if tight_torch else 27.0)
-	g.call("torch_fall", 4.2 if tight_torch else 0.0)
+	g.call("torch_fall", 14.0 if tight_torch else 0.0)
 	g.call("edge_dither", 1.0 if (edge_dither and dither) else 0.0)
 	g.call("skin_match", 1.0 if skin_match else 0.0)
 	DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_ENABLED if vsync else DisplayServer.VSYNC_DISABLED)
