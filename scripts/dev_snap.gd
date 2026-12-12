@@ -31,6 +31,11 @@ func _run() -> void:
 	var i := 0
 	for v in spec.split(";", false):
 		var f := v.split(",")
+		GameSettings.tight_torch = not (f.size() > 5 and f[5] == "wide")
+		GameSettings.apply()
+		if not ("--lit" in OS.get_cmdline_user_args()):
+			c.night = 1.0
+			c.t = maxf(c.t, 130.0)
 		p.global_position = Vector3(float(f[0]), float(f[1]), float(f[2]))
 		p.velocity = Vector3.ZERO
 		p.yaw = deg_to_rad(float(f[3]))
