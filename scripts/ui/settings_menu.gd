@@ -84,10 +84,6 @@ func _build_main() -> void:
 		GameSettings.apply_display()
 		refresh_display())
 	_action(right, "Graphics", "change...", func(): _show_gfx())
-	_lighting_btn = _action(right, "Lighting", "dither" if GameSettings.dither else "smooth", func():
-		GameSettings.dither = not GameSettings.dither
-		GameSettings.apply()
-		_lighting_btn.text = "dither" if GameSettings.dither else "smooth")
 	var back := UIKit.button(pages[1], "Back", close)
 	back.position = Vector2(96, 134)
 	back.add_theme_font_size_override("font_size", 13)
@@ -114,8 +110,6 @@ func _build_looks() -> void:
 		func(on): GameSettings.ps1 = on; GameSettings.apply())
 	_toggle(left, "Tight torch", func(): return GameSettings.tight_torch,
 		func(on): GameSettings.tight_torch = on; GameSettings.apply())
-	_toggle(left, "Edge dither", func(): return GameSettings.edge_dither,
-		func(on): GameSettings.edge_dither = on; GameSettings.apply())
 	_toggle(left, "Clutter", func(): return GameSettings.clutter,
 		func(on): GameSettings.clutter = on; GameSettings.apply())
 	_toggle(left, "Matching skin", func(): return GameSettings.skin_match,

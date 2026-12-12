@@ -221,7 +221,6 @@ func _build_panel() -> void:
 	var grid := GridContainer.new()
 	grid.columns = 2
 	box.add_child(grid)
-	_btn(grid, "Lighting: dither / smooth", _flip_lighting)
 	_btn(grid, "Tail me from behind", _tail_me)
 	_btn(grid, "Hear: a faint noise", func(): _noise(0.25))
 	_btn(grid, "Investigate: a noise to go and look at", func(): _noise(0.6))
@@ -351,9 +350,7 @@ func _btn(parent: Control, text: String, cb: Callable) -> void:
 
 ## Dither lighting <-> smooth lighting, live (also the `;` key).
 func _flip_lighting() -> void:
-	GameSettings.dither = not GameSettings.dither
-	GameSettings.apply()
-	g.say("Lighting: " + ("dither" if GameSettings.dither else "smooth"), 2.0)
+	g.say("Lighting is always smooth now.", 2.0)
 
 
 func _say(t: String) -> void:

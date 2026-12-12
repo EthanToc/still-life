@@ -72,7 +72,7 @@ static var smooth_night := false  # true: the no-torch night vision loses its di
 ## and scripts/screen.gd read them every frame.
 static var ps1 := false           # PS1 look: low res, vertex snap, affine warp, colour depth, short sight
 static var tight_torch := true   # narrow beam, light gone past ~14 m
-static var edge_dither := true   # dither only where light gives out and on the creature's dim parts
+static var edge_dither := false   # dither only where light gives out and on the creature's dim parts
 static var clutter := false       # clutter and extra shadows round the hiding spots
 static var skin_match := false    # the creature's hide matches what it copies, tells only up close
 static var lens := false          # stronger grain and vignette, off-centre lens blur
@@ -94,7 +94,7 @@ static var haze := true           # the torch's hazy beam
 ## where the torch is bright, ordered dither where light is dim, on the
 ## creature's dim parts and in the no-torch night vision. Smooth: no dither
 ## anywhere. Live; F-less quick key `;` and a button in the ` debug menu.
-static var dither := true
+static var dither := false   # Ethan 2026-12-12: no dithered lighting in the game; always smooth
 static var calibrated := false    # the brightness check has been done
 static var volume := {"Master": 1.0, "Effects": 1.0, "Ambience": 1.0}
 static var keys := {}             # action -> [physical keycodes]; empty = project defaults
@@ -124,10 +124,8 @@ static func ensure_loaded() -> void:
 		fullscreen = bool(cf.get_value("picture", "fullscreen", fullscreen))
 		smooth_light = bool(cf.get_value("picture", "smooth_light", smooth_light))
 		smooth_night = bool(cf.get_value("picture", "smooth_night", smooth_night))
-		dither = bool(cf.get_value("picture", "dither", dither))
 		ps1 = bool(cf.get_value("looks", "ps1", ps1))
 		tight_torch = bool(cf.get_value("looks", "tight_torch", tight_torch))
-		edge_dither = bool(cf.get_value("looks", "edge_dither", edge_dither))
 		clutter = bool(cf.get_value("looks", "clutter", clutter))
 		skin_match = bool(cf.get_value("looks", "skin_match", skin_match))
 		lens = bool(cf.get_value("looks", "lens", lens))
@@ -215,7 +213,9 @@ static func set_preset(name: String) -> void:
 static func apply() -> void:
 	# the master switch decides both: the old two toggles are no longer in the menu
 	smooth_light = true
-	smooth_night = not dither
+	smooth_night = true
+	dither = false
+	edge_dither = false
 	RenderingServer.global_shader_parameter_set("smooth_light", 1.0)
 	RenderingServer.global_shader_parameter_set("smooth_night", 1.0 if smooth_night else 0.0)
 	var g := RenderingServer.global_shader_parameter_set
@@ -225,7 +225,7 @@ static func apply() -> void:
 	g.call("fog_end", 11.0 if ps1 else 0.0)
 	g.call("torch_cone", 19.0 if tight_torch else 27.0)
 	g.call("torch_fall", 14.0 if tight_torch else 0.0)
-	g.call("edge_dither", 1.0 if (edge_dither and dither) else 0.0)
+	g.call("edge_dither", 0.0)
 	g.call("skin_match", 1.0 if skin_match else 0.0)
 	DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_ENABLED if vsync else DisplayServer.VSYNC_DISABLED)
 	Engine.max_fps = fps_cap
