@@ -176,17 +176,7 @@ func dress_form(pos: Vector3, yaw: float, cloth: String) -> void:
 
 func sheeted_piano(pos: Vector3, yaw: float) -> void:
 	var n := node(pos, yaw)
-	for x in [-0.66, 0.66]:
-		b(Vector3(0.07, 0.14, 0.07), Vector3(x, 0.07, 0.25), "black", Vector3.ZERO, n)
-		b(Vector3(0.07, 0.14, 0.07), Vector3(x, 0.07, -0.25), "black", Vector3.ZERO, n)
-	b(Vector3(1.5, 0.98, 0.66), Vector3(0, 0.63, 0), "dust_sheet", Vector3.ZERO, n)
-	b(Vector3(1.56, 0.05, 0.72), Vector3(0, 1.14, 0), "dust_sheet", Vector3.ZERO, n)
-	b(Vector3(0.7, 0.14, 0.5), Vector3(-0.3, 1.22, -0.02), "dust_sheet", Vector3(0.0, 0.2, 0.04), n)
-	b(Vector3(0.4, 0.12, 0.34), Vector3(0.4, 1.2, 0.05), "dust_sheet", Vector3(0.05, -0.3, -0.05), n)
-	for k in 7:
-		var h := rng.randf_range(0.18, 0.46)
-		b(Vector3(0.2, h, 0.04), Vector3(-0.66 + k * 0.22, 0.14 + h * 0.5 - 0.1, 0.35), "dust_sheet", Vector3(0, 0, rng.randf_range(-0.08, 0.08)), n)
-	solid(n, Vector3(1.56, 1.25, 0.72), Vector3(0, 0.62, 0))
+	n.add_child(Props.build("piano"))   # modelled in tools/blender/build_farm_props.py
 
 
 func stove(pos: Vector3, yaw: float) -> void:
