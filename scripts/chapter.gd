@@ -121,6 +121,7 @@ func _ready() -> void:
 	hands.hint = func(text: String): ui.say(text, 5.0)
 	Grabbable.tell = func(text: String): ui.say(text, 3.5)
 	Glint.player = player
+	Ch1Calm.gating = true
 	FarmHands.build(self, world, info, "--open" in args)
 	add_child(load("res://scripts/looks.gd").new())
 	ui = ChapterUI.new()

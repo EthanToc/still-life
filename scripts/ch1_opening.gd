@@ -236,7 +236,7 @@ func _finish(cut: bool) -> void:
 		# an automatic first save: dying before any checkpoint reloads here
 		# rather than dropping you at the title
 		c.save_game()
-		c.ui.say("Casey's last postcard is in your pocket (Tab).", 4.0)
+		c.ui.say("The fuel needle is on E. Casey's last postcard is in your pocket (Tab).", 5.0)
 		finished.emit())
 
 

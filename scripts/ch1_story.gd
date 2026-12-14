@@ -38,6 +38,8 @@ const NOTES := {
 		"PANEL, CELLAR. 1 UP  2 CELLAR  3 YARD  4 DOWN  5 = gate + steel door.\n5 won't go over unless the genny's running.\n\nGENNY: petrol, and a spare PLUG."],
 	"carbon": ["A carbon copy, typed",
 		"HARLOW FIELD STATION  14 May 1958\nParlour, 11 items listed. Count 12."],
+	"hall_sketch": ["A pencilled farm plan",
+		"(Pencil on the back of a seed packet: the house, a long field of corn, a barn. A small can is drawn beside the barn, and a car, crossed out, at the gate.)"],
 	"farm_map": ["Walt's map, pencil",
 		"PETROL: barn, up the ladder\nPLUG: garage, drill drawer\nCUTTERS: garage pegboard\nSPADE: eaves\nHANDLE: greenhouse, dug in\nGARAGE KEY: money box"],
 	"money_note": ["Orla's note",
@@ -220,10 +222,58 @@ func _build() -> void:
 	Props.collider(_grille, Vector3(0.12, 1.0, 0.85), Vector3(gx, Farm.CRAWL_Y + 0.5, Farm.HOLE_Z))
 	_inter("crawl_grille", Vector3(gx - 0.35, Farm.CRAWL_Y + 0.3, Farm.HOLE_Z), "A grille in the wall", 1.4)
 	_panel_ui()
+	_build_early()
+	_build_feed()
 	_build_gates()
 	_build_clock_case()
 	tells_sync()
 
+## What you can find in the quiet opening, before anything is a puzzle: the
+## pencilled plan by the hall phone, where the fuel is drawn (so the car's
+## empty needle has an answer), and Casey's pencil arrow on the cellar door.
+func _build_early() -> void:
+	Props.box(world, Vector3(0.01, 0.14, 0.2), Vector3(1.095, 1.2, -9.0), Props.mat("paper"), Vector3(0.04, 0, 0))
+	_inter("hall_sketch", Vector3(0.95, 1.2, -9.0), "A pencilled plan", 1.6)
+	# Casey's mark: a pencil C and an arrow, on the frame of the cellar door
+	Props.box(world, Vector3(0.16, 0.025, 0.004), Vector3(-0.15, 1.4, -8.69), Props.mat("black"), Vector3(0, 0, -0.5))
+	_inter("casey_arrow", Vector3(-0.15, 1.4, -8.9), "A pencil mark", 1.6)
+
+
+## The generator's feed, run where you can follow it: conduit from the set up
+## the ceiling and down the wall to the steel door, with a lamp over the door
+## that is red until the feed is live (Ethan 2026-12-14: the link between the
+## power and the door should be plain).
+var _feed_led: MeshInstance3D
+func _build_feed() -> void:
+	var cy: float = Farm.CELLAR + 2.42
+	var m := Props.mat("black")
+	Props.box(world, Vector3(0.06, 0.06, 10.4), Vector3(2.1, cy, -5.4), m)
+	Props.box(world, Vector3(0.06, 0.06, 0.06), Vector3(2.1, cy, -10.6), m)
+	Props.box(world, Vector3(0.06, Farm.CELLAR + 2.42 - (Farm.CELLAR + 1.6) + 0.06, 0.06), Vector3(2.1, (cy + Farm.CELLAR + 1.6) * 0.5, -0.25), m)
+	Props.box(world, Vector3(0.06, 0.06, 0.5), Vector3(2.1, cy, -10.85), m)
+	_feed_led = MeshInstance3D.new()
+	var bm := BoxMesh.new()
+	bm.size = Vector3(0.12, 0.08, 0.05)
+	_feed_led.mesh = bm
+	_feed_led.position = Vector3(2.4, Farm.CELLAR + 2.05, -0.2)
+	world.add_child(_feed_led)
+	_feed_sync()
+
+
+func _feed_sync() -> void:
+	if _feed_led == null:
+		return
+	var mt := StandardMaterial3D.new()
+	var live: bool = f.get("gen_on", false) and bool(f.get("sw", [true, true, true, true, false])[4]) or f.get("steel_open", false)
+	var col := Color(0.2, 1.0, 0.35) if live else Color(1.0, 0.12, 0.08)
+	mt.albedo_color = col
+	mt.emission_enabled = true
+	mt.emission = col
+	mt.emission_energy_multiplier = 1.6
+	_feed_led.material_override = mt
+
+
+## What you can find in the quiet opening is above; this is the gates
 ## What keeps you going in and out of the house (Ethan, 2026-12-10): the
 ## garage is shut (key on a nail in the cellar), the barn is chained (cutters
 ## from the garage pegboard), the greenhouse ring needs digging (a spade from
@@ -709,10 +759,12 @@ func startle(instant := false) -> void:
 	if f.get("startled", false):
 		return
 	f.startled = true
+	calm.release()
 	if instant:
 		c._close_gate()
 		_storm_cut()
 		return
+	calm.fakeout()
 	if c.rain != null:
 		c.rain.strike()
 	c._play(c.snd.board, -2.0, Vector3(0.0, Farm.UP + 1.0, -6.0))
@@ -909,6 +961,14 @@ func use(id: String) -> bool:
 			else:
 				c._play(c.snd.dial, -8.0)
 				c.ui.say("")
+			return true
+		"hall_sketch":
+			c._give("hall_sketch", "Pencilled farm plan", "note")
+			c._read("hall_sketch")
+			return true
+		"casey_arrow":
+			f.casey_arrow = true
+			c.ui.say("A pencil C, and an arrow pointing down.", 5.0)
 			return true
 		"farm_map":
 			c._give("farm_map", "Walt's map", "note")
@@ -1203,6 +1263,7 @@ func apply_power(flicker := false) -> void:
 	(info.crack_mat as StandardMaterial3D).albedo_color = Color(0.8, 0.58, 0.32) if on.call("ground") else Color(0.16, 0.18, 0.24)
 	# the keypad is on the gate's own feed: it stays dead
 	info.keypad_led.visible = false
+	_feed_sync()
 
 
 ## The fifth breaker (the lab's), thrown from _panel_use.
@@ -1258,6 +1319,7 @@ func _panel_use() -> void:
 
 
 func _open_steel(quiet := false) -> void:
+	call_deferred("_feed_sync")
 	_last_photo.visible = true
 	if _steel == null:
 		return
@@ -1466,12 +1528,15 @@ func restore() -> void:
 	tells_sync()
 	if f.get("calm", false):
 		calm.apply()
+		if f.get("startled", false) or not f.get("calm", false):
+			calm.release()
 		if f.get("startled", false) and not f.get("power_cut", false):
 			if not f.get("gate_closed", false):
 				c._close_gate()
 			_storm_cut()
 	else:
 		# a save from before the quiet opening: every light stays as it was
+		calm.release()
 		for l in info.lights:
 			l.node.visible = true
 	if f.get("grille_out", false):

@@ -18,6 +18,11 @@ const PRE_BLOCK := ["chairs", "bureau", "phone", "clock", "clock_key", "calendar
 	"potting_bench", "winch", "fuel_can", "gh_ring", "spade", "garage_door", "barn_door",
 	"rollup_door", "generator", "breaker", "panel", "steel_door", "foot_door", "pantry_shelves"]
 
+## Hand-found chain items, set aside until the startle.
+const PRE_TAKE := ["crank", "sketch", "stubs", "money_note", "spark_plug"]
+## True while a new game's pickups are being built (the quiet opening is on).
+static var gating := true
+
 ## How long you must have been indoors before the storm may start.
 const MIN_INDOORS := 100.0       # with most rooms lit
 const MAX_INDOORS := 240.0       # whatever you're doing
@@ -40,6 +45,9 @@ func setup(chapter: Node) -> void:
 		f["lit"] = []
 	_place_switches()
 	apply()
+	# the chain's things stay set aside until the startle; saves past it skip this
+	if f.get("startled", false) or not f.get("calm", false):
+		release()
 
 
 var f: Dictionary:
@@ -191,3 +199,49 @@ func _wall_spots(room: Dictionary) -> Array:
 		var pos := Vector3(wc + off, room.y0 + 1.2, along) if dw.axis == "z" else Vector3(along, room.y0 + 1.2, wc + off)
 		out.append({"pos": pos, "axis": dw.axis})
 	return out
+
+
+## Bring the set-aside things back (the startle, or a save past it).
+func release() -> void:
+	for n in c.get_tree().get_nodes_in_group("calm_gated"):
+		if is_instance_valid(n):
+			n.set_gated(false)
+			n.remove_from_group("calm_gated")
+	gating = false
+
+
+## The fake-out: the lights drop, lightning shows something standing in the
+## room with you, the lights come back and there is nothing. Only if there is a
+## clear spot in front of you; else it is the thunder and the slam alone.
+func fakeout() -> void:
+	var eye: Vector3 = c.player.camera.global_position
+	if eye.y > 2.0 or eye.y < 0.0:
+		return
+	var fwd: Vector3 = c.player.forward()
+	var spot := Vector3.INF
+	for cand in [Vector3(0, 0, -10.3), Vector3(0, 0, -1.6), Vector3(3.9, 0, -2.5), Vector3(-3.6, 0, -3.0), Vector3(-3.0, 0, -9.0)]:
+		var at: Vector3 = cand + Vector3(0, 1.0, 0)
+		var to: Vector3 = at - eye
+		var d := to.length()
+		if d < 2.5 or d > 9.5 or fwd.dot(to / d) < 0.55:
+			continue
+		if c._walled_off(eye, at, d):
+			continue
+		spot = cand
+		break
+	if spot == Vector3.INF:
+		return
+	var body := CreatureBody.new()
+	c.world.add_child(body)
+	body.global_position = spot
+	body.rotation.y = atan2(eye.x - spot.x, eye.z - spot.z)
+	body.set_skin(Poses.skin("lamp"))
+	body.set_flesh_mix(1.0)
+	body.apply(Poses.stand(0.0))
+	body.visible = false
+	var tw := c.create_tween()
+	tw.tween_callback(func(): for l in info.lights: l.node.visible = false)
+	tw.tween_interval(0.12)
+	tw.tween_callback(func(): body.visible = true)
+	tw.tween_interval(0.35)
+	tw.tween_callback(func(): body.queue_free(); apply())
