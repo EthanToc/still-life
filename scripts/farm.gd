@@ -1375,18 +1375,7 @@ func _tunnel() -> void:
 func _yard_cover() -> void:
 	# (the chicken coop and the woodshed are gone: nothing to do in them)
 	# the tractor, left where it stopped
-	var tr := Node3D.new()
-	root.add_child(tr)
-	tr.position = Vector3(14.0, 0, -15.0)
-	tr.rotation.y = 0.4
-	Props.box(tr, Vector3(1.2, 0.9, 2.4), Vector3(0, 1.0, 0), m("fabric_red"))
-	Props.box(tr, Vector3(0.9, 0.9, 0.9), Vector3(0, 1.85, 0.5), m("fabric_red"))
-	for wx in [-0.8, 0.8]:
-		Cc0.thing(tr, "tyre", Vector3(1.4, 1.4, 0.36), Vector3(wx, 0.7, 0.6), Vector3(0, PI * 0.5, 0))
-		Cc0.thing(tr, "tyre", Vector3(0.8, 0.8, 0.26), Vector3(wx, 0.4, -0.9), Vector3(0, PI * 0.5, 0))
-		Props.cyl(tr, 0.42, 0.42, 0.16, Vector3(wx, 0.7, 0.6), m("fabric_red")).rotation.z = PI * 0.5   # rims
-		Props.cyl(tr, 0.24, 0.24, 0.12, Vector3(wx, 0.4, -0.9), m("metal")).rotation.z = PI * 0.5
-	Props.collider(tr, Vector3(2.0, 2.3, 2.8), Vector3(0, 1.15, 0))
+	_put("tractor", Vector3(14.0, 0, -15.0), 0.4)   # modelled in tools/blender/build_farm_props.py
 	# the clothesline, west of the house, two sheets left out
 	for px in [-14.0, -8.0]:
 		boxc(Vector3(0.1, 2.0, 0.1), Vector3(px, 1.0, 3.0), "wood")
