@@ -210,6 +210,8 @@ const MODELS := {
 	"hay_bale": [Vector3(1.1, 0.5, 0.5), Vector3(0, 0.25, 0)],
 	"feed_sack": [Vector3(0.55, 0.75, 0.45), Vector3(0, 0.37, 0)],
 	"tarp": [Vector3(1.4, 0.6, 0.85), Vector3(-0.08, 0.3, 0)],
+	"mower": [Vector3(0.7, 0.6, 1.1), Vector3(0, 0.3, 0.0)],
+	"tub": [Vector3(1.7, 0.66, 0.8), Vector3(0, 0.33, 0)],
 	"tractor": [Vector3(2.0, 2.1, 3.0), Vector3(0, 1.05, -0.05)],
 }
 static var _scenes := {}

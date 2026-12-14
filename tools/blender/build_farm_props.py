@@ -138,7 +138,66 @@ def tractor():
     return o
 
 
-BUILDERS = {"tractor": tractor}
+def mower():
+    """A push mower, handle at +Y (Godot -Z), deck nose at -Y."""
+    P = []
+    deck = sloped_box(0.5, 0.5, -0.4, 0.3, 0.14, 0.3, 0.3, "fabric_red", "deck")
+    P.append(deck)
+    P.append(box((0.54, 0.08, 0.05), (0, -0.4, 0.2), "steel", "front_lip", bevel=0.01))
+    # engine: a squat cover with a pull-start housing and a fuel cap
+    eng = lathe([(0.0, 0.0), (0.15, 0.0), (0.16, 0.05), (0.13, 0.13), (0.0, 0.15)], 12, name="engine", material="metal")
+    eng.location = (0, 0.0, 0.3)
+    P.append(eng)
+    P.append(box((0.12, 0.1, 0.1), (0, 0.13, 0.4), "black", "recoil", bevel=0.015))
+    cap = lathe([(0, 0), (0.035, 0), (0.035, 0.03), (0, 0.03)], 8, name="cap", material="black")
+    cap.location = (0.07, -0.06, 0.45)
+    P.append(cap)
+    # four wheels
+    for sx in (-1, 1):
+        for y, r in ((-0.27, 0.085), (0.25, 0.11)):
+            P += wheel(sx * 0.27, y, r, r, 0.05, r * 0.55, sx, name="mw")
+    # grass bag at the back and the handle up to the grip
+    bag = box((0.36, 0.28, 0.24), (0, 0.45, 0.32), "burlap", "bag", bevel=0.04)
+    P.append(bag)
+    for sx in (-1, 1):
+        P.append(tube([(sx * 0.21, 0.28, 0.28), (sx * 0.21, 0.55, 0.62), (sx * 0.2, 0.78, 0.98)], 0.014, 6, "handle", "steel"))
+    P.append(tube([(-0.21, 0.78, 0.98), (0.21, 0.78, 0.98)], 0.018, 6, "grip", "black"))
+    P.append(tube([(0.1, 0.78, 0.97), (0.04, 0.62, 0.7)], 0.008, 4, "cable", "black", caps=False))
+    return join(P, "mower")
+
+
+def tub():
+    """A clawfoot bath; long axis X, back (against the wall) at +Y."""
+    P = []
+    prof = [(0.27, 0.2), (0.33, 0.26), (0.375, 0.42), (0.39, 0.62), (0.405, 0.65), (0.37, 0.66), (0.34, 0.63),
+            (0.325, 0.55), (0.29, 0.34), (0.2, 0.27), (0.0, 0.265)]
+    bowl = lathe(prof, 28, name="bowl", material="white", cap_top=False, cap_bottom=False)
+    bowl.scale = (2.1, 1.0, 1.0)
+    P.append(bowl)
+    water = lathe([(0.001, 0.0), (0.3, 0.0), (0.3, 0.006)], 28, name="water", material="black")
+    water.scale = (2.0, 1.0, 1.0)
+    water.location = (0, 0, 0.5)
+    P.append(water)
+    # claw feet: a ball held in a bent leg, at the four corners
+    for sx in (-1, 1):
+        for sy in (-1, 1):
+            leg = tube([(sx * 0.62, sy * 0.18, 0.26), (sx * 0.64, sy * 0.21, 0.13), (sx * 0.62, sy * 0.19, 0.06)],
+                       [0.04, 0.035, 0.03], 8, "leg", "brass")
+            P.append(leg)
+            ball = lathe([(0.0, 0.0), (0.04, 0.01), (0.045, 0.04), (0.03, 0.07), (0.0, 0.075)], 8, name="ball", material="brass")
+            ball.location = (sx * 0.62, sy * 0.19, 0.0)
+            P.append(ball)
+    # a tap and spout on the end wall, and a rim lip is already in the profile
+    P.append(tube([(-0.78, 0.0, 0.62), (-0.78, 0.0, 0.88), (-0.66, 0.0, 0.92)], 0.016, 6, "pipe", "brass"))
+    for sy in (-1, 1):
+        k = lathe([(0, 0), (0.03, 0), (0.03, 0.05), (0, 0.06)], 6, name="knob", material="brass")
+        k.rotation_euler = (0, -math.pi / 2, 0)
+        k.location = (-0.8, sy * 0.1, 0.66)
+        P.append(k)
+    return join(P, "tub")
+
+
+BUILDERS = {"tractor": tractor, "mower": mower, "tub": tub}
 
 
 def preview(o, path):
