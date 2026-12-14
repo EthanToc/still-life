@@ -34,6 +34,28 @@ Shapes only: decimated and given game materials by `tools/asset_build/models.py`
 | `basket.glb` | https://polyhaven.com/a/wicker_basket_01 | CC0 |
 | `bucket.glb` | https://polyhaven.com/a/wooden_bucket_01 | CC0 |
 | `clock.glb` | https://polyhaven.com/a/mantel_clock_01 | CC0 |
+| `ash_can.glb` | https://polyhaven.com/a/metal_trash_can | CC0 |
+| `axe.glb` | https://polyhaven.com/a/wooden_axe | CC0 |
+| `bolt_cutters.glb` | https://polyhaven.com/a/bolt_cutters_01 | CC0 |
+| `boots.glb` | https://polyhaven.com/a/rubber_boots | CC0 |
+| `bottle.glb` | https://polyhaven.com/a/wine_bottles_01 | CC0 |
+| `bottle_b.glb` | https://polyhaven.com/a/wine_bottles_01 | CC0 |
+| `crowbar.glb` | https://polyhaven.com/a/crowbar_01 | CC0 |
+| `handsaw.glb` | https://polyhaven.com/a/handsaw_wood | CC0 |
+| `jerrycan.glb` | https://polyhaven.com/a/metal_jerrycan | CC0 |
+| `jug.glb` | https://polyhaven.com/a/jug_01 | CC0 |
+| `oil_can.glb` | https://polyhaven.com/a/small_oil_can_01 | CC0 |
+| `oil_tin.glb` | https://polyhaven.com/a/oil_tin | CC0 |
+| `planter.glb` | https://polyhaven.com/a/planter_pot_clay | CC0 |
+| `sack.glb` | https://polyhaven.com/a/cement_bag | CC0 |
+| `sledge.glb` | https://polyhaven.com/a/sledgehammer_01 | CC0 |
+| `spade.glb` | https://polyhaven.com/a/rusted_spade_01 | CC0 |
+| `suitcase.glb` | https://polyhaven.com/a/vintage_suitcase | CC0 |
+| `toolbox.glb` | https://polyhaven.com/a/metal_toolbox | CC0 |
+| `trowel.glb` | https://polyhaven.com/a/trowel_01 | CC0 |
+| `tyre.glb` | https://polyhaven.com/a/old_tyre | CC0 |
+| `vice.glb` | https://polyhaven.com/a/bench_vice_01 | CC0 |
+| `watering_can.glb` | https://polyhaven.com/a/watering_can_metal_01 | CC0 |
 
 ## Poly Haven textures (`art/cc0/tex/`)
 

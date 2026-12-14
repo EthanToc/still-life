@@ -51,9 +51,7 @@ static func build(world: Node3D) -> Dictionary:
 	outline.call(0.75, 1.45, 0.16, 0.8)
 	var cut := Node3D.new()
 	pb.add_child(cut)
-	for s in [-1.0, 1.0]:
-		Props.box(cut, Vector3(0.03, 0.55, 0.03), Vector3(0.75 + s * 0.035, 1.33, 0.03), red, Vector3(0, 0, s * 0.06))
-	Props.box(cut, Vector3(0.07, 0.2, 0.035), Vector3(0.75, 1.72, 0.03), steel)
+	Cc0.thing(cut, "bolt_cutters", Vector3(0.17, 0.8, 0.06), Vector3(0.75, 1.45, 0.04))
 	out.cutters = cut
 	# a rag and a pale clean patch under the drill: it was hung there lately
 	Props.box(pb, Vector3(0.2, 0.12, 0.003), Vector3(-0.4, 1.75, 0.002), Tells.mat("card_clean", Color(0.86, 0.8, 0.66), Color(0.8, 0.74, 0.6)))
