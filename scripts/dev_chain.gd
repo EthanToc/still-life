@@ -27,6 +27,8 @@ func _ready() -> void:
 	s = c.story
 	if "--ch1glimpse" in OS.get_cmdline_user_args():
 		await _glimpse_film()
+	elif "--ch1calm" in OS.get_cmdline_user_args():
+		await _calm()
 	elif "--ch1reveal" in OS.get_cmdline_user_args():
 		await _reveal()
 	else:
@@ -80,6 +82,28 @@ func _shot(name: String) -> void:
 	get_tree().root.get_texture().get_image().save_png("%s_%s.png" % [out, name])
 
 
+## The quiet opening in real time: lights off, switches, then the startle,
+## the gate and the power cut in order.
+func _calm() -> void:
+	var f: Dictionary = c.flags
+	await _at(Vector3(0, 0.05, -2.0), Vector3(0, 1.0, -6.0))
+	await _wait(0.5)
+	ok(not f.get("startled", false) and not f.get("gate_closed", false), "nothing has happened yet")
+	for sw in s.calm.switches:
+		c._use(sw.id)
+	ok(s.calm.lit_count() == s.calm.switches.size(), "every switch lights its room (%d)" % s.calm.switches.size())
+	s.startle()
+	await _wait(2.5)
+	ok(f.get("startled", false) and not f.get("power_cut", false), "the storm startles you first")
+	await _wait(2.5)
+	ok(f.get("gate_closed", false) and not f.get("power_cut", false), "then the gate shuts")
+	await _wait(6.0)
+	ok(f.get("power_cut", false), "then the power goes")
+	ok(not s.blocked("chairs"), "puzzle things come alive after the startle")
+	# a save and load keeps the switches
+	print("DONE fails=", fails)
+
+
 func _chain() -> void:
 	var f: Dictionary = c.flags
 	c.player.drain = 0.0
@@ -88,10 +112,22 @@ func _chain() -> void:
 	# arrival
 	await _at(Vector3(0, 0.05, 2.0), Vector3(0, 1.0, -3.0))
 	await _wait(0.5)
-	ok(f.get("gate_closed", false), "the gate shuts as you reach the porch")
+	ok(not f.get("gate_closed", false), "the gate stays open while you arrive")
+	ok(not c.info.lights[0].node.visible, "the house lights start off")
+	ok(s.blocked("chairs") and s.blocked("bureau") and s.blocked("generator"), "puzzle things are inert before the startle")
+	# the wall switches work and light the room
+	var sw0: Dictionary = s.calm.switches[0]
+	c._use(sw0.id)
+	ok(c.info.lights[sw0.light].node.visible, "a wall switch turns its light on")
+	c._use(sw0.id)
+	ok(not c.info.lights[sw0.light].node.visible, "and off again")
+	ok(s.calm.switches.size() >= 7, "every ground room has a switch (%d)" % s.calm.switches.size())
+	# (the timed startle has its own run: `-- --ch1calm`)
+	f.startled = true
+	c._close_gate()
 	await _wait(1.3)
 	var to_gate: Vector3 = c.info.gate_pos - c.player.camera.global_position
-	ok(c.player.forward().dot(to_gate.normalized()) > 0.9, "your view is eased round to the closing gate")
+	ok(c.player.forward().dot(to_gate.normalized()) > 0.9 or c._indoors(), "your view is eased round to the closing gate (outdoors only)")
 	print("  goal: ", s.goal())
 	await _use("chairs")
 	ok(c.ui.message.text.contains("Seven"), "seven chairs before the power cut")

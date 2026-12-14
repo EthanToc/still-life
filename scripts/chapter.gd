@@ -220,7 +220,7 @@ func _ready() -> void:
 		add_child(load("res://scripts/dev_botrun.gd").new())
 	if "--perf" in args:
 		add_child(load("res://scripts/dev_perf.gd").new())
-	if "--ch1chain" in args or ("--ch1reveal" in args) or ("--ch1glimpse" in args):
+	if "--ch1chain" in args or ("--ch1calm" in args) or ("--ch1reveal" in args) or ("--ch1glimpse" in args):
 		add_child(load("res://scripts/dev_chain.gd").new())
 	if "--ch1breaks" in args:
 		add_child(load("res://scripts/dev_breaks.gd").new())
@@ -365,7 +365,9 @@ func _process(delta: float) -> void:
 	# Walt's marks only show with your torch off
 	for g in info.glow:
 		g.visible = not player.beam_on()
-	if not flags.get("gate_closed", false) and player.global_position.distance_to(info.porch) < 2.6:
+	# the gate shuts at the startle now (Ch1Story.startle), not at the porch; only a save from
+	# before the quiet opening still closes it when you reach the porch
+	if not flags.get("calm", false) and not flags.get("gate_closed", false) and player.global_position.distance_to(info.porch) < 2.6:
 		_close_gate()
 	_find_focus()
 	if ui.holding != "":
@@ -1553,7 +1555,8 @@ func _close_gate() -> void:
 	_gate_audio.stream = snd.drone
 	_gate_audio.play()
 	ui.say("The gate is closing.", 4.0)
-	player.nudge_to(info.gate_pos + Vector3(0, -0.3, 0), 1.1)
+	if not _indoors():
+		player.nudge_to(info.gate_pos + Vector3(0, -0.3, 0), 1.1)
 
 
 func _tick_gate(delta: float) -> void:
@@ -1599,7 +1602,10 @@ func _move_landing_chair() -> void:
 
 
 func _set_power(on: bool) -> void:
-	for l in info.lights + info.yard_lights:
+	for l in info.lights:
+		# the rooms you left switched off stay off through the flicker
+		l.node.visible = on and (story == null or story.calm == null or story.calm.wants_on(l.node) or not on)
+	for l in info.yard_lights:
 		l.node.visible = on
 	info.keypad_led.visible = on
 	# between the floorboards: lamplight, or only the moon from the windows

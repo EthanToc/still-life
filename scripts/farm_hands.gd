@@ -84,9 +84,9 @@ static func _doors(world: Node3D, info: Dictionary, all_open: bool) -> void:
 		else:
 			swing = 1.0 if into_pos else -1.0
 		var open: float = START[n % START.size()]
-		# the front door is shut when you arrive
+		# the front door stands ajar when you arrive: nobody answered, so you go in
 		if dw.axis == "x" and absf(dw.c) < 0.2 and absf(dw.centre) < 0.2 and absf(dw.y0) < 0.1:
-			open = 0.0
+			open = 0.7
 		if all_open:
 			open = 1.5
 		# the greenhouse door is glazed

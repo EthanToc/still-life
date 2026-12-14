@@ -101,6 +101,7 @@ var _safe_lid: Node3D
 const SAFE_CODE := [4, 7, 1, 9]
 var _spade: Node3D             # leaning in the eaves storage
 var _car_arm := 0.0            # seconds left to press E again and really go
+var calm: Ch1Calm              # the quiet opening: wall switches, the startle
 
 
 func setup(chapter: Node) -> void:
@@ -108,6 +109,8 @@ func setup(chapter: Node) -> void:
 	info = c.info
 	world = c.world
 	_build()
+	calm = Ch1Calm.new()
+	calm.setup(c)
 
 
 # ------------------------------------------------------------ building
@@ -662,6 +665,10 @@ func _tick_glints(delta: float) -> void:
 	if _gl_t > 0.0 or _glints.is_empty():
 		return
 	_gl_t = 0.5
+	if f.get("calm", false) and not f.get("startled", false):
+		for id in _glints:
+			_glints[id].on = false
+		return
 	var done := {
 		"casey_desk": c.has("polaroid_gh"), "sitter_letter": c.has("sitter_1987"),
 		"winch": f.get("ladder_down", false), "pegboard": c.has("bolt_cutters"),
@@ -673,19 +680,49 @@ func _tick_glints(delta: float) -> void:
 
 
 func _tick_cut(delta: float, p: Vector3) -> void:
-	if f.get("power_cut", false) or not f.get("gate_closed", false):
+	if f.get("power_cut", false):
 		return
-	# Ethan (2026-12-08): the lights go at a scripted moment in the first
-	# exploration. About 70 s indoors, or the first trip upstairs, or the
-	# bureau. A lightning strike takes it, so the storm seems the cause.
-	# Ethan 2026-12-12: cut sooner (he never got to the phone). Indoors 40 s,
-	# 10 s after going up, or 70 s after the gate whatever you're doing.
+	if f.get("calm", false):
+		# Ethan (2026-12-14): a long quiet first. The storm startles you only
+		# once you've lived in the house a while with the lights on.
+		if not f.get("startled", false):
+			if calm.tick(delta, p):
+				startle()
+			_pre_t = maxf(0.0, calm.indoors_time() - 70.0)
+			_tick_house(p)
+		return
+	if not f.get("gate_closed", false):
+		return
+	# older saves: the lights go at a scripted moment in the first exploration
 	_gate_t += delta
 	if c._indoors():
 		_pre_t += delta
 		_tick_house(p)
 	if (p.y > 2.0 and _pre_t > 10.0) or _pre_t > 40.0 or _gate_t > 70.0:
 		_storm_cut()
+
+
+## The startle: thunder, a slam overhead, one flicker. Then the gate shuts
+## and, a few seconds on, the power goes. From here the puzzles are live.
+## Dev/tests call it directly (`startle(true)` skips the waits).
+func startle(instant := false) -> void:
+	if f.get("startled", false):
+		return
+	f.startled = true
+	if instant:
+		c._close_gate()
+		_storm_cut()
+		return
+	if c.rain != null:
+		c.rain.strike()
+	c._play(c.snd.board, -2.0, Vector3(0.0, Farm.UP + 1.0, -6.0))
+	var tw := c.create_tween()
+	tw.tween_interval(2.0)
+	tw.tween_callback(func(): c._play(c.snd.knock, 0.0, Vector3(0.0, 1.2, -1.0)))
+	tw.tween_interval(1.5)
+	tw.tween_callback(c._close_gate)
+	tw.tween_interval(5.0)
+	tw.tween_callback(_storm_cut)
 
 
 ## The quiet before the cut (Ethan, 2026-12-11): a few ordinary old-house
@@ -702,7 +739,7 @@ var _house_i := 0
 
 
 func _tick_house(p: Vector3) -> void:
-	if _house_i >= HOUSE_SOUNDS.size() or f.get("gate_closed", false) == false:
+	if _house_i >= HOUSE_SOUNDS.size():
 		return
 	var h: Array = HOUSE_SOUNDS[_house_i]
 	if _pre_t < h[0]:
@@ -835,6 +872,9 @@ const CELLAR_ONLY := ["generator", "panel", "breaker", "farm_map", "steel_door"]
 
 func blocked(id: String) -> bool:
 	var p: Vector3 = c.player.global_position
+	# the quiet opening: nothing in the house asks to be solved yet
+	if f.get("calm", false) and not f.get("startled", false) and id in Ch1Calm.PRE_BLOCK:
+		return true
 	if id in CELLAR_ONLY:
 		return not (p.y < -0.4 and p.z > -12.0 and p.x > -1.25)
 	if id == "crawl_hole":
@@ -846,6 +886,8 @@ func blocked(id: String) -> bool:
 
 ## Chapter._use asks this first; true when it was ours.
 func use(id: String) -> bool:
+	if calm != null and calm.is_switch(id):
+		return calm.use(id)
 	var cut: bool = f.get("power_cut", false)
 	match id:
 		"phone":
@@ -1422,6 +1464,16 @@ func tells_sync() -> void:
 ## After chapter.load_state has set the flags: put the world back.
 func restore() -> void:
 	tells_sync()
+	if f.get("calm", false):
+		calm.apply()
+		if f.get("startled", false) and not f.get("power_cut", false):
+			if not f.get("gate_closed", false):
+				c._close_gate()
+			_storm_cut()
+	else:
+		# a save from before the quiet opening: every light stays as it was
+		for l in info.lights:
+			l.node.visible = true
 	if f.get("grille_out", false):
 		_grille_out()
 	if f.get("case_open", false) or f.get("wound", false):
