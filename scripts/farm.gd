@@ -1504,7 +1504,7 @@ func _creature_ways() -> void:
 	var C := CELLAR
 	var Y := CRAWL_Y
 	# gaps at the foot of the hedge, a stride in from it
-	_p("hedge_w", -21.0, 0, 4.0); _p("hedge_nw", -21.0, 0, -24.0); _p("hedge_ne", 21.0, 0, -21.0); _p("hedge_e", 21.0, 0, -12.0)
+	_p("hedge_w", -20.5, 0, 4.0); _p("hedge_nw", -20.5, 0, -24.0); _p("hedge_ne", 20.5, 0, -21.0); _p("hedge_e", 20.5, 0, -10.0)
 	_l("hedge_w", "line"); _l("hedge_nw", "coop"); _l("hedge_ne", "woodshed"); _l("hedge_e", "yard_ne")
 	var hx0: float = HEDGE[0] - 1.5
 	var hx1: float = HEDGE[2] + 1.5
@@ -1664,7 +1664,6 @@ func _creature_data() -> void:
 	# stand in as a second one; flat beside the doors; in the corners
 	_spot("living", Vector3(5.1, 0, -1.1), ["lamp", "coat_rack", "plant"], Vector3(2.5, 0, -3.0))
 	_spot("living", Vector3(2.8, 0, -4.5), ["plant", "lamp", "laundry"], Vector3(3.5, 0, -1.0))
-	_spot("living", Vector3(5.2, 0, -2.2), ["armchair"], Vector3(2.0, 0, -2.2))
 	_spot("hall", Vector3(0.75, 0, -1.4), ["coat_rack", "lamp"], Vector3(0.0, 0, -6.0))
 	_spot("hall", Vector3(0.85, 0, -11.65), ["hide_corner"], Vector3(0.0, 0, -6.0))
 	_spot("dining", Vector3(-5.6, 0, -0.4), ["hide_corner"], Vector3(-2.5, 0, -3.5))
