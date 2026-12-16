@@ -1,0 +1,272 @@
+# Hand-modelled farm props that replace box stand-ins in the yard and house:
+# the tractor, left where it stopped. (More below as they are done.)
+#   python3 tools/blender/build_farm_props.py -- --out=art/props [--only=tractor] [--preview=/tmp/p]
+# Uses the helpers of build_props.py; materials are named after Props.MATS keys and
+# the game swaps in its own shader material by name. Z up, front along +Y here,
+# which glTF export turns into Godot's -Z (the tractor's nose points -Z in the yard).
+
+import bpy, bmesh, math, os, sys
+from mathutils import Vector
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import build_props as bp
+from build_props import box, lathe, tube, curve_pts, join, obj_from_bm, TAU
+
+ARGS = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else []
+OUT = next((a[6:] for a in ARGS if a.startswith("--out=")), "farm_props_out")
+ONLY = next((a[7:].split(",") for a in ARGS if a.startswith("--only=")), None)
+PREVIEW = next((a[10:] for a in ARGS if a.startswith("--preview=")), None)
+bp.COLS.update({"fabric_red": (0.46, 0.19, 0.17), "black": (0.07, 0.07, 0.08), "white": (0.84, 0.84, 0.8),
+                "glass": (0.5, 0.58, 0.58), "steel": (0.38, 0.4, 0.42), "pot": (0.36, 0.24, 0.17)})
+
+
+def sloped_box(w0, w1, y0, y1, z0, z1, z1_back, material, name="hood"):
+    """A hood: wider at the back (y0), narrower at the nose (y1); the top slopes from z1_back to z1."""
+    bm = bmesh.new()
+    v = [bm.verts.new(p) for p in [
+        (-w0 / 2, y0, z0), (w0 / 2, y0, z0), (w1 / 2, y1, z0), (-w1 / 2, y1, z0),
+        (-w0 / 2, y0, z1_back), (w0 / 2, y0, z1_back), (w1 / 2, y1, z1), (-w1 / 2, y1, z1)]]
+    for f in [(0, 3, 2, 1), (4, 5, 6, 7), (0, 1, 5, 4), (1, 2, 6, 5), (2, 3, 7, 6), (3, 0, 4, 7)]:
+        bm.faces.new([v[i] for i in f])
+    o = obj_from_bm(bm, name, material, smooth=False)
+    b = o.modifiers.new("bevel", "BEVEL")
+    b.width = 0.02
+    b.segments = 2
+    return o
+
+
+def wheel(x, y, z, R, w, rim_r, side, lugs=0, name="wheel"):
+    """Tyre (rubber), painted rim disc and hub. Axle along X."""
+    parts = []
+    prof = [(rim_r, -w / 2), (R - 0.07, -w / 2), (R - 0.015, -w * 0.36), (R, -w * 0.2), (R, w * 0.2),
+            (R - 0.015, w * 0.36), (R - 0.07, w / 2), (rim_r, w / 2), (rim_r, -w / 2)]
+    t = lathe(prof, 20, name=name + "_tyre", material="black", cap_top=False, cap_bottom=False)
+    t.rotation_euler = (0, math.pi / 2, 0)
+    t.location = (x, y, z)
+    parts.append(t)
+    disc = lathe([(0.0, -0.03), (rim_r, -0.03), (rim_r, 0.03), (0.0, 0.03)], 16, name=name + "_rim", material="fabric_red")
+    disc.rotation_euler = (0, math.pi / 2, 0)
+    disc.location = (x + side * (w / 2 - 0.05), y, z)
+    parts.append(disc)
+    hub = lathe([(0.0, 0.0), (0.09, 0.0), (0.09, 0.09), (0.05, 0.12), (0.0, 0.12)], 10, name=name + "_hub", material="metal")
+    hub.rotation_euler = (0, side * math.pi / 2, 0)
+    hub.location = (x + side * (w / 2 - 0.05), y, z)
+    parts.append(hub)
+    for k in range(lugs):
+        a = TAU * k / lugs
+        l = box((w * 0.84, 0.1, 0.075), (x, y + math.cos(a) * (R - 0.01), z + math.sin(a) * (R - 0.01)), "black",
+                "lug", bevel=0.008, rot=(a - math.pi / 2, 0, 0.0))
+        parts.append(l)
+    return parts
+
+
+def arc_strip(cx, cy, cz, r, a0, a1, width, thick, material, name="fender", steps=10):
+    """A curved fender over a wheel: arc in the YZ plane, `width` along X."""
+    bm = bmesh.new()
+    rows = []
+    for i in range(steps + 1):
+        a = a0 + (a1 - a0) * i / steps
+        y, z = cy + math.cos(a) * r, cz + math.sin(a) * r
+        rows.append((bm.verts.new((cx - width / 2, y, z)), bm.verts.new((cx + width / 2, y, z))))
+    for i in range(steps):
+        bm.faces.new((rows[i][0], rows[i][1], rows[i + 1][1], rows[i + 1][0]))
+    o = obj_from_bm(bm, name, material, smooth=True)
+    m = o.modifiers.new("solid", "SOLIDIFY")
+    m.thickness = thick
+    return o
+
+
+def tractor():
+    P = []
+    # --- wheels: big lugged rears, small fronts on an axle
+    for s in (-1, 1):
+        P += wheel(s * 0.84, -0.6, 0.7, 0.7, 0.36, 0.42, s, lugs=14, name="rear")
+        P += wheel(s * 0.6, 0.95, 0.4, 0.4, 0.2, 0.24, s, lugs=0, name="front")
+        # fenders over the rear wheels
+        P.append(arc_strip(s * 0.84, -0.6, 0.7, 0.78, 0.25, math.pi - 0.45, 0.42, 0.03, "fabric_red", "fender"))
+        # axle shafts
+        P.append(box((0.3, 0.1, 0.1), (s * 0.62, -0.6, 0.7), "metal", "rear_axle"))
+    P.append(box((1.1, 0.09, 0.09), (0, 0.95, 0.42), "steel", "front_axle"))
+    P.append(box((0.12, 0.14, 0.2), (0, 0.95, 0.52), "steel", "pivot"))
+    # --- chassis rails, the gearbox and the engine under the hood
+    P.append(box((0.7, 0.95, 0.52), (0, -0.55, 0.85), "fabric_red", "gearbox", bevel=0.03))
+    P.append(box((0.5, 1.5, 0.22), (0, 0.5, 0.52), "steel", "sump", bevel=0.03))
+    # the hood, tapering to the nose, with a fuel cap on top
+    P.append(sloped_box(0.62, 0.5, 0.0, 1.35, 0.6, 1.3, 1.42, "fabric_red"))
+    cap = lathe([(0.0, 0.0), (0.07, 0.0), (0.07, 0.05), (0.0, 0.05)], 10, name="fuelcap", material="metal")
+    cap.location = (0, 0.3, 1.40)
+    P.append(cap)
+    # the grille: a steel frame with vertical bars, and the two lamps
+    P.append(box((0.46, 0.05, 0.58), (0, 1.37, 0.95), "steel", "grille_frame", bevel=0.012))
+    for k in range(-3, 4):
+        P.append(box((0.025, 0.06, 0.5), (k * 0.058, 1.4, 0.95), "black", "bar", bevel=0.004))
+    for s in (-1, 1):
+        l = lathe([(0.0, 0.0), (0.07, 0.0), (0.075, 0.05), (0.05, 0.09), (0.0, 0.09)], 10, name="lamp", material="white")
+        l.rotation_euler = (-math.pi / 2, 0, 0)
+        l.location = (s * 0.27, 1.38, 1.1)
+        P.append(l)
+    # --- exhaust pipe with a rain cap, and the air cleaner
+    P.append(tube([(0.17, 0.85, 1.3), (0.17, 0.85, 1.95)], 0.035, 8, "exhaust", "black", caps=False))
+    P.append(box((0.1, 0.1, 0.02), (0.17, 0.85, 2.0), "black", "rain_cap", bevel=0.004, rot=(0.0, 0.0, 0.0)))
+    P.append(tube([(-0.17, 0.75, 1.28), (-0.17, 0.75, 1.6)], 0.05, 8, "air_cleaner", "steel"))
+    # --- the driver's place: a pressed seat on a spring post, steering column and wheel, levers
+    P.append(tube([(0, -0.95, 1.12), (0, -0.95, 1.36)], 0.035, 6, "seat_post", "steel"))
+    seat = lathe([(0.0, 0.0), (0.22, 0.0), (0.25, 0.03), (0.22, 0.06), (0.0, 0.07)], 14, name="seat", material="steel")
+    seat.scale = (1.0, 1.1, 1.0)
+    seat.location = (0, -0.95, 1.38)
+    P.append(seat)
+    back = box((0.42, 0.04, 0.3), (0, -1.14, 1.58), "steel", "seat_back", bevel=0.015, rot=(-0.25, 0, 0))
+    P.append(back)
+    P.append(tube([(0, -0.22, 1.05), (0, -0.12, 1.52)], 0.025, 6, "column", "black"))
+    ring = [Vector((math.cos(TAU * i / 20) * 0.22, -0.12 + math.sin(TAU * i / 20) * 0.04, 1.55 + math.sin(TAU * i / 20) * 0.04))
+            for i in range(21)]
+    P.append(tube(ring, 0.017, 6, "steering_wheel", "black", caps=False))
+    for a in (0.0, 2.1, 4.2):
+        P.append(tube([(0, -0.12, 1.53), (math.cos(a) * 0.22, -0.12 + math.sin(a) * 0.04, 1.55 + math.sin(a) * 0.04)],
+                      0.012, 5, "spoke", "black"))
+    for s, h in ((-1, 1.35), (1, 1.2)):
+        P.append(tube([(s * 0.26, -0.5, 1.1), (s * 0.28, -0.62, h)], 0.015, 5, "lever", "steel"))
+        k = lathe([(0, 0), (0.025, 0), (0.025, 0.05), (0, 0.05)], 6, name="knob", material="black")
+        k.location = (s * 0.28, -0.62, h)
+        P.append(k)
+    # --- the drawbar and the hitch at the back, a step either side
+    P.append(box((0.34, 0.6, 0.06), (0, -1.35, 0.42), "steel", "drawbar", bevel=0.01))
+    P.append(box((0.1, 0.1, 0.18), (0, -1.62, 0.5), "steel", "hitch", bevel=0.01))
+    for s in (-1, 1):
+        P.append(box((0.22, 0.4, 0.04), (s * 0.5, -0.55, 0.62), "steel", "step", bevel=0.008))
+    o = join(P, "tractor")
+    return o
+
+
+def mower():
+    """A push mower, handle at +Y (Godot -Z), deck nose at -Y."""
+    P = []
+    deck = sloped_box(0.5, 0.5, -0.4, 0.3, 0.14, 0.3, 0.3, "fabric_red", "deck")
+    P.append(deck)
+    P.append(box((0.54, 0.08, 0.05), (0, -0.4, 0.2), "steel", "front_lip", bevel=0.01))
+    # engine: a squat cover with a pull-start housing and a fuel cap
+    eng = lathe([(0.0, 0.0), (0.15, 0.0), (0.16, 0.05), (0.13, 0.13), (0.0, 0.15)], 12, name="engine", material="metal")
+    eng.location = (0, 0.0, 0.3)
+    P.append(eng)
+    P.append(box((0.12, 0.1, 0.1), (0, 0.13, 0.4), "black", "recoil", bevel=0.015))
+    cap = lathe([(0, 0), (0.035, 0), (0.035, 0.03), (0, 0.03)], 8, name="cap", material="black")
+    cap.location = (0.07, -0.06, 0.45)
+    P.append(cap)
+    # four wheels
+    for sx in (-1, 1):
+        for y, r in ((-0.27, 0.085), (0.25, 0.11)):
+            P += wheel(sx * 0.27, y, r, r, 0.05, r * 0.55, sx, name="mw")
+    # grass bag at the back and the handle up to the grip
+    bag = box((0.36, 0.28, 0.24), (0, 0.45, 0.32), "burlap", "bag", bevel=0.04)
+    P.append(bag)
+    for sx in (-1, 1):
+        P.append(tube([(sx * 0.21, 0.28, 0.28), (sx * 0.21, 0.55, 0.62), (sx * 0.2, 0.78, 0.98)], 0.014, 6, "handle", "steel"))
+    P.append(tube([(-0.21, 0.78, 0.98), (0.21, 0.78, 0.98)], 0.018, 6, "grip", "black"))
+    P.append(tube([(0.1, 0.78, 0.97), (0.04, 0.62, 0.7)], 0.008, 4, "cable", "black", caps=False))
+    return join(P, "mower")
+
+
+def tub():
+    """A clawfoot bath; long axis X, back (against the wall) at +Y."""
+    P = []
+    prof = [(0.27, 0.2), (0.33, 0.26), (0.375, 0.42), (0.39, 0.62), (0.405, 0.65), (0.37, 0.66), (0.34, 0.63),
+            (0.325, 0.55), (0.29, 0.34), (0.2, 0.27), (0.0, 0.265)]
+    bowl = lathe(prof, 28, name="bowl", material="white", cap_top=False, cap_bottom=False)
+    bowl.scale = (2.1, 1.0, 1.0)
+    P.append(bowl)
+    water = lathe([(0.001, 0.0), (0.3, 0.0), (0.3, 0.006)], 28, name="water", material="black")
+    water.scale = (2.0, 1.0, 1.0)
+    water.location = (0, 0, 0.5)
+    P.append(water)
+    # claw feet: a ball held in a bent leg, at the four corners
+    for sx in (-1, 1):
+        for sy in (-1, 1):
+            leg = tube([(sx * 0.62, sy * 0.18, 0.26), (sx * 0.64, sy * 0.21, 0.13), (sx * 0.62, sy * 0.19, 0.06)],
+                       [0.04, 0.035, 0.03], 8, "leg", "brass")
+            P.append(leg)
+            ball = lathe([(0.0, 0.0), (0.04, 0.01), (0.045, 0.04), (0.03, 0.07), (0.0, 0.075)], 8, name="ball", material="brass")
+            ball.location = (sx * 0.62, sy * 0.19, 0.0)
+            P.append(ball)
+    # a tap and spout on the end wall, and a rim lip is already in the profile
+    P.append(tube([(-0.78, 0.0, 0.62), (-0.78, 0.0, 0.88), (-0.66, 0.0, 0.92)], 0.016, 6, "pipe", "brass"))
+    for sy in (-1, 1):
+        k = lathe([(0, 0), (0.03, 0), (0.03, 0.05), (0, 0.06)], 6, name="knob", material="brass")
+        k.rotation_euler = (0, -math.pi / 2, 0)
+        k.location = (-0.8, sy * 0.1, 0.66)
+        P.append(k)
+    return join(P, "tub")
+
+
+
+def piano():
+    """An upright piano under a dust sheet: the case's blocky shape in sheet, a keyboard bump, folds to
+    the skirt, the black legs and pedals showing below the hem. Front at -Y."""
+    P = []
+    from build_props import displace
+    case = box((1.5, 0.64, 0.98), (0, 0.0, 0.63), "dust_sheet", "case", bevel=0.07)
+    bpy.context.view_layer.objects.active = case
+    for m in list(case.modifiers):
+        bpy.ops.object.modifier_apply(modifier=m.name)
+    sub = case.modifiers.new("sub", "SUBSURF")
+    sub.levels = 2
+    bpy.ops.object.modifier_apply(modifier=sub.name)
+    displace(case, 0.018, 0.35, seed=3.0)
+    P.append(case)
+    lid = box((1.56, 0.7, 0.06), (0, 0.0, 1.14), "dust_sheet", "lid", bevel=0.025)
+    P.append(lid)
+    key = box((1.3, 0.3, 0.14), (0, -0.4, 0.74), "dust_sheet", "keybed", bevel=0.05)
+    P.append(key)
+    # folds hanging off the front and the sides
+    for k in range(9):
+        x = -0.66 + k * 0.165
+        h = 0.26 + 0.1 * math.sin(k * 2.3)
+        P.append(box((0.13, 0.05, h), (x, -0.36, 0.28 + h * 0.5 - 0.1), "dust_sheet", "fold", bevel=0.02, rot=(0, 0.06 * math.sin(k * 1.7), 0)))
+    for sx in (-1, 1):
+        for k in range(3):
+            P.append(box((0.05, 0.13, 0.28), (sx * 0.78, -0.2 + k * 0.2, 0.34), "dust_sheet", "fold", bevel=0.02))
+    # what shows below the hem
+    for sx in (-1, 1):
+        P.append(box((0.08, 0.08, 0.16), (sx * 0.66, -0.25, 0.08), "black", "leg", bevel=0.01))
+        P.append(box((0.08, 0.08, 0.16), (sx * 0.66, 0.25, 0.08), "black", "leg", bevel=0.01))
+    P.append(box((0.3, 0.03, 0.06), (0, -0.3, 0.07), "brass", "pedals", bevel=0.005))
+    return join(P, "piano")
+
+
+BUILDERS = {"tractor": tractor, "mower": mower, "tub": tub, "piano": piano}
+
+
+def preview(o, path):
+    bpy.context.scene.render.engine = "BLENDER_WORKBENCH"
+    sc = bpy.context.scene
+    sc.render.resolution_x, sc.render.resolution_y = 640, 480
+    sc.display.shading.light = "STUDIO"
+    sc.display.shading.color_type = "MATERIAL"
+    cam = bpy.data.objects.new("cam", bpy.data.cameras.new("cam"))
+    sc.collection.objects.link(cam)
+    sc.camera = cam
+    for name, loc in (("front34", (3.4, 4.2, 2.6)), ("side", (6.0, -0.2, 1.3)), ("back34", (-3.2, -4.4, 2.4))):
+        cam.location = loc
+        d = Vector((0, 0.1, 0.95)) - Vector(loc)
+        cam.rotation_euler = d.to_track_quat("-Z", "Y").to_euler()
+        sc.render.filepath = os.path.join(path, name + ".png")
+        bpy.ops.render.render(write_still=True)
+
+
+def main():
+    bpy.ops.wm.read_factory_settings(use_empty=True)
+    os.makedirs(OUT, exist_ok=True)
+    for name, fn in BUILDERS.items():
+        if ONLY and name not in ONLY:
+            continue
+        o = fn()
+        bp.export(o, os.path.join(OUT, name + ".glb"))
+        tris = sum(len(p.vertices) - 2 for p in o.data.polygons)
+        d = o.dimensions
+        print("PROP %s: %d tris, size %.2f x %.2f x %.2f" % (name, tris, d.x, d.y, d.z))
+        if PREVIEW:
+            os.makedirs(PREVIEW, exist_ok=True)
+            preview(o, PREVIEW)
+
+
+if __name__ == "__main__":
+    main()

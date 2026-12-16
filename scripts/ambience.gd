@@ -20,7 +20,7 @@ const HUM_FADE := 1.2      # seconds for the hum to come or go
 const HUM_CUT := 380.0     # high-pass (Hz) on the house bed in the dark: the hum's gone
 const BUS := "AmbienceHouse"
 const FARM_BUS := "AmbienceFarm"
-const FARM_DB := -11.0     # the crickets and wind outside sit this far under the recording's own level
+const FARM_DB := -24.0     # the crickets and wind outside sit this far under the recording's own level
 const FARM_CUT_IN := 450.0 # low-pass (Hz) on the farm bed once you're indoors: through the walls it's a rumble
 
 var player: Node3D

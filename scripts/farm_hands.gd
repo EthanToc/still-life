@@ -84,9 +84,9 @@ static func _doors(world: Node3D, info: Dictionary, all_open: bool) -> void:
 		else:
 			swing = 1.0 if into_pos else -1.0
 		var open: float = START[n % START.size()]
-		# the front door is shut when you arrive
+		# the front door stands ajar when you arrive: nobody answered, so you go in
 		if dw.axis == "x" and absf(dw.c) < 0.2 and absf(dw.centre) < 0.2 and absf(dw.y0) < 0.1:
-			open = 0.0
+			open = 0.5
 		if all_open:
 			open = 1.5
 		# the greenhouse door is glazed
@@ -102,6 +102,10 @@ static func _doors(world: Node3D, info: Dictionary, all_open: bool) -> void:
 ## A small "find" in a drawer or cupboard: something you take by hand.
 static func _thing(c: Node, holder, at: Vector3, label: String, size: Vector3, mat: String, id: String, shape := "box") -> void:
 	var p := Pickup.make(null, label, size, Props.mat(mat), func(): c._take(id), shape)
+	# the quiet opening: the chain's things aren't there to find until the startle
+	if Ch1Calm.gating and id in Ch1Calm.PRE_TAKE:
+		p.set_gated(true)
+		p.add_to_group("calm_gated")
 	if holder is PhysDrawer:
 		holder.hold(p, at)
 	else:

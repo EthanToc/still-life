@@ -147,17 +147,7 @@ func umbrella_stand(pos: Vector3) -> void:
 
 func tub(pos: Vector3, yaw: float) -> void:
 	var n := node(pos, yaw)
-	b(Vector3(1.6, 0.5, 0.09), Vector3(0, 0.3, 0.33), "white", Vector3.ZERO, n)
-	b(Vector3(1.6, 0.5, 0.09), Vector3(0, 0.3, -0.33), "white", Vector3.ZERO, n)
-	b(Vector3(0.09, 0.5, 0.75), Vector3(0.755, 0.3, 0), "white", Vector3.ZERO, n)
-	b(Vector3(0.09, 0.5, 0.75), Vector3(-0.755, 0.3, 0), "white", Vector3.ZERO, n)
-	b(Vector3(1.5, 0.04, 0.7), Vector3(0, 0.1, 0), "white", Vector3.ZERO, n)
-	b(Vector3(1.4, 0.01, 0.55), Vector3(0, 0.33, 0), "black", Vector3.ZERO, n)   # still, dark water
-	for x in [-0.7, 0.7]:
-		for z in [-0.28, 0.28]:
-			b(Vector3(0.08, 0.1, 0.08), Vector3(x, 0.05, z), "metal", Vector3.ZERO, n)
-	cy(0.02, 0.02, 0.22, Vector3(-0.68, 0.64, -0.0), "metal", n, 6)
-	solid(n, Vector3(1.6, 0.55, 0.75), Vector3(0, 0.275, 0))
+	n.add_child(Props.build("tub"))   # modelled in tools/blender/build_farm_props.py
 
 
 ## A shower curtain hung half across, pooled in folds: a standing shape.
@@ -186,17 +176,7 @@ func dress_form(pos: Vector3, yaw: float, cloth: String) -> void:
 
 func sheeted_piano(pos: Vector3, yaw: float) -> void:
 	var n := node(pos, yaw)
-	for x in [-0.66, 0.66]:
-		b(Vector3(0.07, 0.14, 0.07), Vector3(x, 0.07, 0.25), "black", Vector3.ZERO, n)
-		b(Vector3(0.07, 0.14, 0.07), Vector3(x, 0.07, -0.25), "black", Vector3.ZERO, n)
-	b(Vector3(1.5, 0.98, 0.66), Vector3(0, 0.63, 0), "dust_sheet", Vector3.ZERO, n)
-	b(Vector3(1.56, 0.05, 0.72), Vector3(0, 1.14, 0), "dust_sheet", Vector3.ZERO, n)
-	b(Vector3(0.7, 0.14, 0.5), Vector3(-0.3, 1.22, -0.02), "dust_sheet", Vector3(0.0, 0.2, 0.04), n)
-	b(Vector3(0.4, 0.12, 0.34), Vector3(0.4, 1.2, 0.05), "dust_sheet", Vector3(0.05, -0.3, -0.05), n)
-	for k in 7:
-		var h := rng.randf_range(0.18, 0.46)
-		b(Vector3(0.2, h, 0.04), Vector3(-0.66 + k * 0.22, 0.14 + h * 0.5 - 0.1, 0.35), "dust_sheet", Vector3(0, 0, rng.randf_range(-0.08, 0.08)), n)
-	solid(n, Vector3(1.56, 1.25, 0.72), Vector3(0, 0.62, 0))
+	n.add_child(Props.build("piano"))   # modelled in tools/blender/build_farm_props.py
 
 
 func stove(pos: Vector3, yaw: float) -> void:
@@ -707,15 +687,7 @@ func _garage() -> void:
 	t("ash_can", Vector3(0.7, 0.85, 0.5), Vector3(0, 0.425, 0), Vector3.ZERO, ash)
 	solid(ash, Vector3(0.7, 0.85, 0.5), Vector3(0, 0.425, 0))
 	var mw := node(Vector3(12.0, 0, -1.65), 0.3)
-	b(Vector3(0.5, 0.2, 0.7), Vector3(0, 0.3, 0), "fabric_red", Vector3.ZERO, mw)
-	cy(0.07, 0.07, 0.12, Vector3(0, 0.46, -0.1), "metal", mw, 8)
-	for x in [-0.22, 0.22]:
-		cy(0.09, 0.09, 0.05, Vector3(x, 0.09, 0.28), "black", mw, 8).rotation.z = PI * 0.5
-		cy(0.09, 0.09, 0.05, Vector3(x, 0.09, -0.28), "black", mw, 8).rotation.z = PI * 0.5
-	b(Vector3(0.03, 0.8, 0.03), Vector3(-0.2, 0.7, -0.4), "metal", Vector3(0.35, 0, 0), mw)
-	b(Vector3(0.03, 0.8, 0.03), Vector3(0.2, 0.7, -0.4), "metal", Vector3(0.35, 0, 0), mw)
-	b(Vector3(0.5, 0.03, 0.03), Vector3(0, 1.08, -0.55), "metal", Vector3.ZERO, mw)
-	solid(mw, Vector3(0.6, 0.6, 1.0), Vector3(0, 0.3, -0.1))
+	mw.add_child(Props.build("mower"))
 	# a ladder against the east wall, jerry cans and a tarp heap, crates
 	for z in [-7.15, -7.65]:
 		b(Vector3(0.04, 2.3, 0.05), Vector3(17.75, 1.15, z), "wood", Vector3(0, 0, 0.1))

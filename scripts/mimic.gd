@@ -828,7 +828,7 @@ func _maybe_errand() -> bool:
 	if room == null or not (room in lit):
 		room = lit.pick_random()
 	var target: Vector3
-	if randf() < 0.3:
+	if randf() < 0.3 and game.fx.breaker != Vector3.ZERO:
 		errand = "breaker"
 		target = game.fx.breaker
 	else:

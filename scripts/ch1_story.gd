@@ -38,6 +38,8 @@ const NOTES := {
 		"PANEL, CELLAR. 1 UP  2 CELLAR  3 YARD  4 DOWN  5 = gate + steel door.\n5 won't go over unless the genny's running.\n\nGENNY: petrol, and a spare PLUG."],
 	"carbon": ["A carbon copy, typed",
 		"HARLOW FIELD STATION  14 May 1958\nParlour, 11 items listed. Count 12."],
+	"hall_sketch": ["A pencilled farm plan",
+		"(Pencil on the back of a seed packet: the house, a long field of corn, a barn. A small can is drawn beside the barn, and a car, crossed out, at the gate.)"],
 	"farm_map": ["Walt's map, pencil",
 		"PETROL: barn, up the ladder\nPLUG: garage, drill drawer\nCUTTERS: garage pegboard\nSPADE: eaves\nHANDLE: greenhouse, dug in\nGARAGE KEY: money box"],
 	"money_note": ["Orla's note",
@@ -101,6 +103,7 @@ var _safe_lid: Node3D
 const SAFE_CODE := [4, 7, 1, 9]
 var _spade: Node3D             # leaning in the eaves storage
 var _car_arm := 0.0            # seconds left to press E again and really go
+var calm: Ch1Calm              # the quiet opening: wall switches, the startle
 
 
 func setup(chapter: Node) -> void:
@@ -108,6 +111,12 @@ func setup(chapter: Node) -> void:
 	info = c.info
 	world = c.world
 	_build()
+	calm = Ch1Calm.new()
+	calm.setup(c)
+	if f.get("calm", false) and not f.get("startled", false):
+		var wt := Ch1Watcher.new()
+		add_child(wt)
+		wt.setup(c)
 
 
 # ------------------------------------------------------------ building
@@ -217,10 +226,58 @@ func _build() -> void:
 	Props.collider(_grille, Vector3(0.12, 1.0, 0.85), Vector3(gx, Farm.CRAWL_Y + 0.5, Farm.HOLE_Z))
 	_inter("crawl_grille", Vector3(gx - 0.35, Farm.CRAWL_Y + 0.3, Farm.HOLE_Z), "A grille in the wall", 1.4)
 	_panel_ui()
+	_build_early()
+	_build_feed()
 	_build_gates()
 	_build_clock_case()
 	tells_sync()
 
+## What you can find in the quiet opening, before anything is a puzzle: the
+## pencilled plan by the hall phone, where the fuel is drawn (so the car's
+## empty needle has an answer), and Casey's pencil arrow on the cellar door.
+func _build_early() -> void:
+	Props.box(world, Vector3(0.01, 0.14, 0.2), Vector3(1.095, 1.2, -9.0), Props.mat("paper"), Vector3(0.04, 0, 0))
+	_inter("hall_sketch", Vector3(0.95, 1.2, -9.0), "A pencilled plan", 1.6)
+	# Casey's mark: a pencil C and an arrow, on the frame of the cellar door
+	Props.box(world, Vector3(0.16, 0.025, 0.004), Vector3(-0.15, 1.4, -8.69), Props.mat("black"), Vector3(0, 0, -0.5))
+	_inter("casey_arrow", Vector3(-0.15, 1.4, -8.9), "A pencil mark", 1.6)
+
+
+## The generator's feed, run where you can follow it: conduit from the set up
+## the ceiling and down the wall to the steel door, with a lamp over the door
+## that is red until the feed is live (Ethan 2026-12-14: the link between the
+## power and the door should be plain).
+var _feed_led: MeshInstance3D
+func _build_feed() -> void:
+	var cy: float = Farm.CELLAR + 2.42
+	var m := Props.mat("black")
+	Props.box(world, Vector3(0.06, 0.06, 10.4), Vector3(2.1, cy, -5.4), m)
+	Props.box(world, Vector3(0.06, 0.06, 0.06), Vector3(2.1, cy, -10.6), m)
+	Props.box(world, Vector3(0.06, Farm.CELLAR + 2.42 - (Farm.CELLAR + 1.6) + 0.06, 0.06), Vector3(2.1, (cy + Farm.CELLAR + 1.6) * 0.5, -0.25), m)
+	Props.box(world, Vector3(0.06, 0.06, 0.5), Vector3(2.1, cy, -10.85), m)
+	_feed_led = MeshInstance3D.new()
+	var bm := BoxMesh.new()
+	bm.size = Vector3(0.12, 0.08, 0.05)
+	_feed_led.mesh = bm
+	_feed_led.position = Vector3(2.4, Farm.CELLAR + 2.05, -0.2)
+	world.add_child(_feed_led)
+	_feed_sync()
+
+
+func _feed_sync() -> void:
+	if _feed_led == null:
+		return
+	var mt := StandardMaterial3D.new()
+	var live: bool = f.get("gen_on", false) and bool(f.get("sw", [true, true, true, true, false])[4]) or f.get("steel_open", false)
+	var col := Color(0.2, 1.0, 0.35) if live else Color(1.0, 0.12, 0.08)
+	mt.albedo_color = col
+	mt.emission_enabled = true
+	mt.emission = col
+	mt.emission_energy_multiplier = 1.6
+	_feed_led.material_override = mt
+
+
+## What you can find in the quiet opening is above; this is the gates
 ## What keeps you going in and out of the house (Ethan, 2026-12-10): the
 ## garage is shut (key on a nail in the cellar), the barn is chained (cutters
 ## from the garage pegboard), the greenhouse ring needs digging (a spade from
@@ -275,6 +332,10 @@ func _build_gates() -> void:
 	Props.box(_safe_lid, Vector3(0.3, 0.02, 0.32), Vector3(-0.15, 0.01, 0), Props.mat("steel"))
 	_safe = SafeDial.make(world, _key_nail.position + Vector3(-0.15, 0.11, 0), Vector3(-1, 0, 0), 0.05, SAFE_CODE, Props.mat("brass"))
 	_safe.noise = c.hands.noise
+	# the quiet opening: nothing is solvable beforehand (Ethan, 2026-12-16), so the
+	# dial reads no code until the startle (unlock_safe)
+	if Ch1Calm.gating:
+		_safe.code = [-1, -1, -1, -1]
 	_safe.on_open = _open_safe
 	_safe.on_grab = func(): if not f.get("garage_key", false): c.ui.say("Four-digit lock.", 5.0)
 	_glint("safe", _key_nail.position + Vector3(-0.15, 0.2, 0))
@@ -294,6 +355,11 @@ func _build_gates() -> void:
 func open_all() -> void:
 	_open_garage(true)
 	_open_barn(true)
+
+
+func unlock_safe() -> void:
+	if _safe != null:
+		_safe.code = SAFE_CODE.duplicate()
 
 
 func _open_safe() -> void:
@@ -427,7 +493,7 @@ func _wound() -> void:
 	if f.get("wound", false):
 		return
 	f.wound = true
-	_light_t = randf_range(70.0, 110.0)
+	_light_t = randf_range(110.0, 150.0)
 	c._play(c.snd.ring, 4.0, Vector3(-0.8, 1.5, -1.2))
 	c.player.made_sound.emit(Vector3(-0.8, 1.5, -1.2), 30.0, "bang")
 	c.ui.say("Case open.", 5.0)
@@ -662,6 +728,10 @@ func _tick_glints(delta: float) -> void:
 	if _gl_t > 0.0 or _glints.is_empty():
 		return
 	_gl_t = 0.5
+	if f.get("calm", false) and not f.get("startled", false):
+		for id in _glints:
+			_glints[id].on = false
+		return
 	var done := {
 		"casey_desk": c.has("polaroid_gh"), "sitter_letter": c.has("sitter_1987"),
 		"winch": f.get("ladder_down", false), "pegboard": c.has("bolt_cutters"),
@@ -673,19 +743,52 @@ func _tick_glints(delta: float) -> void:
 
 
 func _tick_cut(delta: float, p: Vector3) -> void:
-	if f.get("power_cut", false) or not f.get("gate_closed", false):
+	if f.get("power_cut", false):
 		return
-	# Ethan (2026-12-08): the lights go at a scripted moment in the first
-	# exploration. About 70 s indoors, or the first trip upstairs, or the
-	# bureau. A lightning strike takes it, so the storm seems the cause.
-	# Ethan 2026-12-12: cut sooner (he never got to the phone). Indoors 40 s,
-	# 10 s after going up, or 70 s after the gate whatever you're doing.
+	if f.get("calm", false):
+		# Ethan (2026-12-14): a long quiet first. The storm startles you only
+		# once you've lived in the house a while with the lights on.
+		if not f.get("startled", false):
+			if calm.tick(delta, p):
+				startle()
+			_pre_t = maxf(0.0, calm.indoors_time() - 70.0)
+			_tick_house(p)
+		return
+	if not f.get("gate_closed", false):
+		return
+	# older saves: the lights go at a scripted moment in the first exploration
 	_gate_t += delta
 	if c._indoors():
 		_pre_t += delta
 		_tick_house(p)
 	if (p.y > 2.0 and _pre_t > 10.0) or _pre_t > 40.0 or _gate_t > 70.0:
 		_storm_cut()
+
+
+## The startle: thunder, a slam overhead, one flicker. Then the gate shuts
+## and, a few seconds on, the power goes. From here the puzzles are live.
+## Dev/tests call it directly (`startle(true)` skips the waits).
+func startle(instant := false) -> void:
+	if f.get("startled", false):
+		return
+	f.startled = true
+	calm.release()
+	unlock_safe()
+	if instant:
+		c._close_gate()
+		_storm_cut()
+		return
+	calm.fakeout()
+	if c.rain != null:
+		c.rain.strike()
+	c._play(c.snd.board, -2.0, Vector3(0.0, Farm.UP + 1.0, -6.0))
+	var tw := c.create_tween()
+	tw.tween_interval(2.0)
+	tw.tween_callback(func(): c._play(c.snd.knock, 0.0, Vector3(0.0, 1.2, -1.0)))
+	tw.tween_interval(1.5)
+	tw.tween_callback(c._close_gate)
+	tw.tween_interval(5.0)
+	tw.tween_callback(_storm_cut)
 
 
 ## The quiet before the cut (Ethan, 2026-12-11): a few ordinary old-house
@@ -701,8 +804,35 @@ const HOUSE_SOUNDS := [
 var _house_i := 0
 
 
+## The dread-only stretch (Ethan, 2026-12-16, after Puppet Combo pacing research): once
+## the power is out and until the creature shows itself, the house only makes
+## ordinary sounds, spread over ~4 minutes. Nothing here is the creature. [seconds since
+## the cut, sound, dB, where], each played only if the spot is 7+ m from you.
+const DREAD_SOUNDS := [
+	[28.0, "board", -17.0, Vector3(-3.0, 3.2, -9.0)],     # a step overhead, then none
+	[66.0, "knock", -21.0, Vector3(3.0, 1.0, -13.0)],     # something small knocked in the kitchen
+	[104.0, "creak", -19.0, Vector3(0.0, 1.2, -5.0)],     # the front door in its frame
+	[148.0, "board", -15.0, Vector3(2.0, 3.2, -4.0)],     # overhead again, nearer the stairs
+	[190.0, "tick", -13.0, Vector3(0.0, 1.6, -3.5)],      # the clock: one tick, as if it had thought about it
+	[232.0, "creak", -17.0, Vector3(-4.0, 0.5, -10.0)],   # a cellar-door sound, then nothing
+]
+var _dread_i := 0
+
+
+func _tick_dread(p: Vector3) -> void:
+	if _dread_i >= DREAD_SOUNDS.size() or f.get("reveal_done", false):
+		return
+	var h: Array = DREAD_SOUNDS[_dread_i]
+	if _cut_t < h[0]:
+		return
+	_dread_i += 1
+	var at: Vector3 = h[3]
+	if p.distance_to(at) >= 7.0 and c.snd.has(h[1]):
+		c._play(c.snd[h[1]], h[2], at)
+
+
 func _tick_house(p: Vector3) -> void:
-	if _house_i >= HOUSE_SOUNDS.size() or f.get("gate_closed", false) == false:
+	if _house_i >= HOUSE_SOUNDS.size():
 		return
 	var h: Array = HOUSE_SOUNDS[_house_i]
 	if _pre_t < h[0]:
@@ -773,6 +903,7 @@ func _tick_doubt(delta: float, p: Vector3) -> void:
 	# after the power cut. That's it.
 	if f.get("power_cut", false):
 		_cut_t += delta
+		_tick_dread(p)
 	if not f.get("lamp_placed", false) and f.get("power_cut", false) and (f.get("phone_answered", false) or _ringing >= 29.0):
 		f.lamp_placed = true
 		_place_lamp()
@@ -835,6 +966,9 @@ const CELLAR_ONLY := ["generator", "panel", "breaker", "farm_map", "steel_door"]
 
 func blocked(id: String) -> bool:
 	var p: Vector3 = c.player.global_position
+	# the quiet opening: nothing in the house asks to be solved yet
+	if f.get("calm", false) and not f.get("startled", false) and id in Ch1Calm.PRE_BLOCK:
+		return true
 	if id in CELLAR_ONLY:
 		return not (p.y < -0.4 and p.z > -12.0 and p.x > -1.25)
 	if id == "crawl_hole":
@@ -846,7 +980,13 @@ func blocked(id: String) -> bool:
 
 ## Chapter._use asks this first; true when it was ours.
 func use(id: String) -> bool:
+	if calm != null and calm.is_switch(id):
+		return calm.use(id)
 	var cut: bool = f.get("power_cut", false)
+	# quiet opening: the locked doors show their lock but never open yet
+	if id in Ch1Calm.SHOW_LOCKED and f.get("calm", false) and not f.get("startled", false):
+		c.ui.say("Chained." if id == "barn_door" else "Padlocked.", 4.0)
+		return true
 	match id:
 		"phone":
 			if _ring.playing:
@@ -867,6 +1007,14 @@ func use(id: String) -> bool:
 			else:
 				c._play(c.snd.dial, -8.0)
 				c.ui.say("")
+			return true
+		"hall_sketch":
+			c._give("hall_sketch", "Pencilled farm plan", "note")
+			c._read("hall_sketch")
+			return true
+		"casey_arrow":
+			f.casey_arrow = true
+			c.ui.say("A pencil C, and an arrow pointing down.", 5.0)
 			return true
 		"farm_map":
 			c._give("farm_map", "Walt's map", "note")
@@ -1161,6 +1309,7 @@ func apply_power(flicker := false) -> void:
 	(info.crack_mat as StandardMaterial3D).albedo_color = Color(0.8, 0.58, 0.32) if on.call("ground") else Color(0.16, 0.18, 0.24)
 	# the keypad is on the gate's own feed: it stays dead
 	info.keypad_led.visible = false
+	_feed_sync()
 
 
 ## The fifth breaker (the lab's), thrown from _panel_use.
@@ -1216,6 +1365,7 @@ func _panel_use() -> void:
 
 
 func _open_steel(quiet := false) -> void:
+	call_deferred("_feed_sync")
 	_last_photo.visible = true
 	if _steel == null:
 		return
@@ -1422,6 +1572,20 @@ func tells_sync() -> void:
 ## After chapter.load_state has set the flags: put the world back.
 func restore() -> void:
 	tells_sync()
+	if f.get("calm", false):
+		calm.apply()
+		if f.get("startled", false) or not f.get("calm", false):
+			calm.release()
+			unlock_safe()
+		if f.get("startled", false) and not f.get("power_cut", false):
+			if not f.get("gate_closed", false):
+				c._close_gate()
+			_storm_cut()
+	else:
+		# a save from before the quiet opening: every light stays as it was
+		calm.release()
+		for l in info.lights:
+			l.node.visible = true
 	if f.get("grille_out", false):
 		_grille_out()
 	if f.get("case_open", false) or f.get("wound", false):
@@ -1447,7 +1611,7 @@ func restore() -> void:
 	if f.get("light_on", false) and not f.get("reveal_done", false):
 		_place_light()
 	elif f.get("wound", false) and not f.get("light_on", false):
-		_light_t = randf_range(70.0, 110.0)
+		_light_t = randf_range(110.0, 150.0)
 	if f.get("gen_on", false):
 		_gen.play()
 	if f.get("power_cut", false):

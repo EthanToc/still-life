@@ -5,6 +5,14 @@ extends Grabbable
 ## cupboard or on a shelf, so you have to open something to get at it.
 
 var on_take := Callable()
+var _body: StaticBody3D
+
+
+## Set aside until the startle (Ch1Calm): out of sight, out of reach.
+func set_gated(on: bool) -> void:
+	visible = not on
+	for b in find_children("*", "StaticBody3D", true, false):
+		b.collision_layer = 0 if on else LAYER_GRAB
 
 
 static func make(parent: Node, label_: String, size: Vector3, mat: Material, on_take_: Callable, shape := "box") -> Pickup:

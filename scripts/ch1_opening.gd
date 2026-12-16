@@ -45,15 +45,16 @@ func setup(chapter: Node) -> void:
 	var lane: Array = Farm.LANE
 	for i in range(lane.size() - 2, 0, -1):
 		pts.append(lane[i])
-	pts.append_array([Vector3(0, 0, 15.5), Vector3(0.6, 0, 13.0), Vector3(2.0, 0, 11.4),
-		Vector3(4.0, 0, 10.6), Farm.CAR_AT])
+	var gz: float = Farm.GATE_Z
+	pts.append_array([Vector3(0, 0, gz + 0.5), Vector3(0.6, 0, gz - 2.0), Vector3(2.0, 0, gz - 3.6),
+		Vector3(4.0, 0, gz - 4.4), Farm.CAR_AT])
 	for i in pts.size():
 		var p: Vector3 = pts[i]
 		var a: Vector3 = pts[maxi(i - 1, 0)]
 		var b: Vector3 = pts[mini(i + 1, pts.size() - 1)]
 		var tan := (b - a) * 0.22
 		curve.add_point(p, -tan, tan)
-	_gate_s = curve.get_closest_offset(Vector3(0, 0, 15.0)) - WB
+	_gate_s = curve.get_closest_offset(Vector3(0, 0, gz)) - WB
 	for s in car.shell:
 		s.visible = false
 	for l in car.lamps:
@@ -82,7 +83,7 @@ func setup(chapter: Node) -> void:
 	_place(0.0)
 	_look = car.eye.global_position + _fwd() * 10.0
 	_aim(1.0, 0.0)
-	c.ui.title_card("Penner farm", "Harlow County, December. Dusk.\nCasey's last postcard came from here.", 3.0)
+	c.ui.title_card("Penner farm", "Harlow County, December. Night.\nCasey's last postcard came from here.", 3.0)
 	c.ui.fade.color.a = 0.0   # the title card is black and covers the cut
 	_t = 0.0
 
@@ -237,7 +238,7 @@ func _finish(cut: bool) -> void:
 		# an automatic first save: dying before any checkpoint reloads here
 		# rather than dropping you at the title
 		c.save_game()
-		c.ui.say("Casey's last postcard is in your pocket (Tab).", 4.0)
+		c.ui.say("The fuel needle is on E. Casey's last postcard is in your pocket (Tab).", 5.0)
 		finished.emit())
 
 

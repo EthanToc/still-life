@@ -46,8 +46,8 @@ static func build(parent: Node3D) -> Dictionary:
 	for x in [-0.66, 0.66]:
 		var l := SpotLight3D.new()
 		l.light_color = Color(1.0, 0.9, 0.7)
-		l.light_energy = 4.0
-		l.spot_range = 30.0
+		l.light_energy = 1.6
+		l.spot_range = 16.0
 		l.spot_angle = 26.0
 		l.spot_attenuation = 0.7
 		l.visible = false

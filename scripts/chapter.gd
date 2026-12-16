@@ -41,7 +41,7 @@ var photos := {}              # id -> {tex, caption, eye}
 var t := 0.0
 var dark_adapt := 0.0
 var focus = null
-var night := 0.0              # 0 dusk .. 1 full night
+var night := 1.0              # 0 dusk .. 1 full night (Ethan 2026-12-16: pitch black from the start)
 var snd := {}
 var _gate_t := -1.0
 var batteries := 0
@@ -121,6 +121,7 @@ func _ready() -> void:
 	hands.hint = func(text: String): ui.say(text, 5.0)
 	Grabbable.tell = func(text: String): ui.say(text, 3.5)
 	Glint.player = player
+	Ch1Calm.gating = true
 	FarmHands.build(self, world, info, "--open" in args)
 	add_child(load("res://scripts/looks.gd").new())
 	ui = ChapterUI.new()
@@ -230,7 +231,7 @@ func _ready() -> void:
 		add_child(load("res://scripts/dev_botrun.gd").new())
 	if "--perf" in args:
 		add_child(load("res://scripts/dev_perf.gd").new())
-	if "--ch1chain" in args or ("--ch1reveal" in args) or ("--ch1glimpse" in args):
+	if "--ch1chain" in args or ("--ch1calm" in args) or ("--ch1reveal" in args) or ("--ch1glimpse" in args):
 		add_child(load("res://scripts/dev_chain.gd").new())
 	if "--ch1breaks" in args:
 		add_child(load("res://scripts/dev_breaks.gd").new())
@@ -343,7 +344,7 @@ func _process(delta: float) -> void:
 	# dusk drains away over the first few minutes; the power cut finishes it
 	# last light is nearly gone when you arrive; full dark within two minutes,
 	# and at once when the gate shuts behind you
-	var target := smoothstep(0.0, 120.0, t)
+	var target := 1.0
 	if flags.get("gate_closed", false):
 		target = maxf(target, 0.8)
 	if flags.get("power_cut", false):
@@ -375,7 +376,9 @@ func _process(delta: float) -> void:
 	# Walt's marks only show with your torch off
 	for g in info.glow:
 		g.visible = not player.beam_on()
-	if not flags.get("gate_closed", false) and player.global_position.distance_to(info.porch) < 2.6:
+	# the gate shuts at the startle now (Ch1Story.startle), not at the porch; only a save from
+	# before the quiet opening still closes it when you reach the porch
+	if not flags.get("calm", false) and not flags.get("gate_closed", false) and player.global_position.distance_to(info.porch) < 2.6:
 		_close_gate()
 	_find_focus()
 	if ui.holding != "":
@@ -1563,7 +1566,8 @@ func _close_gate() -> void:
 	_gate_audio.stream = snd.drone
 	_gate_audio.play()
 	ui.say("The gate is closing.", 4.0)
-	player.nudge_to(info.gate_pos + Vector3(0, -0.3, 0), 1.1)
+	if not _indoors():
+		player.nudge_to(info.gate_pos + Vector3(0, -0.3, 0), 1.1)
 
 
 func _tick_gate(delta: float) -> void:
@@ -1608,9 +1612,17 @@ func _move_landing_chair() -> void:
 	c.rotation.y = 0.0
 
 
+## The quiet chapter keeps the yard dark until the generator runs.
+func f_calm_dark() -> bool:
+	return flags.get("calm", false) and not flags.get("gen_on", false)
+
+
 func _set_power(on: bool) -> void:
-	for l in info.lights + info.yard_lights:
-		l.node.visible = on
+	for l in info.lights:
+		# the rooms you left switched off stay off through the flicker
+		l.node.visible = on and (story == null or story.calm == null or story.calm.wants_on(l.node) or not on)
+	for l in info.yard_lights:
+		l.node.visible = on and not (story != null and story.calm != null and f_calm_dark())
 	info.keypad_led.visible = on
 	# between the floorboards: lamplight, or only the moon from the windows
 	(info.crack_mat as StandardMaterial3D).albedo_color = Color(0.8, 0.58, 0.32) if on else Color(0.16, 0.18, 0.24)
