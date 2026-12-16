@@ -79,7 +79,9 @@ void fragment() {
 	// tint that reads in the dark, mostly on their edges. They don't emit
 	// light, so nothing round them is lit; the beam and a close look add the
 	// usual pale sheen on top.
-	float tint = 0.05 + 0.3 * rim;
+	// a slow swell and fade (about every 2.5 s) so the eye catches it
+	float pulse = 0.55 + 0.45 * sin(TIME * 2.5 + wp.x * 2.0 + wp.z * 3.0);
+	float tint = (0.05 + 0.3 * rim) * (0.5 + 1.1 * pulse);
 	vec3 sheen = vec3(0.62, 0.68, 0.74) * (0.3 + rim * 1.3) * (beam * 1.4 + near);
 	ALBEDO = (sheen + vec3(0.12, 0.3, 0.9) * tint) * on;
 }
