@@ -83,7 +83,15 @@ var charge_time := 1.8
 var close_grace := 1.1
 var pounce_range := 2.0
 var touch_range := 1.0
-var power_on := false      # no switch or breaker errands (yet)
+## Switch errands (Ethan 2026-12-16: the creature turns your wall switches off):
+## only while the house has power and you have lit a room. No breaker errands.
+var power_on: bool:
+	get:
+		var st = c.get("story")
+		if st == null or st.calm == null or not c.flags.get("reveal_done", false):
+			return false
+		var live: bool = not c.flags.get("power_cut", false) or c.flags.get("gen_on", false)
+		return live and st.calm.lit_count() > 0
 var max_hop := 7.0         # cover is further apart outdoors than in the old house
 var watch_cd := 40.0
 var anger := 0.0
@@ -322,11 +330,30 @@ func room_lit(r) -> bool:
 
 
 func lit_rooms() -> Array:
-	return []
+	var out: Array = []
+	var st = c.get("story")
+	if st == null or st.calm == null:
+		return out
+	var lit: Array = c.flags.get("lit", [])
+	for s in st.calm.switches:
+		if not lit.has(s.light):
+			continue
+		var r = room_at(s.pos - Vector3(0, 0.3, 0))
+		if r != null and not out.has(r):
+			r["switch"] = s.pos
+			out.append(r)
+	return out
 
 
-func cut_room_light(_r) -> void:
-	pass
+## It flicks off every lit switch in the room (a click you can hear).
+func cut_room_light(r) -> void:
+	var st = c.get("story")
+	if st == null or st.calm == null or r == null:
+		return
+	var lit: Array = (c.flags.get("lit", []) as Array).duplicate()
+	for s in st.calm.switches:
+		if lit.has(s.light) and room_at(s.pos - Vector3(0, 0.3, 0)) == r:
+			st.calm.use(s.id)
 
 
 func cut_power() -> void:

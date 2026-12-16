@@ -92,6 +92,22 @@ func _calm() -> void:
 	for sw in s.calm.switches:
 		c._use(sw.id)
 	ok(s.calm.lit_count() == s.calm.switches.size(), "every switch lights its room (%d)" % s.calm.switches.size())
+	if c.hunt != null:
+		var rooms_lit: Array = c.hunt.lit_rooms()
+		ok(rooms_lit.size() >= 4 and rooms_lit.all(func(r): return r.has("switch")), "the creature can see which rooms are lit (%d)" % rooms_lit.size())
+		c.hunt.cut_room_light(rooms_lit[0])
+		ok(s.calm.lit_count() < s.calm.switches.size(), "and it can switch a room off")
+		for sw2 in s.calm.switches:
+			if not c.flags["lit"].has(sw2.light):
+				c._use(sw2.id)
+	c.player.global_position = Vector3(0, 0.05, -2.0)
+	s.calm.f["lit"] = []
+	s.calm.apply()
+	ok(c.info.lights.all(func(l): return not l.node.visible), "with nothing switched on, every house light is off")
+	ok(c.info.yard_lights.all(func(l): return not l.node.visible), "and so are the yard lights")
+	ok(c.night > 0.99, "it is full night from the first frame")
+	for sw in s.calm.switches:
+		c._use(sw.id)
 	ok(c.get_tree().get_nodes_in_group("calm_gated").size() >= 3, "the chain's hand-found things are set aside (%d)" % c.get_tree().get_nodes_in_group("calm_gated").size())
 	ok(c.info.inter.any(func(it): return it.id == "hall_sketch") and c.info.inter.any(func(it): return it.id == "casey_arrow"), "the early finds exist: pencilled plan, Casey's arrow")
 	ok(s._feed_led != null, "the generator's feed runs to a lamp over the steel door")

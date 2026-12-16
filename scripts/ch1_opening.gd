@@ -83,7 +83,7 @@ func setup(chapter: Node) -> void:
 	_place(0.0)
 	_look = car.eye.global_position + _fwd() * 10.0
 	_aim(1.0, 0.0)
-	c.ui.title_card("Penner farm", "Harlow County, December. Dusk.\nCasey's last postcard came from here.", 3.0)
+	c.ui.title_card("Penner farm", "Harlow County, December. Night.\nCasey's last postcard came from here.", 3.0)
 	_t = 0.0
 
 

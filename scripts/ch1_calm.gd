@@ -63,13 +63,14 @@ var f: Dictionary:
 ## Every house light starts off; the ones in `lit` are on. Lights without a
 ## switch (nowhere to put one) stay on, so nothing is ever stuck dark.
 func apply() -> void:
-	var has_sw := {}
-	for s in switches:
-		has_sw[s.light] = true
 	var lit: Array = f.get("lit", [])
 	for i in info.lights.size():
 		var n: Node3D = info.lights[i].node
-		n.visible = (not has_sw.has(i)) or lit.has(i)
+		n.visible = lit.has(i)     # Ethan 2026-12-16: every light starts off, no exceptions
+	# the yard stays dark too: it is absolutely night (the generator brings them)
+	if not f.get("gen_on", false):
+		for l in info.yard_lights:
+			l.node.visible = false
 
 
 ## Whether a house light node is meant to be on (the power flicker asks).
@@ -80,7 +81,7 @@ func wants_on(node: Node3D) -> bool:
 	for s in switches:
 		if info.lights[s.light].node == node:
 			return lit.has(s.light)
-	return true
+	return false
 
 
 func lit_count() -> int:

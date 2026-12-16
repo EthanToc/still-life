@@ -41,7 +41,7 @@ var photos := {}              # id -> {tex, caption, eye}
 var t := 0.0
 var dark_adapt := 0.0
 var focus = null
-var night := 0.0              # 0 dusk .. 1 full night
+var night := 1.0              # 0 dusk .. 1 full night (Ethan 2026-12-16: pitch black from the start)
 var snd := {}
 var _gate_t := -1.0
 var batteries := 0
@@ -334,7 +334,7 @@ func _process(delta: float) -> void:
 	# dusk drains away over the first few minutes; the power cut finishes it
 	# last light is nearly gone when you arrive; full dark within two minutes,
 	# and at once when the gate shuts behind you
-	var target := smoothstep(0.0, 120.0, t)
+	var target := 1.0
 	if flags.get("gate_closed", false):
 		target = maxf(target, 0.8)
 	if flags.get("power_cut", false):
@@ -1602,12 +1602,17 @@ func _move_landing_chair() -> void:
 	c.rotation.y = 0.0
 
 
+## The quiet chapter keeps the yard dark until the generator runs.
+func f_calm_dark() -> bool:
+	return flags.get("calm", false) and not flags.get("gen_on", false)
+
+
 func _set_power(on: bool) -> void:
 	for l in info.lights:
 		# the rooms you left switched off stay off through the flicker
 		l.node.visible = on and (story == null or story.calm == null or story.calm.wants_on(l.node) or not on)
 	for l in info.yard_lights:
-		l.node.visible = on
+		l.node.visible = on and not (story != null and story.calm != null and f_calm_dark())
 	info.keypad_led.visible = on
 	# between the floorboards: lamplight, or only the moon from the windows
 	(info.crack_mat as StandardMaterial3D).albedo_color = Color(0.8, 0.58, 0.32) if on else Color(0.16, 0.18, 0.24)
