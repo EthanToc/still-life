@@ -199,6 +199,7 @@ func wall(axis: String, c: float, a0: float, a1: float, y0: float, h: float, neg
 		var top: float = o[3]
 		if bot > 0.0:
 			info.windows.append({"axis": axis, "c": c, "a": oa, "b": ob, "y0": y0 + bot, "y1": y0 + top, "floor": y0})
+			_window_trim(axis, c, oa, ob, y0 + bot, y0 + top, neg, pos)
 			_piece(axis, c, oa, ob, y0, y0 + bot, neg, pos, true)
 			# glass you can't climb through
 			var gsize := Vector3(ob - oa, top - bot, T) if axis == "x" else Vector3(T, top - bot, ob - oa)
@@ -214,6 +215,7 @@ func _piece(axis: String, c: float, a: float, b: float, ylo: float, yhi: float, 
 	if b - a < 0.01 or yhi - ylo < 0.01:
 		return
 	_trim(axis, c, a, b, ylo, neg, pos)
+	_crown(axis, c, a, b, ylo, yhi, neg, pos)
 	var mid := (a + b) * 0.5
 	var ym := (ylo + yhi) * 0.5
 	var hh := yhi - ylo
@@ -255,8 +257,63 @@ func _trim(axis: String, c: float, a: float, b: float, ylo: float, neg, pos) -> 
 		var off: float = side * (T * 0.5 + 0.012)
 		if axis == "x":
 			Props.box(root, Vector3(b - a, hb, 0.024), Vector3((a + b) * 0.5, ylo + hb * 0.5, c + off), m("wood_dark"))
+			Props.box(root, Vector3(b - a, 0.025, 0.036), Vector3((a + b) * 0.5, ylo + hb + 0.012, c + off + side * 0.006), m("wood_dark"))
 		else:
 			Props.box(root, Vector3(0.024, hb, b - a), Vector3(c + off, ylo + hb * 0.5, (a + b) * 0.5), m("wood_dark"))
+			Props.box(root, Vector3(0.036, 0.025, b - a), Vector3(c + off + side * 0.006, ylo + hb + 0.012, (a + b) * 0.5), m("wood_dark"))
+
+
+## Crown moulding where a papered wall piece meets its ceiling: a deep cove
+## strip and a thin lower fillet, so the corner reads as built, not butted.
+func _crown(axis: String, c: float, a: float, b: float, ylo: float, yhi: float, neg, pos) -> void:
+	if absf((yhi - ylo) - H) > 0.02:
+		return
+	var on_floor := false
+	for f in FLOORS:
+		if absf(ylo - f) < 0.02:
+			on_floor = true
+	if not on_floor:
+		return
+	for side in [-1.0, 1.0]:
+		if not _papered(neg if side < 0.0 else pos):
+			continue
+		var off1: float = side * (T * 0.5 + 0.022)
+		var off2: float = side * (T * 0.5 + 0.01)
+		if axis == "x":
+			Props.box(root, Vector3(b - a, 0.09, 0.044), Vector3((a + b) * 0.5, yhi - 0.045, c + off1), m("wood_dark"))
+			Props.box(root, Vector3(b - a, 0.025, 0.02), Vector3((a + b) * 0.5, yhi - 0.105, c + off2), m("wood_dark"))
+		else:
+			Props.box(root, Vector3(0.044, 0.09, b - a), Vector3(c + off1, yhi - 0.045, (a + b) * 0.5), m("wood_dark"))
+			Props.box(root, Vector3(0.02, 0.025, b - a), Vector3(c + off2, yhi - 0.105, (a + b) * 0.5), m("wood_dark"))
+
+
+## Flat boards round a window on both faces of the wall: side boards, a head
+## with an overhang, and an apron under the sill. Looks only, no colliders.
+func _window_trim(axis: String, c: float, oa: float, ob: float, ylo: float, yhi: float, neg, pos) -> void:
+	var bw := 0.1
+	var wid := ob - oa
+	for side in [-1.0, 1.0]:
+		var face = neg if side < 0.0 else pos
+		if face == null:
+			continue
+		var mt := "wood_dark" if _papered(face) else "white"
+		var off: float = side * (T * 0.5 + 0.016)
+		for e in [-1.0, 1.0]:
+			var at: float = (oa + ob) * 0.5 + e * (wid * 0.5 + bw * 0.5)
+			_trim_box(axis, c + off, at, bw, 0.032, ylo - 0.02, yhi + bw + 0.02, mt)
+		_trim_box(axis, c + off + side * 0.012, (oa + ob) * 0.5, wid + bw * 2.0 + 0.06, 0.056, yhi, yhi + bw * 0.8, mt)
+		if not _papered(face):
+			# outside: a sloped-looking sill board that sticks out
+			_trim_box(axis, c + off + side * 0.03, (oa + ob) * 0.5, wid + bw * 2.0, 0.1, ylo - 0.05, ylo, mt)
+		else:
+			_trim_box(axis, c + off, (oa + ob) * 0.5, wid + bw * 0.6, 0.034, ylo - 0.2, ylo - 0.07, mt)
+
+
+## One board of trim: `a_c` along the wall, `w` wide along it, `d` deep, y0 to y1.
+func _trim_box(axis: String, at_c: float, a_c: float, w: float, d: float, y0: float, y1: float, mat: String) -> void:
+	var pos := Vector3(a_c, (y0 + y1) * 0.5, at_c) if axis == "x" else Vector3(at_c, (y0 + y1) * 0.5, a_c)
+	var size := Vector3(w, y1 - y0, d) if axis == "x" else Vector3(d, y1 - y0, w)
+	Props.box(root, size, pos, m(mat))
 
 
 ## A door casing (two jambs and a head) on each papered side of a doorway.
@@ -560,6 +617,13 @@ func _house() -> void:
 	door("cellar", Vector3(-0.65, 1.02, -8.62), Vector3(0.8, 2.05, 0.06))
 	inter("cellar_door", Vector3(-0.65, 1.1, -8.75), "Cellar door")
 	stairs(-1.1, -0.1, -7.8, -4.6, 0.0, CELLAR, "wood_dark")
+	# corner boards on the outside corners of the main house
+	for cx in [-6.0, 6.0]:
+		for cz in [0.0, -12.0]:
+			if cz == -12.0:
+				continue   # the rear wing is built onto the back
+			var sx := signf(cx)
+			boxc(Vector3(0.14, H, 0.14), Vector3(cx + sx * 0.0, H * 0.5, cz + 0.0), "white", false)
 	# porch
 	boxc(Vector3(5.0, 0.04, 2.4), Vector3(0, 0.02, 1.2), "wood", false)
 	boxc(Vector3(5.4, 0.12, 2.8), Vector3(0, 2.75, 1.3), "roof", false)

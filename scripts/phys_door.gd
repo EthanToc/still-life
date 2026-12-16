@@ -109,7 +109,9 @@ func _build(mat: Material) -> void:
 		var dark := Props.mat("wood_dark")
 		for side in [-1.0, 1.0]:
 			for py in [0.55, 1.45]:
-				Props.box(leaf, Vector3(width * 0.62, 0.6, 0.012), Vector3(width * 0.5, py, side * (th * 0.5 + 0.004)), dark)
+				# a raised panel: a wide shallow border with a smaller one set on it
+				Props.box(leaf, Vector3(width * 0.66, 0.64, 0.01), Vector3(width * 0.5, py, side * (th * 0.5 + 0.003)), dark)
+				Props.box(leaf, Vector3(width * 0.5, 0.48, 0.02), Vector3(width * 0.5, py, side * (th * 0.5 + 0.007)), dark)
 	var brass := Props.mat("brass")
 	var kh := height * 0.5 if small else 1.0
 	for side in [-1.0, 1.0]:
