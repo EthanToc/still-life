@@ -238,7 +238,56 @@ def piano():
     return join(P, "piano")
 
 
-BUILDERS = {"tractor": tractor, "mower": mower, "tub": tub, "piano": piano}
+def prism_xz(poly, y0, y1, material, name="prism"):
+    """A polygon given in (x, z), extruded along y from y0 to y1."""
+    bm = bmesh.new()
+    a = [bm.verts.new((x, y0, z)) for x, z in poly]
+    b = [bm.verts.new((x, y1, z)) for x, z in poly]
+    n = len(poly)
+    bm.faces.new(a[::-1])
+    bm.faces.new(b)
+    for i in range(n):
+        j = (i + 1) % n
+        bm.faces.new([a[i], a[j], b[j], b[i]])
+    bmesh.ops.recalc_face_normals(bm, faces=bm.faces[:])
+    return obj_from_bm(bm, name, material, smooth=False)
+
+
+def barn_roof():
+    """The barn's gambrel roof and gable ends, to sit on 12 x 10 m walls 5.2 m up (origin at the wall top,
+    centre of the floor plan). Ridge runs front to back; the door gable faces -Y here (+Z in the game)."""
+    P = []
+    prof = [(-6.4, -0.2), (-4.5, 1.55), (0.0, 2.75), (4.5, 1.55), (6.4, -0.2)]
+    th = 0.14
+    for i in range(4):
+        (xa, za), (xb, zb) = prof[i], prof[i + 1]
+        d = Vector((xb - xa, zb - za)); d.normalize()
+        nx, nz = -d.y, d.x  # up-ish normal
+        if nz < 0:
+            nx, nz = -nx, -nz
+        poly = [(xa, za), (xb, zb), (xb - nx * th, zb - nz * th), (xa - nx * th, za - nz * th)]
+        P.append(prism_xz(poly, -5.5, 5.5, "roof", "sheet"))
+    P.append(prism_xz([(-0.35, 2.7), (0.35, 2.7), (0.3, 2.95), (-0.3, 2.95)], -5.55, 5.55, "wood_dark", "ridge"))
+    gable = [(-6.0, 0.0), (6.0, 0.0), (4.4, 1.5), (0.0, 2.62), (-4.4, 1.5)]
+    for sy in (-1, 1):
+        P.append(prism_xz(gable, sy * 4.9, sy * 5.1, "barn", "gable"))
+        # barge boards along the roof edge
+        for i in range(4):
+            (xa, za), (xb, zb) = prof[i], prof[i + 1]
+            poly = [(xa, za - 0.02), (xb, zb - 0.02), (xb, zb - 0.22), (xa, za - 0.22)]
+            P.append(prism_xz(poly, sy * 5.5 - 0.04, sy * 5.5 + 0.04, "white", "fascia"))
+    # the hayloft door and its hoist beam on the front gable, trimmed in white
+    P.append(box((1.5, 0.08, 1.35), (0, -5.13, 1.15), "white", "loft_trim", bevel=0.01))
+    P.append(box((1.26, 0.1, 1.1), (0, -5.16, 1.15), "wood_dark", "loft_door", bevel=0.01))
+    P.append(box((0.06, 0.12, 1.1), (0, -5.18, 1.15), "white", "loft_split", bevel=0.005))
+    P.append(box((0.1, 0.9, 0.1), (0, -5.5, 2.1), "wood_dark", "hoist", bevel=0.01))
+    # white corner boards down each end of the gable
+    for sx in (-1, 1):
+        P.append(box((0.22, 0.1, 1.5), (sx * 5.9, -5.13, 0.7), "white", "corner", bevel=0.008, rot=(0, -sx * 0.0, 0)))
+    return join(P, "barn_roof")
+
+
+BUILDERS = {"barn_roof": barn_roof, "tractor": tractor, "mower": mower, "tub": tub, "piano": piano}
 
 
 def preview(o, path):

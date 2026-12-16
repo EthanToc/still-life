@@ -242,6 +242,14 @@ static func model_shadow(type: String) -> Node3D:
 	return inst
 
 
+## A modelled mesh as scenery only (no collider): roofs, trim and the like.
+static func decor(type: String, ctx = null) -> Node3D:
+	var n := Node3D.new()
+	n.name = type
+	_model(n, type, ctx)
+	return n
+
+
 static func build(type: String, ctx = null, layer := LAYER_WORLD) -> Node3D:
 	var n := Node3D.new()
 	n.name = type

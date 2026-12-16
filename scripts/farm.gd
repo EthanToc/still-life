@@ -989,7 +989,7 @@ func _attic() -> void:
 
 # ------------------------------------------------------------ outbuildings
 
-func _shed(x0: float, z0: float, x1: float, z1: float, h: float, mat_out: String, mat_in: String, door_side: String, door_at: float, door_w: float) -> void:
+func _shed(x0: float, z0: float, x1: float, z1: float, h: float, mat_out: String, mat_in: String, door_side: String, door_at: float, door_w: float, flat_roof := true) -> void:
 	var ops_s := [[door_at, door_w, 0.0, h - 0.3]] if door_side == "s" else []
 	var ops_n := [[door_at, door_w, 0.0, h - 0.3]] if door_side == "n" else []
 	var ops_w := [[door_at, door_w, 0.0, h - 0.3]] if door_side == "w" else []
@@ -998,11 +998,16 @@ func _shed(x0: float, z0: float, x1: float, z1: float, h: float, mat_out: String
 	wall("x", z0, x0, x1, 0.0, h, mat_out, mat_in, ops_n)
 	wall("z", x0, z0, z1, 0.0, h, mat_out, mat_in, ops_w)
 	wall("z", x1, z0, z1, 0.0, h, mat_in, mat_out, ops_e)
-	Props.box(root, Vector3(x1 - x0 + 0.6, 0.15, z1 - z0 + 0.6), Vector3((x0 + x1) * 0.5, h + 0.08, (z0 + z1) * 0.5), m("roof"))
+	if flat_roof:
+		Props.box(root, Vector3(x1 - x0 + 0.6, 0.15, z1 - z0 + 0.6), Vector3((x0 + x1) * 0.5, h + 0.08, (z0 + z1) * 0.5), m("roof"))
 
 
 func _barn() -> void:
-	_shed(-6.0, -56, 6.0, -46, 5.2, "barn", "wood", "s", 0.0, 3.2)
+	_shed(-6.0, -56, 6.0, -46, 5.2, "barn", "wood", "s", 0.0, 3.2, false)
+	# the gambrel roof and gable ends (tools/blender/build_farm_props.py), door gable to the south
+	var roof := Props.decor("barn_roof")
+	roof.position = Vector3(0.0, 5.2, -51.0)
+	root.add_child(roof)
 	Props.box(root, Vector3(12.0, 0.02, 10.0), Vector3(0.0, 0.01, -51), m("straw_floor"))
 	room("barn", -6.0, -56, 6.0, -46, 0.0)
 	# the hayloft over the back half; the ladder's hauled up
