@@ -390,6 +390,9 @@ func _yard() -> void:
 	_hedge(Vector3(hx0, 0, hz1), Vector3(-3.4, 0, hz1), hh)
 	_hedge(Vector3(3.4, 0, hz1), Vector3(hx1, 0, hz1), hh)
 	_lane(hh)
+	# old trees in the yard along the drive, the way a real farm has them
+	for tp in [[Vector3(-11.0, 0, 24.0), 8.5], [Vector3(12.5, 0, 22.0), 7.5], [Vector3(-13.5, 0, 10.0), 9.0], [Vector3(15.0, 0, 14.0), 8.0]]:
+		Foliage.tree(root, tp[0], tp[1], int(tp[0].x * 7.0 + tp[0].z), true)
 	# the gate: two tall leaves on steel posts, open when you arrive
 	for s in [-1.0, 1.0]:
 		boxc(Vector3(0.3, 4.2, 0.3), Vector3(s * 3.2, 2.1, hz1), "steel")
@@ -433,11 +436,8 @@ func _hedge(a: Vector3, b: Vector3, h: float) -> void:
 	var mid := (a + b) * 0.5
 	var size := Vector3(len + 1.6, h, 1.6) if absf(d.x) > absf(d.z) else Vector3(1.6, h, len + 1.6)
 	boxc(size, mid + Vector3(0, h * 0.5, 0), "hedge")
-	# lumpy top so it reads as a hedge, not a wall
-	var n := int(len / 2.2)
-	for i in n:
-		var p := a.lerp(b, (i + 0.5) / n)
-		Props.sphere(root, 1.0 + fmod(i * 0.37, 0.5), p + Vector3(0, h - 0.2 + fmod(i * 0.61, 0.4), 0), m("hedge"))
+	# leaves over the box: tiers of irregular clumps, three greens (Foliage)
+	Foliage.hedge(root, a, b, h, 1.6, 3)
 
 
 ## The lane: gravel between two tall hedges that wind away from the gate,
