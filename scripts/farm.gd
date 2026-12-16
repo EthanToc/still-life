@@ -55,6 +55,7 @@ const CAR_AT := Vector3(6.4, 0, 30.5)
 
 var root: Node3D
 var info := {
+	"wall_boxes": [],     # {aabb, mat} of the merged wall pieces (what a wall is made of)
 	"inter": [],          # {id, pos, r, prompt}
 	"lights": [],         # house lights {node, energy}
 	"yard_lights": [],
@@ -103,6 +104,7 @@ static func build(r: Node3D) -> Dictionary:
 	f._cornfield()
 	f._dressing()
 	f._creature_data()
+	f._flush_static()
 	dress_from = r.get_child_count()
 	FarmDress.run(f)
 	FarmSky.add(r)
@@ -115,11 +117,82 @@ func m(n: String) -> ShaderMaterial:
 	return Props.mat(n)
 
 
-func boxc(size: Vector3, pos: Vector3, mat: String, collide := true) -> MeshInstance3D:
-	var mi := Props.box(root, size, pos, m(mat))
+func boxc(size: Vector3, pos: Vector3, mat: String, collide := true) -> void:
+	sbox(size, pos, mat)
 	if collide:
 		Props.collider(root, size, pos)
-	return mi
+
+
+# ------------------------------------------------------------ merged static boxes
+# Plain structural boxes (walls, trim, floors) are not made one node each: they
+# are gathered here and baked into one mesh per material per 8 m chunk. The
+# object-space texture is baked in too (vertex UV/UV2/COLOR, the shader's
+# "sculpt" path), so every box textures exactly as a loose box would.
+
+var _sb := {}   # "mat|cx|cy|cz" -> {"mat": name, "v": PackedVector3Array, "n": ..., "uv", "uv2", "col", "i"}
+const _FACES := [
+	[Vector3(1, 0, 0), Vector3(0, 0, 1), Vector3(0, 1, 0), 0.0],
+	[Vector3(-1, 0, 0), Vector3(0, 0, -1), Vector3(0, 1, 0), 0.0],
+	[Vector3(0, 1, 0), Vector3(1, 0, 0), Vector3(0, 0, -1), 0.5],
+	[Vector3(0, -1, 0), Vector3(1, 0, 0), Vector3(0, 0, 1), 0.5],
+	[Vector3(0, 0, 1), Vector3(-1, 0, 0), Vector3(0, 1, 0), 1.0],
+	[Vector3(0, 0, -1), Vector3(1, 0, 0), Vector3(0, 1, 0), 1.0],
+]
+
+
+func sbox(size: Vector3, pos: Vector3, mat: String, rot := Vector3.ZERO) -> void:
+	var key := "%s|%d|%d|%d" % [mat, floori(pos.x / 8.0), floori(pos.y / 4.0), floori(pos.z / 8.0)]
+	if not _sb.has(key):
+		_sb[key] = {"mat": mat, "v": PackedVector3Array(), "n": PackedVector3Array(), "uv": PackedVector2Array(),
+			"uv2": PackedVector2Array(), "col": PackedColorArray(), "i": PackedInt32Array()}
+	var d: Dictionary = _sb[key]
+	var basis := Basis.from_euler(rot)
+	var h := size * 0.5
+	for fc in _FACES:
+		var n: Vector3 = fc[0]
+		var u: Vector3 = fc[1]
+		var v: Vector3 = fc[2]
+		var base: int = d.v.size()
+		for corner in [[-1, -1], [1, -1], [1, 1], [-1, 1]]:
+			var lp: Vector3 = (n + u * corner[0] + v * corner[1]) * h
+			d.v.append(pos + basis * lp)
+			d.n.append(basis * n)
+			d.uv.append(Vector2(lp.x, 1.0 - lp.y))
+			d.uv2.append(Vector2(lp.z, 0.0))
+			d.col.append(Color(1.0, fc[3], 0.0, 1.0))
+		# wound so the face looks along n whatever the handedness of (u, v)
+		var flip := u.cross(v).dot(n) < 0.0
+		for k in ([0, 2, 1, 0, 3, 2] if not flip else [0, 1, 2, 0, 2, 3]):
+			d.i.append(base + k)
+	if mat.begins_with("wall_") or mat == "siding":
+		info.wall_boxes.append({"aabb": AABB(pos - size.abs() * 0.5, size.abs()), "mat": mat})
+
+
+## Bakes what sbox gathered into meshes. Call once, before the dressing.
+func _flush_static() -> void:
+	var mats := {}
+	for key in _sb:
+		var d: Dictionary = _sb[key]
+		var arr := []
+		arr.resize(Mesh.ARRAY_MAX)
+		arr[Mesh.ARRAY_VERTEX] = d.v
+		arr[Mesh.ARRAY_NORMAL] = d.n
+		arr[Mesh.ARRAY_TEX_UV] = d.uv
+		arr[Mesh.ARRAY_TEX_UV2] = d.uv2
+		arr[Mesh.ARRAY_COLOR] = d.col
+		arr[Mesh.ARRAY_INDEX] = d.i
+		var mesh := ArrayMesh.new()
+		mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arr)
+		if not mats.has(d.mat):
+			var sm := Props.new_mat(d.mat)
+			sm.set_shader_parameter("sculpt", 1.0)
+			mats[d.mat] = sm
+		var mi := MeshInstance3D.new()
+		mi.name = "Static_" + String(d.mat)
+		mi.mesh = mesh
+		mi.material_override = mats[d.mat]
+		root.add_child(mi)
+	_sb.clear()
 
 
 ## A floor/ceiling slab with its top at `ytop`, optionally with holes:
@@ -168,7 +241,7 @@ func slab(x0: float, z0: float, x1: float, z1: float, ytop: float, mat: String, 
 		var c := Vector3((r[0] + r[2]) * 0.5, ytop - th * 0.5, (r[1] + r[3]) * 0.5)
 		boxc(Vector3(w, th, d), c, mat)
 		if under != "":
-			Props.box(root, Vector3(w, 0.02, d), c - Vector3(0, th * 0.5 + 0.01, 0), m(under))
+			sbox(Vector3(w, 0.02, d), c - Vector3(0, th * 0.5 + 0.01, 0), under)
 
 
 ## A straight wall. axis "x" runs along X at z = c (neg skin faces -z, pos
@@ -180,7 +253,7 @@ func slab(x0: float, z0: float, x1: float, z1: float, ytop: float, mat: String, 
 func _sheet_cut(x0: float, z0: float, x1: float, z1: float, y: float, mat: String, h: Array) -> void:
 	for r in [[x0, z0, h[0], z1], [h[2], z0, x1, z1], [h[0], z0, h[2], h[1]], [h[0], h[3], h[2], z1]]:
 		if r[2] - r[0] > 0.01 and r[3] - r[1] > 0.01:
-			Props.box(root, Vector3(r[2] - r[0], 0.02, r[3] - r[1]), Vector3((r[0] + r[2]) * 0.5, y, (r[1] + r[3]) * 0.5), m(mat))
+			sbox(Vector3(r[2] - r[0], 0.02, r[3] - r[1]), Vector3((r[0] + r[2]) * 0.5, y, (r[1] + r[3]) * 0.5), mat)
 
 
 func wall(axis: String, c: float, a0: float, a1: float, y0: float, h: float, neg, pos, openings := []) -> void:
@@ -221,16 +294,16 @@ func _piece(axis: String, c: float, a: float, b: float, ylo: float, yhi: float, 
 	var hh := yhi - ylo
 	if axis == "x":
 		if neg != null:
-			Props.box(root, Vector3(b - a, hh, T * 0.5), Vector3(mid, ym, c - T * 0.25), m(neg))
+			sbox(Vector3(b - a, hh, T * 0.5), Vector3(mid, ym, c - T * 0.25), neg)
 		if pos != null:
-			Props.box(root, Vector3(b - a, hh, T * 0.5), Vector3(mid, ym, c + T * 0.25), m(pos))
+			sbox(Vector3(b - a, hh, T * 0.5), Vector3(mid, ym, c + T * 0.25), pos)
 		if collide:
 			Props.collider(root, Vector3(b - a, hh, T), Vector3(mid, ym, c))
 	else:
 		if neg != null:
-			Props.box(root, Vector3(T * 0.5, hh, b - a), Vector3(c - T * 0.25, ym, mid), m(neg))
+			sbox(Vector3(T * 0.5, hh, b - a), Vector3(c - T * 0.25, ym, mid), neg)
 		if pos != null:
-			Props.box(root, Vector3(T * 0.5, hh, b - a), Vector3(c + T * 0.25, ym, mid), m(pos))
+			sbox(Vector3(T * 0.5, hh, b - a), Vector3(c + T * 0.25, ym, mid), pos)
 		if collide:
 			Props.collider(root, Vector3(T, hh, b - a), Vector3(c, ym, mid))
 
@@ -256,11 +329,11 @@ func _trim(axis: String, c: float, a: float, b: float, ylo: float, neg, pos) -> 
 			continue
 		var off: float = side * (T * 0.5 + 0.012)
 		if axis == "x":
-			Props.box(root, Vector3(b - a, hb, 0.024), Vector3((a + b) * 0.5, ylo + hb * 0.5, c + off), m("wood_dark"))
-			Props.box(root, Vector3(b - a, 0.025, 0.036), Vector3((a + b) * 0.5, ylo + hb + 0.012, c + off + side * 0.006), m("wood_dark"))
+			sbox(Vector3(b - a, hb, 0.024), Vector3((a + b) * 0.5, ylo + hb * 0.5, c + off), "wood_dark")
+			sbox(Vector3(b - a, 0.025, 0.036), Vector3((a + b) * 0.5, ylo + hb + 0.012, c + off + side * 0.006), "wood_dark")
 		else:
-			Props.box(root, Vector3(0.024, hb, b - a), Vector3(c + off, ylo + hb * 0.5, (a + b) * 0.5), m("wood_dark"))
-			Props.box(root, Vector3(0.036, 0.025, b - a), Vector3(c + off + side * 0.006, ylo + hb + 0.012, (a + b) * 0.5), m("wood_dark"))
+			sbox(Vector3(0.024, hb, b - a), Vector3(c + off, ylo + hb * 0.5, (a + b) * 0.5), "wood_dark")
+			sbox(Vector3(0.036, 0.025, b - a), Vector3(c + off + side * 0.006, ylo + hb + 0.012, (a + b) * 0.5), "wood_dark")
 
 
 ## Crown moulding where a papered wall piece meets its ceiling: a deep cove
@@ -280,11 +353,11 @@ func _crown(axis: String, c: float, a: float, b: float, ylo: float, yhi: float, 
 		var off1: float = side * (T * 0.5 + 0.022)
 		var off2: float = side * (T * 0.5 + 0.01)
 		if axis == "x":
-			Props.box(root, Vector3(b - a, 0.09, 0.044), Vector3((a + b) * 0.5, yhi - 0.045, c + off1), m("wood_dark"))
-			Props.box(root, Vector3(b - a, 0.025, 0.02), Vector3((a + b) * 0.5, yhi - 0.105, c + off2), m("wood_dark"))
+			sbox(Vector3(b - a, 0.09, 0.044), Vector3((a + b) * 0.5, yhi - 0.045, c + off1), "wood_dark")
+			sbox(Vector3(b - a, 0.025, 0.02), Vector3((a + b) * 0.5, yhi - 0.105, c + off2), "wood_dark")
 		else:
-			Props.box(root, Vector3(0.044, 0.09, b - a), Vector3(c + off1, yhi - 0.045, (a + b) * 0.5), m("wood_dark"))
-			Props.box(root, Vector3(0.02, 0.025, b - a), Vector3(c + off2, yhi - 0.105, (a + b) * 0.5), m("wood_dark"))
+			sbox(Vector3(0.044, 0.09, b - a), Vector3(c + off1, yhi - 0.045, (a + b) * 0.5), "wood_dark")
+			sbox(Vector3(0.02, 0.025, b - a), Vector3(c + off2, yhi - 0.105, (a + b) * 0.5), "wood_dark")
 
 
 ## Flat boards round a window on both faces of the wall: side boards, a head
@@ -313,7 +386,7 @@ func _window_trim(axis: String, c: float, oa: float, ob: float, ylo: float, yhi:
 func _trim_box(axis: String, at_c: float, a_c: float, w: float, d: float, y0: float, y1: float, mat: String) -> void:
 	var pos := Vector3(a_c, (y0 + y1) * 0.5, at_c) if axis == "x" else Vector3(at_c, (y0 + y1) * 0.5, a_c)
 	var size := Vector3(w, y1 - y0, d) if axis == "x" else Vector3(d, y1 - y0, w)
-	Props.box(root, size, pos, m(mat))
+	sbox(size, pos, mat)
 
 
 ## A door casing (two jambs and a head) on each papered side of a doorway.
@@ -331,13 +404,13 @@ func _casing(axis: String, c: float, centre: float, width: float, top_y: float, 
 		for e in [-1.0, 1.0]:
 			var at: float = centre + e * (width * 0.5 + w * 0.5)
 			if axis == "x":
-				Props.box(root, Vector3(w, h + w, 0.028), Vector3(at, y0 + (h + w) * 0.5, c + off), m("wood_dark"))
+				sbox(Vector3(w, h + w, 0.028), Vector3(at, y0 + (h + w) * 0.5, c + off), "wood_dark")
 			else:
-				Props.box(root, Vector3(0.028, h + w, w), Vector3(c + off, y0 + (h + w) * 0.5, at), m("wood_dark"))
+				sbox(Vector3(0.028, h + w, w), Vector3(c + off, y0 + (h + w) * 0.5, at), "wood_dark")
 		if axis == "x":
-			Props.box(root, Vector3(width + w * 2.0, w, 0.028), Vector3(centre, top_y + w * 0.5, c + off), m("wood_dark"))
+			sbox(Vector3(width + w * 2.0, w, 0.028), Vector3(centre, top_y + w * 0.5, c + off), "wood_dark")
 		else:
-			Props.box(root, Vector3(0.028, w, width + w * 2.0), Vector3(c + off, top_y + w * 0.5, centre), m("wood_dark"))
+			sbox(Vector3(0.028, w, width + w * 2.0), Vector3(c + off, top_y + w * 0.5, centre), "wood_dark")
 
 
 ## Steps from (z_start, y_start) to (z_end, y_end) between x0 and x1, with a

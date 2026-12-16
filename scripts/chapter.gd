@@ -241,6 +241,8 @@ func _ready() -> void:
 		add_child(load("res://scripts/dev_hudcheck.gd").new())
 	if _has_arg_prefix(args, "--snap="):
 		add_child(load("res://scripts/dev_snap.gd").new())
+	if "--meshcount" in args:
+		add_child(load("res://scripts/dev_meshcount.gd").new())
 	if "--dbgtest" in args:
 		add_child(load("res://scripts/dev_dbgtest.gd").new())
 	if "--focuscheck" in args:
