@@ -941,6 +941,10 @@ func use(id: String) -> bool:
 	if calm != null and calm.is_switch(id):
 		return calm.use(id)
 	var cut: bool = f.get("power_cut", false)
+	# quiet opening: the locked doors show their lock but never open yet
+	if id in Ch1Calm.SHOW_LOCKED and f.get("calm", false) and not f.get("startled", false):
+		c.ui.say("Chained." if id == "barn_door" else "Padlocked.", 4.0)
+		return true
 	match id:
 		"phone":
 			if _ring.playing:

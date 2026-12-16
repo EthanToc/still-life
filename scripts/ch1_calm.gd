@@ -15,8 +15,14 @@ extends RefCounted
 ## startle, no prompt and no glint.
 const PRE_BLOCK := ["chairs", "bureau", "phone", "clock", "clock_key", "calendar", "polaroid_1",
 	"likeness_dining", "casey_desk", "sitter_letter", "albums", "trunk", "pegboard", "hammer",
-	"potting_bench", "winch", "fuel_can", "gh_ring", "spade", "garage_door", "barn_door",
-	"rollup_door", "generator", "breaker", "panel", "steel_door", "foot_door", "pantry_shelves"]
+	"potting_bench", "winch", "fuel_can", "gh_ring", "spade",
+	"generator", "breaker", "panel", "steel_door", "foot_door", "pantry_shelves"]
+
+## The locked doors (garage, roll-up, barn) are NOT in that list: Puppet Combo shows you
+## the obstacle long before the tool (Nun Massacre's barbed-wire pit, the glass door), so
+## they are examinable from the start and only say what is wrong. Ch1Story.use keeps them
+## shut until the startle.
+const SHOW_LOCKED := ["garage_door", "rollup_door", "barn_door"]
 
 ## Hand-found chain items, set aside until the startle.
 const PRE_TAKE := ["crank", "sketch", "stubs", "money_note", "spark_plug"]
