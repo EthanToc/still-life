@@ -79,6 +79,15 @@ func _run() -> void:
 			m.state = Mimic.State.CHASING
 		m._last_seen = p.global_position
 		m.lost_t = 0.0
+		if "--track" in args:
+			# like a player would: the torch follows it (a little behind)
+			var aim := m.global_position + Vector3(0, 0.3 if m.vault == null else 0.0, 0)
+			if m.vault == null and started < 0:
+				aim = Vector3(-6.3, 0.2, -3.0)
+			var e2 := p.global_position + Vector3(0, 1.55, 0)
+			var dd := aim - e2
+			p.yaw = lerp_angle(p.yaw, atan2(-dd.x, -dd.z), 0.12)
+			p.pitch = lerpf(p.pitch, atan2(dd.y, Vector2(dd.x, dd.z).length()), 0.12)
 		if m.vault != null and started < 0:
 			started = f
 			print("WINDIVE vault start f", f, " smash ", m.vault.smash, " len ", m.vault.length)
