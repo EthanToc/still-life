@@ -114,7 +114,7 @@ func _views() -> void:
 			continue
 		seen.append(gp)
 		for o in Grabbable.all:
-			if o.global_position.distance_to(gp) > 1.3:
+			if o.global_position.distance_to(gp) > 1.3 or ("--solo" in OS.get_cmdline_user_args() and o != g):
 				continue
 			if o is PhysDrawer:
 				o._auto = o.travel
@@ -132,7 +132,7 @@ func _views() -> void:
 			var cand: Vector3 = gp + out * sgn * 1.3
 			cand.y = gp.y - fposmod(gp.y, 3.0) if false else 0.0
 			best = cand if sgn > 0.0 else best
-		await _at(Vector3(gp.x + out.x * 1.2, _floor_y(gp.y), gp.z + out.z * 1.2) + Vector3(0, 0.05, 0), look)
+		await _at(Vector3(gp.x + out.x * (0.8 if "--solo" in OS.get_cmdline_user_args() else 1.2), _floor_y(gp.y), gp.z + out.z * (0.8 if "--solo" in OS.get_cmdline_user_args() else 1.2)) + Vector3(0, 0.05, 0), look)
 		await _snap("v%02d_%s_%d_%d" % [n, g.get_class().to_lower() if false else (g.label.replace(" ", "_")), roundi(gp.x), roundi(gp.z)])
 		n += 1
 
