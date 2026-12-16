@@ -28,11 +28,14 @@ var _pause_buttons: VBoxContainer
 var _load_button: Button
 var _entries: Label
 var _from := ""                # what settings / brightness go back to
+var music: MenuMusic
 
 
 func _ready() -> void:
 	layer = 60
 	process_mode = Node.PROCESS_MODE_ALWAYS
+	music = MenuMusic.new()
+	add_child(music)
 	_build_title()
 	title.visible = false  # show_title() opens it; dev runs and loads go straight into the game
 	_build_pause()
@@ -73,6 +76,7 @@ func show_title() -> void:
 
 func _open_title() -> void:
 	title.visible = true
+	music.fade_in()
 	_confirm.visible = false
 	_title_buttons.visible = true
 	for b in _title_buttons.get_children():
@@ -156,6 +160,7 @@ func _build_title() -> void:
 
 func _start(from_save: bool) -> void:
 	title.visible = false
+	music.fade_out()
 	start_game.emit(from_save)
 
 
