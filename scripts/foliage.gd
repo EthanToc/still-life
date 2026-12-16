@@ -115,9 +115,12 @@ static func tree(parent: Node3D, at: Vector3, height := 7.0, seed := 1, collide 
 		var limb := Props.cyl(root, 0.05 * height / 7.0, 0.11 * height / 7.0, dd.length(), (top + tip) * 0.5, bark, 5)
 		limb.look_at_from_position(root.to_global((top + tip) * 0.5), root.to_global(tip), Vector3.UP)
 		limb.rotate_object_local(Vector3.RIGHT, PI * 0.5)
-		for k in 7:
-			var c := tip + Vector3(rng.randf_range(-1.6, 1.6), rng.randf_range(-0.6, 1.4), rng.randf_range(-1.6, 1.6)) * height / 7.0
-			xf.append(_t(c, rng.randf_range(1.6, 2.6) * height / 7.0, rng))
+		# leaf masses along the limb, thick near the tip and ragged at the edge:
+		# many small clumps with gaps, so the sky shows through the crown
+		for k in 16:
+			var along := rng.randf_range(0.35, 1.0)
+			var c := top.lerp(tip, along) + Vector3(rng.randf_range(-1.4, 1.4), rng.randf_range(-0.5, 1.3), rng.randf_range(-1.4, 1.4)) * height / 7.0 * (0.4 + along)
+			xf.append(_t(c, rng.randf_range(0.8, 1.5) * height / 7.0, rng))
 	add(root, xf)
 	if collide:
 		Props.collider(root, Vector3(0.6, height * 0.5, 0.6), Vector3(0, height * 0.25, 0))
