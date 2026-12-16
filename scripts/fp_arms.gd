@@ -29,6 +29,14 @@ var _rel := Transform3D()
 var _bones := {}        # name -> {i, parent, h0, d0, u0, rest}
 var _order: Array = []  # names, parents first
 const TORCH_REST := Vector3(-0.08, 0.06, -1)
+## The fist round the torch: fingers point down and a little ahead, the back of
+## the hand faces right, so the curl closes round a barrel that runs forward
+## through the palm (fingers wrap across the barrel, not along it).
+const GRIP_F := Vector3(0.2, -0.85, -0.45)
+const GRIP_U := Vector3(0.92, 0.25, -0.2)
+const GRIP_ALONG := 0.072   # from the wrist along the fingers to the barrel
+const GRIP_PALM := 0.04     # and down into the palm
+const GRIP_AT := Vector3(0.12, -0.2, -0.3)   # where the torch sits in the fist (camera space)
 var _torch: Node3D
 var _spill: OmniLight3D
 var _gauge: MeshInstance3D       # the charge lamp on the torch casing
@@ -148,8 +156,11 @@ func _want(s: int) -> Array:
 		var low := 0.0 if player.light_on else 0.05
 		# the wrist swings after a turn of the head: the hand's aim lags with it,
 		# and the beam is the torch's, so it lags the same way
-		return [Vector3(0.14, -0.2 - low, -0.24), TORCH_REST + Vector3(_sway.x, _sway.y, 0) * 5.0, Vector3(0.95, 0.35, 0.1),
-			[0.55, 0.95, 1.0, 1.0, 1.0], 10.0]
+		var gf := (GRIP_F.normalized() + Vector3(_sway.x, _sway.y, 0) * 5.0).normalized()
+		var gu := GRIP_U.normalized()
+		gu = (gu - gf * gu.dot(gf)).normalized()
+		var wrist := GRIP_AT + Vector3(0, -low, 0) - gf * GRIP_ALONG + gu * GRIP_PALM   # the torch is under the curled fingers
+		return [wrist, gf, gu, [0.55, 1.0, 1.0, 1.0, 1.0], 10.0]
 	var held: Grabbable = hands.held if hands != null and is_instance_valid(hands.held) else null
 	var kind := demo
 	if kind == "":
@@ -337,9 +348,9 @@ func _place_torch() -> void:
 	var hu: Vector3 = _u[1]
 	var hb := _frame(hf, hu)
 	# across the palm, under the curled fingers
-	var grip: Vector3 = (_w[1] as Vector3) + hf * 0.055 - hb.z * 0.03
+	var grip: Vector3 = (_w[1] as Vector3) + hf * GRIP_ALONG - hb.z * GRIP_PALM
 	# aim at a point out ahead of you, shifted by how far the hand has swung
-	var far := Vector3(0, 0, -10) + (hf - TORCH_REST.normalized()) * 10.0
+	var far := Vector3(0, 0, -10) + (hf - GRIP_F.normalized()) * 10.0
 	var dir := (player.torch_shake * (far - grip)).normalized()
 	var muzzle := grip + dir * 0.13
 	_torch.transform = Transform3D(Basis.looking_at(dir, Vector3.UP), grip)

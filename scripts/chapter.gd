@@ -200,6 +200,8 @@ func _ready() -> void:
 		add_child(load("res://scripts/dev_dress.gd").new())
 	if "--audit" in args:
 		add_child(load("res://scripts/dev_audit.gd").new())
+	if "--grip" in args:
+		add_child(load("res://scripts/dev_grip.gd").new())
 	if "--hands" in args:
 		add_child(load("res://scripts/dev_hands.gd").new())
 	if "--fill" in args:
