@@ -453,6 +453,8 @@ func _finish(cut: bool) -> void:
 		c.player.camera.current = true
 		c.player.reset(c.info.start_pos, c.info.start_yaw)
 		c.player.enabled = true
+		# you've sat in the black: your eyes are already set for the dark
+		c.dark_adapt = 1.0
 		# you push the door shut behind you
 		if car.has("door") and absf(car.door.rotation.y) > 0.1:
 			var tw2 := create_tween()
