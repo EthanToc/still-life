@@ -75,10 +75,13 @@ void fragment() {
 	float fd = length(d);
 	float beam = smoothstep(0.84, 0.92, dot(d / max(fd, 0.001), flash_dir)) * (1.0 - smoothstep(5.0, 9.0, fd));
 	float near = 0.2 * (1.0 - smoothstep(1.2, 3.0, cd));
-	// Ethan 2026-12-16: things you can pick up glow faintly in the dark, always,
-	// so they're easy to find; the beam and a close look bring it up
-	float always = 0.1 + 0.18 * rim;
-	ALBEDO = vec3(0.62, 0.68, 0.74) * ((0.3 + rim * 1.3) * (beam * 1.4 + near) + always) * on;
+	// Ethan 2026-12-16 (Amnesia: The Dark Descent): pickups carry a cool blue
+	// tint that reads in the dark, mostly on their edges. They don't emit
+	// light, so nothing round them is lit; the beam and a close look add the
+	// usual pale sheen on top.
+	float tint = 0.05 + 0.3 * rim;
+	vec3 sheen = vec3(0.62, 0.68, 0.74) * (0.3 + rim * 1.3) * (beam * 1.4 + near);
+	ALBEDO = (sheen + vec3(0.12, 0.3, 0.9) * tint) * on;
 }
 """
 ## The faint always-on glow for a carried object (a Carry) that has no Glint
