@@ -199,36 +199,42 @@ def tub():
 
 
 def piano():
-    """An upright piano under a dust sheet: the case's blocky shape in sheet, a keyboard bump, folds to
-    the skirt, the black legs and pedals showing below the hem. Front at -Y."""
-    P = []
-    from build_props import displace
-    case = box((1.5, 0.64, 0.98), (0, 0.0, 0.63), "dust_sheet", "case", bevel=0.07)
-    bpy.context.view_layer.objects.active = case
-    for m in list(case.modifiers):
-        bpy.ops.object.modifier_apply(modifier=m.name)
-    sub = case.modifiers.new("sub", "SUBSURF")
-    sub.levels = 2
-    bpy.ops.object.modifier_apply(modifier=sub.name)
-    displace(case, 0.018, 0.35, seed=3.0)
-    P.append(case)
-    lid = box((1.56, 0.7, 0.06), (0, 0.0, 1.14), "dust_sheet", "lid", bevel=0.025)
-    P.append(lid)
-    key = box((1.3, 0.3, 0.14), (0, -0.4, 0.74), "dust_sheet", "keybed", bevel=0.05)
-    P.append(key)
-    # folds hanging off the front and the sides
-    for k in range(9):
-        x = -0.66 + k * 0.165
-        h = 0.26 + 0.1 * math.sin(k * 2.3)
-        P.append(box((0.13, 0.05, h), (x, -0.36, 0.28 + h * 0.5 - 0.1), "dust_sheet", "fold", bevel=0.02, rot=(0, 0.06 * math.sin(k * 1.7), 0)))
+    """An upright piano under a dust sheet, lofted as one draped surface: lid, keyboard shelf bump, then a skirt
+    that flares into soft folds toward a ragged hem; black legs and brass pedals show below. Front at -Y."""
+    n = 10.0
+    N = 112
+    # rows top to bottom: (z, half width, half depth back, half depth front)
+    rows = [(1.20, 0.62, 0.22, 0.22), (1.17, 0.70, 0.29, 0.29), (1.11, 0.71, 0.30, 0.30), (0.90, 0.71, 0.30, 0.30),
+            (0.83, 0.71, 0.30, 0.38), (0.74, 0.71, 0.30, 0.41), (0.68, 0.71, 0.30, 0.34), (0.52, 0.72, 0.32, 0.35),
+            (0.36, 0.74, 0.34, 0.37), (0.20, 0.76, 0.36, 0.39)]
+    bm = bmesh.new()
+    grid = []
+    for ri, (z, hx, hyb, hyf) in enumerate(rows):
+        depth = max(0.0, (0.90 - z) / 0.70)  # 0 at the top, 1 at the hem
+        ring = []
+        for i in range(N):
+            th = TAU * i / N
+            c, sn = math.cos(th), math.sin(th)
+            x = hx * math.copysign(abs(c) ** (2 / n), c)
+            y = (hyb if sn > 0 else hyf) * math.copysign(abs(sn) ** (2 / n), sn)
+            wave = math.sin(th * 13 + 1.3 * math.sin(th * 3)) * 0.6 + math.sin(th * 29 + 2.0) * 0.4
+            k = 1.0 + 0.085 * depth ** 1.2 * wave
+            zz = z - (0.07 * (wave * 0.5 + 0.5) if ri == len(rows) - 1 else 0.0)
+            ring.append(bm.verts.new((x * k, y * k, zz)))
+        grid.append(ring)
+    for ri in range(len(grid) - 1):
+        for i in range(N):
+            j = (i + 1) % N
+            bm.faces.new([grid[ri][i], grid[ri + 1][i], grid[ri + 1][j], grid[ri][j]])
+    top = bm.verts.new((0, 0, 1.205))
+    for i in range(N):
+        bm.faces.new([grid[0][i], grid[0][(i + 1) % N], top])
+    sheet = obj_from_bm(bm, "sheet", "dust_sheet", smooth=True)
+    P = [sheet]
     for sx in (-1, 1):
-        for k in range(3):
-            P.append(box((0.05, 0.13, 0.28), (sx * 0.78, -0.2 + k * 0.2, 0.34), "dust_sheet", "fold", bevel=0.02))
-    # what shows below the hem
-    for sx in (-1, 1):
-        P.append(box((0.08, 0.08, 0.16), (sx * 0.66, -0.25, 0.08), "black", "leg", bevel=0.01))
-        P.append(box((0.08, 0.08, 0.16), (sx * 0.66, 0.25, 0.08), "black", "leg", bevel=0.01))
-    P.append(box((0.3, 0.03, 0.06), (0, -0.3, 0.07), "brass", "pedals", bevel=0.005))
+        P.append(box((0.08, 0.08, 0.16), (sx * 0.66, -0.27, 0.08), "black", "leg", bevel=0.01))
+        P.append(box((0.08, 0.08, 0.16), (sx * 0.66, 0.27, 0.08), "black", "leg", bevel=0.01))
+    P.append(box((0.3, 0.03, 0.06), (0, -0.4, 0.09), "brass", "pedals", bevel=0.005))
     return join(P, "piano")
 
 
