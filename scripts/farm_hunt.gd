@@ -67,6 +67,8 @@ var mimics: Array = []
 var brain := Brain.new()
 var director: Director
 var hatch_amb: HatchAmbush     # the creature lying in wait under a trapdoor
+var windows := WindowWays.new()  # the ground-floor panes: smashed through in a chase, crawled through once broken
+var _windows_built := false
 var fx := {"breaker": Vector3.ZERO, "porch": Vector3.ZERO}
 var astar := RunStar.new()
 var runs: Array = []       # its own ways (Farm._creature_ways), with a/b as nav ids
@@ -594,6 +596,13 @@ func _process(delta: float) -> void:
 	if _gate_t <= 0.0:
 		_gate_t = 1.0
 		_refresh_gates()
+		if not _windows_built:
+			# the panes are made with the puzzles; by now they're in the world
+			_windows_built = true
+			windows.setup(self)
+			windows.build()
+		windows.refresh()
+	windows.tick(delta)
 	if not _armed:
 		# one creature: until the hall's second lamp has bolted (Ch1Story's
 		# reveal) it's busy being that lamp
@@ -1116,6 +1125,17 @@ func on_relocate(m: Mimic, i: int, route: PackedVector3Array) -> void:
 	_note("RELOCATE from %s to %s (%.0f m of route%s), %.0f m from you" % [_where(m.global_position), _where(spots[i].pos),
 		_route_len(m.global_position, route), (", by " + ", ".join(ways)) if not ways.is_empty() else "",
 		flat_dist(spots[i].pos, player.global_position)])
+
+
+## Mimic: is the leg from a to b through a window? (its WindowWays entry)
+func window_leg(a: Vector3, b: Vector3):
+	return windows.way_for_leg(a, b)
+
+
+## Mimic, in a chase: a way through a window it would smash, if it's far
+## quicker than the way round (rare; see WindowWays).
+func dive_path(me: Vector3, goal: Vector3) -> PackedVector3Array:
+	return windows.dive_path(me, goal)
 
 
 func on_run(m: Mimic, r: Dictionary, going_in: bool) -> void:

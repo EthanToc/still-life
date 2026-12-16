@@ -120,6 +120,9 @@ var _seen := false
 var _dist := 0.0
 var _bail := false
 var _face := INF          # a way it turns to while it stands still
+## Going through a window (WindowWays/WindowVault): smashing in a chase, or
+## crawling through one that's already broken. It drives the body itself.
+var vault: WindowVault = null
 
 
 func setup(g: Node) -> void:
@@ -188,6 +191,9 @@ func place_at(i: int, k := "") -> void:
 	inspect_t = 0.0
 	inspected = false
 	glance_t = 0.0
+	if vault != null:
+		vault.abort()
+		vault = null
 	_release_spot()
 	spot = i
 	game.spot_owner[i] = self
@@ -243,8 +249,11 @@ func _process(delta: float) -> void:
 	_tick_trail(delta)
 	# walk right up to it, or bump into it, and it takes you, watched or not
 	# (hidden, you're behind a door or under a bed: only its probe finds you)
-	if state != State.POUNCING and state != State.GONE and dist < game.touch_range and game.player.hidden == "" and not in_run and _can_grab():
+	if state != State.POUNCING and state != State.GONE and dist < game.touch_range and game.player.hidden == "" and not in_run and vault == null and _can_grab():
 		game.on_pounce(self)
+		return
+	if vault != null:
+		_vault_tick(delta)
 		return
 	if _check_stuck(delta, seen):
 		return
@@ -780,8 +789,46 @@ func _emerge() -> void:
 		game.on_run(self, r, false)
 
 
+## At the near side of a window on its path: start through it.
+func _maybe_vault() -> bool:
+	if vault != null:
+		return true
+	if path_i <= 0 or path_i >= path.size() or not game.has_method("window_leg"):
+		return false
+	var a := path[path_i - 1]
+	var b := path[path_i]
+	var w = game.window_leg(a, b)
+	if w == null or game.flat_dist(global_position, a) > 0.6:
+		return false
+	_door = null
+	vault = WindowVault.new(self, w, a, b, state == State.CHASING)
+	return true
+
+
+func _vault_tick(delta: float) -> void:
+	# driven off it (the flare), or grabbed you, or folded away: out of the frame
+	if not (state in [State.CHASING, State.HUNTING, State.CRAWLING]):
+		vault.abort()
+		vault = null
+		return
+	if vault.tick(delta):
+		vault = null
+		path_i = mini(path_i + 1, path.size())
+		_from_pose = creature.pose
+		_blend = 0.6
+		_landed = motion.landed
+		_unfurled = motion.unfurled
+		repath_t = 0.0
+		_stuck_pos = Vector3.INF
+		_stuck_t = 0.0
+	_hear_body()
+
+
 ## Back out of whatever way it was in, where it is (dev resets, re-hiding).
 func abort_run() -> void:
+	if vault != null:
+		vault.abort()
+		vault = null
 	in_run = false
 	_run = {}
 	run_segs = []
@@ -969,6 +1016,8 @@ func _follow_path(delta: float) -> void:
 	if speed < 2.5 and _blend >= 1.0 and randf() < delta * 0.3 and not in_run:
 		_hold = randf_range(0.5, 1.8)
 	if _run_leg(delta):
+		return
+	if _maybe_vault():
 		return
 	if path_i >= path.size():
 		_arrive()
@@ -1297,12 +1346,20 @@ func _chase(delta: float, dist: float) -> void:
 			or absf(_floor_y(path[path.size() - 1]) - _floor_y(_last_seen)) > 1.0
 		if goal_moved:
 			path = game.path_between(me, _last_seen)
+			# you're on the far side of a window and the way round is long:
+			# it may go straight through the glass (rare; WindowWays)
+			if lost_t < 2.0 and game.has_method("dive_path"):
+				var dp: PackedVector3Array = game.dive_path(me, _last_seen)
+				if not dp.is_empty():
+					path = dp
 			path_i = 0
 			run_segs = []
 			# don't turn back for a doorway it's already standing in
 			while path_i < path.size() - 1 and game.flat_dist(path[path_i], me) < 0.45:
 				path_i += 1
 	var searching := false
+	if _maybe_vault():
+		return
 	if path_i < path.size():
 		var target := path[path_i]
 		var to := target - me
@@ -1482,6 +1539,8 @@ func _hunt(delta: float) -> void:
 		return
 	_face = INF
 	if _run_leg(delta):
+		return
+	if _maybe_vault():
 		return
 	if path_i >= path.size():
 		_hunt_arrive()
