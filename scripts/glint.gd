@@ -148,7 +148,7 @@ func _process(delta: float) -> void:
 			a *= 1.0 + 1.8 * flare
 			# a few screen pixels at any distance: small right up close so you
 			# can still see the thing (Ethan), never a blob
-			var size := clampf(d * 0.022, 0.01, 0.06) * (1.0 + 0.6 * flare)
+			var size := clampf(d * 0.022, 0.01, 0.06) * (1.0 + 1.4 * flare)
 			_m.scale = Vector3.ONE * size / 0.3
 			_m.rotation.z = _phase * 0.05
 			_m.global_position = global_position - to / maxf(d, 0.001) * minf(0.05, d * 0.3)

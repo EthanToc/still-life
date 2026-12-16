@@ -488,7 +488,7 @@ func _crash_stills() -> void:
 	await _at(sp + Vector3(0, 0, 3.0), c.info.car.node.global_position + Vector3(0, 0.8, 0))
 	await _shot("6_wrecked_car")
 	# torch glints on something you can pick up
-	var best: Glint = null
+	var cands: Array = []
 	for g in Glint.all:
 		var n: Node = g.get_parent()
 		var shut := false
@@ -496,15 +496,33 @@ func _crash_stills() -> void:
 			if n is PhysDrawer:
 				shut = true
 			n = n.get_parent()
-		if not shut and g.on and g.global_position.y < 2.0 and g.global_position.y > 0.1:
-			best = g
+		if not shut and g.on:
+			cands.append(g)
+			print("glint ", g.get_parent().name, " ", g.global_position)
+	var shown := 0
+	for g in cands:
+		if shown >= 3:
 			break
-	if best != null:
-		print("glint at ", best.global_position)
-		var gp := best.global_position
-		await _at(gp + Vector3(0, 0.55, 1.5), gp)
-		c.hunt = null
-		for i in 8:
-			await _wait(0.22)
-			await _shot("7_glint_%d" % i)
+		var gp: Vector3 = g.global_position
+		for off in [Vector3(0, 0.3, 1.4), Vector3(1.4, 0.3, 0), Vector3(-1.4, 0.3, 0), Vector3(0, 0.3, -1.4)]:
+			if gp.y > 3.0 or gp.y < 0.0:
+				break
+			await _at(Vector3(gp.x + off.x * 1.2, 0.05, gp.z + off.z * 1.2), gp)
+			await _wait(0.3)
+			var a_: float = g._mat.albedo_color.a
+			print("  alpha ", a_, " from ", off)
+			if a_ > 0.01:
+				# the flare is brief: poll each frame, shoot at its peak
+				var best_a := 0.0
+				for i in 240:
+					await get_tree().process_frame
+					best_a = maxf(best_a, g._mat.albedo_color.a)
+					if g._mat.albedo_color.a > 0.45:
+						await RenderingServer.frame_post_draw
+						get_tree().root.get_texture().get_image().save_png("%s_7_glint_%d_peak.png" % [out, shown])
+						print("  peak shot alpha ", g._mat.albedo_color.a)
+						break
+				await _at(Vector3(gp.x + off.x * 1.2, 0.05, gp.z + off.z * 1.2), gp)
+				shown += 1
+				break
 	get_tree().quit()
