@@ -365,7 +365,75 @@ def truck():
     return join(P, "truck")
 
 
-BUILDERS = {"truck": truck, "barn_roof": barn_roof, "tractor": tractor, "mower": mower, "tub": tub, "piano": piano}
+def generator():
+    """A petrol generator in the cellar: tubular frame, engine and alternator on a base, fuel tank on top,
+    recoil starter housing and a control panel on the front (-Y), exhaust, two small rubber wheels. 1.3 x 0.8 x 0.95."""
+    P = []
+    R = "red_paint"
+    # frame: two loops of tube at either end, rails between
+    for sx in (-1, 1):
+        x = sx * 0.6
+        P.append(tube([(x, -0.36, 0.12), (x, -0.36, 0.86), (x, 0.36, 0.86), (x, 0.36, 0.12)], 0.022, 8, name="loop", material="steel"))
+    for y in (-0.36, 0.36):
+        P.append(tube([(-0.6, y, 0.86), (0.6, y, 0.86)], 0.02, 8, name="rail", material="steel"))
+        P.append(tube([(-0.6, y, 0.12), (0.6, y, 0.12)], 0.02, 8, name="rail", material="steel"))
+    P.append(box((1.1, 0.6, 0.05), (0, 0, 0.14), "steel", "base", bevel=0.01))
+    # alternator (round, left) and engine block (right)
+    alt = lathe([(0.0, -0.3), (0.27, -0.3), (0.3, -0.25), (0.3, 0.25), (0.27, 0.3), (0.0, 0.3)], 20, name="alternator", material=R)
+    alt.rotation_euler = (0, math.pi / 2, 0)
+    alt.location = (-0.3, 0.0, 0.5)
+    P.append(alt)
+    P.append(box((0.5, 0.52, 0.5), (0.3, 0.0, 0.4), "black", "engine", bevel=0.03))
+    P.append(box((0.5, 0.2, 0.14), (0.3, 0.0, 0.7), R, "valve_cover", bevel=0.02))
+    for k in range(5):
+        P.append(box((0.5, 0.54, 0.014), (0.3, 0.0, 0.2 + k * 0.07), "steel", "fin", bevel=0.003))
+    # fuel tank across the top with a cap
+    tank = box((0.9, 0.42, 0.2), (0.0, 0.0, 0.93), R, "tank", bevel=0.07)
+    P.append(tank)
+    cap = lathe([(0.0, 0.0), (0.06, 0.0), (0.06, 0.04), (0.0, 0.05)], 12, name="cap", material="black")
+    cap.location = (0.25, 0.0, 1.03)
+    P.append(cap)
+    # recoil starter on the front, with its handle
+    st = lathe([(0.0, 0.0), (0.16, 0.0), (0.16, 0.1), (0.0, 0.1)], 18, name="starter", material=R)
+    st.rotation_euler = (math.pi / 2, 0, 0)
+    st.location = (0.38, -0.3, 0.45)
+    P.append(st)
+    P.append(tube([(0.38, -0.42, 0.45), (0.38, -0.5, 0.4), (0.3, -0.52, 0.33)], 0.008, 6, name="rope", material="black"))
+    P.append(box((0.1, 0.04, 0.04), (0.3, -0.52, 0.33), "black", "handle", bevel=0.01))
+    # control panel on the alternator side: sockets, a switch, a dial
+    P.append(box((0.34, 0.04, 0.26), (-0.3, -0.34, 0.5), "black", "panel", bevel=0.01))
+    for k in range(2):
+        P.append(box((0.06, 0.03, 0.06), (-0.4 + k * 0.1, -0.375, 0.56), "white", "socket", bevel=0.005))
+    P.append(box((0.04, 0.04, 0.07), (-0.38, -0.375, 0.43), "red_paint", "switch", bevel=0.005))
+    # exhaust pipe and muffler out of the back, two little wheels
+    P.append(tube([(0.5, 0.2, 0.3), (0.62, 0.4, 0.3), (0.62, 0.5, 0.3)], 0.025, 8, name="exhaust", material="steel"))
+    muff = lathe([(0.0, -0.18), (0.08, -0.18), (0.08, 0.18), (0.0, 0.18)], 12, name="muffler", material="steel")
+    muff.rotation_euler = (math.pi / 2, 0, 0)
+    muff.location = (0.64, 0.25, 0.3)
+    P.append(muff)
+    for sx in (-1, 1):
+        wh = lathe([(0.0, -0.03), (0.1, -0.03), (0.1, 0.03), (0.0, 0.03)], 14, name="wheel", material="black")
+        wh.rotation_euler = (0, math.pi / 2, 0)
+        wh.location = (sx * 0.66, 0.36, 0.1)
+        P.append(wh)
+    return join(P, "generator")
+
+
+def keypad():
+    """The gate keypad on its post: a steel post, a weather hood over a black housing, a 3x4 grid of keys and a
+    small lamp recess. Front faces -Y here (+Z in the game). Post 1.3 m."""
+    P = []
+    P.append(box((0.15, 0.15, 1.3), (0, 0, 0.65), "steel", "post", bevel=0.01))
+    P.append(box((0.24, 0.1, 0.34), (0, -0.1, 1.38), "black", "housing", bevel=0.015))
+    P.append(box((0.28, 0.16, 0.03), (0, -0.12, 1.57), "steel", "hood", bevel=0.01, rot=(-0.2, 0, 0)))
+    for r in range(4):
+        for c in range(3):
+            P.append(box((0.045, 0.02, 0.035), (-0.06 + c * 0.06, -0.16, 1.45 - r * 0.045), "white", "key", bevel=0.004))
+    P.append(box((0.07, 0.02, 0.025), (0, -0.16, 1.5), "steel", "lamp_rim", bevel=0.004))
+    return join(P, "keypad")
+
+
+BUILDERS = {"generator": generator, "keypad": keypad, "truck": truck, "barn_roof": barn_roof, "tractor": tractor, "mower": mower, "tub": tub, "piano": piano}
 
 
 def preview(o, path):

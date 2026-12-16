@@ -405,8 +405,10 @@ func _yard() -> void:
 		leaf.rotation.y = s * -1.45  # swung open, inward
 		info["gate_" + ("l" if s < 0.0 else "r")] = {"node": leaf, "body": col, "side": s}
 	# keypad on a post just inside
-	boxc(Vector3(0.15, 1.3, 0.15), Vector3(4.2, 0.65, hz1 - 1.6), "steel")
-	Props.box(root, Vector3(0.22, 0.3, 0.1), Vector3(4.2, 1.35, hz1 - 1.68), m("black"))
+	var pad := Props.decor("keypad")
+	pad.position = Vector3(4.2, 0, hz1 - 1.6)
+	root.add_child(pad)
+	Props.collider(root, Vector3(0.15, 1.3, 0.15), Vector3(4.2, 0.65, hz1 - 1.6))
 	var led := light(Vector3(4.2, 1.45, hz1 - 1.8), 0.6, 1.2, Color(0.3, 1.0, 0.4), false)
 	info.keypad_led = led
 	inter("keypad", Vector3(4.2, 1.35, hz1 - 1.8), "Use the keypad")
@@ -720,8 +722,10 @@ func _cellar() -> void:
 	# stair rail on the open side
 	boxc(Vector3(0.06, 1.0, 3.2), Vector3(-0.05, y + 0.5 + 1.3, -6.2), "wood_dark", false)
 	# generator, breaker panel, coal bin, the steel door behind it
-	boxc(Vector3(1.4, 1.0, 0.9), Vector3(2.0, y + 0.5, -10.6), "metal")
-	Props.cyl(root, 0.18, 0.18, 0.5, Vector3(1.4, y + 1.25, -10.6), m("metal"))
+	var gen := Props.decor("generator")   # modelled in tools/blender/build_farm_props.py, starter toward the stairs
+	gen.position = Vector3(2.0, y, -10.6)
+	root.add_child(gen)
+	Props.collider(root, Vector3(1.4, 1.0, 0.9), Vector3(2.0, y + 0.5, -10.6))
 	inter("generator", Vector3(2.0, y + 1.0, -10.1), "The generator")
 	boxc(Vector3(0.7, 0.9, 0.15), Vector3(4.4, y + 1.5, -11.85), "steel")
 	inter("breaker", Vector3(4.4, y + 1.5, -11.6), "The breaker panel")
