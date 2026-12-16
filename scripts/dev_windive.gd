@@ -50,7 +50,7 @@ func _run() -> void:
 				w.sw._break(false)
 		h.windows.refresh()
 	# you: in the yard, west of the dining room, torch on its window
-	p.global_position = Vector3(-10.5, 0.05, 1.5) if "--side" in args else Vector3(-11.5, 0.05, -2.2)
+	p.global_position = Vector3(-9.3, 0.05, 0.6) if "--side" in args else Vector3(-11.5, 0.05, -2.2)
 	p.velocity = Vector3.ZERO
 	var eye := p.global_position + Vector3(0, 1.55, 0)
 	var d := Vector3(-6.3, 1.0, -3.0) - eye
@@ -84,11 +84,12 @@ func _run() -> void:
 			print("WINDIVE vault start f", f, " smash ", m.vault.smash, " len ", m.vault.length)
 		if f % 10 == 0:
 			print("WINDIVE f", f, " pos ", m.global_position.snapped(Vector3.ONE * 0.01), " vault ", m.vault != null, " path ", m.path.size(), " i ", m.path_i)
-		if started >= 0 and (f - started) % 4 == 0 and f - started < 220:
+		var clip := "--clip" in args and f >= 40 and f % 2 == 0 and (started < 0 or f - started < 260)
+		if clip or (not "--clip" in args and started >= 0 and (f - started) % 4 == 0 and f - started < 220):
 			await RenderingServer.frame_post_draw
 			get_tree().root.get_texture().get_image().save_png("%s/f%03d.png" % [out, n])
 			n += 1
-		if started >= 0 and m.vault == null and f - started > 230:
+		if started >= 0 and m.vault == null and f - started > 262:
 			break
 	print("WINDIVE end pos ", m.global_position.snapped(Vector3.ONE * 0.01), " broken ", h.windows.ways.filter(func(w): return w.sw.broken).size())
 	get_tree().quit()
