@@ -45,16 +45,15 @@ func setup(chapter: Node) -> void:
 	var lane: Array = Farm.LANE
 	for i in range(lane.size() - 2, 0, -1):
 		pts.append(lane[i])
-	var gz: float = Farm.GATE_Z
-	pts.append_array([Vector3(0, 0, gz + 0.5), Vector3(0.6, 0, gz - 2.0), Vector3(2.0, 0, gz - 3.6),
-		Vector3(4.0, 0, gz - 4.4), Farm.CAR_AT])
+	pts.append_array([Vector3(0, 0, 15.5), Vector3(0.6, 0, 13.0), Vector3(2.0, 0, 11.4),
+		Vector3(4.0, 0, 10.6), Farm.CAR_AT])
 	for i in pts.size():
 		var p: Vector3 = pts[i]
 		var a: Vector3 = pts[maxi(i - 1, 0)]
 		var b: Vector3 = pts[mini(i + 1, pts.size() - 1)]
 		var tan := (b - a) * 0.22
 		curve.add_point(p, -tan, tan)
-	_gate_s = curve.get_closest_offset(Vector3(0, 0, gz)) - WB
+	_gate_s = curve.get_closest_offset(Vector3(0, 0, 15.0)) - WB
 	for s in car.shell:
 		s.visible = false
 	for l in car.lamps:
