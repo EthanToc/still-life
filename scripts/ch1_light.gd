@@ -16,7 +16,9 @@ signal handed_over
 
 const LAMP_AT := Vector3(5.4, 0.0, -2.95)   # right behind the sitting room's east window
 const UNFOLD_SECS := 2.4
-const TURN_SECS := 1.1     # it stands there, head round to you, before it moves
+const TURN_SECS := 1.1
+## Left alone this long, it gets up on its own and starts roaming (Ethan, 2026-12-16).
+const ROAM_AFTER := 160.0     # it stands there, head round to you, before it moves
 
 var c: Node
 var body: CreatureBody
@@ -57,7 +59,8 @@ func _process(delta: float) -> void:
 	_t += delta
 	match state:
 		"lit":
-			if c._room_id() == "living" and c.player.global_position.y < 1.0:
+			var near: bool = c.player.global_position.distance_to(body.global_position) < 3.5
+			if (c._room_id() == "living" and c.player.global_position.y < 1.0) or near or _t > ROAM_AFTER:
 				state = "unfold"
 				_play("creak", 0.0)
 		"unfold":

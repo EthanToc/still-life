@@ -185,6 +185,8 @@ func _ready() -> void:
 		hunt = FarmHunt.new()
 		add_child(hunt)
 		hunt.setup(self)
+		# Ethan 2026-12-16: put your hand in the coat that isn't a coat and it has you
+		hands.touched = func(m): hunt.on_pounce(m)
 	rain = Rain.new()
 	add_child(rain)
 	rain.setup(self)

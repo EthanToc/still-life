@@ -25,7 +25,7 @@ const PRE_BLOCK := ["chairs", "bureau", "phone", "clock", "clock_key", "calendar
 const SHOW_LOCKED := ["garage_door", "rollup_door", "barn_door"]
 
 ## Hand-found chain items, set aside until the startle.
-const PRE_TAKE := ["crank", "sketch", "stubs", "money_note", "spark_plug"]
+const PRE_TAKE := ["cellar_key", "sketch", "stubs", "money_note", "spark_plug"]
 ## True while a new game's pickups are being built (the quiet opening is on).
 static var gating := true
 

@@ -229,7 +229,6 @@ func _build() -> void:
 	_build_early()
 	_build_feed()
 	_build_gates()
-	_build_clock_case()
 	tells_sync()
 
 ## What you can find in the quiet opening, before anything is a puzzle: the
@@ -436,7 +435,11 @@ func _car() -> void:
 			_leave()
 		else:
 			_car_arm = 9.0
-			c.ui.say("Petrol, and a plug. It would start. The gate's chain-link, and the car is heavier than the gate.\n\nCasey is still in there. Press E again to go.", 6.0)
+			if not f.get("gate_open", false):
+				_car_arm = 0.0
+				c.ui.say("Petrol, and a plug. It would start. The gate is shut behind you.", 5.0)
+				return
+			c.ui.say("Petrol, and a plug. It would start.\n\nCasey is still in there. Press E again to go.", 6.0)
 		return
 	_car_arm = 0.0
 	var gone := []
@@ -460,6 +463,31 @@ func _car() -> void:
 
 
 ## The early way out: through the gate. Casey stays.
+## The generator carries the gate's feed too: the keypad wakes and the leaves
+## swing open, slow and loud. The way out to the road, and the car.
+func _open_gate(quiet := false) -> void:
+	if f.get("gate_open", false) and not quiet:
+		return
+	f.gate_open = true
+	info.keypad_led.visible = true
+	var col := Color(0.3, 1.0, 0.4)
+	(info.keypad_led as OmniLight3D).light_color = col
+	var tw := create_tween().set_parallel(true)
+	for side in ["gate_l", "gate_r"]:
+		var g: Dictionary = info[side]
+		if quiet:
+			g.node.rotation.y = g.side * -1.45
+		else:
+			tw.tween_property(g.node, "rotation:y", g.side * -1.45, 6.0).set_trans(Tween.TRANS_SINE)
+	if not quiet:
+		c._play(c.snd.click, -2.0)
+		c._gate_audio.stream = c.snd.drone
+		c._gate_audio.play()
+		get_tree().create_timer(6.0).timeout.connect(func(): c._gate_audio.stop())
+		c.player.made_sound.emit(info.gate_pos, 40.0, "bang")
+		c.ui.say("The gate is opening.", 4.0)
+
+
 func _leave() -> void:
 	if f.get("ending", "") != "":
 		return
@@ -538,6 +566,8 @@ func _build_clock_case() -> void:
 
 
 func _case_open(quiet := false) -> void:
+	if _case == null:
+		return
 	f.case_open = true
 	if quiet:
 		_case.rotation.y = 1.9
@@ -907,8 +937,12 @@ func _tick_doubt(delta: float, p: Vector3) -> void:
 	if not f.get("lamp_placed", false) and f.get("power_cut", false) and (f.get("phone_answered", false) or _ringing >= 29.0):
 		f.lamp_placed = true
 		_place_lamp()
-	if reveal != null and not f.get("reveal_done", false):
+	if reveal != null:
 		_since_lamp += delta
+		# a second fake-out (Ethan, 2026-12-16): once you've the cellar key, the
+		# tall lamp in the hall starts to come apart the next time you pass through
+		if f.get("key_taken", false) and not reveal.started() and room == "hall":
+			reveal.start(0.6)
 		# no chime yet: it doesn't wait for ever. Once you've passed it a few
 		# times it goes when you turn your back on it in the hall.
 		# after the glimpse in the window it knows you know: the next time you
@@ -930,8 +964,11 @@ func _lamp_vanish() -> void:
 ## Some time after the clock is wound a light comes on in the sitting room
 ## (Ch1Light). It waits for you to walk in.
 func _tick_light(delta: float, p: Vector3) -> void:
-	if not f.get("wound", false) or f.get("light_on", false) or _light_t < 0.0:
+	if not f.get("power_cut", false) or f.get("light_on", false):
 		return
+	if _light_t < 0.0:
+		# a few minutes after the cut, a light shows somewhere in the house
+		_light_t = randf_range(170.0, 230.0)
 	_light_t -= delta
 	if _light_t > 0.0 or c._room_id() == "living":
 		return
@@ -1051,21 +1088,15 @@ func use(id: String) -> bool:
 			_spade.visible = false
 			c.ui.say("Spade.", 3.5)
 			return true
+		"keypad", "gate":
+			if f.get("gen_on", false) and f.get("gate_closed", false):
+				_open_gate()
+				return true
+			return false
 		"car":
 			if not f.get("gate_closed", false):
 				return false
 			_car()
-			return true
-		"clock_key":
-			if not f.get("case_open", false):
-				c.ui.say("Locked.", 4.0)
-				return true
-			_drop("clock_key")
-			if _key != null:
-				_key.queue_free()
-				_key = null
-			c._give("cellar_key", "Heavy key", "item", "A heavy key, newer than the house.")
-			_lamp_vanish()   # you turn round with the key and the lamp is gone
 			return true
 		"crawl_grille":
 			c.ui.say("Stuck.", 4.0)
@@ -1080,23 +1111,7 @@ func use(id: String) -> bool:
 				return true
 			return false
 		"clock":
-			if not cut:
-				c.ui.say("Ticking." if c.has("crank") else "Ticking.", 3.5)
-				return true
-			if c.held("crank") and not f.get("wound", false):
-				# Ethan 2026-12-11: fit the gear and the clock goes off by itself, loud;
-				# the case unlocks and swings open. No winding.
-				f.crank_fitted = true
-				tells_sync()
-				c.items = c.items.filter(func(it): return it.id != "crank")
-				c._play(c.snd.click, -2.0, Vector3(-0.64, 1.53, -1.2))
-				_wound()
-			elif f.get("wound", false):
-				c.ui.say("")
-			elif f.get("phone_answered", false):
-				c.ui.say("Needs winding.", 4.5)
-			else:
-				c.ui.say("Needs winding.", 4.5)
+			c.ui.say("Ticking." if not cut else "Stopped.", 3.5)
 			return true
 		"chairs":
 			f.counted = f.get("counted", 0) + 1
@@ -1220,6 +1235,12 @@ func take(id: String) -> bool:
 			c._give("money_note", "Orla's note", "note")
 			c._read("money_note")
 			return true
+		"cellar_key":
+			# Walt's desk drawer: where a man keeps the key to his own cellar
+			f.key_taken = true
+			c._give("cellar_key", "Heavy key", "item", "A heavy key, newer than the house.")
+			c.ui.say("Heavy key.", 3.5)
+			return true
 	return false
 
 
@@ -1307,8 +1328,9 @@ func apply_power(flicker := false) -> void:
 		for x in lights:
 			x[0].visible = x[1]
 	(info.crack_mat as StandardMaterial3D).albedo_color = Color(0.8, 0.58, 0.32) if on.call("ground") else Color(0.16, 0.18, 0.24)
-	# the keypad is on the gate's own feed: it stays dead
-	info.keypad_led.visible = false
+	# the gate's keypad comes back with the generator (Ethan 2026-12-16: a way
+	# out for the secret ending, the wrecked car out on the road)
+	info.keypad_led.visible = f.get("gen_on", false)
 	_feed_sync()
 
 
@@ -1563,7 +1585,7 @@ func tells_sync() -> void:
 	_tl.album.visible = not c.has("album_1966")
 	_tl.fifth.visible = f.get("handle_fitted", false)
 	for n in _tl.clock_gap:
-		n.visible = f.get("power_cut", false) and not f.get("crank_fitted", false)
+		n.visible = false
 	_tl.lead.visible = not f.get("plugged", false)
 	_tl.plug_in.visible = f.get("plugged", false)
 	_tl.needle.rotation.z = -1.15 if f.get("fueled", false) else 1.15
@@ -1586,6 +1608,10 @@ func restore() -> void:
 		calm.release()
 		for l in info.lights:
 			l.node.visible = true
+	if f.get("crashed", false):
+		Ch1Opening.restore(c)
+	if f.get("gate_open", false):
+		_open_gate(true)
 	if f.get("grille_out", false):
 		_grille_out()
 	if f.get("case_open", false) or f.get("wound", false):
@@ -1610,7 +1636,7 @@ func restore() -> void:
 		_place_lamp()
 	if f.get("light_on", false) and not f.get("reveal_done", false):
 		_place_light()
-	elif f.get("wound", false) and not f.get("light_on", false):
+	elif f.get("power_cut", false) and not f.get("light_on", false):
 		_light_t = randf_range(110.0, 150.0)
 	if f.get("gen_on", false):
 		_gen.play()

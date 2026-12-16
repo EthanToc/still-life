@@ -128,6 +128,7 @@ func _ready() -> void:
 func _process(delta: float) -> void:
 	_phase += delta * _rate * TAU
 	var a := 0.0
+	var flare := 0.0
 	if on and player != null and is_instance_valid(player) and player.beam_on():
 		var cam: Camera3D = player.camera
 		var to := global_position - cam.global_position
@@ -138,20 +139,41 @@ func _process(delta: float) -> void:
 		if d < RANGE and cosang > cone and not _shut_away() and _clear(cam.global_position):
 			# a steady little shimmer while the beam is on it, and a bright
 			# flare every second or so
-			var flare := 0.0
 			var centre := clampf((cosang - cone) / (1.0 - cone), 0.0, 1.0)
 			var near := clampf(1.3 - d / RANGE, 0.3, 1.0)
 			a = 0.3 * (0.6 + 0.4 * centre) * near * clampf(player.battery * 2.0, 0.3, 1.0)
+			# a bright flare every second or so: the "shine" that tells you
+			# there's something here (Ethan 2026-12-16)
+			flare = pow(maxf(sin(_phase), 0.0), 10.0)
+			a *= 1.0 + 1.8 * flare
 			# a few screen pixels at any distance: small right up close so you
 			# can still see the thing (Ethan), never a blob
-			var size := clampf(d * 0.02, 0.008, 0.05)
+			var size := clampf(d * 0.022, 0.01, 0.06) * (1.0 + 0.6 * flare)
 			_m.scale = Vector3.ONE * size / 0.3
 			_m.rotation.z = _phase * 0.05
 			_m.global_position = global_position - to / maxf(d, 0.001) * minf(0.05, d * 0.3)
+	elif on and player != null and is_instance_valid(player) and not player.beam_on() and _lure():
+		# no torch: a rare faint wink at a thing you're facing, close by, so
+		# the eye is drawn over to it
+		var wink := pow(maxf(sin(_phase * 0.5), 0.0), 24.0)
+		var to2 := global_position - player.camera.global_position
+		a = 0.16 * wink
+		_m.scale = Vector3.ONE * clampf(to2.length() * 0.02, 0.01, 0.045) / 0.3
+		_m.global_position = global_position - to2.normalized() * 0.03
 	_mat.albedo_color.a = a
 	for m3 in _rimmed:
 		if is_instance_valid(m3):
 			(m3 as MeshInstance3D).material_overlay = _rim_mat() if on else null
+
+
+## For the torchless wink: close, in front of you, in the clear.
+func _lure() -> bool:
+	var cam: Camera3D = player.camera
+	var to := global_position - cam.global_position
+	var d := to.length()
+	if d > 6.0 or player.forward().dot(to / maxf(d, 0.001)) < 0.8:
+		return false
+	return not _shut_away() and _clear(cam.global_position)
 
 
 ## In a drawer that's shut (or nearly), or behind a door that's shut: nothing

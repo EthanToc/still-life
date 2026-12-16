@@ -19,7 +19,10 @@ func _ready() -> void:
 			out = a.substr(6)
 	if "--introfilm" in OS.get_cmdline_user_args():
 		DirAccess.make_dir_recursive_absolute(out)
-		for i in (30 * 32 if not "--introshort" in OS.get_cmdline_user_args() else 30 * 4):
+		if "--introslow" in OS.get_cmdline_user_args():
+			for i in 60:
+				await _snap(0.5)
+		for i in (30 * 32 if not "--introshort" in OS.get_cmdline_user_args() and not "--introslow" in OS.get_cmdline_user_args() else (30 * 4 if not "--introslow" in OS.get_cmdline_user_args() else 0)):
 			await _snap(1.0 / 30.0)
 		get_tree().quit()
 		return
@@ -151,6 +154,7 @@ func _chain() -> void:
 	ok(s.calm.switches.size() >= 7, "every ground room has a switch (%d)" % s.calm.switches.size())
 	# (the timed startle has its own run: `-- --ch1calm`)
 	f.startled = true
+	s.unlock_safe()
 	c._close_gate()
 	await _wait(1.3)
 	var to_gate: Vector3 = c.info.gate_pos - c.player.camera.global_position
@@ -160,10 +164,8 @@ func _chain() -> void:
 	ok(c.ui.message.text.contains("Seven"), "seven chairs before the power cut")
 	# sequence breaks closed (walkthrough audit): the clock won't take the
 	# crank before the cut; the crawlspace gap is grilled from below
-	c._take("crank")
 	await _use("clock")
-	ok(not f.get("wound", false) and not c.has("cellar_key"), "before the power cut the clock is ticking: no key")
-	c.items = c.items.filter(func(it): return it.id != "crank")
+	ok(not c.has("cellar_key"), "before the power cut: no key lying about")
 	ok(s._grille != null and not f.get("grille_out", false), "a grille blocks the crawlspace gap into the cellar")
 	await _use("crawl_grille")
 	ok(s._grille != null, "it won't budge from the crawlspace side")
@@ -192,25 +194,15 @@ func _chain() -> void:
 	await _use("chairs")
 	ok(c.ui.message.text.contains("Eight"), "eight chairs after the power cut")
 	await _use("clock")
-	ok(not f.get("wound", false), "no winding without the crank")
-	c._take("crank")
-	# (Ethan, 2026-12-08) in a pocket isn't in your hand: nothing happens
-	# till you take it out
-	c.equip("")
-	c._use("clock")
-	await _put_down()
-	ok(not f.get("wound", false) and c.has("crank"), "crank still in a pocket: the clock doesn't take it")
-	ok(c._need_hint("clock") != "", "the clock tells you to take the crank out")
-	await _use("clock")
-	await _wait(0.3)
-	ok(not c.has("crank") and f.get("wound", false) and f.get("case_open", false) and not c.has("cellar_key"), "place the gear: the clock goes off, the case unlocks and swings open (no winding)")
-	ok(not f.get("lamp_vanished", false), "the lamp is still there while you're at the case")
-	await _use("clock_key")
-	ok(c.has("cellar_key"), "the cellar key, from inside the case")
-	ok(f.get("lamp_vanished", false) and s.reveal == null and not f.get("reveal_done", false), "you take the key, turn round: the lamp is gone")
+	ok(not c.has("cellar_key"), "the clock holds nothing: the key isn't behind its glass")
+	c._take("cellar_key")
+	ok(c.has("cellar_key") and f.get("key_taken", false), "the cellar key, from Walt's desk drawer")
+	await _at(Vector3(0.0, 0.05, -2.0), Vector3(-0.8, 1.2, -3.9))
+	await _wait(0.5)
+	ok(s.reveal != null and s.reveal.started(), "with the key in your pocket, the hall lamp starts to come apart as you pass through")
 	print("  goal: ", s.goal())
 	# some time later a light comes on in the sitting room
-	ok(s._light_t > 60.0, "the light waits a minute or more after the chime")
+	ok(s._light_t > 60.0, "the light waits a few minutes after the power cut")
 	s._light_t = 0.5
 	await _at(Vector3(0.0, 0.05, -8.0), Vector3(0.8, 1.2, -10.0))
 	await _wait(1.5)
@@ -318,8 +310,10 @@ func _chain() -> void:
 	await _at(Vector3(5.6, 0.05, 9.5), Vector3(6.4, 1.0, 9.5))
 	ok(c.has("fuel_can") and c.has("spark_plug"), "both parts are in your pockets")
 	var keep_items: Array = c.items.duplicate()
+	f.gate_open = true   # (the gate has its own check, below)
 	await _use("car")
 	ok(f.get("ending", "") == "" and s._car_arm > 0.0, "the car: first E only asks")
+	f.gate_open = false
 	s._car_arm = 0.0   # walked away, it lapsed
 	await _use("car")
 	ok(f.get("ending", "") == "", "a second E long after is just a new ask")
@@ -357,7 +351,7 @@ func _chain() -> void:
 	c.ui.hide_inventory()
 	await _wait(1.0)
 	ok(c.info.lights[0].node.visible, "the house lights are back")
-	ok(not c.info.keypad_led.visible, "the gate keypad stays dead")
+	ok(c.info.keypad_led.visible and not f.get("gate_open", false), "the gate keypad wakes with the generator, still shut")
 	print("  goal: ", s.goal())
 	c.equip("")   # not in hand: the pockets alone must be enough (Ethan's playthrough)
 	c._use("panel")
@@ -380,6 +374,12 @@ func _chain() -> void:
 	await _at(Vector3(5.6, 0.05, 9.5), Vector3(6.4, 1.0, 9.5))
 	c._give("fuel_can", "Fuel can", "item")
 	c._give("spark_plug", "Spark plug", "item")
+	f.gate_open = false
+	s._car_arm = 0.0
+	await _use("car")
+	ok(not f.get("gate_open", false) and f.get("ending", "") == "", "gate still shut: the car won't go")
+	await _use("keypad")
+	ok(f.get("gate_open", false), "the keypad opens the gate once the generator runs")
 	await _use("car")
 	await _use("car")
 	ok(f.get("ending", "") == "car" and not c.has("fuel_can"), "E twice with fuel and plug: you drive out through the gate")

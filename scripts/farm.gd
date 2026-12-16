@@ -52,8 +52,11 @@ const HOLE_Z := -10.0    # the gap in the stem wall, down into the cellar
 const LANE := [Vector3(0, 0, 35.0), Vector3(0, 0, 47.0), Vector3(-2.0, 0, 58.0), Vector3(-6.5, 0, 70.0),
 	Vector3(-10.0, 0, 83.0), Vector3(-11.0, 0, 98.0), Vector3(-11.0, 0, 112.0)]
 const CAR_AT := Vector3(6.4, 0, 30.5)
+## A scarecrow at the lane's verge: the first thing your lamps pick out.
+const SCARE_AT := Vector3(-12.3, 0, 86.0)
 
 var root: Node3D
+var _lane_seed := 900
 var info := {
 	"inter": [],          # {id, pos, r, prompt}
 	"lights": [],         # house lights {node, energy}
@@ -453,7 +456,16 @@ func _lane(hh: float) -> void:
 		var side := Vector3(-d.z, 0, d.x)
 		var ext := 0.0 if i == 0 else 1.2
 		for sgn in [-1.0, 1.0]:
-			_seg(a + side * sgn * 3.4 - d * ext, b + side * sgn * 3.4 + d * 1.2, hh, "hedge", 1.6)
+			# Ethan 2026-12-16: the road runs through a cornfield, not hedges. The
+			# wall stays (invisible, solid); the corn stands in front of and behind it.
+			_seg(a + side * sgn * 3.4 - d * ext, b + side * sgn * 3.4 + d * 1.2, hh, "hedge", 1.6, false)
+		var steps := int(a.distance_to(b) / 1.6) + 1
+		for k in steps:
+			var p := a.lerp(b, float(k) / steps)
+			for sx in [-1.0, 1.0]:
+				_lane_seed += 1
+				var x0: float = p.x + (2.2 if sx > 0.0 else -9.0)
+				Grass.patch(root, x0, p.z - 0.8, x0 + 6.8, p.z + 0.8, 0.0, 6.5, _lane_seed, 2.6)
 		# the gravel, and the grass strip down its middle
 		var mid := (a + b) * 0.5
 		var yaw := atan2(d.x, d.z)
@@ -475,6 +487,7 @@ func _lane(hh: float) -> void:
 				var mid2 := (a2 + b2) * 0.5 - Vector3(0, 0.35, 0)
 				Props.blade(root, a2, (mid2 - a2).normalized(), a2.distance_to(mid2), 0.02, m("black"))
 				Props.blade(root, mid2, (b2 - mid2).normalized(), mid2.distance_to(b2), 0.02, m("black"))
+	prop("scarecrow", SCARE_AT, -PI * 0.5)
 	# a mailbox on a post, just outside the gate
 	Props.box(root, Vector3(0.1, 1.1, 0.1), Vector3(4.6, 0.55, 36.4), m("wood_dark"))
 	Props.box(root, Vector3(0.24, 0.24, 0.48), Vector3(4.6, 1.2, 36.4), m("metal"))
@@ -487,15 +500,18 @@ func _lane(hh: float) -> void:
 
 
 ## A straight run of hedge (or wall) from a to b at any angle, solid.
-func _seg(a: Vector3, b: Vector3, h: float, mat: String, th: float) -> void:
+func _seg(a: Vector3, b: Vector3, h: float, mat: String, th: float, visual := true) -> void:
 	var d := b - a
 	var n := Node3D.new()
 	root.add_child(n)
 	n.position = (a + b) * 0.5
 	n.rotation.y = atan2(d.x, d.z)
 	var len := d.length()
-	Props.box(n, Vector3(th, h, len), Vector3(0, h * 0.5, 0), m(mat))
+	if visual:
+		Props.box(n, Vector3(th, h, len), Vector3(0, h * 0.5, 0), m(mat))
 	Props.collider(n, Vector3(th, h, len), Vector3(0, h * 0.5, 0))
+	if not visual:
+		return
 	var k := int(len / 2.2)
 	for i in k:
 		var p := Vector3(0, h - 0.2 + fmod(i * 0.61, 0.4), -len * 0.5 + (i + 0.5) * len / k)
