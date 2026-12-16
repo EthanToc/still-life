@@ -75,9 +75,21 @@ void fragment() {
 	float fd = length(d);
 	float beam = smoothstep(0.84, 0.92, dot(d / max(fd, 0.001), flash_dir)) * (1.0 - smoothstep(5.0, 9.0, fd));
 	float near = 0.2 * (1.0 - smoothstep(1.2, 3.0, cd));
-	ALBEDO = vec3(0.62, 0.68, 0.74) * (0.3 + rim * 1.3) * (beam * 1.4 + near) * on;
+	// Ethan 2026-12-16: things you can pick up glow faintly in the dark, always,
+	// so they're easy to find; the beam and a close look bring it up
+	float always = 0.1 + 0.18 * rim;
+	ALBEDO = vec3(0.62, 0.68, 0.74) * ((0.3 + rim * 1.3) * (beam * 1.4 + near) + always) * on;
 }
 """
+## The faint always-on glow for a carried object (a Carry) that has no Glint
+## of its own: the same rim overlay on its small meshes.
+static func glow(root: Node) -> void:
+	for mi in root.find_children("*", "MeshInstance3D", true, false):
+		var m3 := mi as MeshInstance3D
+		if m3.mesh != null and m3.mesh.get_aabb().get_longest_axis_size() < 0.9 and m3.material_overlay == null:
+			m3.material_overlay = _rim_mat()
+
+
 static var _rim: ShaderMaterial
 var _rimmed: Array = []
 
