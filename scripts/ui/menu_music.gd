@@ -14,6 +14,8 @@ func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	if ResourceLoader.exists(PATH):
 		stream = load(PATH)
+		if stream is AudioStreamOggVorbis:
+			stream.loop = true
 	volume_db = -60.0
 
 

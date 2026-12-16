@@ -83,3 +83,9 @@ Turned into small grey detail maps by `tools/asset_build/textures.gd`.
 | `burlap.png` | https://polyhaven.com/a/fabric_pattern_05 | CC0 |
 | `metal.png` | https://polyhaven.com/a/rusty_metal_02 | CC0 |
 | `thatch.png` | https://polyhaven.com/a/thatch_roof_angled | CC0 |
+
+## Music
+
+| File | Source | Licence |
+|---|---|---|
+| `audio/music/menu.ogg` | "Lightless Dawn" by Kevin MacLeod, https://incompetech.com/music/royalty-free/mp3-royaltyfree/Lightless%20Dawn.mp3 (re-encoded to Ogg q3) | CC BY 4.0. Credit required: shown on the title screen and must appear in any credits. |

@@ -118,6 +118,9 @@ func _build_title() -> void:
 	var s := UIKit.label(title, "Harlow County.  December.", Vector2(20, 78))
 	s.add_theme_font_size_override("font_size", 7)
 	s.add_theme_color_override("font_color", UIKit.DIM)
+	var cr := UIKit.label(title, "Music: \"Lightless Dawn\" by Kevin MacLeod (incompetech.com), CC BY 4.0", Vector2(20, 168))
+	cr.add_theme_font_size_override("font_size", 6)
+	cr.add_theme_color_override("font_color", UIKit.DIM)
 	_title_buttons = VBoxContainer.new()
 	_title_buttons.position = Vector2(18, 100)
 	_title_buttons.custom_minimum_size.x = 80
