@@ -74,8 +74,8 @@ void fragment() {
 	vec3 d = wp - flash_pos;
 	float fd = length(d);
 	float beam = smoothstep(0.84, 0.92, dot(d / max(fd, 0.001), flash_dir)) * (1.0 - smoothstep(5.0, 9.0, fd));
-	float near = 0.2 * (1.0 - smoothstep(1.2, 3.0, cd));
-	ALBEDO = vec3(0.62, 0.68, 0.74) * (0.22 + rim * 0.9) * (beam * 1.0 + near) * on;
+	float near = 0.4 * (1.0 - smoothstep(1.2, 3.0, cd));
+	ALBEDO = vec3(0.62, 0.68, 0.74) * (0.35 + rim * 1.2) * (beam * 1.9 + near) * on;
 }
 """
 static var _rim: ShaderMaterial
@@ -141,10 +141,10 @@ func _process(delta: float) -> void:
 			var flare := 0.0
 			var centre := clampf((cosang - cone) / (1.0 - cone), 0.0, 1.0)
 			var near := clampf(1.3 - d / RANGE, 0.3, 1.0)
-			a = 0.3 * (0.6 + 0.4 * centre) * near * clampf(player.battery * 2.0, 0.3, 1.0)
+			a = 0.65 * (0.6 + 0.4 * centre) * near * clampf(player.battery * 2.0, 0.3, 1.0)
 			# a few screen pixels at any distance: small right up close so you
 			# can still see the thing (Ethan), never a blob
-			var size := clampf(d * 0.02, 0.008, 0.05)
+			var size := clampf(d * 0.03, 0.012, 0.07)
 			_m.scale = Vector3.ONE * size / 0.3
 			_m.rotation.z = _phase * 0.05
 			_m.global_position = global_position - to / maxf(d, 0.001) * minf(0.05, d * 0.3)
