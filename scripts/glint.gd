@@ -75,7 +75,7 @@ void fragment() {
 	float fd = length(d);
 	float beam = smoothstep(0.84, 0.92, dot(d / max(fd, 0.001), flash_dir)) * (1.0 - smoothstep(5.0, 9.0, fd));
 	float near = 0.2 * (1.0 - smoothstep(1.2, 3.0, cd));
-	ALBEDO = vec3(0.62, 0.68, 0.74) * (0.22 + rim * 0.9) * (beam * 1.0 + near) * on;
+	ALBEDO = vec3(0.62, 0.68, 0.74) * (0.3 + rim * 1.3) * (beam * 1.4 + near) * on;
 }
 """
 static var _rim: ShaderMaterial
@@ -141,14 +141,14 @@ func _process(delta: float) -> void:
 			# flare every second or so
 			var centre := clampf((cosang - cone) / (1.0 - cone), 0.0, 1.0)
 			var near := clampf(1.3 - d / RANGE, 0.3, 1.0)
-			a = 0.3 * (0.6 + 0.4 * centre) * near * clampf(player.battery * 2.0, 0.3, 1.0)
+			a = 0.5 * (0.6 + 0.4 * centre) * near * clampf(player.battery * 2.0, 0.3, 1.0)
 			# a bright flare every second or so: the "shine" that tells you
 			# there's something here (Ethan 2026-12-16)
 			flare = pow(maxf(sin(_phase), 0.0), 10.0)
-			a *= 1.0 + 1.8 * flare
+			a *= 1.0 + 2.2 * flare
 			# a few screen pixels at any distance: small right up close so you
 			# can still see the thing (Ethan), never a blob
-			var size := clampf(d * 0.022, 0.01, 0.06) * (1.0 + 1.4 * flare)
+			var size := clampf(d * 0.03, 0.014, 0.085) * (1.0 + 1.4 * flare)
 			_m.scale = Vector3.ONE * size / 0.3
 			_m.rotation.z = _phase * 0.05
 			_m.global_position = global_position - to / maxf(d, 0.001) * minf(0.05, d * 0.3)
@@ -157,7 +157,7 @@ func _process(delta: float) -> void:
 		# the eye is drawn over to it
 		var wink := pow(maxf(sin(_phase * 0.5), 0.0), 24.0)
 		var to2 := global_position - player.camera.global_position
-		a = 0.16 * wink
+		a = 0.26 * wink
 		_m.scale = Vector3.ONE * clampf(to2.length() * 0.02, 0.01, 0.045) / 0.3
 		_m.global_position = global_position - to2.normalized() * 0.03
 	_mat.albedo_color.a = a
