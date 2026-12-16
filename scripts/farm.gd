@@ -1118,12 +1118,9 @@ func _greenhouse() -> void:
 	wall("x", z1, x0, x1, 0.0, 0.8, "concrete", "concrete", [])
 	wall("x", z0, x0, x1, 0.0, 0.8, "concrete", "concrete", [])
 	wall("z", x0, z0, z1, 0.0, 0.8, "concrete", "concrete", [])
-	for z in range(int(z0), int(z1) + 1, 2):
-		for x in [x0, x1]:
-			boxc(Vector3(0.06, 2.4, 0.06), Vector3(x, 2.0, z), "white", false)
-	for x in range(int(x0), int(x1) + 1, 2):
-		for z in [z0, z1]:
-			boxc(Vector3(0.06, 2.4, 0.06), Vector3(x, 2.0, z), "white", false)
+	var frame := Props.decor("greenhouse_frame")   # tools/blender/build_farm_props.py
+	frame.position = Vector3((x0 + x1) * 0.5, 0.0, (z0 + z1) * 0.5)
+	root.add_child(frame)
 	# invisible glass: you can't walk through the panes
 	Props.collider(root, Vector3(x1 - x0, 2.4, 0.1), Vector3((x0 + x1) * 0.5, 2.0, z0))
 	Props.collider(root, Vector3(x1 - x0, 2.4, 0.1), Vector3((x0 + x1) * 0.5, 2.0, z1))

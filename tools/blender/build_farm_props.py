@@ -433,7 +433,56 @@ def keypad():
     return join(P, "keypad")
 
 
-BUILDERS = {"generator": generator, "keypad": keypad, "truck": truck, "barn_roof": barn_roof, "tractor": tractor, "mower": mower, "tub": tub, "piano": piano}
+def greenhouse_frame():
+    """The greenhouse's glazing frame (11 x 8 m, centre at the origin, floor at 0): white-painted mullions and
+    rails round the walls above the low brick course, rafters under the roof panes (eaves 2.5 m, ridge 4.7 m,
+    ridge along Y), a ridge cap and gutters, trussed gable ends."""
+    P = []
+    W, D = 11.0, 8.0
+    hx, hy = W / 2, D / 2
+    eave, ridge, base = 2.5, 4.7, 0.8
+    t = 0.07
+    # rails round the walls at the sill, mid height and eaves
+    for z in (base, 1.65, eave):
+        P.append(box((W, t, 0.06), (0, -hy, z), "white", "rail", bevel=0))
+        P.append(box((W, t, 0.06), (0, hy, z), "white", "rail", bevel=0))
+        P.append(box((t, D, 0.06), (-hx, 0, z), "white", "rail", bevel=0))
+        P.append(box((t, D, 0.06), (hx, 0, z), "white", "rail", bevel=0))
+    # mullions
+    n = 10
+    for k in range(n + 1):
+        x = -hx + W * k / n
+        for y in (-hy, hy):
+            P.append(box((t, t, eave - base), (x, y, (eave + base) / 2), "white", "mullion", bevel=0))
+    m = 8
+    for k in range(m + 1):
+        y = -hy + D * k / m
+        for x in (-hx, hx):
+            P.append(box((t, t, eave - base), (x, y, (eave + base) / 2), "white", "mullion", bevel=0))
+    # rafters every metre, each side, a little under the panes; purlin along the middle of each slope
+    import math as _m
+    slope = _m.atan2(ridge - eave, hx)
+    L = hx / _m.cos(slope)
+    for k in range(m + 1):
+        y = -hy + D * k / m
+        for sx in (-1, 1):
+            P.append(box((L, 0.06, 0.07), (sx * hx / 2, y, (eave + ridge) / 2 - 0.05), "white", "rafter", bevel=0.008,
+                         rot=(0, sx * slope, 0)))
+    for sx in (-1, 1):
+        P.append(box((0.05, D, 0.05), (sx * hx / 2, 0, (eave + ridge) / 2 + 0.01), "white", "purlin", bevel=0.008, rot=(0, sx * slope, 0)))
+        # gutter along the eave
+        P.append(box((0.14, D, 0.09), (sx * (hx + 0.05), 0, eave - 0.05), "steel", "gutter", bevel=0.02))
+    P.append(box((0.16, D + 0.1, 0.1), (0, 0, ridge + 0.02), "white", "ridge", bevel=0.02))
+    # gable ends: king post and two braces
+    for y in (-hy, hy):
+        P.append(box((0.07, 0.07, ridge - eave), (0, y, (ridge + eave) / 2), "white", "king", bevel=0.01))
+        for sx in (-1, 1):
+            P.append(box((hx * 0.55, 0.06, 0.05), (sx * hx * 0.28, y, eave + 0.55), "white", "brace", bevel=0.008,
+                         rot=(0, sx * slope, 0)))
+    return join(P, "greenhouse_frame")
+
+
+BUILDERS = {"greenhouse_frame": greenhouse_frame, "generator": generator, "keypad": keypad, "truck": truck, "barn_roof": barn_roof, "tractor": tractor, "mower": mower, "tub": tub, "piano": piano}
 
 
 def preview(o, path):
