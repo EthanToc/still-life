@@ -1060,8 +1060,7 @@ func _garage() -> void:
 	tr.name = "Truck"
 	tr.position = Vector3(14.0, 0.35, -5.0)
 	tr.rotation.y = PI * 0.5
-	Props.box(tr, Vector3(2.0, 0.9, 5.0), Vector3(0, 0.8, 0), m("fabric_green"))
-	Props.box(tr, Vector3(1.9, 0.8, 1.8), Vector3(0, 1.6, -0.8), m("fabric_green"))
+	tr.add_child(Props.decor("truck"))   # modelled in tools/blender/build_farm_props.py
 	for bx in [-0.8, 0.8]:
 		for bz in [-1.6, 1.6]:
 			Props.box(tr, Vector3(0.4, 0.35, 0.4), Vector3(bx, -0.175, bz), m("concrete"))

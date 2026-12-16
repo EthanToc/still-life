@@ -56,6 +56,7 @@ const MATS := {
 	"hay": [Color(0.7, 0.55, 0.24), Color(0.42, 0.31, 0.12), 5],
 	"burlap": [Color(0.5, 0.42, 0.3), Color(0.42, 0.35, 0.24), 5],
 	"tablecloth": [Color(0.74, 0.7, 0.62), Color(0.6, 0.3, 0.28), 2],
+	"paint_green": [Color(0.24, 0.33, 0.22), Color(0.19, 0.27, 0.18), 0],
 	"car": [Color(0.3, 0.34, 0.4), Color(0.25, 0.28, 0.33), 0],
 	"paper": [Color(0.82, 0.78, 0.66), Color(0.74, 0.7, 0.58), 0],
 	# you: bare hands, an old canvas work jacket, the flashlight's lens

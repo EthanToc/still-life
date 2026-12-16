@@ -287,7 +287,85 @@ def barn_roof():
     return join(P, "barn_roof")
 
 
-BUILDERS = {"barn_roof": barn_roof, "tractor": tractor, "mower": mower, "tub": tub, "piano": piano}
+def prism_yz(poly, x0, x1, material, name="prism", bevel=0.0):
+    """A polygon given in (y, z), extruded along x from x0 to x1."""
+    bm = bmesh.new()
+    a = [bm.verts.new((x0, y, z)) for y, z in poly]
+    b = [bm.verts.new((x1, y, z)) for y, z in poly]
+    n = len(poly)
+    bm.faces.new(a)
+    bm.faces.new(b[::-1])
+    for i in range(n):
+        j = (i + 1) % n
+        bm.faces.new([a[j], a[i], b[i], b[j]])
+    bmesh.ops.recalc_face_normals(bm, faces=bm.faces[:])
+    o = obj_from_bm(bm, name, material, smooth=False)
+    if bevel:
+        m = o.modifiers.new("bevel", "BEVEL")
+        m.width = bevel
+        m.segments = 2
+    return o
+
+
+def truck():
+    """Walt's old pickup, up on blocks with the wheels off (origin at the top of the blocks, front +Y, 2.0 wide,
+    5.0 long, 2.0 high): rounded cab with a window all round, sloping hood, open bed with wheel wells,
+    chrome bumpers, a toothy grille, drum brakes bare where the wheels were."""
+    P = []
+    B = "paint_green"
+    # lower body and the fenders' swell either side of the hood
+    P.append(prism_yz([(-2.5, 0.42), (2.45, 0.42), (2.5, 0.55), (2.5, 1.0), (-2.5, 1.0)], -0.93, 0.93, B, "lower", 0.025))
+    # hood and cowl, sloping to the nose
+    P.append(prism_yz([(1.65, 1.0), (2.48, 1.0), (2.5, 1.22), (2.42, 1.36), (1.65, 1.5)], -0.9, 0.9, B, "hood", 0.03))
+    for sx in (-1, 1):  # front fenders bulging over the wheel openings
+        P.append(prism_yz([(1.1, 0.95), (1.2, 1.38), (1.7, 1.46), (2.35, 1.42), (2.5, 1.12), (2.5, 0.95)],
+                          sx * 0.95 - 0.07, sx * 0.95 + 0.07, B, "fender", 0.03))
+    # cab: belt up to the windows, then a greenhouse of pillars and glass
+    P.append(prism_yz([(-0.12, 1.0), (1.68, 1.0), (1.68, 1.5), (-0.12, 1.5)], -0.9, 0.9, B, "cab_lower", 0.03))
+    cab = [(-0.1, 1.5), (1.62, 1.5), (1.05, 2.0), (0.0, 2.0)]
+    P.append(prism_yz(cab, -0.84, 0.84, B, "cab_upper", 0.04))
+    for sx in (-1, 1):
+        # side glass, framed by the pillars left standing
+        P.append(prism_yz([(0.12, 1.56), (1.3, 1.56), (0.9, 1.94), (0.18, 1.94)], sx * 0.84 - 0.02 + (0.03 if sx > 0 else 0),
+                          sx * 0.84 + 0.02 + (0.03 if sx > 0 else 0), "glass", "window"))
+    # windscreen and back window
+    P.append(prism_yz([(1.56, 1.58), (1.17, 1.94), (1.1, 1.94), (1.49, 1.58)], -0.7, 0.7, "glass", "windscreen"))
+    P.append(box((1.3, 0.03, 0.34), (0, -0.1, 1.72), "glass", "rear_glass", bevel=0.005))
+    # the bed: floor, sides rolled at the top, front and tailgate, wheel wells
+    P.append(box((1.7, 2.35, 0.06), (0, -1.33, 0.86), "wood_dark", "bed_floor", bevel=0.01))
+    for sx in (-1, 1):
+        P.append(prism_yz([(-2.5, 0.42), (-0.18, 0.42), (-0.18, 1.52), (-2.5, 1.52)], sx * 0.9 - 0.06 * sx + 0.0 - 0.02,
+                          sx * 0.9 + 0.06 * sx + 0.0 + 0.02, B, "bedside", 0.02))
+        P.append(box((0.22, 0.52, 0.3), (sx * 0.74, -1.5, 1.02), B, "well", bevel=0.03))
+    P.append(box((1.8, 0.07, 0.52), (0, -2.47, 1.26), B, "tailgate", bevel=0.015))
+    P.append(box((1.7, 0.07, 0.4), (0, -0.2, 1.1), B, "bed_front", bevel=0.01))
+    # bumpers, grille, lamps
+    P.append(box((2.0, 0.16, 0.2), (0, 2.6, 0.62), "steel", "bumper_f", bevel=0.05))
+    P.append(box((2.0, 0.14, 0.17), (0, -2.58, 0.62), "steel", "bumper_r", bevel=0.05))
+    P.append(box((1.1, 0.06, 0.34), (0, 2.5, 1.14), "black", "grille", bevel=0.01))
+    for k in range(5):
+        P.append(box((1.08, 0.04, 0.025), (0, 2.53, 1.02 + k * 0.07), "steel", "bar", bevel=0.004))
+    for sx in (-1, 1):
+        lamp = lathe([(0.0, 0.0), (0.12, 0.0), (0.12, 0.06), (0.0, 0.08)], 14, name="lamp", material="white")
+        lamp.rotation_euler = (-math.pi / 2, 0, 0)
+        lamp.location = (sx * 0.74, 2.46, 1.26)
+        P.append(lamp)
+        # drum brakes and hubs bare where the wheels were
+        for wy in (1.75, -1.45):
+            drum = lathe([(0.0, 0.0), (0.3, 0.0), (0.3, 0.16), (0.0, 0.16)], 18, name="drum", material="steel")
+            drum.rotation_euler = (0, math.pi / 2 * sx, 0)
+            drum.location = (sx * 0.78, wy, 0.55)
+            P.append(drum)
+            hub = lathe([(0.0, 0.0), (0.11, 0.0), (0.11, 0.1), (0.0, 0.1)], 10, name="hubcap", material="black")
+            hub.rotation_euler = (0, math.pi / 2 * sx, 0)
+            hub.location = (sx * 0.92, wy, 0.55)
+            P.append(hub)
+        P.append(box((0.07, 0.14, 0.2), (sx * 0.9, -2.5, 0.95), "red_paint", "taillamp", bevel=0.01))
+        P.append(box((0.1, 0.1, 0.22), (sx * 1.0, 0.95, 1.72), "black", "mirror", bevel=0.02))
+    return join(P, "truck")
+
+
+BUILDERS = {"truck": truck, "barn_roof": barn_roof, "tractor": tractor, "mower": mower, "tub": tub, "piano": piano}
 
 
 def preview(o, path):
