@@ -375,7 +375,10 @@ func _yard() -> void:
 	# lamp half way, so the walk has something to look at
 	for zz in range(6, 34, 4):
 		for sx in [-2.6, 2.6]:
-			Props.box(root, Vector3(0.12, 1.0, 0.12), Vector3(sx, 0.5, float(zz)), m("wood_dark"))
+			var fp := Props.decor("fence_bay" if zz < 30 else "fence_post")   # tools/blender/build_farm_props.py
+			fp.position = Vector3(sx, 0.0, float(zz))
+			fp.rotation.y = sin(zz * 1.7 + sx) * 0.08
+			root.add_child(fp)
 	info.yard_lights.append({"node": light(Vector3(-2.4, 3.8, 20.0), 1.4, 10.0, Color(1.0, 0.8, 0.55), false), "energy": 1.4})
 	boxc(Vector3(0.12, 4.0, 0.12), Vector3(-2.4, 2.0, 20.2), "wood_dark")
 	# hedgerows: too tall to see over, the walls of the map
@@ -397,10 +400,9 @@ func _yard() -> void:
 		root.add_child(leaf)
 		leaf.position = Vector3(s * 3.05, 0, hz1)
 		var w := 3.0
-		for k in 7:
-			Props.box(leaf, Vector3(0.05, 3.8, 0.05), Vector3(-s * (0.1 + k * w / 6.5), 1.95, 0), m("steel"))
-		for yb in [0.2, 1.9, 3.8]:
-			Props.box(leaf, Vector3(w, 0.08, 0.06), Vector3(-s * w * 0.5, yb, 0), m("steel"))
+		var bars := Props.decor("gate_leaf")   # modelled; built for -X, mirrored for the other side
+		bars.scale.x = s
+		leaf.add_child(bars)
 		var col := Props.collider(leaf, Vector3(w, 3.9, 0.15), Vector3(-s * w * 0.5, 1.95, 0))
 		leaf.rotation.y = s * -1.45  # swung open, inward
 		info["gate_" + ("l" if s < 0.0 else "r")] = {"node": leaf, "body": col, "side": s}

@@ -482,7 +482,67 @@ def greenhouse_frame():
     return join(P, "greenhouse_frame")
 
 
-BUILDERS = {"greenhouse_frame": greenhouse_frame, "generator": generator, "keypad": keypad, "truck": truck, "barn_roof": barn_roof, "tractor": tractor, "mower": mower, "tub": tub, "piano": piano}
+def _post(P):
+    # a weathered post: slightly tapered, chamfered cap, a split down one face, a nail or two
+    P.append(box((0.13, 0.13, 1.0), (0, 0, 0.5), "wood_dark", "post", bevel=0.012))
+    P.append(box((0.16, 0.16, 0.05), (0, 0, 1.02), "wood_dark", "cap", bevel=0.018, rot=(0.0, 0.0, 0.0)))
+    P.append(box((0.018, 0.02, 0.5), (0.0, -0.07, 0.45), "black", "split", bevel=0))
+    for z in (0.55, 0.85):
+        P.append(box((0.025, 0.02, 0.025), (0.03, -0.07, z), "steel", "nail", bevel=0))
+
+
+def fence_post():
+    P = []
+    _post(P)
+    return join(P, "fence_post")
+
+
+def fence_bay():
+    """A post with two split rails running 4 m toward -Y (+Z in the game), sagging a little in the middle."""
+    P = []
+    _post(P)
+    for z in (0.85, 0.5):
+        pts = [(0.0, -0.06, z)]
+        for k in range(1, 9):
+            u = k / 8
+            pts.append((0.0, -0.06 - 3.9 * u, z - 0.04 * math.sin(math.pi * u)))
+        P.append(tube(pts, 0.035, 6, name="rail", material="wood_dark"))
+    return join(P, "fence_bay")
+
+
+def gate_leaf():
+    """One leaf of the drive gate, hinged at the origin and reaching along -X: 3.0 m wide, steel frame from
+    0.2 to 3.8 m, spear-topped pickets, a diagonal brace, a latch stile with a bolt. Mirror it with scale.x = -1."""
+    P = []
+    w, y0, y1 = 3.0, 0.2, 3.8
+    h = y1 - y0
+    S = "steel"
+    for z in (y0, 1.9, y1 - 0.04):
+        P.append(box((w, 0.06, 0.08), (-w / 2, 0, z), S, "rail", bevel=0.008))
+    for x in (-0.04, -w + 0.04):
+        P.append(box((0.08, 0.08, h), (x, 0, (y0 + y1) / 2), S, "stile", bevel=0.008))
+    n = 13
+    for k in range(1, n):
+        x = -w * k / n
+        top = y1 + 0.18 if k % 2 == 0 else y1 + 0.02
+        P.append(box((0.03, 0.03, top - y0), (x, 0, (top + y0) / 2), S, "picket", bevel=0))
+        sp = lathe([(0.0, 0.0), (0.03, 0.0), (0.0, 0.1)], 4, name="spear", material=S)
+        sp.location = (x, 0, top)
+        P.append(sp)
+    # diagonal brace corner to corner of the lower panel, scroll ring where it crosses the mid rail
+    import math as _m
+    dx, dz = w - 0.1, 1.9 - y0
+    P.append(box((_m.hypot(dx, dz), 0.04, 0.045), (-w / 2, 0.04, (y0 + 1.9) / 2), S, "brace", bevel=0,
+                 rot=(0, _m.atan2(dz, dx), 0)))
+    ring = lathe([(0.2, -0.015), (0.23, -0.015), (0.23, 0.015), (0.2, 0.015)], 18, name="ring", material=S, cap_top=False, cap_bottom=False)
+    ring.rotation_euler = (math.pi / 2, 0, 0)
+    ring.location = (-w / 2, 0.0, 2.9)
+    P.append(ring)
+    P.append(box((0.12, 0.05, 0.05), (-w + 0.1, 0.06, 1.2), "black", "bolt", bevel=0.01))
+    return join(P, "gate_leaf")
+
+
+BUILDERS = {"fence_post": fence_post, "fence_bay": fence_bay, "gate_leaf": gate_leaf, "greenhouse_frame": greenhouse_frame, "generator": generator, "keypad": keypad, "truck": truck, "barn_roof": barn_roof, "tractor": tractor, "mower": mower, "tub": tub, "piano": piano}
 
 
 def preview(o, path):
