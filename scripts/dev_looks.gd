@@ -124,6 +124,30 @@ func _run() -> void:
 			await _shot("chase_%d" % k, 0.05)
 		get_tree().quit()
 		return
+	if "--lightcheck" in OS.get_cmdline_user_args():
+		# the dining table from a ring of spots: same table, so it should look equally lit
+		c.ui.visible = false
+		var tgt := Vector3(-3.6, 0.8, -3.0)
+		if "--dark" in OS.get_cmdline_user_args():
+			c.night = 1.0
+			c.flags.power_cut = true
+			c._set_power(false)
+		p.light_on = true
+		var k := 0
+		var spots_far := [Vector3(0, 0.05, -3.0), Vector3(-0.8, 0.05, -2.0), Vector3(-0.8, 0.05, -4.2), Vector3(0.8, 0.05, -3.0), Vector3(-1.4, 0.05, -3.0), Vector3(0.0, 0.05, -1.5), Vector3(0.0, 0.05, -4.5), Vector3(-2.0, 0.05, -1.0)]
+		var pitches := [0.0, 0.12, 0.0, 0.12, -0.05, 0.1, 0.0, 0.05]
+		for a in spots_far:
+			var from: Vector3 = a
+			await _at(from, atan2(-(tgt.x - from.x), -(tgt.z - from.z)), pitches[k] if spots_far.size() == pitches.size() else -0.15)
+			var n := 0
+			for l in c.info.lights:
+				if is_instance_valid(l.node) and l.node.is_visible_in_tree():
+					n += 1
+			print("lightcheck ", k, " on-lights ", n, " total ", c.info.lights.size())
+			await _shot("lc_%d" % k, 0.6)
+			k += 1
+		get_tree().quit()
+		return
 	if "--lamps" in OS.get_cmdline_user_args():
 		# each kind of fixture, lit, seen from below and from across the room
 		c.ui.visible = false
