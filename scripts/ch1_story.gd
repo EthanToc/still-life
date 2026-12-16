@@ -113,6 +113,10 @@ func setup(chapter: Node) -> void:
 	_build()
 	calm = Ch1Calm.new()
 	calm.setup(c)
+	if f.get("calm", false) and not f.get("startled", false):
+		var wt := Ch1Watcher.new()
+		add_child(wt)
+		wt.setup(c)
 
 
 # ------------------------------------------------------------ building
@@ -328,6 +332,10 @@ func _build_gates() -> void:
 	Props.box(_safe_lid, Vector3(0.3, 0.02, 0.32), Vector3(-0.15, 0.01, 0), Props.mat("steel"))
 	_safe = SafeDial.make(world, _key_nail.position + Vector3(-0.15, 0.11, 0), Vector3(-1, 0, 0), 0.05, SAFE_CODE, Props.mat("brass"))
 	_safe.noise = c.hands.noise
+	# the quiet opening: nothing is solvable beforehand (Ethan, 2026-12-16), so the
+	# dial reads no code until the startle (unlock_safe)
+	if Ch1Calm.gating:
+		_safe.code = [-1, -1, -1, -1]
 	_safe.on_open = _open_safe
 	_safe.on_grab = func(): if not f.get("garage_key", false): c.ui.say("Four-digit lock.", 5.0)
 	_glint("safe", _key_nail.position + Vector3(-0.15, 0.2, 0))
@@ -347,6 +355,11 @@ func _build_gates() -> void:
 func open_all() -> void:
 	_open_garage(true)
 	_open_barn(true)
+
+
+func unlock_safe() -> void:
+	if _safe != null:
+		_safe.code = SAFE_CODE.duplicate()
 
 
 func _open_safe() -> void:
@@ -480,7 +493,7 @@ func _wound() -> void:
 	if f.get("wound", false):
 		return
 	f.wound = true
-	_light_t = randf_range(70.0, 110.0)
+	_light_t = randf_range(110.0, 150.0)
 	c._play(c.snd.ring, 4.0, Vector3(-0.8, 1.5, -1.2))
 	c.player.made_sound.emit(Vector3(-0.8, 1.5, -1.2), 30.0, "bang")
 	c.ui.say("Case open.", 5.0)
@@ -760,6 +773,7 @@ func startle(instant := false) -> void:
 		return
 	f.startled = true
 	calm.release()
+	unlock_safe()
 	if instant:
 		c._close_gate()
 		_storm_cut()
@@ -788,6 +802,33 @@ const HOUSE_SOUNDS := [
 	[36.0, "tick", -12.0, Vector3(0.0, 1.6, -3.5)],       # the clock again, then nothing
 ]
 var _house_i := 0
+
+
+## The dread-only stretch (Ethan, 2026-12-16, after Puppet Combo pacing research): once
+## the power is out and until the creature shows itself, the house only makes
+## ordinary sounds, spread over ~4 minutes. Nothing here is the creature. [seconds since
+## the cut, sound, dB, where], each played only if the spot is 7+ m from you.
+const DREAD_SOUNDS := [
+	[28.0, "board", -17.0, Vector3(-3.0, 3.2, -9.0)],     # a step overhead, then none
+	[66.0, "knock", -21.0, Vector3(3.0, 1.0, -13.0)],     # something small knocked in the kitchen
+	[104.0, "creak", -19.0, Vector3(0.0, 1.2, -5.0)],     # the front door in its frame
+	[148.0, "board", -15.0, Vector3(2.0, 3.2, -4.0)],     # overhead again, nearer the stairs
+	[190.0, "tick", -13.0, Vector3(0.0, 1.6, -3.5)],      # the clock: one tick, as if it had thought about it
+	[232.0, "creak", -17.0, Vector3(-4.0, 0.5, -10.0)],   # a cellar-door sound, then nothing
+]
+var _dread_i := 0
+
+
+func _tick_dread(p: Vector3) -> void:
+	if _dread_i >= DREAD_SOUNDS.size() or f.get("reveal_done", false):
+		return
+	var h: Array = DREAD_SOUNDS[_dread_i]
+	if _cut_t < h[0]:
+		return
+	_dread_i += 1
+	var at: Vector3 = h[3]
+	if p.distance_to(at) >= 7.0 and c.snd.has(h[1]):
+		c._play(c.snd[h[1]], h[2], at)
 
 
 func _tick_house(p: Vector3) -> void:
@@ -862,6 +903,7 @@ func _tick_doubt(delta: float, p: Vector3) -> void:
 	# after the power cut. That's it.
 	if f.get("power_cut", false):
 		_cut_t += delta
+		_tick_dread(p)
 	if not f.get("lamp_placed", false) and f.get("power_cut", false) and (f.get("phone_answered", false) or _ringing >= 29.0):
 		f.lamp_placed = true
 		_place_lamp()
@@ -1534,6 +1576,7 @@ func restore() -> void:
 		calm.apply()
 		if f.get("startled", false) or not f.get("calm", false):
 			calm.release()
+			unlock_safe()
 		if f.get("startled", false) and not f.get("power_cut", false):
 			if not f.get("gate_closed", false):
 				c._close_gate()
@@ -1568,7 +1611,7 @@ func restore() -> void:
 	if f.get("light_on", false) and not f.get("reveal_done", false):
 		_place_light()
 	elif f.get("wound", false) and not f.get("light_on", false):
-		_light_t = randf_range(70.0, 110.0)
+		_light_t = randf_range(110.0, 150.0)
 	if f.get("gen_on", false):
 		_gen.play()
 	if f.get("power_cut", false):
