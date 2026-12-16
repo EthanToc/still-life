@@ -381,7 +381,7 @@ func _yard() -> void:
 	_hedge(Vector3(3.4, 0, hz1), Vector3(hx1, 0, hz1), hh)
 	_lane(hh)
 	# old trees in the yard along the drive, the way a real farm has them
-	for tp in [[Vector3(-11.0, 0, 24.0), 8.5], [Vector3(12.5, 0, 22.0), 7.5], [Vector3(-13.5, 0, 10.0), 9.0], [Vector3(15.0, 0, 14.0), 8.0]]:
+	for tp in [[Vector3(-12.0, 0, 9.0), 8.5], [Vector3(13.0, 0, 11.0), 7.5], [Vector3(-15.0, 0, 3.0), 9.0], [Vector3(16.0, 0, 5.0), 8.0]]:
 		Foliage.tree(root, tp[0], tp[1], int(tp[0].x * 7.0 + tp[0].z), true)
 	# the gate: two tall leaves on steel posts, open when you arrive
 	for s in [-1.0, 1.0]:
