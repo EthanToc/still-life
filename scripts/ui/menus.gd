@@ -69,6 +69,7 @@ func show_title() -> void:
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 	if not GameSettings.calibrated:
 		title.visible = false
+		music.fade_in()  # the song starts under the first-run brightness check too
 		_open_bright("title")
 		return
 	_open_title()
