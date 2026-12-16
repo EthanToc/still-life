@@ -51,9 +51,9 @@ const PAD_NAMES := {
 ## laptop: hard shadows, one shadowed house lamp at a time, no beam haze.
 const PRESET_ORDER := ["low", "medium", "high"]
 const PRESETS := {
-	"low": {"quality": 0, "shadow_lights": 1, "haze": false, "detail_range": 14.0},
-	"medium": {"quality": 1, "shadow_lights": 2, "haze": true, "detail_range": 0.0},
-	"high": {"quality": 2, "shadow_lights": 2, "haze": true, "detail_range": 0.0},
+	"low": {"quality": 0, "shadow_lights": 1, "haze": false, "detail_range": 14.0, "fog": 70},
+	"medium": {"quality": 1, "shadow_lights": 2, "haze": true, "detail_range": 0.0, "fog": 160},
+	"high": {"quality": 2, "shadow_lights": 2, "haze": true, "detail_range": 0.0, "fog": 280},
 }
 const STICK_PX := 1300.0   # look speed at full right-stick push, in mouse pixels per second
 
@@ -90,6 +90,7 @@ static var preset := "high"       # graphics preset last picked: low, medium, hi
 static var shadow_lights := 2     # how many house lamps cast shadows at once (scripts/looks.gd)
 static var detail_range := 0.0      # metres past which small props (under half a metre) aren't drawn; 0 = always (scripts/looks.gd)
 static var haze := true           # the torch's hazy beam
+static var fog_puffs := 280       # soft fog puffs drawn in the open farm (scripts/farm_fog.gd); follows the preset
 ## One switch for the whole lighting style (Ethan, 2026-12-11). Dither: smooth
 ## where the torch is bright, ordered dither where light is dim, on the
 ## creature's dim parts and in the no-torch night vision. Smooth: no dither
@@ -140,6 +141,8 @@ static func ensure_loaded() -> void:
 		fps_cap = int(cf.get_value("picture", "fps_cap", fps_cap))
 		playtest_log = bool(cf.get_value("picture", "playtest_log", playtest_log))
 		preset = str(cf.get_value("picture", "preset", preset))
+		if PRESETS.has(preset):
+			fog_puffs = PRESETS[preset].fog
 		shadow_lights = clampi(int(cf.get_value("picture", "shadow_lights", shadow_lights)), 0, 3)
 		haze = bool(cf.get_value("picture", "haze", haze))
 		detail_range = clampf(float(cf.get_value("picture", "detail_range", detail_range)), 0.0, 60.0)
@@ -206,6 +209,7 @@ static func set_preset(name: String) -> void:
 	quality = PRESETS[name].quality
 	shadow_lights = PRESETS[name].shadow_lights
 	haze = PRESETS[name].haze
+	fog_puffs = PRESETS[name].fog
 	detail_range = PRESETS[name].detail_range
 	apply()
 
