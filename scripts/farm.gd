@@ -107,6 +107,7 @@ static func build(r: Node3D) -> Dictionary:
 	f._flush_static()
 	dress_from = r.get_child_count()
 	FarmDress.run(f)
+	f._flush_static()
 	FarmSky.add(r)
 	return f.info
 
@@ -129,6 +130,7 @@ func boxc(size: Vector3, pos: Vector3, mat: String, collide := true) -> void:
 # object-space texture is baked in too (vertex UV/UV2/COLOR, the shader's
 # "sculpt" path), so every box textures exactly as a loose box would.
 
+var _sb_log: Array = []   # {aabb, mat} of every merged box, for the dressing's own checks
 var _sb := {}   # "mat|cx|cy|cz" -> {"mat": name, "v": PackedVector3Array, "n": ..., "uv", "uv2", "col", "i"}
 const _FACES := [
 	[Vector3(1, 0, 0), Vector3(0, 0, 1), Vector3(0, 1, 0), 0.0],
@@ -164,6 +166,7 @@ func sbox(size: Vector3, pos: Vector3, mat: String, rot := Vector3.ZERO) -> void
 		var flip := u.cross(v).dot(n) < 0.0
 		for k in ([0, 2, 1, 0, 3, 2] if not flip else [0, 1, 2, 0, 2, 3]):
 			d.i.append(base + k)
+	_sb_log.append({"aabb": Transform3D(basis, pos) * AABB(-h, size), "mat": mat})
 	if mat.begins_with("wall_") or mat == "siding":
 		info.wall_boxes.append({"aabb": AABB(pos - size.abs() * 0.5, size.abs()), "mat": mat})
 
@@ -427,7 +430,7 @@ func stairs(x0: float, x1: float, z_start: float, z_end: float, y_start: float, 
 		if not solid:
 			ybot = ytop - 0.22  # open treads: room underneath
 		var hh := maxf(ytop - ybot, 0.04)
-		Props.box(root, Vector3(x1 - x0, hh, absf(zb - za)), Vector3((x0 + x1) * 0.5, ybot + hh * 0.5, (za + zb) * 0.5), m(mat))
+		sbox(Vector3(x1 - x0, hh, absf(zb - za)), Vector3((x0 + x1) * 0.5, ybot + hh * 0.5, (za + zb) * 0.5), mat)
 		# the mass under the treads is solid too (the walker's ramp below is only a
 		# thin plate): a block that stops 0.25 under each tread top, just below the plate
 		if solid:
@@ -649,7 +652,7 @@ func _house() -> void:
 	# kitchen lino, cut round the trapdoor
 	var hk: Array = HATCH_KITCHEN
 	for r in [[-6.0, -12.0, hk[0], -6.0], [hk[2], -12.0, -1.2, -6.0], [hk[0], -12.0, hk[2], hk[1]], [hk[0], hk[3], hk[2], -6.0]]:
-		Props.box(root, Vector3(r[2] - r[0], 0.02, r[3] - r[1]), Vector3((r[0] + r[2]) * 0.5, 0.011, (r[1] + r[3]) * 0.5), m("floor_tile"))
+		sbox(Vector3(r[2] - r[0], 0.02, r[3] - r[1]), Vector3((r[0] + r[2]) * 0.5, 0.011, (r[1] + r[3]) * 0.5), "floor_tile")
 	# outside walls (siding out, paper in), with the front door and windows
 	var win := 0.9
 	var pin := "wall_living"
@@ -750,9 +753,9 @@ func _sheet(axis: String, c: float, a: float, b: float, ylo: float, yhi: float, 
 	if b - a < 0.01 or yhi - ylo < 0.01:
 		return
 	if axis == "x":
-		Props.box(root, Vector3(b - a, yhi - ylo, 0.008), Vector3((a + b) * 0.5, (ylo + yhi) * 0.5, c), m(mat))
+		sbox(Vector3(b - a, yhi - ylo, 0.008), Vector3((a + b) * 0.5, (ylo + yhi) * 0.5, c), mat)
 	else:
-		Props.box(root, Vector3(0.008, yhi - ylo, b - a), Vector3(c, (ylo + yhi) * 0.5, (a + b) * 0.5), m(mat))
+		sbox(Vector3(0.008, yhi - ylo, b - a), Vector3(c, (ylo + yhi) * 0.5, (a + b) * 0.5), mat)
 
 
 func _ground_furniture() -> void:
@@ -781,7 +784,7 @@ func _ground_furniture() -> void:
 	_frame(Vector3(-5.5, 1.6, -5.88), 0.0, 0.5, 0.4)
 	inter("likeness_dining", Vector3(-5.5, 1.6, -5.8), "Likeness")
 	inter("polaroid_1", Vector3(-3.2, 0.82, -3.0), "Polaroid")
-	Props.box(root, Vector3(0.1, 0.005, 0.12), Vector3(-3.2, 0.785, -3.0), m("white"))
+	sbox(Vector3(0.1, 0.005, 0.12), Vector3(-3.2, 0.785, -3.0), "white")
 	info.likeness["dining_1989"] = {"eye": Vector3(-3.6, 1.55, -0.6), "look": Vector3(-3.6, 0.7, -4.5), "hide": [chairs[6]]}
 	# hall: the clock, the bureau with its envelopes, the phone
 	boxc(Vector3(0.5, 2.0, 0.35), Vector3(-0.9, 1.0, -1.2), "wood_dark")
@@ -846,7 +849,7 @@ func _cellar() -> void:
 	wall("x", -12.0, -6.0, -1.2, y, CRAWL_Y - CELLAR, "concrete", "concrete", [])
 	wall("x", -12.0, -6.0, -1.2, CRAWL_Y, H - (CRAWL_Y - CELLAR), "concrete", "concrete", [[ROOT_GAP_X, 0.7, 0.0, 0.8]])
 	door("foot", Vector3(0.6, y + 1.05, -11.86), Vector3(0.9, 2.1, 0.06), "wood")
-	Props.box(root, Vector3(0.16, 0.05, 0.05), Vector3(0.95, y + 1.1, -11.8), m("steel"))  # the bolt
+	sbox(Vector3(0.16, 0.05, 0.05), Vector3(0.95, y + 1.1, -11.8), "steel") # the bolt
 	inter("foot_door", Vector3(0.6, y + 1.1, -12.0), "Door", 1.9)
 	# the west foundation wall: crawlspace behind it now (see _crawlspace),
 	# with the vent out to the yard near the front
@@ -863,10 +866,10 @@ func _cellar() -> void:
 	boxc(Vector3(0.7, 0.9, 0.15), Vector3(4.4, y + 1.5, -11.85), "steel")
 	inter("breaker", Vector3(4.4, y + 1.5, -11.6), "The breaker panel")
 	boxc(Vector3(2.2, 1.1, 1.6), Vector3(4.6, y + 0.55, -1.6), "black")
-	Props.box(root, Vector3(1.2, 2.2, 0.06), Vector3(2.4, y + 1.1, -0.13), m("steel"))
+	sbox(Vector3(1.2, 2.2, 0.06), Vector3(2.4, y + 1.1, -0.13), "steel")
 	inter("steel_door", Vector3(2.4, y + 1.2, -0.4), "A steel door")
 	inter("chute", Vector3(5.6, y + 1.6, -2.0), "The coal chute", 2.2)
-	Props.box(root, Vector3(0.9, 0.9, 0.6), Vector3(5.6, y + 2.1, -2.0), m("steel"))
+	sbox(Vector3(0.9, 0.9, 0.6), Vector3(5.6, y + 2.1, -2.0), "steel")
 	# a single bulb, on the house circuit
 	light(Vector3(0, y + 2.3, -6.0), 1.0, 8.0)
 	# Walt's glow marks: little painted arrows from the stairs to the generator
@@ -905,7 +908,7 @@ func _crawlspace() -> void:
 	wall("z", r[2], r[1], r[3], y, -y, "concrete", "concrete", [[HOLE_Z, 0.8, 0.0, -y]])
 	# a few rough bricks fallen out of the stem wall, on the cellar floor
 	for k in 3:
-		Props.box(root, Vector3(0.22, 0.07, 0.11), Vector3(r[2] + 0.35 + k * 0.17, CELLAR + 0.035, HOLE_Z + 0.2 - k * 0.25), m("brick"), Vector3(0, k * 0.7, 0))
+		sbox(Vector3(0.22, 0.07, 0.11), Vector3(r[2] + 0.35 + k * 0.17, CELLAR + 0.035, HOLE_Z + 0.2 - k * 0.25), "brick", Vector3(0, k * 0.7, 0))
 	inter("crawl_hole", Vector3(r[2] + 0.3, y - 0.2, HOLE_Z), "Gap", 1.6)
 	# and back: from the crawlspace side, once the grille's out of it
 	inter("crawl_hole_down", Vector3(r[2] - 0.35, y + 0.25, HOLE_Z), "Climb down", 1.4)
@@ -920,7 +923,7 @@ func _crawlspace() -> void:
 			if jx > h[0] - 0.06 and jx < h[2] + 0.06:
 				clear = false
 		if clear:
-			Props.box(root, Vector3(0.05, 0.14, r[3] - r[1]), Vector3(jx, -0.29, (r[1] + r[3]) * 0.5), m("wood"))
+			sbox(Vector3(0.05, 0.14, r[3] - r[1]), Vector3(jx, -0.29, (r[1] + r[3]) * 0.5), "wood")
 		jx += 0.6
 	# brick piers holding the floor up: cover to break its line of reach,
 	# each kept 1 m or more off the creature's lanes (it's 1.6 m wide splayed;
@@ -933,12 +936,12 @@ func _crawlspace() -> void:
 	# junk: a rusted tin, a jar, a child's shoe
 	Props.cyl(root, 0.06, 0.06, 0.12, Vector3(-3.0, y + 0.06, -8.4), m("metal"), 8)
 	Props.cyl(root, 0.05, 0.05, 0.14, Vector3(-4.1, y + 0.03, -3.3), m("glass"), 8).rotation.z = PI * 0.5
-	Props.box(root, Vector3(0.08, 0.06, 0.17), Vector3(-2.7, y + 0.03, -1.2), m("fabric_red"), Vector3(0, 0.6, 0))
+	sbox(Vector3(0.08, 0.06, 0.17), Vector3(-2.7, y + 0.03, -1.2), "fabric_red", Vector3(0, 0.6, 0))
 	# someone's nest at the south end: sacking, tins, a torch-less hollow in the dirt
-	Props.box(root, Vector3(0.8, 0.05, 0.55), Vector3(-4.3, y + 0.025, -0.5), m("fabric_red"), Vector3(0, 0.3, 0))
+	sbox(Vector3(0.8, 0.05, 0.55), Vector3(-4.3, y + 0.025, -0.5), "fabric_red", Vector3(0, 0.3, 0))
 	Props.cyl(root, 0.05, 0.05, 0.11, Vector3(-3.7, y + 0.055, -0.45), m("metal"), 8)
 	Props.cyl(root, 0.05, 0.05, 0.11, Vector3(-3.95, y + 0.055, -0.9), m("metal"), 8).rotation.z = 1.4
-	Props.box(root, Vector3(0.14, 0.03, 0.1), Vector3(-4.7, y + 0.065, -0.4), m("wood"), Vector3(0, 0.5, 0))
+	sbox(Vector3(0.14, 0.03, 0.1), Vector3(-4.7, y + 0.065, -0.4), "wood", Vector3(0, 0.5, 0))
 	inter("crawl_root", Vector3(ROOT_GAP_X, y + 0.25, -11.6), "Gap", 1.5)
 	inter("crawl_nest", Vector3(-4.3, y + 0.15, -0.5), "Nest", 1.3)
 	# the light between the boards: warm while the house has power, a thin
@@ -997,7 +1000,7 @@ func _crawlspace() -> void:
 	wall("x", vz - 0.5, -7.1, -6.1, y, -y, null, "concrete", [])
 	wall("x", vz + 0.5, -7.1, -6.1, y, -y, "concrete", null, [])
 	for k in 6:
-		Props.box(root, Vector3(0.03, 0.03, 0.96), Vector3(-6.95 + k * 0.16, 0.0, vz), m("metal"))
+		sbox(Vector3(0.03, 0.03, 0.96), Vector3(-6.95 + k * 0.16, 0.0, vz), "metal")
 	Props.collider(root, Vector3(0.95, 0.1, 1.0), Vector3(-6.55, -0.035, vz))
 	var vent := Node3D.new()
 	root.add_child(vent)
@@ -1112,13 +1115,13 @@ func _attic() -> void:
 	boxc(Vector3(2.2, 1.4, 0.35), Vector3(-2.0, y + 0.7, -11.6), "wood_dark")
 	for k in 28:
 		var hgt := 0.28 + fmod(k * 0.37, 0.06)
-		Props.box(root, Vector3(0.06, hgt, 0.28), Vector3(-2.95 + k * 0.07, y + 0.75 + hgt * 0.5, -11.55), m("fabric_red" if k % 3 else "fabric_green"))
+		sbox(Vector3(0.06, hgt, 0.28), Vector3(-2.95 + k * 0.07, y + 0.75 + hgt * 0.5, -11.55), ("fabric_red" if k % 3 else "fabric_green"))
 	inter("albums", Vector3(-2.0, y + 1.0, -11.3), "Likeness albums")
 	boxc(Vector3(1.0, 0.55, 0.55), Vector3(2.0, y + 0.275, -10.0), "wood")
 	inter("trunk", Vector3(2.0, y + 0.6, -9.6), "Walt's trunk")
 	inter("attic_down", Vector3(0, y + 0.4, -1.0), "Climb down", 1.4)
 	# the crawl space from the rear wing's eaves comes in through the gable
-	Props.box(root, Vector3(0.7, 0.6, 0.04), Vector3(2.5, y + 0.4, -11.9), m("black"))
+	sbox(Vector3(0.7, 0.6, 0.04), Vector3(2.5, y + 0.4, -11.9), "black")
 	inter("crawl_back", Vector3(2.5, y + 0.4, -11.7), "Crawl space", 1.6)
 	info.attic_crawl = Vector3(2.5, y + 0.05, -10.8)
 	light(Vector3(0, y + 1.6, -6.0), 0.9, 7.0)
@@ -1135,7 +1138,7 @@ func _shed(x0: float, z0: float, x1: float, z1: float, h: float, mat_out: String
 	wall("x", z0, x0, x1, 0.0, h, mat_out, mat_in, ops_n)
 	wall("z", x0, z0, z1, 0.0, h, mat_out, mat_in, ops_w)
 	wall("z", x1, z0, z1, 0.0, h, mat_in, mat_out, ops_e)
-	Props.box(root, Vector3(x1 - x0 + 0.6, 0.15, z1 - z0 + 0.6), Vector3((x0 + x1) * 0.5, h + 0.08, (z0 + z1) * 0.5), m("roof"))
+	sbox(Vector3(x1 - x0 + 0.6, 0.15, z1 - z0 + 0.6), Vector3((x0 + x1) * 0.5, h + 0.08, (z0 + z1) * 0.5), "roof")
 
 
 func _barn() -> void:
@@ -1230,7 +1233,7 @@ func _open_stair_side() -> void:
 		var y := (-4.2 - z) * rise
 		if y < 1.0:
 			continue
-		Props.box(root, Vector3(0.05, 0.9, 0.05), Vector3(-0.1, y + 0.45, z), m("wood_dark"))
+		sbox(Vector3(0.05, 0.9, 0.05), Vector3(-0.1, y + 0.45, z), "wood_dark")
 	var rail := Props.box(root, Vector3(0.07, 0.07, 4.9), Vector3(-0.1, UP * 0.5 + 0.9, -6.4), m("wood_dark"))
 	rail.rotation.x = -atan(rise)
 
@@ -1336,8 +1339,8 @@ func _rear_wing() -> void:
 	# --- cellar
 	var y := CELLAR
 	slab(-6.0, z0, 6.0, z1, y, "concrete")
-	Props.box(root, Vector3(4.9, 0.02, z1 - z0), Vector3(-3.55, -0.21, zc), m("ceiling"))
-	Props.box(root, Vector3(6.05, 0.02, z1 - z0), Vector3(2.975, -0.21, zc), m("ceiling"))
+	sbox(Vector3(4.9, 0.02, z1 - z0), Vector3(-3.55, -0.21, zc), "ceiling")
+	sbox(Vector3(6.05, 0.02, z1 - z0), Vector3(2.975, -0.21, zc), "ceiling")
 	# out to the storm doors (west) and the tunnel to the barn (east)
 	wall("x", z0, -6.0, 6.0, y, H, null, "concrete", [[-4.5, 1.0, 0.0, 2.0], [2.4, 1.2, 0.0, 2.0]])
 	wall("z", -6.0, z0, z1, y, H, null, "concrete", [])
@@ -1356,7 +1359,7 @@ func _rear_wing() -> void:
 	boxc(Vector3(0.9, 0.7, 0.9), Vector3(-5.4, y + 0.35, -14.0), "wood")
 	light(Vector3(-3.6, y + 2.3, -14.6), 0.8, 6.0)
 	# coal room: the heap under the laundry chute, the old bin
-	Props.box(root, Vector3(0.7, 0.5, 0.7), Vector3(4.4, -0.45, -12.5), m("steel"))  # chute mouth
+	sbox(Vector3(0.7, 0.5, 0.7), Vector3(4.4, -0.45, -12.5), "steel") # chute mouth
 	var heap := Props.sphere(root, 0.9, Vector3(4.4, y, -12.9), m("black"), 0.5)
 	heap.scale = Vector3(1.0, 1.0, 0.8)
 	boxc(Vector3(1.6, 1.0, 1.2), Vector3(5.1, y + 0.5, -16.4), "black")
@@ -1366,7 +1369,7 @@ func _rear_wing() -> void:
 	# --- ground floor
 	y = 0.0
 	slab(-6.0, z0, 6.0, z1, y, "floor_wood", [-1.1, STEP_Z1, -0.05, STEP_Z0])
-	Props.box(root, Vector3(4.8, 0.02, z1 - z0 - 0.1), Vector3(-3.6, 0.011, zc), m("floor_tile"))
+	sbox(Vector3(4.8, 0.02, z1 - z0 - 0.1), Vector3(-3.6, 0.011, zc), "floor_tile")
 	room("mudroom", -6.0, z0, -1.2, z1, y)
 	room("back_stair", -1.2, z0, 1.2, z1, y)
 	room("pantry", 1.2, z0, 6.0, z1, y)
@@ -1395,9 +1398,9 @@ func _rear_wing() -> void:
 	info.back_out = Vector3(-2.6, 0.05, z0 - 1.2)
 	# mudroom: boot bench, coats on hooks, the chest freezer, a coat stand
 	boxc(Vector3(0.4, 0.45, 1.6), Vector3(-5.75, 0.225, -13.4), "wood")
-	Props.box(root, Vector3(0.05, 0.05, 1.5), Vector3(-5.88, 1.75, -13.35), m("wood_dark"))   # stops short of the window
+	sbox(Vector3(0.05, 0.05, 1.5), Vector3(-5.88, 1.75, -13.35), "wood_dark") # stops short of the window
 	for k in 3:
-		Props.box(root, Vector3(0.14, 0.85, 0.4), Vector3(-5.78, 1.3, -12.8 - k * 0.55), m("coat"))
+		sbox(Vector3(0.14, 0.85, 0.4), Vector3(-5.78, 1.3, -12.8 - k * 0.55), "coat")
 	var frz := Node3D.new()   # the chest freezer: a lid you lift (FurnitureFill)
 	root.add_child(frz)
 	frz.position = Vector3(-4.0, 0, -12.45)
@@ -1409,7 +1412,7 @@ func _rear_wing() -> void:
 	boxc(Vector3(0.4, 2.2, 3.6), Vector3(5.75, 1.1, -14.9), "wood")
 	boxc(Vector3(1.6, 2.2, 0.4), Vector3(4.3, 1.1, z0 + 0.3), "wood")
 	for k in 10:
-		Props.box(root, Vector3(0.25, 0.22, 0.25), Vector3(5.7, 0.55 + (k % 4) * 0.5, -13.4 - k * 0.32), m("card"))
+		sbox(Vector3(0.25, 0.22, 0.25), Vector3(5.7, 0.55 + (k % 4) * 0.5, -13.4 - k * 0.32), "card")
 	FurnitureFill.tall_cupboard(root, Vector3(5.55, 0, -12.45), PI, 0.7, 2.1, 0.55)   # the broom cupboard: a door, shelves
 	inter("pantry_shelves", Vector3(5.4, 1.2, -14.9), "Pantry shelves")
 	for r in [Vector3(-3.6, 2.4, -14.6), Vector3(0.0, 2.4, -12.4), Vector3(3.6, 2.4, -14.6)]:
@@ -1433,7 +1436,7 @@ func _rear_wing() -> void:
 	boxc(Vector3(1.05, 0.9, 0.06), Vector3(0.575, y + 0.45, STEP_Z0), "wood_dark")
 	# its own flat roof, under the main gable
 	slab(-6.0, z0, 6.0, z1, y + H + 0.2, "roof", [], "ceiling")
-	Props.box(root, Vector3(12.6, 0.12, z1 - z0 + 0.3), Vector3(0, y + H + 0.26, zc - 0.15), m("roof"))
+	sbox(Vector3(12.6, 0.12, z1 - z0 + 0.3), Vector3(0, y + H + 0.26, zc - 0.15), "roof")
 	# back bedroom: a stripped bed, a wardrobe, a lamp, a chair
 	prop("bed", Vector3(-4.6, y, -16.0))
 	# (the wardrobe is a walk-in Hideaway, built by FarmHands: you can shut yourself in)
@@ -1444,11 +1447,11 @@ func _rear_wing() -> void:
 	prop("boxes", Vector3(5.3, y, -16.5))
 	prop("boxes", Vector3(5.3, y, -15.4), 0.4)
 	prop("armchair", Vector3(2.2, y, -16.4))
-	Props.box(root, Vector3(0.8, 0.04, 0.8), Vector3(4.0, y + H - 0.02, -13.2), m("wood_dark"))
+	sbox(Vector3(0.8, 0.04, 0.8), Vector3(4.0, y + H - 0.02, -13.2), "wood_dark")
 	for k in 5:
-		Props.box(root, Vector3(0.5, 0.04, 0.06), Vector3(4.0, y + 0.3 + k * 0.45, -12.2), m("wood"))
-	Props.box(root, Vector3(0.05, 2.5, 0.06), Vector3(3.73, y + 1.25, -12.2), m("wood"))
-	Props.box(root, Vector3(0.05, 2.5, 0.06), Vector3(4.27, y + 1.25, -12.2), m("wood"))
+		sbox(Vector3(0.5, 0.04, 0.06), Vector3(4.0, y + 0.3 + k * 0.45, -12.2), "wood")
+	sbox(Vector3(0.05, 2.5, 0.06), Vector3(3.73, y + 1.25, -12.2), "wood")
+	sbox(Vector3(0.05, 2.5, 0.06), Vector3(4.27, y + 1.25, -12.2), "wood")
 	inter("crawl_panel", Vector3(4.0, y + 2.1, -12.8), "Ceiling panel", 2.0)
 	info.eaves_in = Vector3(4.0, y + 0.05, -13.4)
 	for r in [Vector3(-3.6, y + 2.4, -14.6), Vector3(-0.6, y + 2.4, -14.6), Vector3(3.6, y + 2.4, -14.6)]:
@@ -1464,14 +1467,14 @@ func _links() -> void:
 	for zc in [-6.4, -5.6]:
 		boxc(Vector3(0.06, 2.1, 0.6), Vector3(-3.88, y + 1.05, zc), "wood_dark")
 		boxc(Vector3(0.06, 2.1, 0.6), Vector3(-2.92, y + 1.05, zc), "wood_dark")
-		Props.box(root, Vector3(1.0, 0.06, 0.62), Vector3(-3.4, y + 2.1, zc), m("wood_dark"))
-		Props.box(root, Vector3(0.9, 0.03, 0.03), Vector3(-3.4, y + 1.85, zc), m("metal"))
+		sbox(Vector3(1.0, 0.06, 0.62), Vector3(-3.4, y + 2.1, zc), "wood_dark")
+		sbox(Vector3(0.9, 0.03, 0.03), Vector3(-3.4, y + 1.85, zc), "metal")
 	for k in 3:
-		Props.box(root, Vector3(0.22, 0.9, 0.28), Vector3(-3.7 + k * 0.3, y + 1.35, -6.42), m("coat"))
+		sbox(Vector3(0.22, 0.9, 0.28), Vector3(-3.7 + k * 0.3, y + 1.35, -6.42), "coat")
 	door("wardrobe", Vector3(-3.4, y + 1.0, -6.0), Vector3(0.88, 2.0, 0.05))
 	inter("wardrobe_door", Vector3(-3.4, y + 1.2, -6.0), "Wardrobe back", 1.5)
 	# the laundry chute: a hatch in the upstairs bathroom's back wall
-	Props.box(root, Vector3(0.5, 0.45, 0.04), Vector3(4.3, y + 1.1, -11.88), m("steel"))
+	sbox(Vector3(0.5, 0.45, 0.04), Vector3(4.3, y + 1.1, -11.88), "steel")
 	inter("laundry_chute", Vector3(4.3, y + 1.1, -11.8), "The laundry chute")
 
 
@@ -1509,11 +1512,11 @@ func _tunnel() -> void:
 	wall("x", ze, 1.7, 3.1, y, 2.0, null, "concrete", [])
 	room("tunnel", 1.8, ze, 3.0, zs, y)
 	for k in 6:
-		Props.box(root, Vector3(0.5, 0.04, 0.05), Vector3(2.4, y + 0.3 + k * 0.4, ze + 0.12), m("metal"))
+		sbox(Vector3(0.5, 0.04, 0.05), Vector3(2.4, y + 0.3 + k * 0.4, ze + 0.12), "metal")
 	inter("tunnel_ladder", Vector3(2.4, y + 1.6, ze + 0.3), "A ladder up", 1.9)
 	info.tunnel_bottom = Vector3(2.4, y + 0.05, ze + 1.0)
 	# the barn end: a trapdoor half under the straw
-	Props.box(root, Vector3(0.9, 0.03, 0.9), Vector3(2.4, 0.025, ze + 0.6), m("wood_dark"))
+	sbox(Vector3(0.9, 0.03, 0.9), Vector3(2.4, 0.025, ze + 0.6), "wood_dark")
 	inter("barn_trap", Vector3(2.4, 0.3, ze + 0.6), "Trapdoor", 1.8)
 	info.tunnel_top = Vector3(2.4, 0.05, ze - 0.5)
 
