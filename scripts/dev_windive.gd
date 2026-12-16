@@ -81,13 +81,15 @@ func _run() -> void:
 		m.lost_t = 0.0
 		if "--track" in args:
 			# like a player would: the torch follows it (a little behind)
-			var aim := m.global_position + Vector3(0, 0.3 if m.vault == null else 0.0, 0)
+			# steer the torch itself (it hangs off the hand, not the eye) onto its body
+			var aim := m.global_position + Vector3(0, 0.6 if m.vault == null else 1.0, 0)
 			if m.vault == null and started < 0:
-				aim = Vector3(-6.3, 0.2, -3.0)
-			var e2 := p.global_position + Vector3(0, 1.55, 0)
-			var dd := aim - e2
-			p.yaw = lerp_angle(p.yaw, atan2(-dd.x, -dd.z), 0.12)
-			p.pitch = lerpf(p.pitch, atan2(dd.y, Vector2(dd.x, dd.z).length()), 0.12)
+				aim = Vector3(-6.0, 1.3, -3.0)
+			var fl: SpotLight3D = p.flashlight
+			var want := (aim - fl.global_position).normalized()
+			var have := -fl.global_basis.z
+			p.yaw += angle_difference(atan2(-have.x, -have.z), atan2(-want.x, -want.z)) * 0.35
+			p.pitch += (asin(clampf(want.y, -1.0, 1.0)) - asin(clampf(have.y, -1.0, 1.0))) * 0.35
 		if m.vault != null and started < 0:
 			started = f
 			print("WINDIVE vault start f", f, " smash ", m.vault.smash, " len ", m.vault.length)
