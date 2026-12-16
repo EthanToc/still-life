@@ -115,6 +115,8 @@ func _calm() -> void:
 ## Stills of the outdoor models: hedges, yard trees, the drive.
 func _yard() -> void:
 	c.flags.startled = true
+	c.flags.gate_closed = true
+	c.night = 0.9
 	c.player.light_on = true
 	c.player.battery = 1.0
 	c.player.drain = 0.0
