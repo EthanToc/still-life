@@ -101,3 +101,21 @@ func _stream(kind: String) -> AudioStream:
 	if not _streams.has(kind):
 		_streams[kind] = Sfx.recorded(kind, null, "sting")
 	return _streams[kind]
+
+
+## The scripted sightings (the lamp unfolding in the window, the hall lamp you
+## catch half out of its shape): the strongest one, once per save.
+static func scripted_first(chapter: Node, parent: Node) -> void:
+	if chapter.flags.get("sting_first", false):
+		return
+	chapter.flags["sting_first"] = true
+	var st: AudioStream = Sfx.recorded("first", null, "sting")
+	if st == null:
+		return
+	var p := AudioStreamPlayer.new()
+	p.stream = st
+	p.volume_db = VOL["first"]
+	p.bus = &"Effects" if AudioServer.get_bus_index("Effects") >= 0 else &"Master"
+	parent.add_child(p)
+	p.finished.connect(p.queue_free)
+	p.play()

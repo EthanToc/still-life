@@ -51,7 +51,9 @@ func play(chapter: Node, lamp_prop: Node3D) -> void:
 		tw.tween_interval(0.12)
 	tw.tween_interval(2.6)
 	# it stands up out of the lamp: the old shape comes apart
-	tw.tween_callback(func(): c._play(c.snd.creak, 0.0, LAMP_AT))
+	tw.tween_callback(func():
+		c._play(c.snd.creak, 0.0, LAMP_AT)
+		Stinger.scripted_first(c, c.world))
 	tw.tween_method(_unfold, 0.0, 1.0, 3.2)
 	tw.tween_interval(0.5)
 	# and walks off into the house, taking the light with it
