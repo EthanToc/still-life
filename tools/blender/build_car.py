@@ -266,7 +266,7 @@ def build():
     # the passenger doors' shut lines, a groove where each would open
     for (x, z0, z1) in ((-1, 0.56, -0.43), (-1, -0.47, -1.18), (1, -0.47, -1.18)):
         for z in (z0, z1):
-            out.append(gbox((0.012, 0.6, 0.006), (x * 0.888, 0.62, z), "black", "seam", 0.0))
+            out.append(gbox((0.006, 0.6, 0.004), (x * 0.888, 0.62, z), "black", "seam", 0.0))
         out.append(gbox((0.012, 0.006, abs(z1 - z0)), (x * 0.88, 0.955, (z0 + z1) * 0.5), "black", "seam", 0.0))
     out += trim()
     out += lights()
@@ -295,8 +295,13 @@ def trim():
     parts = []
     # bumpers: chrome, wrapping round the corners
     for (z, d) in ((LEN * 0.5 + 0.03, 1), (-LEN * 0.5 - 0.03, -1)):
-        pts = [(-0.92, 0.44, z - d * 0.16), (-0.86, 0.44, z), (0.86, 0.44, z), (0.92, 0.44, z - d * 0.16)]
-        parts.append(gtube(curve_pts(pts, 6), 0.065, 8, "bumper", "steel"))
+        # straight face, ends swept back round the corner in a quarter arc that hugs the body
+        pts = [(-0.8, 0.44, z)]
+        for k in range(1, 6):
+            a = k / 5 * 1.1
+            pts.append((-(0.8 + 0.1 * math.sin(a)), 0.44, z - d * 0.17 * (1 - math.cos(a))))
+        pts = pts[::-1] + [(-p[0], p[1], p[2]) for p in pts[1:]]
+        parts.append(gtube(pts, 0.05, 8, "bumper", "steel"))
         for x in (-0.3, 0.3):
             parts.append(gbox((0.06, 0.1, 0.05), (x, 0.46, z + d * 0.04), "steel", "overrider", 0.015))
     # grille between the headlamps: a black mouth with chrome bars
