@@ -154,6 +154,10 @@ func _ready() -> void:
 	# still walk and look around
 	player.enabled = true
 	_grab_mouse()
+	# hide the load: the photo bake and the spawn happen behind black, with
+	# no player body or arms on show
+	ui.fade.color.a = 1.0
+	player.visible = false
 	await _bake_photos()
 	var saved: Dictionary = {}
 	if get_tree().has_meta("load_save"):
@@ -177,6 +181,10 @@ func _ready() -> void:
 				add_child(load("res://scripts/dev_chain.gd").new())
 		else:
 			ui.title_card("Penner farm", "Harlow County, December. Dusk.\nCasey's last postcard came from here.", 3.5)
+	if not (get_node_or_null("Opening") != null):
+		player.visible = true
+		var ft := create_tween()
+		ft.tween_property(ui.fade, "color:a", 0.0, 0.8)
 	save_points = SavePoints.new()
 	add_child(save_points)
 	# once the power's gone, it comes onto the farm (scripts/farm_hunt.gd)

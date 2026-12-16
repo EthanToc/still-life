@@ -83,6 +83,7 @@ func setup(chapter: Node) -> void:
 	_look = car.eye.global_position + _fwd() * 10.0
 	_aim(1.0, 0.0)
 	c.ui.title_card("Penner farm", "Harlow County, December. Dusk.\nCasey's last postcard came from here.", 3.0)
+	c.ui.fade.color.a = 0.0   # the title card is black and covers the cut
 	_t = 0.0
 
 
