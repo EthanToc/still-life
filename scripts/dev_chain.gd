@@ -32,6 +32,8 @@ func _ready() -> void:
 		await _glimpse_film()
 	elif "--ch1calm" in OS.get_cmdline_user_args():
 		await _calm()
+	elif "--crashstills" in OS.get_cmdline_user_args():
+		await _crash_stills()
 	elif "--ch1reveal" in OS.get_cmdline_user_args():
 		await _reveal()
 	else:
@@ -454,3 +456,55 @@ func _glimpse_film() -> void:
 		await _wait(0.5)
 		await RenderingServer.frame_post_draw
 		get_tree().root.get_texture().get_image().save_png("%s/g_%03d.png" % [out, i])
+
+
+## Stills of the new opening's set pieces: `-- --crashstills --out=DIR`.
+func _crash_stills() -> void:
+	DirAccess.make_dir_recursive_absolute(out.get_base_dir())
+	c.player.light_on = true
+	var op := Ch1Opening.new()
+	op.c = c
+	op._make_eyes()
+	var sc: Vector3 = Farm.SCARE_AT
+	for e in op._eyes:
+		e.visible = true
+	# the eyes as the lamps catch them, then the same spot from close
+	await _at(sc + Vector3(10.0, 0.05, 4.0), sc + Vector3(0, 1.7, 0))
+	await _wait(1.0)
+	await _shot("1_eyes_far")
+	await _at(sc + Vector3(5.0, 0.05, 2.0), sc + Vector3(0, 1.6, 0))
+	await _shot("2_eyes_near")
+	for e in op._eyes:
+		e.visible = false
+	await _shot("3_scarecrow_after")
+	await _at(sc + Vector3(2.4, 0.05, 0.6), sc + Vector3(0, 1.2, 0))
+	await _shot("4_scarecrow_close")
+	# the prints and the wreck
+	var at := Vector3(-2.0, 0, 64.0)
+	Ch1Opening.place_wreck(c, at, Vector3(0.1, 0, -1.0).normalized())
+	var sp: Vector3 = c.info.start_pos
+	await _at(sp, at + Vector3(-1.5, 0.0, 0.0))
+	await _shot("5_prints")
+	await _at(sp + Vector3(0, 0, 3.0), c.info.car.node.global_position + Vector3(0, 0.8, 0))
+	await _shot("6_wrecked_car")
+	# torch glints on something you can pick up
+	var best: Glint = null
+	for g in Glint.all:
+		var n: Node = g.get_parent()
+		var shut := false
+		while n != null:
+			if n is PhysDrawer:
+				shut = true
+			n = n.get_parent()
+		if not shut and g.on and g.global_position.y < 2.0 and g.global_position.y > 0.1:
+			best = g
+			break
+	if best != null:
+		print("glint at ", best.global_position)
+		var gp := best.global_position
+		await _at(gp + Vector3(0, 0.55, 1.5), gp)
+		c.hunt = null
+		for i in 8:
+			await _wait(0.22)
+			await _shot("7_glint_%d" % i)
+	get_tree().quit()

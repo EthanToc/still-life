@@ -244,14 +244,14 @@ func _make_eyes() -> void:
 	for sx in [-0.17, 0.17]:
 		var m := MeshInstance3D.new()
 		var sp := SphereMesh.new()
-		sp.radius = 0.035
-		sp.height = 0.07
+		sp.radius = 0.06
+		sp.height = 0.12
 		m.mesh = sp
 		var mt := StandardMaterial3D.new()
 		mt.albedo_color = Color(0.05, 0.05, 0.04)
 		mt.emission_enabled = true
 		mt.emission = Color(0.85, 0.95, 0.7)
-		mt.emission_energy_multiplier = 4.0
+		mt.emission_energy_multiplier = 9.0
 		m.material_override = mt
 		m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		c.add_child(m)
@@ -325,7 +325,7 @@ static func place_wreck(c: Node, at: Vector3, f: Vector3) -> void:
 	car.node.global_position = at - f * 4.1 + Vector3(0, 0.05, 0)
 	car.node.rotation.y = atan2(f.x, f.z) + 0.16
 	var side: Vector3 = car.node.global_transform.basis.x.normalized()
-	var soil := Props.mat("soil")
+	var soil := Props.mat("black")
 	for i in 3:
 		var stag := 0.5 * (1.0 if i % 2 == 0 else -1.0)
 		var p := at + side * (0.3 + i * 1.2) + Vector3(-side.z, 0, side.x) * stag + Vector3(0, 0.03, 0)
@@ -333,7 +333,7 @@ static func place_wreck(c: Node, at: Vector3, f: Vector3) -> void:
 		c.world.add_child(n)
 		n.global_position = p
 		n.rotation.y = atan2(side.x, side.z)
-		Props.box(n, Vector3(0.42, 0.012, 0.7), Vector3.ZERO, soil)
+		Props.box(n, Vector3(0.55, 0.012, 0.9), Vector3.ZERO, soil)
 		for tx in [-0.14, 0.0, 0.14]:
 			Props.box(n, Vector3(0.09, 0.012, 0.3), Vector3(tx, 0, 0.45), soil)
 	c.info.start_pos = car.node.global_position + side * 1.5
