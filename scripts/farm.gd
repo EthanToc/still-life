@@ -33,7 +33,10 @@ const T := 0.2       # wall thickness
 const REAR := -17.2  # the rear wing's north wall (main house ends at z -12)
 const STEP_Z0 := -12.8  # back stair flights run from here...
 const STEP_Z1 := -16.3  # ...to here (landing beyond, to REAR)
-const HEDGE := [-22.0, -60.0, 22.0, 15.0]  # x0, z0, x1, z1
+## The gate stands 35 m out: from it a long gravel drive runs in past the
+## car to the porch.
+const GATE_Z := 35.0
+const HEDGE := [-22.0, -60.0, 22.0, 35.0]  # x0, z0, x1, z1
 # the crawlspace under the dining room and kitchen (the cellar only runs
 # under the east half): dirt floor CRAWL_Y, floorboards overhead at -0.2
 const CRAWL := [-6.0, -12.0, -1.2, 0.0]
@@ -63,9 +66,9 @@ var info := {
 	"glow": [],           # Walt's marks, only seen with the torch off
 	"rooms": [],          # {id, rect, y0, y1, lit}
 	"windows": [],        # {axis, c, a, b, y0, y1}: glazed openings (looks.gd)
-	"start_pos": Vector3(5.9, 0.05, 9.1),   # beside your car's door
+	"start_pos": Vector3(5.9, 0.05, 29.1),   # beside your car's door
 	"start_yaw": 0.1,
-	"gate_pos": Vector3(0, 1.5, 15.0),
+	"gate_pos": Vector3(0, 1.5, 35.0),
 	"nav": {"points": {}, "links": []},  # creature waypoints; a link's 3rd entry names the shortcut that must be open
 	"spots": [],          # {pos, kinds, view, room}: where it can sit as a prop, flatten or hide
 	"hatches": {},        # id -> {node, body, block, hole: [x0, z0, x1, z1]}: crawlspace trapdoors
@@ -424,7 +427,7 @@ func _yard() -> void:
 	car.node.position = CAR_AT + Vector3(0, 0.05, 0)   # tyres were 80 mm into the gravel
 	car.node.rotation.y = PI * 0.5
 	info.car = car
-	inter("car", Vector3(6.4, 1.0, 9.5), "Your car")
+	inter("car", Vector3(6.4, 1.0, 29.5), "Your car")
 	# a yard lamp on a pole by the drive
 	boxc(Vector3(0.12, 4.0, 0.12), Vector3(2.4, 2.0, 7.0), "wood_dark")
 	Props.box(root, Vector3(0.4, 0.15, 0.3), Vector3(2.4, 4.0, 6.85), m("metal"))
@@ -448,7 +451,7 @@ func _hedge(a: Vector3, b: Vector3, h: float) -> void:
 ## telephone poles carrying the line in, a mailbox by the gate, a few trees
 ## standing up over the hedges. A dead end out past the last bend.
 func _lane(hh: float) -> void:
-	slab(-40, 50, 25, 100, 0.0, "grass")
+	slab(-40, 50, 25, 130, 0.0, "grass")
 	var pts: Array = LANE
 	for i in pts.size() - 1:
 		var a: Vector3 = pts[i]
@@ -475,7 +478,7 @@ func _lane(hh: float) -> void:
 	var last: Vector3 = pts[pts.size() - 1]
 	_seg(last + Vector3(-3.6, 0, 0), last + Vector3(3.6, 0, 0), hh, "hedge", 1.6)
 	# the line in: poles along the east side of the lane, the wire sagging between
-	var poles := [Vector3(4.6, 0, 22.0), Vector3(3.2, 0, 34.0), Vector3(-1.0, 0, 46.0), Vector3(-5.2, 0, 58.0), Vector3(-7.4, 0, 71.0), Vector3(-8.0, 0, 85.0)]
+	var poles := [Vector3(4.6, 0, 42.0), Vector3(3.2, 0, 54.0), Vector3(-1.0, 0, 66.0), Vector3(-5.2, 0, 78.0), Vector3(-7.4, 0, 91.0), Vector3(-8.0, 0, 105.0)]
 	for i in poles.size():
 		var p: Vector3 = poles[i]
 		Props.cyl(root, 0.11, 0.14, 7.0, p + Vector3(0, 3.5, 0), m("wood_dark"), 6)
@@ -490,11 +493,11 @@ func _lane(hh: float) -> void:
 				Props.blade(root, mid2, (b2 - mid2).normalized(), mid2.distance_to(b2), 0.02, m("black"))
 	prop("scarecrow", SCARE_AT, -PI * 0.5)
 	# a mailbox on a post, just outside the gate
-	Props.box(root, Vector3(0.1, 1.1, 0.1), Vector3(4.6, 0.55, 16.4), m("wood_dark"))
-	Props.box(root, Vector3(0.24, 0.24, 0.48), Vector3(4.6, 1.2, 16.4), m("metal"))
+	Props.box(root, Vector3(0.1, 1.1, 0.1), Vector3(4.6, 0.55, 36.4), m("wood_dark"))
+	Props.box(root, Vector3(0.24, 0.24, 0.48), Vector3(4.6, 1.2, 36.4), m("metal"))
 	# trees standing up over the hedges
-	for t in [Vector3(-8.0, 0, 30.0), Vector3(6.0, 0, 41.0), Vector3(-13.0, 0, 44.0), Vector3(1.0, 0, 57.0),
-			Vector3(-17.0, 0, 60.0), Vector3(-4.0, 0, 74.0), Vector3(-17.0, 0, 82.0), Vector3(9.0, 0, 26.0)]:
+	for t in [Vector3(-8.0, 0, 50.0), Vector3(6.0, 0, 61.0), Vector3(-13.0, 0, 64.0), Vector3(1.0, 0, 77.0),
+			Vector3(-17.0, 0, 80.0), Vector3(-4.0, 0, 94.0), Vector3(-17.0, 0, 102.0), Vector3(9.0, 0, 46.0)]:
 		Props.cyl(root, 0.22, 0.32, 6.0, t + Vector3(0, 3.0, 0), m("wood_dark"), 6)
 		Props.sphere(root, 2.6, t + Vector3(0.4, 6.6, 0.2), m("hedge"))
 		Props.sphere(root, 2.0, t + Vector3(-1.2, 5.6, -0.6), m("hedge"))
@@ -1558,7 +1561,7 @@ func _creature_data() -> void:
 	var C := CELLAR
 	var A := ATTIC
 	# --- yard
-	_p("gate", 0, 0, 12.0); _p("porch", 0, 0, 2.2); _p("yard_e", 7.5, 0, 1.0); _p("breeze", 8.0, 0, -5.0); _p("living_e", 6.0, 0, -4.2); _p("kit_west", -5.3, 0, -7.3); _p("g_s", 14.0, 0, 1.2); _p("g_se", 19.4, 0, 0.8); _p("g_ne", 19.4, 0, -11.0); _p("g_n", 12.0, 0, -11.0); _p("gh_w1", -18.4, 0, -2.0); _p("gh_w2", -18.4, 0, -13.0)
+	_p("gate", 0, 0, 32.0); _p("porch", 0, 0, 2.2); _p("yard_e", 7.5, 0, 1.0); _p("breeze", 8.0, 0, -5.0); _p("living_e", 6.0, 0, -4.2); _p("kit_west", -5.3, 0, -7.3); _p("g_s", 14.0, 0, 1.2); _p("g_se", 19.4, 0, 0.8); _p("g_ne", 19.4, 0, -11.0); _p("g_n", 12.0, 0, -11.0); _p("gh_w1", -18.4, 0, -2.0); _p("gh_w2", -18.4, 0, -13.0)
 	_p("garage", 12.5, 0, -3.0); _p("chute_out", 7.4, 0, -10.5); _p("yard_ne", 9.0, 0, -14.0)
 	_p("woodshed", 11.0, 0, -23.0); _p("yard_n", -1.0, 0, -19.5); _p("barn_door", 0, 0, -45.0); _p("corn_0", -1.0, 0, -24.0); _p("corn_1", -1.0, 0, -27.0); _p("corn_2", 6.5, 0, -31.0); _p("corn_3", 6.5, 0, -37.0); _p("corn_4", -6.5, 0, -39.5); _p("corn_5", -6.5, 0, -42.5)
 	_p("barn", 0, 0, -49.5); _p("barn_trap", 2.4, 0, -47.6); _p("storm_top", -4.5, 0, -21.3)
