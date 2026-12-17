@@ -52,6 +52,7 @@ func _process(_delta: float) -> void:
 	RenderingServer.global_shader_parameter_set("moon", _moon_level * (1.0 - (p.rain.blind if "rain" in p and p.rain else 0.0)))
 	_options(fl)
 	_eyeshine(on)
+	_fade_shadows(_delta)
 	_shadow_t -= _delta
 	if _shadow_t <= 0.0:
 		_shadow_t = 0.25
@@ -433,6 +434,16 @@ func _apply_detail_range() -> void:
 		mi.visibility_range_fade_mode = GeometryInstance3D.VISIBILITY_RANGE_FADE_DISABLED
 
 
+var _fade := {}   # lamp -> how much of its shadow is showing, 0..1
+var _want := {}   # lamp -> true while it should have shadows
+const SHADOW_FADE := 1.0   # seconds for a lamp's shadows to come in or go out
+
+
+## Which lamps cast shadows depends on the ROOM you are in (its own lamps, then
+## the lamps of the rooms that open off it), not on where in the room you
+## stand or look, so nothing changes while you stay put. Outside the house it
+## falls back to the nearest lamps. A lamp gaining or losing shadows fades its
+## shadow over SHADOW_FADE seconds instead of popping.
 func _pick_shadows() -> void:
 	if not info.has("lights"):
 		return
@@ -442,24 +453,69 @@ func _pick_shadows() -> void:
 		var n: Light3D = l.node
 		if is_instance_valid(n):
 			ls.append(n)
-	var fwd := -player.camera.global_transform.basis.z
-	ls.sort_custom(func(a, b): return _light_cost(a, eye, fwd) < _light_cost(b, eye, fwd))
-	for i in ls.size():
-		var n: Light3D = ls[i]
-		var want := i < shadowed_lights and n.is_visible_in_tree()
-		if want == n.shadow_enabled:
+	var chosen: Array = _room_lamps(ls, eye)
+	if chosen.is_empty():
+		var fwd := -player.camera.global_transform.basis.z
+		ls.sort_custom(func(a, b): return _light_cost(a, eye, fwd) < _light_cost(b, eye, fwd))
+		chosen = ls.slice(0, shadowed_lights)
+	_want.clear()
+	for n in chosen:
+		if n.is_visible_in_tree():
+			_want[n] = true
+	for n in ls:
+		if _want.has(n) and not _fade.has(n):
+			_fade[n] = 0.0
+
+
+func _room_of(p: Vector3) -> Dictionary:
+	for r in info.get("rooms", []):
+		if r.rect.has_point(Vector2(p.x, p.z)) and p.y > r.y0 - 0.5 and p.y < r.y1:
+			return r
+	return {}
+
+
+func _room_lamps(ls: Array, eye: Vector3) -> Array:
+	var here := _room_of(eye)
+	if here.is_empty() or here.id == "crawlspace":
+		return []
+	var grown: Rect2 = here.rect.grow(0.6)
+	var out: Array = []
+	var near: Array = []
+	for n in ls:
+		var r := _room_of(n.global_position - Vector3(0, 0.3, 0))
+		if r.is_empty() or absf(r.y0 - here.y0) > 1.0:
 			continue
-		# shadowed lamps come out ~15% brighter in Compatibility: trim them so
-		# a lamp doesn't pop as its shadow switches on. Only touch energy we
-		# set ourselves, in case something else is dimming the lamp.
+		if r.id == here.id:
+			out.append(n)
+		elif grown.intersects(r.rect.grow(0.6)):
+			near.append(n)
+	var c: Vector2 = here.rect.get_center()
+	near.sort_custom(func(a, b): return Vector2(a.global_position.x, a.global_position.z).distance_to(c) < Vector2(b.global_position.x, b.global_position.z).distance_to(c))
+	out.append_array(near)
+	return out.slice(0, shadowed_lights)
+
+
+func _fade_shadows(delta: float) -> void:
+	for n in _fade.keys():
+		if not is_instance_valid(n):
+			_fade.erase(n)
+			continue
+		var f: float = move_toward(_fade[n], 1.0 if _want.has(n) else 0.0, delta / SHADOW_FADE)
+		_fade[n] = f
 		var mine: float = n.get_meta("looks_energy", -1.0)
-		if want:
-			n.set_meta("looks_base", n.light_energy)
-			n.light_energy *= SHADOW_TRIM
-			n.set_meta("looks_energy", n.light_energy)
-		elif is_equal_approx(n.light_energy, mine):
-			n.light_energy = n.get_meta("looks_base", n.light_energy)
-		n.shadow_enabled = want
+		var base: float = n.get_meta("looks_base", n.light_energy)
+		if mine >= 0.0 and not is_equal_approx(n.light_energy, mine):
+			base = n.light_energy   # someone else set the energy: start from theirs
+		# shadowed lamps come out ~15% brighter in Compatibility: trim by the
+		# same fade so a lamp doesn't pop as its shadow comes in
+		var e := base * lerpf(1.0, SHADOW_TRIM, f)
+		n.set_meta("looks_base", base)
+		n.set_meta("looks_energy", e)
+		n.light_energy = e
+		n.shadow_opacity = f
+		n.shadow_enabled = f > 0.001
+		if f <= 0.0 and not _want.has(n):
+			_fade.erase(n)
 
 
 func _light_cost(l: Light3D, eye: Vector3, fwd: Vector3) -> float:

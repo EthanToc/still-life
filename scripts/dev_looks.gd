@@ -138,10 +138,11 @@ func _run() -> void:
 			l.node.visible = true
 			lamps.append(l.node)
 		lamps.sort_custom(func(a, b): return a.global_position.distance_to(Vector3(-3.6, 2.4, -3.0)) < b.global_position.distance_to(Vector3(-3.6, 2.4, -3.0)))
-		var cfgs := {"none": [], "dining": [0], "dining_hall": [0, 1], "other_two": [2, 3]}
+		var cfgs := {"none": [], "dining": [0], "half": [0], "other_two": [2, 3]}
 		for k in cfgs:
 			for i in lamps.size():
 				lamps[i].shadow_enabled = i in cfgs[k]
+				lamps[i].shadow_opacity = 0.5 if k == "half" else 1.0
 			print("flip ", k, " lamps ", cfgs[k].map(func(i): return lamps[i].global_position))
 			await _shot("flip_" + k, 0.8)
 		get_tree().quit()
@@ -159,9 +160,13 @@ func _run() -> void:
 		for k in 48:
 			var x := lerpf(5.0, -5.0, k / 47.0)
 			var yaw := sin(k * 0.7) * 1.6 + PI * 0.5
+			if "--inroom" in OS.get_cmdline_user_args():
+				x = -3.6 + sin(k * 0.4) * 1.8
 			await _at(Vector3(x, 0.05, -3.0 + sin(k * 0.3)), yaw, 0.0)
-			await get_tree().create_timer(0.3).timeout
+			await get_tree().create_timer(0.3 if "--inroom" not in OS.get_cmdline_user_args() else 0.4).timeout
 			var now: Array = ls.map(func(n): return n.shadow_enabled)
+			if k % 8 == 0:
+				print("walk ", k, " shadowed ", ls.filter(func(n): return n.shadow_enabled).map(func(n): return n.global_position))
 			if prev.size() > 0:
 				for i in now.size():
 					if now[i] != prev[i]:
