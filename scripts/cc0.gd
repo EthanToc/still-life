@@ -35,6 +35,14 @@ const KENNEY_FOR := {
 	"sideTable": {"_defaultMat": "wood"},
 }
 
+## Baked-in openable parts to cut out of a Kenney model: the game puts real
+## PhysDrawers/PhysDoors there (FurnitureFill), so a static drawer or door
+## left in the carcass showed up as a second copy behind the one you pull out
+## (Ethan 2026-12-16).
+const KENNEY_STRIP := {
+	"cabinetBedDrawer": ["door", "drawer"],
+}
+
 static var _meshes := {}
 
 
@@ -64,6 +72,10 @@ static func model(parent: Node3D, mname: String, size: Vector3, centre: Vector3,
 static func kenney(parent: Node3D, mname: String, size: Vector3, centre: Vector3, ctx = null, yaw := 0.0) -> Node3D:
 	var n := _fit(parent, "res://art/cc0/kenney/%s.glb" % mname, size, centre, yaw)
 	var own: Dictionary = KENNEY_FOR.get(mname, {})
+	for sn in KENNEY_STRIP.get(mname, []):
+		for k in n.find_children(sn, "Node3D", true, false):
+			k.get_parent().remove_child(k)
+			k.queue_free()
 	for mi: MeshInstance3D in n.find_children("*", "MeshInstance3D", true, false):
 		for i in mi.mesh.get_surface_count():
 			var from: String = mi.mesh.surface_get_material(i).resource_name
