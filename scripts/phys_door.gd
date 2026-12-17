@@ -34,6 +34,12 @@ var _was_shut := true
 var _pitch := 1.0
 var strain := 0.0            # 0..1: how hard something is pushing on it now
 var opened_by_it := false    # last opened by the creature (a trace)
+## Ethan (2026-12-16): a door you shut, found open later, is a trace that it
+## came through. You shut it (by hand or E); when the creature next pushes it
+## open, the hinges give a long, slow groan however carefully it goes, and
+## it's left wide (Mimic._door_in_way pushes until it's out of the way).
+var shut_by_you := false
+var _its_reopening := false
 var _auto := -1.0            # E: swinging itself to this angle (-1 = no)
 var _auto_w := 0.0           # how fast (0 = the E speed)
 var _slice: BoxShape3D
@@ -198,6 +204,9 @@ func shove(dw: float, by_it := true) -> void:
 	strain = minf(strain + absf(dw) * 0.8, 1.0)
 	if by_it:
 		opened_by_it = true
+		if shut_by_you and not held and angle < 0.3:
+			shut_by_you = false
+			_its_reopening = true
 
 
 ## Leaned on by a body moving at `v` (m/s) touching it at `at`: it swings
@@ -279,6 +288,8 @@ func _physics_process(delta: float) -> void:
 		return
 	var speed := absf(w)
 	if hit_shut:
+		if held or _auto >= 0.0:
+			shut_by_you = true
 		if speed > SLAM_W:
 			HandSfx.play(self, "slam", tip() + Vector3(0, height * 0.5, 0), -2.0 if small else 2.0, _pitch * (1.6 if small else 1.0), 6.0)
 			make_noise(tip(), (5.0 if small else 11.0) * minf(speed / SLAM_W, 1.4), "slam")
@@ -304,6 +315,13 @@ func _physics_process(delta: float) -> void:
 	_apply()
 	# the hinges: silent eased slowly, a groan when hurried
 	var level := clampf((speed - 0.35) / 2.2, 0.0, 1.0)
+	if _its_reopening:
+		# the door you shut, easing open: a long low groan you can hear from
+		# the next room, even when it's careful
+		if next >= max_open - 0.45 or held:
+			_its_reopening = false
+		else:
+			level = maxf(level, 0.32)
 	HandSfx.set_level(_creak, level, -6.0 if small else 0.0)
 	_creak.pitch_scale = _pitch * (0.85 + speed * 0.06)
 	_noise_t -= delta

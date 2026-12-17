@@ -122,7 +122,16 @@ func hit_by(_thing: Node, speed: float) -> void:
 			Glint.player.nudge_to(_centre, 0.8)
 
 
-func _break(fresh: bool) -> void:
+## The creature coming through it (WindowVault): the same pane going, but
+## from its side, harder (a body, not a hammer), and not a noise it needs to
+## hear: it's already here. You hear it from anywhere in the house.
+func smash_by_it() -> void:
+	if broken:
+		return
+	_break(true, true)
+
+
+func _break(fresh: bool, by_it := false) -> void:
 	broken = true
 	if pane != null:
 		pane.visible = false
@@ -166,8 +175,12 @@ func _break(fresh: bool) -> void:
 		var area: float = (win.b - win.a) * (win.y1 - win.y0)
 		var big := clampf(area / 2.0, 0.3, 1.4)
 		var tone := clampf(1.25 - big * 0.3 + float(hash(str(_centre)) % 100) / 100.0 * 0.15, 0.85, 1.3)
-		HandSfx.play(self, "shatter", _centre, 0.0 + big * 2.0, tone, 10.0)
-		make_noise(_centre, 18.0 + big * 8.0, "smash")
+		HandSfx.play(self, "shatter", _centre, 0.0 + big * 2.0 + (4.0 if by_it else 0.0), tone * (0.88 if by_it else 1.0), 10.0 + (4.0 if by_it else 0.0))
+		if by_it:
+			# and the frame takes its weight: a split of old wood under the glass
+			HandSfx.play(self, "slam", _centre - Vector3.UP * 0.4, -4.0, 1.25, 6.0)
+		else:
+			make_noise(_centre, 18.0 + big * 8.0, "smash")
 		for k in 4:
 			get_tree().create_timer(0.12 + k * randf_range(0.1, 0.3)).timeout.connect(func():
 				HandSfx.play(self, "clink", _centre - Vector3.UP * 0.5, -6.0 - k * 2.0, randf_range(1.5, 2.3), 3.0))
