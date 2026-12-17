@@ -81,7 +81,9 @@ void fragment() {
 	// usual pale sheen on top.
 	// a slow swell and fade (about every 2.5 s) so the eye catches it
 	float pulse = 0.55 + 0.45 * sin(TIME * 2.5 + wp.x * 2.0 + wp.z * 3.0);
-	float tint = (0.05 + 0.3 * rim) * (0.5 + 1.1 * pulse);
+	// Ethan 2026-12-17: still too visible in the dark: about a third as strong,
+	// and fading out with distance so it only shows once you are close
+	float tint = (0.02 + 0.1 * rim) * (0.6 + 0.5 * pulse) * (1.0 - 0.85 * smoothstep(1.5, 5.0, cd));
 	vec3 sheen = vec3(0.62, 0.68, 0.74) * (0.3 + rim * 1.3) * (beam * 1.4 + near);
 	ALBEDO = (sheen + vec3(0.12, 0.3, 0.9) * tint) * on;
 }

@@ -29,10 +29,7 @@ float bayer4(vec2 c) {
 }
 
 float dstep(float v, float b, float sm) {
-	if (sm > 0.5) return v;   // smooth: no steps, no dither
-	float f = fract(v);
-	f = floor(f * 4.0 + 0.5) / 4.0;
-	return floor(v) + step(b, f - 0.001) * step(0.001, f);
+	return v;   // no dither anywhere (Ethan 2026-12-12): light and night vision are always smooth
 }
 
 // Something standing in the grass bends the blades out and down around it,

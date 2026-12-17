@@ -15,6 +15,7 @@ extends Node3D
 const ARMS := "res://art/player/arms.glb"
 const RIG := "res://art/player/arms_rig.json"
 const TORCH := "res://art/player/flashlight.glb"
+const PALM_GAP := 0.015   # the palm sits this far under a carried thing
 const UPPER := 0.32
 const FORE := 0.3
 # fingers: thumb, index, middle, ring, pinky
@@ -180,7 +181,7 @@ func _want(s: int) -> Array:
 	_tool_kind = kind
 	var to: Vector3 = demo_at if demo != "" else (to_local(held.hand_point()) if held != null else Vector3.ZERO)
 	var n := Vector3.BACK   # the face it's on, toward you (camera space)
-	if kind in ["door", "pocket", "carry"]:
+	if kind in ["door", "pocket"]:
 		# the hand goes onto the surface you took hold of, where you took it
 		var hit := _surface(to)
 		if not hit.is_empty():
@@ -202,8 +203,15 @@ func _want(s: int) -> Array:
 			var g := 0.45 + 0.35 * sin(_t * 9.0)
 			return [to + r - fwd * 0.04 - n * 0.03, fwd + Vector3(0, -0.4, 0), Vector3(0.3, 1, 0), [g, g, 1.0 - g, g, 1.0 - g], 30.0, true]
 		"carry":
-			# carried: held up from beneath, fingers round it
-			return [to + Vector3(0.0, -0.06, 0.05), fwd + Vector3(0.2, 0.3, 0), Vector3(0.1, -1, 0), [0.4, 0.55, 0.6, 0.6, 0.65], 30.0, true]
+			# carried: the palm cupped under it, fingers up over its front edge,
+			# thumb up its side. Where the hand goes follows the thing itself
+			var hy: float = _carried.half.y if _carried != null else 0.05
+			var hz: float = _carried.half.z if _carried != null else 0.05
+			var palm := to - Vector3(0, hy + PALM_GAP, 0)
+			var hf := Vector3(0.08, 0.12, -1).normalized()
+			# fingers fold up round the front when it's small; flat beneath it when it's big
+			var wrap := clampf(1.0 - (hz - 0.04) * 9.0, 0.25, 0.95)
+			return [palm - hf * 0.045, hf, Vector3(0, -1, 0), [0.7, wrap, wrap, wrap * 0.95, wrap * 0.9], 30.0, true]
 		"door":
 			# a door, a drawer: the palm flat on it where you took hold,
 			# fingers up its face and hooked, pressing in; it stays there

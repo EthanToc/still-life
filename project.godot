@@ -68,7 +68,7 @@ smooth_light={
 }
 smooth_night={
 "type": "float",
-"value": 0.0
+"value": 1.0
 }
 dark_adapt={
 "type": "float",
