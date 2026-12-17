@@ -19,6 +19,7 @@ var mat: ShaderMaterial
 var mm: MultiMesh
 var chapter: Node
 var debug_node: Node3D       # dev: stands in for the creature
+var lamps_found := 0
 var _pushes := PackedVector4Array()
 var _trails := [[], []]     # [player, creature]: arrays of [Vector3, age]
 var _trail_t := 0.0
@@ -125,6 +126,7 @@ func _process(dt: float) -> void:
 			else:
 				_pushes[o + 1 + i] = Vector4.ZERO
 	mat.set_shader_parameter("pushes", _pushes)
+	_lamps(p)
 
 
 ## The creature's body, wherever it is now (null when there is none).
@@ -138,3 +140,44 @@ func _creature() -> Node3D:
 	if m == null or not is_instance_valid(m):
 		return null
 	return m
+
+
+## The nearest lit lamps, so the porch light and the house's windows glow in
+## the fog round them. Yard lamps count more than lamps behind walls.
+func _lamps(p: Player) -> void:
+	if p == null:
+		return
+	var eye := p.global_position
+	var found: Array = []
+	var all: Array = []
+	for l in chapter.info.lights:
+		all.append([l.node, 0.55])
+	for l in chapter.info.yard_lights:
+		all.append([l.node, 1.0])
+	var bl = chapter.info.get("barn_lamp")
+	if bl is Light3D:
+		all.append([bl, 1.0])
+	for e in all:
+		var n = e[0]
+		if not is_instance_valid(n) or not (n is OmniLight3D) or not n.is_visible_in_tree() or n.light_energy <= 0.05:
+			continue
+		var d: float = n.global_position.distance_to(eye)
+		if d > 30.0:
+			continue
+		found.append([d, n, e[1]])
+	found.sort_custom(func(a, b): return a[0] < b[0])
+	lamps_found = found.size()
+	var lamps := PackedVector4Array()
+	var glow := PackedFloat32Array()
+	lamps.resize(6)
+	glow.resize(6)
+	for i in 6:
+		if i < found.size():
+			var n: OmniLight3D = found[i][1]
+			lamps[i] = Vector4(n.global_position.x, n.global_position.y, n.global_position.z, n.omni_range * 1.3)
+			glow[i] = clampf(n.light_energy, 0.0, 1.6) * found[i][2]
+		else:
+			lamps[i] = Vector4.ZERO
+			glow[i] = 0.0
+	mat.set_shader_parameter("lamps", lamps)
+	mat.set_shader_parameter("lamp_glow", glow)

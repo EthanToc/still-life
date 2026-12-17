@@ -47,6 +47,21 @@ func _run() -> void:
 	p.light_on = false
 	await _shot("fog_dark")
 	p.light_on = true
+	# porch light and windows: stand in the yard, torch off, house lamps on
+	c.flags.power_cut = false
+	p.global_position = Vector3(0.0, 0.05, 6.0)
+	p.yaw = 0.0
+	p.light_on = false
+	await get_tree().create_timer(1.5).timeout
+	for l in c.info.yard_lights + c.info.lights:
+		l.node.visible = true
+	await get_tree().create_timer(0.5).timeout
+	print("FOGLAMPS ", f.lamps_found, " lights ", c.info.lights.size(), " yard ", c.info.yard_lights.size(), " pc ", c.flags.get("power_cut"))
+	for l in c.info.yard_lights:
+		print("YL ", l.node.light_energy, " ", l.node.visible, " ", l.node.global_position)
+	await _shot("fog_porch")
+	p.light_on = true
+	p.global_position = Vector3(-2.0, 0.05, -22.0)
 	# walk a line (teleport in steps so the trail forms), then turn and look back
 	for i in 40:
 		p.global_position = Vector3(-2.0, 0.05, -22.0 - i * 0.12)

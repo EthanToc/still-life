@@ -18,6 +18,9 @@ uniform vec3 torch_dir = vec3(0.0, 0.0, -1.0);
 uniform float torch_on = 0.0;
 // xyz where something is moving through the fog, w how hard (0 = nobody)
 uniform vec4 pushes[N_PUSH];
+// the nearest lit lamps (porch, barn, house lamps through the windows): xyz, w range; zero range = none
+uniform vec4 lamps[6];
+uniform float lamp_glow[6];
 
 varying vec3 wp;
 varying vec3 ctr;     // centre of this puff, after drifting and shoving
@@ -115,6 +118,15 @@ void fragment() {
 	vec3 base = mix(vec3(0.5, 0.45, 0.42), vec3(0.09, 0.105, 0.14), night);
 	// puffs low down are a touch denser and darker than the wisps overhead
 	float low = 1.0 - smoothstep(0.2, 2.4, wp.y);
-	ALBEDO = base * (0.85 + 0.15 * low) + vec3(0.9, 0.85, 0.7) * lit * 0.6;
-	ALPHA = clamp(a * strength * (0.17 + 0.05 * low + lit * 0.28), 0.0, 0.6);
+	// lamps light the fog round them: the porch light haloes, windows glow into the yard
+	float lamp = 0.0;
+	for (int i = 0; i < 6; i++) {
+		float rg = lamps[i].w;
+		if (rg <= 0.0) continue;
+		float k = 1.0 - clamp(distance(wp, lamps[i].xyz) / rg, 0.0, 1.0);
+		lamp += k * k * lamp_glow[i];
+	}
+	lamp = min(lamp, 1.5);
+	ALBEDO = base * (0.85 + 0.15 * low) + vec3(0.9, 0.85, 0.7) * lit * 0.6 + vec3(1.0, 0.72, 0.42) * lamp * 0.7;
+	ALPHA = clamp(a * strength * (0.17 + 0.05 * low + lit * 0.28 + lamp * 0.3), 0.0, 0.6);
 }
