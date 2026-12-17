@@ -71,7 +71,9 @@ func _options(fl: SpotLight3D) -> void:
 		fl.spot_range = 15.0   # was 5 (Ethan 2026-12-12: much further)
 	else:
 		fl.spot_range = 32.0
-	shadowed_lights = GameSettings.shadow_lights + (1 if GameSettings.clutter else 0)
+	# a preset's own count wins over an old saved one (older saves stored 2)
+	var sl: int = GameSettings.PRESETS[GameSettings.preset].shadow_lights if GameSettings.PRESETS.has(GameSettings.preset) else GameSettings.shadow_lights
+	shadowed_lights = sl + (1 if GameSettings.clutter else 0)
 	if GameSettings.clutter and _dress == null and info.has("spots"):
 		_dress = load("res://scripts/hiding_clutter.gd").build(get_parent(), info.spots)
 	elif not GameSettings.clutter and _dress != null:
@@ -464,13 +466,15 @@ func _light_cost(l: Light3D, eye: Vector3, fwd: Vector3) -> float:
 	var d := l.global_position - eye
 	# another floor counts as much further away
 	var cost := Vector2(d.x, d.z).length() + absf(d.y) * 4.0
-	# A lamp in front of you is the one whose shadows you see: pick it over a
-	# nearer lamp behind you or through a wall, or a table across the room
-	# loses its shadows and goes flat the moment you step back (Ethan 2026-12-16).
-	if d.normalized().dot(fwd) > 0.2:
-		cost *= 0.45
+	# What you are looking at counts as much as where you stand: a lamp over
+	# the room ahead of you gets shadows too, so the table across the room
+	# looks the same from the doorway as from beside it (Ethan 2026-12-17: the
+	# lighting and shadows changed with where he stood).
+	var flat := Vector3(fwd.x, 0.0, fwd.z).normalized() * 4.0
+	var df := l.global_position - (eye + flat)
+	cost = minf(cost, Vector2(df.x, df.z).length() + absf(df.y) * 4.0)
 	# stickiness: a lamp already casting shadows stays unless clearly beaten,
 	# so lamps don't swap back and forth at the boundary
 	if l.shadow_enabled:
-		cost *= 0.8
+		cost *= 0.75
 	return cost

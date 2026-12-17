@@ -52,8 +52,8 @@ const PAD_NAMES := {
 const PRESET_ORDER := ["low", "medium", "high"]
 const PRESETS := {
 	"low": {"quality": 0, "shadow_lights": 1, "haze": false, "detail_range": 14.0, "fog": 70},
-	"medium": {"quality": 1, "shadow_lights": 2, "haze": true, "detail_range": 0.0, "fog": 160},
-	"high": {"quality": 2, "shadow_lights": 2, "haze": true, "detail_range": 0.0, "fog": 280},
+	"medium": {"quality": 1, "shadow_lights": 3, "haze": true, "detail_range": 0.0, "fog": 160},
+	"high": {"quality": 2, "shadow_lights": 4, "haze": true, "detail_range": 0.0, "fog": 280},
 }
 const STICK_PX := 1300.0   # look speed at full right-stick push, in mouse pixels per second
 
@@ -88,7 +88,7 @@ static var vsync := true
 static var fps_cap := 0           # 0 = no cap
 static var playtest_log := true   # keep the quiet playtest notes in user://playtest/ (scripts/playtest.gd)
 static var preset := "high"       # graphics preset last picked: low, medium, high, or custom once a piece is changed (PRESETS)
-static var shadow_lights := 2     # how many house lamps cast shadows at once (scripts/looks.gd)
+static var shadow_lights := 4     # how many house lamps cast shadows at once (scripts/looks.gd)
 static var detail_range := 0.0      # metres past which small props (under half a metre) aren't drawn; 0 = always (scripts/looks.gd)
 static var haze := true           # the torch's hazy beam
 static var fog_puffs := 280       # soft fog puffs drawn in the open farm (scripts/farm_fog.gd); follows the preset

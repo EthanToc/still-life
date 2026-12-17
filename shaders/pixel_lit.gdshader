@@ -108,10 +108,7 @@ vec2 face_uv(vec3 p, vec3 n) {
 // levels a surface is 0, 25, 50 or 75% the brighter one, never a sparse
 // grid of lone dots (those read as specks and glistened, Ethan 2026-12-07).
 float dstep(float v, float b, float sm) {
-	if (sm > 0.5) return v;   // smooth: no steps, no dither
-	float f = fract(v);
-	f = floor(f * 4.0 + 0.5) / 4.0;
-	return floor(v) + step(b, f - 0.001) * step(0.001, f);
+	return v;   // no dither anywhere (Ethan 2026-12-12): light and night vision are always smooth
 }
 
 float bayer4(vec2 c) {
@@ -373,13 +370,6 @@ void light() {
 	float b = bayer4(floor(uv / dlod));
 	float lv = clamp(i, 0.0, 1.5) * light_levels;
 	float q = dstep(lv, b, smooth_light) / light_levels;
-	if (smooth_light > 0.5 && edge_dither > 0.5) {
-		// smooth where it's lit, ordered dither where the light gives out and
-		// all over the creature's dim parts, so its outline breaks up there
-		float w = 1.0 - smoothstep(0.4, 0.75, i);
-		w = max(w, is_mimic * (1.0 - smoothstep(0.4, 1.1, i)));
-		q = mix(lv, dstep(lv, b, 0.0), w) / light_levels;
-	}
 	if (fog_end > 0.0) q *= 1.0 - smoothstep(fog_end * 0.55, fog_end, fdist);
 	// the last step to black dithers too (sparser and sparser dots), in
 	// cells about one screen pixel big, pinned to the surface
