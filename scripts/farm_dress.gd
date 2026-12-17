@@ -49,8 +49,16 @@ func m(n: String) -> ShaderMaterial:
 	return Props.mat(n)
 
 
+## Materials of loose dressing boxes that are baked into the static meshes. Not
+## the decals (stain, peel, mold: pruned near openings), dust sheets or glass.
+const MERGE_MATS := ["wood", "wood_dark", "paper", "fabric_red", "fabric_green", "fabric_blue", "coat", "coat2", "tablecloth", "brass", "metal", "black", "shade", "white"]
+
+
 ## A box with no collision.
 func b(size: Vector3, pos: Vector3, mat: String, rot := Vector3.ZERO, parent: Node3D = null) -> MeshInstance3D:
+	if parent == null and mat in MERGE_MATS:
+		f.sbox(size, pos, mat, rot)
+		return null
 	return Props.box(parent if parent else f.root, size, pos, m(mat), rot)
 
 
@@ -485,6 +493,12 @@ func _curtain_floor(strip: AABB, bot: float, top: float) -> float:
 			continue
 		if foot.intersects(bb) and bb.end.y > low and bb.end.y < top:
 			low = bb.end.y + 0.01
+	for e in f._sb_log:
+		var bb2: AABB = e.aabb
+		if bb2.size.x > 3.0 or bb2.size.z > 3.0 or bb2.size.y > 2.0 or bb2.size.y < 0.05 or e.mat == "brass":
+			continue
+		if foot.intersects(bb2) and bb2.end.y > low and bb2.end.y < top:
+			low = bb2.end.y + 0.01
 	return low
 
 
