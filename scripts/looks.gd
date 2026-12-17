@@ -105,10 +105,8 @@ void fragment() {
 	float ndv = abs(dot(normalize(NORMAL), normalize(VIEW)));
 	a *= mix(0.35, 1.0, ndv);
 	a *= strength;
-	// dithered on world-pinned cells (10 cm), not on the screen
-	vec3 wc = floor(wp / 0.1);
-	float th = fract(sin(dot(wc, vec3(12.9898, 78.233, 37.719))) * 43758.5453);
-	a = floor(a * 40.0 + th) / 40.0;
+	// smooth: no dither (Ethan 2026-12-12; a leftover dither here read as
+	// streaky lines shifting across walls and tables in the beam, 2026-12-16)
 	ALBEDO = vec3(1.0, 0.9, 0.72) * a;
 }
 """
@@ -119,7 +117,7 @@ func _make_haze() -> void:
 	cone.height = HAZE_LEN
 	cone.bottom_radius = 0.03
 	cone.top_radius = tan(deg_to_rad(25.0)) * HAZE_LEN
-	cone.radial_segments = 24
+	cone.radial_segments = 48
 	cone.rings = 1
 	cone.cap_top = false
 	cone.cap_bottom = false
@@ -159,7 +157,6 @@ void fragment() {
 	float wob = 0.9 + 0.1 * sin(uv.x * 23.0 + uv.y * 7.0) * sin(uv.y * 17.0);
 	float a = moon * 0.16 * g * wob;
 	ivec2 q = ivec2(mod(floor(t / lod), 4.0));
-	a = floor(a * 40.0 + (B[q.x + q.y * 4] + 0.5) / 16.0) / 40.0;
 	ALBEDO = tint * a;
 }
 """
@@ -187,9 +184,6 @@ void fragment() {
 	vec2 t = wp.xz / 0.0625;
 	vec2 fw = fwidth(t);
 	float lod = exp2(ceil(log2(max(max(fw.x, fw.y), 0.25))));
-	ivec2 q = ivec2(mod(floor(t / lod), 4.0));
-	float th = (B[q.x + q.y * 4] + 0.5) / 16.0;
-	a = floor(a * 8.0 + th) / 8.0;
 	ALBEDO = tint * a;
 }
 """
@@ -446,7 +440,8 @@ func _pick_shadows() -> void:
 		var n: Light3D = l.node
 		if is_instance_valid(n):
 			ls.append(n)
-	ls.sort_custom(func(a, b): return _light_cost(a, eye) < _light_cost(b, eye))
+	var fwd := -player.camera.global_transform.basis.z
+	ls.sort_custom(func(a, b): return _light_cost(a, eye, fwd) < _light_cost(b, eye, fwd))
 	for i in ls.size():
 		var n: Light3D = ls[i]
 		var want := i < shadowed_lights and n.is_visible_in_tree()
@@ -465,7 +460,17 @@ func _pick_shadows() -> void:
 		n.shadow_enabled = want
 
 
-func _light_cost(l: Light3D, eye: Vector3) -> float:
+func _light_cost(l: Light3D, eye: Vector3, fwd: Vector3) -> float:
 	var d := l.global_position - eye
 	# another floor counts as much further away
-	return Vector2(d.x, d.z).length() + absf(d.y) * 4.0
+	var cost := Vector2(d.x, d.z).length() + absf(d.y) * 4.0
+	# A lamp in front of you is the one whose shadows you see: pick it over a
+	# nearer lamp behind you or through a wall, or a table across the room
+	# loses its shadows and goes flat the moment you step back (Ethan 2026-12-16).
+	if d.normalized().dot(fwd) > 0.2:
+		cost *= 0.45
+	# stickiness: a lamp already casting shadows stays unless clearly beaten,
+	# so lamps don't swap back and forth at the boundary
+	if l.shadow_enabled:
+		cost *= 0.8
+	return cost
