@@ -351,7 +351,7 @@ func _place_torch() -> void:
 	var grip: Vector3 = (_w[1] as Vector3) + hf * GRIP_ALONG - hb.z * GRIP_PALM
 	# aim at a point out ahead of you, shifted by how far the hand has swung
 	var far := Vector3(0, 0, -10) + (hf - GRIP_F.normalized()) * 10.0
-	var dir := (player.torch_shake * (far - grip)).normalized()
+	var dir := (player.torch_shake * player.fear_shake * (far - grip)).normalized()
 	var muzzle := grip + dir * 0.13
 	_torch.transform = Transform3D(Basis.looking_at(dir, Vector3.UP), grip)
 	_spill.position = grip + dir * 0.13
