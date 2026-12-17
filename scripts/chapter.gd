@@ -224,6 +224,8 @@ func _ready() -> void:
 		add_child(load("res://scripts/dev_grip.gd").new())
 	if "--crawlexit" in args:
 		add_child(load("res://scripts/dev_crawlexit.gd").new())
+	if "--reach" in args:
+		add_child(load("res://scripts/dev_reach.gd").new())
 	if "--hands" in args:
 		add_child(load("res://scripts/dev_hands.gd").new())
 	if "--fill" in args:
