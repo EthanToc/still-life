@@ -66,7 +66,7 @@ func setup(chapter: Node) -> void:
 		var tan := (b - a) * 0.22
 		curve.add_point(p, -tan, tan)
 	_obj_s = curve.get_baked_length() - OBJ_BACK
-	_hit_s = _obj_s - 1.7 - 3.7
+	_hit_s = _obj_s - 0.5 - 3.7
 	_make_eyes()
 	for s in car.shell:
 		s.visible = false
@@ -276,7 +276,9 @@ func _tick_eyes() -> void:
 		_eyes.clear()
 
 
-## Something huge, filling the lane. Lit only by your lamps.
+## A big tree down across the lane, lit only by your lamps: trunk, torn root
+## plate, a few leafless limbs. (Ethan 2026-12-17: the shape that was here
+## before looked goofy.) It is gone when you wake.
 func _make_object() -> void:
 	_obj = Node3D.new()
 	c.world.add_child(_obj)
@@ -284,17 +286,24 @@ func _make_object() -> void:
 	_obj.global_position = at
 	var back := (curve.sample_baked(_obj_s - 1.0) - at).normalized()
 	_obj.rotation.y = atan2(back.x, back.z)
-	var fl := Props.mat("flesh")
-	var bl := Props.mat("black")
-	var core := Props.sphere(_obj, 1.5, Vector3(0, 1.7, 0), bl)
-	core.scale = Vector3(1.15, 1.2, 0.85)
-	for sx in [-1.0, 1.0]:
-		var leg := Props.cyl(_obj, 0.2, 0.28, 2.4, Vector3(sx * 1.1, 1.2, 0.2), bl, 8)
-		leg.rotation.z = sx * 0.22
-		var arm := Props.cyl(_obj, 0.14, 0.22, 2.8, Vector3(sx * 1.6, 2.2, -0.1), fl, 8)
-		arm.rotation.z = sx * -0.5
-	Props.sphere(_obj, 0.7, Vector3(0.2, 3.6, 0.3), fl)
-	Props.collider(_obj, Vector3(3.0, 3.0, 2.0), Vector3(0, 1.5, 0))
+	var bark := Props.mat("wood_dark")
+	var soil := Props.mat("soil")
+	# the trunk lies across the lane (local x), about 0.45 m through, 8 m long
+	var trunk := Props.cyl(_obj, 0.4, 0.5, 8.0, Vector3(0, 0.55, 0), bark, 10)
+	trunk.rotation.z = PI * 0.5
+	# the torn root plate on the near end, standing up, with the earth in it
+	var plate := Props.cyl(_obj, 1.5, 1.3, 0.5, Vector3(-4.1, 1.5, 0), soil, 12)
+	plate.rotation.z = PI * 0.5
+	for i in 9:
+		var ang := float(i) / 9.0 * TAU
+		var r := Props.cyl(_obj, 0.03, 0.12, 1.4, Vector3(-4.3, 1.5 + sin(ang) * 1.0, cos(ang) * 1.0), bark, 6)
+		r.rotation = Vector3(cos(ang) * 0.9, 0, PI * 0.5 + sin(ang) * 0.7)
+	# limbs off the trunk, bare and snapped
+	for i in 6:
+		var x := -2.4 + i * 1.2
+		var limb := Props.cyl(_obj, 0.03, 0.12, 1.6 + fmod(i * 0.7, 1.0), Vector3(x, 1.2, (0.5 if i % 2 == 0 else -0.5)), bark, 6)
+		limb.rotation = Vector3(0.7 if i % 2 == 0 else -0.7, 0, fmod(i * 0.5, 0.6) - 0.3)
+	Props.collider(_obj, Vector3(8.0, 1.1, 1.0), Vector3(0, 0.55, 0))
 
 
 ## The same minute, seen from after: the thing gone, the car stopped a little
@@ -345,6 +354,8 @@ static func place_wreck(c: Node, at: Vector3, f: Vector3) -> void:
 	for it in c.info.inter:
 		if it.id == "car":
 			it.pos = car.node.global_position + Vector3(0, 1.0, 0) + side * 1.2
+		elif it.id == "car_hood":
+			it.pos = car.node.global_position + car.node.global_transform.basis.z.normalized() * 2.1 + Vector3(0, 0.9, 0)
 	c.info["prints_at"] = at
 
 

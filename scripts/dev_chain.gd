@@ -214,8 +214,8 @@ func _chain() -> void:
 	ok(c.ui.message.text.contains("Eight"), "eight chairs after the power cut")
 	await _use("clock")
 	ok(not c.has("cellar_key"), "the clock holds nothing: the key isn't behind its glass")
-	c._take("cellar_key")
-	ok(c.has("cellar_key") and f.get("key_taken", false), "the cellar key, from Walt's desk drawer")
+	c._take("coat_hall")
+	ok(c.has("cellar_key") and f.get("key_taken", false), "the cellar key, from the coat pocket Casey left in the hall")
 	await _at(Vector3(0.0, 0.05, -2.0), Vector3(-0.8, 1.2, -3.9))
 	await _wait(0.5)
 	ok(s.reveal != null and s.reveal.started(), "with the key in your pocket, the hall lamp starts to come apart as you pass through")
@@ -501,6 +501,11 @@ func _crash_stills() -> void:
 	await _shot("5_prints")
 	await _at(sp + Vector3(0, 0, 3.0), c.info.car.node.global_position + Vector3(0, 0.8, 0))
 	await _shot("6_wrecked_car")
+	c.story._hood_use()
+	await _wait(1.2)
+	var cp: Vector3 = c.info.car.node.global_position + c.info.car.node.global_transform.basis.z * 3.2
+	await _at(Vector3(cp.x, 0.05, cp.z), c.info.car.node.global_position + c.info.car.node.global_transform.basis.z * 1.5 + Vector3(0, 0.9, 0))
+	await _shot("6b_hood_open")
 	# torch glints on something you can pick up
 	var cands: Array = []
 	for g in Glint.all:

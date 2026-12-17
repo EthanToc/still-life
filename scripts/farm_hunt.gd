@@ -1318,6 +1318,28 @@ func _caught(m: Mimic, scare: String) -> void:
 	gs.play(scare, _restart)
 
 
+## A lure that isn't the creature itself (the second coat rack in the hall,
+## Ch1Story): your hand is in it and it has you. No Mimic needed.
+func caught_by_lure() -> void:
+	if state != PLAYING:
+		return
+	if god:
+		say("(God mode: that coat rack was it)", 2.5)
+		return
+	state = CAUGHT
+	deaths.append(Time.get_ticks_msec())
+	_note("CAUGHT (lure) at the second coat rack")
+	brain.save()
+	var gs: Node = null
+	for n in c.get_children():
+		if n.get_script() == load("res://scripts/grab_scare.gd"):
+			gs = n
+	if gs == null:
+		_restart()
+		return
+	gs.play("ambush", _restart)
+
+
 func _record_catch(m: Mimic, scare: String) -> void:
 	stats.catches.append({"t": snappedf(c.t, 0.1), "scare": scare, "as": Mimic.State.keys()[m.state],
 		"where": _where(m.global_position), "chapter_step": c.story.goal() if c.story != null else ""})
