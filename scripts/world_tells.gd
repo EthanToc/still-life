@@ -9,6 +9,8 @@ extends Node
 ##   a distance).
 ## - Dust sifts out of the ceiling under its feet when it walks heavily on the
 ##   floor above you (careful soft steps shed none).
+## - Curtains and cobwebs (Farm info.sway, built by FarmDress) sway when a door
+##   swings or something moves close by: you, or it.
 ## - Floor dust puffs up when you crouch and when something heavy lands.
 ##
 ## Chapter adds one; `setup(chapter)` is called straight after.
@@ -23,6 +25,7 @@ var _steps := {}             # Mimic -> footfalls last seen
 var _prev := {}              # Mimic -> last position
 var _speed := {}             # Mimic -> smoothed ground speed
 var _was_crouched := false
+var _movers: Array = []      # [position, ground speed] of everything stirring the air this frame
 var _dbg := OS.get_environment("WT_DEBUG") != ""
 var _dbg_n := 0
 
@@ -50,8 +53,10 @@ func setup(chapter: Node3D) -> void:
 func _process(delta: float) -> void:
 	if c == null or player == null:
 		return
+	_movers.clear()
 	_tick_creature(delta)
 	_tick_player()
+	_tick_sway(delta)
 
 
 # ------------------------------------------------------------ the creature
@@ -73,6 +78,7 @@ func _tick_creature(delta: float) -> void:
 		_prev[mim] = p
 		var s: float = lerpf(_speed.get(mim, 0.0), minf(v, 6.0), clampf(delta * 6.0, 0.0, 1.0))
 		_speed[mim] = s
+		_movers.append([p, s, 1.2])
 		# grass and corn: bends where it goes, strength with how fast it goes.
 		# Even crouched and still it presses the blades a little.
 		var strength := clampf(s / 2.0, 0.0, 1.0)
@@ -109,6 +115,66 @@ func ceiling_dust(at: Vector3, amount: float) -> void:
 	if _dbg:
 		print("WT ceiling dust at ", at, " amount ", amount)
 	_burst(Vector3(at.x, at.y - 0.18, at.z), int(10 + 14 * amount), 0.5 + 0.35 * amount, Vector3(0, -0.25, 0), 0.0, 2.8)
+
+
+# ------------------------------------------------------------ curtains and cobwebs
+
+## Each thing on a spring. Doors that are moving, you running past and the
+## creature walking by push the air; the cloth and the strands swing away
+## from the push, then settle over a second or two.
+func _tick_sway(delta: float) -> void:
+	var items: Array = c.info.get("sway", [])
+	if items.is_empty():
+		return
+	var movers := _movers.duplicate()
+	for d in PhysDoor.doors:
+		if is_instance_valid(d) and absf(d.w) > 0.2:
+			movers.append([d.tip(), minf(absf(d.w), 2.5) * 1.6, 2.2])
+	var pv := Vector3(player.velocity.x, 0.0, player.velocity.z).length()
+	if pv > 2.4:
+		movers.append([player.global_position, pv, 0.5])
+	for it in items:
+		var node: Node3D = it.node
+		if not is_instance_valid(node):
+			continue
+		var p := node.global_position
+		var push := 0.0
+		for mv in movers:
+			var at: Vector3 = mv[0]
+			var dy := p.y - at.y
+			if dy < -2.8 or dy > 2.8:
+				continue
+			var off := Vector3(p.x - at.x, 0.0, p.z - at.z)
+			var reach: float = 3.0 + float(mv[2])
+			var dist := off.length()
+			if dist > reach:
+				continue
+			var s: float = off.normalized().dot(it.n)
+			push += s * (1.0 - dist / reach) * float(mv[1]) * float(mv[2])
+		var vel: float = it.vel + push * float(it.gain) * delta * 3.0
+		var ang: float = it.ang
+		if absf(ang) < 0.0004 and absf(vel) < 0.002:
+			if ang != 0.0:
+				_set_sway(it, 0.0)
+				it.ang = 0.0
+			it.vel = 0.0
+			continue
+		vel += (-float(it.k) * ang - float(it.c) * vel) * delta
+		ang = clampf(ang + vel * delta, -0.3, 0.3)
+		it.vel = vel
+		it.ang = ang
+		_set_sway(it, ang)
+
+
+func _set_sway(it: Dictionary, ang: float) -> void:
+	var node: Node3D = it.node
+	if it.kind == "curtain":
+		if it.n.x != 0.0:
+			node.rotation.z = ang
+		else:
+			node.rotation.x = -ang
+	else:
+		node.basis = Basis(Vector3(it.n).cross(Vector3.UP).normalized(), ang)
 
 
 # ------------------------------------------------------------ you

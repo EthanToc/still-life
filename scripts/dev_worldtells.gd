@@ -33,6 +33,10 @@ func _ready() -> void:
 	c.flags.power_cut = true
 	c.story._open_barn(true)
 	var wt: WorldTells = c.get_node("WorldTells")
+	if "--sway" in OS.get_cmdline_user_args():
+		await _sway()
+		get_tree().quit()
+		return
 	# --- corn: the creature moving through it, 6 m ahead
 	var r: Rect2 = c.info.corn[c.info.corn.size() / 2]
 	print("WT corn rect ", r, " rects ", c.info.corn.size())
@@ -68,3 +72,39 @@ func _ready() -> void:
 		await get_tree().create_timer(0.4).timeout
 		await _shot("dust_bang_%.1f" % t)
 	get_tree().quit()
+
+
+## `--sway`: a curtain and a cobweb, at rest and then pushed by the air.
+func _sway() -> void:
+	var items: Array = c.info.sway
+	var fill := OmniLight3D.new()    # dev only: so the stills can be read
+	fill.omni_range = 9.0
+	fill.light_energy = 1.6
+	c.player.camera.add_child(fill)
+	print("WT sway items ", items.size())
+	var cur = null
+	for it in items:
+		if it.kind == "curtain" and it.node.global_position.y < 2.7 and it.node.global_position.y > 1.5:
+			cur = it
+			break
+	var web = null
+	for it in items:
+		if it.kind == "web" and it.node.global_position.y > 6.0:
+			web = it
+			break
+	for pair in [[cur, "curtain", 2.2], [web, "web", 1.6]]:
+		var it = pair[0]
+		var p: Vector3 = it.node.global_position
+		print("WT ", pair[1], " at ", p)
+		var d: float = pair[2]
+		var dir := Vector3(0.0 - p.x, 0.0, -6.0 - p.z).normalized()
+		var from := p + dir * d
+		from.y = p.y - 2.55 if pair[1] == "web" else 0.05
+		_look(from, p + Vector3(0, -0.2, 0))
+		await get_tree().create_timer(0.6).timeout
+		await _shot("sway_%s_rest" % pair[1])
+		it.vel = 1.6 if pair[1] == "curtain" else 2.4
+		for i in 3:
+			await get_tree().create_timer(0.16).timeout
+			print("WT ", pair[1], " ang ", snappedf(it.ang, 0.001))
+			await _shot("sway_%s_%d" % [pair[1], i])
