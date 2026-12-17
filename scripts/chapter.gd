@@ -57,6 +57,8 @@ var rain: Rain
 var _transit := false         # dropping through or climbing out of a trapdoor
 var _crawl_hinted := false
 var _hatch_synced := false
+var _gap_block: StaticBody3D
+var _hole_block: StaticBody3D
 var _over_t := 8.0            # crawlspace: seconds until the next steps cross overhead
 var _over := {}               # the steps crossing now: {pos, dir, n, t}
 var _dimmed := {}             # crack mesh -> seconds left in shadow
@@ -144,6 +146,13 @@ func _ready() -> void:
 	if "--open" in args:
 		flags.open = true
 		_open_shortcuts()
+	for hid in info.hatches:
+		HatchLid.new().setup(self, hid)
+	# the gap into the root cellar is a way through only by the squeeze
+	# (_squeeze_through): walking or crawling into it dropped you, half
+	# standing, through the wall and the floor
+	_hole_block = Props.collider(world, Vector3(0.5, 1.0, 0.84), Vector3(Farm.CRAWL[2], info.crawl.y + 0.5, Farm.HOLE_Z))
+	_gap_block = Props.collider(world, Vector3(0.74, 0.84, 0.5), Vector3(Farm.ROOT_GAP_X, info.crawl.y + 0.4, -12.0))
 	# controls first: if the photo bake stalls on some machine, you can
 	# still walk and look around
 	player.enabled = true
@@ -213,6 +222,10 @@ func _ready() -> void:
 		add_child(load("res://scripts/dev_audit.gd").new())
 	if "--grip" in args:
 		add_child(load("res://scripts/dev_grip.gd").new())
+	if "--crawlexit" in args:
+		add_child(load("res://scripts/dev_crawlexit.gd").new())
+	if "--reach" in args:
+		add_child(load("res://scripts/dev_reach.gd").new())
 	if "--hands" in args:
 		add_child(load("res://scripts/dev_hands.gd").new())
 	if "--fill" in args:
@@ -1148,7 +1161,7 @@ func _open_storm() -> void:
 ## A crawlspace trapdoor: swung up on its hinges. An invisible kerb round the
 ## hole so you can't walk into it upright (you drop through it on purpose,
 ## _drop_through). It can be pulled shut again from either side.
-func _open_hatch(which: String) -> void:
+func _open_hatch(which: String, animate := true) -> void:
 	flags["open_hatch_" + which] = true
 	var h: Dictionary = info.hatches[which]
 	if h.has("block"):
@@ -1161,16 +1174,17 @@ func _open_hatch(which: String) -> void:
 	h.rim = []
 	if h.has("tw") and h.tw != null:
 		h.tw.kill()
-	var tw := create_tween()
-	h.tw = tw
-	tw.tween_property(h.node, "rotation:z", 1.75, 0.7).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+	if animate:
+		var tw := create_tween()
+		h.tw = tw
+		tw.tween_property(h.node, "rotation:z", 1.75, 0.7).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
 	h.block = Props.collider(world, Vector3(hole[2] - hole[0], 0.8, hole[3] - hole[1]), Vector3((hole[0] + hole[2]) * 0.5, 0.4, (hole[1] + hole[3]) * 0.5))
 	_sync_hatches()
 
 
 ## Swing the lid down: shut, with a thud the house can hear, and the light
 ## round its edges comes back. The creature can't use a shut hatch.
-func _close_hatch(which: String) -> void:
+func _close_hatch(which: String, animate := true) -> void:
 	if not flags.get("open_hatch_" + which, false):
 		return
 	flags["open_hatch_" + which] = false
@@ -1180,15 +1194,20 @@ func _close_hatch(which: String) -> void:
 		h.erase("block")
 	if h.has("tw") and h.tw != null:
 		h.tw.kill()
-	var tw := create_tween()
-	h.tw = tw
-	tw.tween_property(h.node, "rotation:z", 0.0, 0.5).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
-	tw.tween_callback(func():
+	var landed := func():
 		var at: Vector3 = h.node.global_position
 		_play(snd.get("thud", snd.knock), -2.0, at)
 		player.made_sound.emit(at, 6.0, "thud")
 		_dust(at + Vector3(0.3, -0.2, 0))
-		_make_rim(h))
+		_make_rim(h)
+	if animate:
+		var tw := create_tween()
+		h.tw = tw
+		tw.tween_property(h.node, "rotation:z", 0.0, 0.5).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
+		tw.tween_callback(landed)
+	else:
+		h.node.rotation.z = 0.0
+		landed.call()
 	_sync_hatches()
 
 
@@ -1217,14 +1236,17 @@ func _inter_of(id: String) -> Dictionary:
 func _sync_hatches() -> void:
 	for which in info.hatches:
 		var open: bool = flags.get("open_hatch_" + which, false)
+		# lifting and shutting the lid is by hand now (HatchLid): the only prompt
+		# left on top is the drop through an open one
 		var lid := _inter_of(which + "_lid")
 		if not lid.is_empty():
-			if not lid.has("home"):
-				lid.home = lid.pos
-			lid.pos = lid.home if open else Vector3(0, -80, 0)
+			lid.pos = Vector3(0, -80, 0)
 		var down := _inter_of(which + "_hatch")
 		if not down.is_empty():
-			down.prompt = "Drop down through the trapdoor" if open else "Trapdoor"
+			if not down.has("home"):
+				down.home = down.pos
+			down.pos = down.home if open else Vector3(0, -80, 0)
+			down.prompt = "Drop down through the trapdoor"
 		var up := _inter_of(which + "_hatch_up")
 		if not up.is_empty():
 			up.prompt = "Climb out through the trapdoor" if open else "Push the trapdoor up"
@@ -1301,6 +1323,7 @@ func _squeeze_east(up: bool) -> void:
 	var cel := Farm.CELLAR + 0.05
 	_transit = true
 	player.enabled = false
+	_hole_block.collision_layer = 0
 	var from := player.global_position
 	_play(snd.get("cloth", snd.creak), -8.0, from)
 	var tw := create_tween()
@@ -1317,7 +1340,9 @@ func _squeeze_east(up: bool) -> void:
 			player.set_crawl(false)
 			_play(snd.get("thud", snd.knock), -3.0, Vector3(wx, cel, z))
 			player.made_sound.emit(Vector3(wx, cel, z), 5.0, "thud"))
-	tw.tween_callback(func(): _end_transit({}))
+	tw.tween_callback(func():
+		_hole_block.collision_layer = Props.LAYER_WORLD
+		_end_transit({}))
 
 
 ## The gap in the wall between the root cellar and the crawlspace: haul
@@ -1330,6 +1355,7 @@ func _squeeze_through(up: bool) -> void:
 	var cel := Farm.CELLAR + 0.05
 	_transit = true
 	player.enabled = false
+	_gap_block.collision_layer = 0
 	var from := player.global_position
 	_play(snd.get("cloth", snd.creak), -8.0, from)
 	var tw := create_tween()
@@ -1346,7 +1372,19 @@ func _squeeze_through(up: bool) -> void:
 			player.set_crawl(false)
 			_play(snd.get("thud", snd.knock), -3.0, Vector3(x, cel, -12.85))
 			player.made_sound.emit(Vector3(x, cel, -12.85), 5.0, "thud"))
-	tw.tween_callback(func(): _end_transit({}))
+	tw.tween_callback(func():
+		_gap_block.collision_layer = Props.LAYER_WORLD
+		_end_transit({}))
+
+
+## Room to stand: nothing solid in the 1.7 m above you. Coming out of the
+## crawlspace you only get up once you're somewhere you fit (the cellar floor,
+## not still in the gap in the wall).
+func _headroom() -> bool:
+	var from := player.global_position + Vector3(0, 0.3, 0)
+	var q := PhysicsRayQueryParameters3D.create(from, from + Vector3(0, 1.5, 0), 1)
+	q.exclude = [player.get_rid()]
+	return player.get_world_3d().direct_space_state.intersect_ray(q).is_empty()
 
 
 func _rise_step(t: float, cx: float, cz: float, floor_y: float) -> void:
@@ -1394,7 +1432,7 @@ func _tick_crawl(delta: float) -> void:
 	if under and not _crawl_hinted and player.enabled:
 		_crawl_hinted = true
 		ui.say("Hold " + GameSettings.key_text("crouch") + " to crawl. Let go to lie still.", 5.0)
-	if player.crawling and not under and player.hidden == "":
+	if player.crawling and not under and player.hidden == "" and _headroom():
 		player.set_crawl(false)
 	elif under and not player.crawling:
 		player.set_crawl(true)

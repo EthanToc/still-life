@@ -11,7 +11,7 @@ extends Node
 ## move makes noise through `noise` (pos, reach, kind), the same events the
 ## creature hears your footsteps by.
 
-const REACH := 1.3         # how far your eyes look for something to take hold of
+const REACH := 2.1         # how far your eyes look for something to take hold of (the floor, from standing)
 ## How far your hand gets from your shoulder (FPArms' arm, palm and fingers):
 ## only what it can really reach can be taken hold of.
 const ARM := 0.8
@@ -242,7 +242,7 @@ func _physics_process(_delta: float) -> void:
 		elif not held.held:
 			held = null
 			_sticky = false
-		elif not (held is Carry) and not in_reach(held.hand_point(), 0.5 if (held is PhysDoor and not held.small) else 0.25):
+		elif not (held is Carry) and not in_reach(held.hand_point(), 0.5 if (held is PhysDoor and not held.small) else (SMALL_SLACK if held is Pickup else 0.25)):
 			# walked off, or it pulled away from you (a carried thing is in
 			# your hand wherever you look, even straight up to throw)
 			release()
@@ -259,7 +259,7 @@ func _physics_process(_delta: float) -> void:
 	_look_for()
 	# a door is one thing you can take anywhere you look at it, as long as
 	# some of it is within your arm (the hand goes to a part that is)
-	if (focus != null or focus_mimic != null) and not in_reach(_focus_at, 0.45 if (focus is PhysDoor and not focus.small) else 0.0):
+	if (focus != null or focus_mimic != null) and not in_reach(_focus_at, _slack_for(focus)):
 		focus = null
 		focus_mimic = null
 	if focus == null and focus_mimic == null:
@@ -269,6 +269,24 @@ func _physics_process(_delta: float) -> void:
 
 
 ## Within your arm's reach (plus `slack`), from your left shoulder.
+## (Ethan 2026-12-17: take things off the floor standing, just by looking at
+## them.) Looking down you stoop: the shoulder drops and comes forward as
+## you bend, and small things (a pickup, a carryable) get a little extra.
+const SMALL_SLACK := 0.4
+
+
+func _slack_for(g) -> float:
+	if g is PhysDoor and not g.small:
+		return 0.45
+	if g is Pickup or g is Carry:
+		return SMALL_SLACK
+	return 0.0
+
+
+func stoop() -> float:
+	return clampf((-player.pitch - 0.35) / 0.9, 0.0, 1.0)
+
+
 func in_reach(p: Vector3, slack := 0.0) -> bool:
 	return p.distance_to(shoulder(SHOULDER)) <= ARM + slack
 
@@ -276,7 +294,9 @@ func in_reach(p: Vector3, slack := 0.0) -> bool:
 ## Where a shoulder is (offset from the eyes): it turns with your body, not
 ## with your head, so looking down doesn't bring it closer to the floor.
 func shoulder(off: Vector3) -> Vector3:
-	return player.camera.global_position + player.global_transform.basis * off
+	var s := stoop() if off.x < 0.0 else 0.0   # only the left (reaching) arm bends; the torch arm stays put
+	var fwd := -player.global_transform.basis.z
+	return player.camera.global_position + player.global_transform.basis * off + Vector3(0, -0.7 * s, 0) + fwd * 0.3 * s
 
 
 var _focus_at := Vector3.ZERO

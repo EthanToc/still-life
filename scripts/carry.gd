@@ -23,7 +23,7 @@ var knock_r := 0.0     # > 0: a thrown thing passing this close knocks it off
 var _last_v := Vector3.ZERO
 var _land_cd := 0.0
 var _cam: Camera3D
-var _hold_d := 0.85
+var half := Vector3(0.05, 0.05, 0.05)   # half the size of it (FPArms cups the hand under it)
 
 
 static func make(parent: Node3D, pos: Vector3, label_: String, size: Vector3, mat: Material, glass_ := false, shape := "cyl") -> Carry:
@@ -58,6 +58,7 @@ static func make(parent: Node3D, pos: Vector3, label_: String, size: Vector3, ma
 		Props.box(b, size, Vector3.ZERO, mat)
 	b.add_child(cs)
 	c.body = b
+	c.half = size * 0.5
 	c.tag(b)
 	b.body_entered.connect(c._on_hit)
 	b.sleeping = true
@@ -104,6 +105,12 @@ func _place(xf: Transform3D) -> void:
 	body.sleeping = true
 
 
+## Where it rides in your camera's space: in reach of the left hand, which
+## is cupped under it (FpArms "carry"), clear of the torch in the right.
+func hold_local() -> Vector3:
+	return Vector3(-0.1 - clampf(half.x - 0.06, 0.0, 0.2), -0.24 + half.y + FPArms.PALM_GAP, -0.46 - maxf(half.z - 0.08, 0.0))
+
+
 func hand_point() -> Vector3:
 	return body.global_position
 
@@ -116,7 +123,6 @@ func grab(_at: Vector3, cam: Camera3D) -> void:
 	body.sleeping = false
 	body.gravity_scale = 0.0
 	body.angular_damp = 6.0
-	_hold_d = clampf(cam.global_position.distance_to(body.global_position), 0.6, 1.0)
 
 
 func release() -> void:
@@ -145,8 +151,14 @@ func _physics_process(delta: float) -> void:
 	_land_cd = maxf(_land_cd - delta, 0.0)
 	_knock_cd = maxf(_knock_cd - delta, 0.0)
 	if held and _cam != null:
-		var want := _cam.global_position - _cam.global_transform.basis.z * _hold_d + Vector3(0, -0.12, 0)
-		body.linear_velocity = (want - body.global_position) * 14.0
+		body.linear_velocity = (_cam.to_global(hold_local()) - body.global_position) * 14.0
+		# it sits upright and square to you, on the palm, not tumbling
+		var yaw := _cam.global_rotation.y
+		var q := (Basis.from_euler(Vector3(0, yaw, 0)) * body.global_basis.inverse()).get_rotation_quaternion()
+		var ang := q.get_angle()
+		if ang > PI:
+			ang -= TAU
+		body.angular_velocity = q.get_axis() * ang * 10.0 if ang > 0.001 else Vector3.ZERO
 	_last_v = body.linear_velocity
 	# a throw passing close by a knockable thing knocks it off: contacts
 	# alone miss small fast things
