@@ -1,17 +1,15 @@
 class_name FarmSky
 extends Node3D
 ## Outdoor depth: a dim horizon glow with a windbreak tree line against it
-## (so the hedge tops, tree line and barn read as silhouettes), and thin
-## drifting ground mist that glows in the torch beam. Added to the farm's
+## (so the hedge tops, tree line and barn read as silhouettes), and volumetric-looking
+## fog (FarmFog) that parts round you and the creature and glows in the torch beam. Added to the farm's
 ## world node by Farm.build.
 
 const SKY := preload("res://shaders/farm_sky.gdshader")
-const MIST := preload("res://shaders/farm_mist.gdshader")
 const R_SKY := 110.0
 const R_TREES := 100.0
 
 var sky_mat: ShaderMaterial
-var mists: Array[ShaderMaterial] = []
 var chapter: Node
 
 
@@ -47,23 +45,8 @@ func _build() -> void:
 	trees.material_override = tm
 	trees.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(trees)
-	# mist: three thin layers at different heights, speeds and grains
-	var layers := [[0.14, 0.18, Vector2(0.05, 0.02), 1.0], [0.45, 0.13, Vector2(-0.03, 0.045), 0.8], [0.85, 0.1, Vector2(0.02, -0.03), 0.6]]
-	for l in layers:
-		var mm := ShaderMaterial.new()
-		mm.shader = MIST
-		mm.set_shader_parameter("scale", l[1])
-		mm.set_shader_parameter("drift", l[2])
-		mm.set_shader_parameter("strength", l[3])
-		mists.append(mm)
-		var pm := PlaneMesh.new()
-		pm.size = Vector2(110.0, 150.0)
-		var mi := MeshInstance3D.new()
-		mi.mesh = pm
-		mi.material_override = mm
-		mi.position = Vector3(0.0, l[0], -22.0)
-		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		add_child(mi)
+	# fog: soft puffs at every height that part round whatever walks through
+	add_child(FarmFog.new())
 
 
 ## A ring wall of radius r from y0 up to height_of(angle).
@@ -92,12 +75,3 @@ func _process(_dt: float) -> void:
 		chapter = c
 	var night: float = chapter.night
 	sky_mat.set_shader_parameter("night", night)
-	var p: Player = chapter.player
-	var on: float = 1.0 if (p and p.beam_on()) else 0.0
-	for mm in mists:
-		mm.set_shader_parameter("night", night)
-		mm.set_shader_parameter("torch_on", on)
-		if p and p.camera:
-			var t := p.camera.global_transform
-			mm.set_shader_parameter("torch_pos", t.origin)
-			mm.set_shader_parameter("torch_dir", -t.basis.z)

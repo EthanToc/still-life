@@ -231,6 +231,8 @@ func _ready() -> void:
 		add_child(load("res://scripts/dev_corn.gd").new())
 	if "--botrun" in args:
 		add_child(load("res://scripts/dev_botrun.gd").new())
+	if "--foglook" in args:
+		add_child(load("res://scripts/dev_fog.gd").new())
 	if "--perf" in args:
 		add_child(load("res://scripts/dev_perf.gd").new())
 	if "--ch1chain" in args or ("--ch1calm" in args) or ("--ch1yard" in args) or ("--ch1reveal" in args) or ("--ch1glimpse" in args) or ("--crashstills" in args):
