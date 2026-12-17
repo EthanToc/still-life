@@ -150,6 +150,11 @@ func _build_breath() -> void:
 	t.gradient = gg
 	m.albedo_texture = t
 	m.albedo_color = Color(0.82, 0.88, 0.95)
+	# lit alone it goes black in the dark: a pale glow of its own keeps it a
+	# faint white mist, and the torch lights it up on top
+	m.emission_enabled = true
+	m.emission = Color(0.5, 0.55, 0.64)
+	m.emission_energy_multiplier = 1.0
 	m.vertex_color_use_as_albedo = true
 	m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	m.billboard_mode = BaseMaterial3D.BILLBOARD_PARTICLES
