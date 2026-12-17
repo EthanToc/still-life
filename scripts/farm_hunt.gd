@@ -97,6 +97,7 @@ var power_on: bool:
 var max_hop := 7.0         # cover is further apart outdoors than in the old house
 var watch_cd := 40.0
 var anger := 0.0
+var stinger: Stinger
 var hunt_cd := 35.0
 var since_hunt := 0.0
 var sounds: Array = []
@@ -144,6 +145,9 @@ func setup(chapter) -> void:
 	c = chapter
 	info = c.info
 	player = c.player
+	stinger = Stinger.new()
+	stinger.setup(self)
+	add_child(stinger)
 	snd = {
 		"growl": Sfx.recorded("growl", Sfx.growl()), "creak": Sfx.recorded("creak", Sfx.creak()),
 		"shift": Sfx.recorded("shift", Sfx.shift()), "shriek": Sfx.recorded("shriek", Sfx.shriek()),
@@ -615,6 +619,8 @@ func _process(delta: float) -> void:
 				_arrive()
 		return
 	_watch_player(delta)
+	if stinger != null:
+		stinger.tick(delta)
 	_tick_sounds(delta)
 	for id in suspicion.keys():
 		suspicion[id] = maxf(suspicion[id] - delta / 90.0, 0.0)
@@ -1204,7 +1210,9 @@ func on_hunt_ended() -> void:
 	_note("hunt over")
 
 
-func on_caught_in_act() -> void:
+func on_caught_in_act(m: Mimic = null) -> void:
+	if stinger != null:
+		stinger.caught(m)
 	player.shake = maxf(player.shake, 0.25)
 	anger += 0.8
 	_note("caught in the act")
