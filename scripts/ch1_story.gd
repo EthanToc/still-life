@@ -229,6 +229,7 @@ func _build() -> void:
 	_build_early()
 	_build_feed()
 	_build_gates()
+	_build_hood()
 	tells_sync()
 
 ## What you can find in the quiet opening, before anything is a puzzle: the
@@ -421,6 +422,48 @@ func _open_barn(quiet := false) -> void:
 	var tw := create_tween().set_parallel()
 	tw.tween_property(_barn_leaves[0], "rotation:y", sw[0], 1.4)
 	tw.tween_property(_barn_leaves[1], "rotation:y", sw[1], 1.4)
+
+
+## The bonnet: lift it and the engine is bare, two plugs black and cracked.
+## (Ethan 2026-12-17.) The model's own bonnet is part of its body, so the lifted
+## one is a panel propped over it with the block showing underneath.
+var _hood: Node3D
+var _hood_panel: Node3D
+
+
+func _build_hood() -> void:
+	if not info.has("car"):
+		return
+	var car: Node3D = info.car.node
+	var paint := Props.mat("car")
+	var dark := Props.mat("black")
+	var metal := Props.mat("steel")
+	_hood = Node3D.new()
+	car.add_child(_hood)
+	_hood.visible = false
+	# the engine block, a cylinder head with four plugs, two of them burnt
+	Props.box(_hood, Vector3(0.62, 0.26, 0.7), Vector3(0, 0.86, 1.45), dark)
+	Props.box(_hood, Vector3(0.5, 0.08, 0.6), Vector3(0, 1.04, 1.45), metal)
+	for i in 4:
+		var x := -0.2 + i * 0.133
+		var plug := Props.cyl(_hood, 0.012, 0.012, 0.07, Vector3(x, 1.12, 1.45), metal if i % 2 == 0 else dark, 6)
+	# the panel, hinged at the scuttle and propped up
+	_hood_panel = Node3D.new()
+	_hood.add_child(_hood_panel)
+	_hood_panel.position = Vector3(0, 0.95, 0.6)
+	Props.box(_hood_panel, Vector3(1.4, 0.03, 1.5), Vector3(0, 0, 0.75), paint)
+	_hood_panel.rotation.x = -1.15
+	_inter("car_hood", car.global_position + car.global_transform.basis.z * 2.1 + Vector3(0, 0.9, 0), "Lift the hood", 1.7)
+
+
+func _hood_use() -> void:
+	if not f.get("hood_open", false):
+		f.hood_open = true
+		_hood.visible = true
+		_hood_panel.rotation.x = 0.0
+		create_tween().tween_property(_hood_panel, "rotation:x", -1.15, 0.8).set_trans(Tween.TRANS_SINE)
+		c._play(c.snd.creak, -4.0, _hood.global_position)
+	c.ui.say("Two of the plugs are burnt black and cracked. It needs new spark plugs, and petrol.", 6.0)
 
 
 ## Your car won't start: no petrol, a fouled plug. The same fuel can and
@@ -1093,6 +1136,9 @@ func use(id: String) -> bool:
 				_open_gate()
 				return true
 			return false
+		"car_hood":
+			_hood_use()
+			return true
 		"car":
 			if not f.get("gate_closed", false):
 				return false
@@ -1612,6 +1658,8 @@ func restore() -> void:
 		Ch1Opening.restore(c)
 	if f.get("gate_open", false):
 		_open_gate(true)
+	if f.get("hood_open", false) and _hood != null:
+		_hood.visible = true
 	if f.get("grille_out", false):
 		_grille_out()
 	if f.get("case_open", false) or f.get("wound", false):

@@ -506,6 +506,11 @@ func _crash_stills() -> void:
 	await _shot("5_prints")
 	await _at(sp + Vector3(0, 0, 3.0), c.info.car.node.global_position + Vector3(0, 0.8, 0))
 	await _shot("6_wrecked_car")
+	c.story._hood_use()
+	await _wait(1.2)
+	var cp: Vector3 = c.info.car.node.global_position + c.info.car.node.global_transform.basis.z * 3.2
+	await _at(Vector3(cp.x, 0.05, cp.z), c.info.car.node.global_position + c.info.car.node.global_transform.basis.z * 1.5 + Vector3(0, 0.9, 0))
+	await _shot("6b_hood_open")
 	# torch glints on something you can pick up
 	var cands: Array = []
 	for g in Glint.all:
