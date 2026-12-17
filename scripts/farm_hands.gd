@@ -139,7 +139,6 @@ static func _storage(c: Node, world: Node3D) -> void:
 	var dd := PhysDrawer.make(world, Vector3(4.95, 0.66, -8.0), Vector3(0, 0, 1), 0.5, 0.12, 0.5, dark, "the desk drawer")
 	_thing(c, dd, Vector3(-0.1, 0, -0.15), "the cheque stubs", Vector3(0.16, 0.03, 0.08), "paper", "stubs")
 	_thing(c, dd, Vector3(0.12, 0, -0.2), "a folded sketch", Vector3(0.12, 0.01, 0.16), "white", "sketch")
-	_thing(c, dd, Vector3(-0.12, 0, -0.1), "a heavy key", Vector3(0.1, 0.012, 0.1), "brass", "cellar_key", "cyl_flat")   # Walt's cellar key (Ethan 2026-12-16: not behind the clock glass)
 	_junk(dd, Vector3(0.0, 0, -0.38), Vector3(0.16, 0.02, 0.02), "black")       # pencil
 	# Orla's nightstand
 	var nd := PhysDrawer.make(world, Vector3(-3.3, up + 0.44, -11.5), Vector3(0, 0, 1), 0.38, 0.12, 0.34, dark, "the nightstand drawer")
@@ -190,7 +189,9 @@ static func _coat(world: Node3D, near: Vector3) -> Node3D:
 static func _pockets(c: Node, world: Node3D) -> void:
 	# the hall: Casey's coat, still on the rack by the front door
 	var hall := Vector3(0.85, 0, -0.6)
-	Pocket.make(world, hall + Vector3(-0.1, 1.05, 0.08), "the coat's pockets", func(): c._take("coat_hall"), _coat(world, hall))
+	# Ethan 2026-12-17: the cellar key is in this coat's pocket (Casey kept it)
+	var hp := Pocket.make(world, hall + Vector3(-0.1, 1.05, 0.08), "the coat's pockets", func(): c._take("coat_hall"), _coat(world, hall))
+	c.info["hall_pocket"] = hp
 	# the mudroom: Walt's work coat
 	var mud := Vector3(-1.7, 0, -16.7)
 	Pocket.make(world, mud + Vector3(-0.1, 1.05, 0.08), "the coat's pockets", func(): c._take("coat_mud"), _coat(world, mud))

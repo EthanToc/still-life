@@ -184,6 +184,11 @@ func _build() -> void:
 	_rack2 = Props.build("coat_rack")
 	world.add_child(_rack2)
 	_rack2.position = Vector3(0.88, 0, -8.3)
+	# a second coat rack that was never there, with a pocket that glints: the
+	# creature's lure. Putting your hand in it is the end (Ethan 2026-12-17).
+	var fake := Pocket.make(_rack2, _rack2.position + Vector3(-0.1, 1.05, 0.08), "the coat's pockets",
+		func(): if c.hunt != null: c.hunt.caught_by_lure(),
+		FarmHands._coat(world, _rack2.position))
 	_set_there(_rack2, false)
 	_chair8 = _chair(Vector3(-2.0, 0, -1.2), -2.3)
 	_set_there(_chair8, false)
@@ -1281,8 +1286,23 @@ func take(id: String) -> bool:
 			c._give("money_note", "Orla's note", "note")
 			c._read("money_note")
 			return true
+		"coat_hall":
+			if f.get("calm", false) and not f.get("startled", false):
+				# nothing's urgent yet: lint, and your fingers come out empty
+				var hp = c.info.get("hall_pocket")
+				if hp != null:
+					hp.found = false
+					hp.progress = 0.0
+					if hp.glint != null:
+						hp.glint.on = true
+				c.ui.say("Lint and a bus ticket.", 3.0)
+				return true
+			f.key_taken = true
+			c._give("cellar_key", "Heavy key", "item", "A heavy key, newer than the house.")
+			c.ui.say("A heavy key, in the coat Casey left.", 4.0)
+			return true
 		"cellar_key":
-			# Walt's desk drawer: where a man keeps the key to his own cellar
+			# (dev/test route) Walt's desk drawer: where a man keeps the key to his own cellar
 			f.key_taken = true
 			c._give("cellar_key", "Heavy key", "item", "A heavy key, newer than the house.")
 			c.ui.say("Heavy key.", 3.5)
