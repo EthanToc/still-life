@@ -435,7 +435,7 @@ func _car() -> void:
 			_car_arm = 9.0
 			if not f.get("gate_open", false):
 				_car_arm = 0.0
-				c.ui.say("Petrol, and a plug. It would start. The gate is shut behind you.", 5.0)
+				c.ui.say("Petrol, and a plug. It would start.", 5.0)
 				return
 			c.ui.say("Petrol, and a plug. It would start.\n\nCasey is still in there. Press E again to go.", 6.0)
 		return
@@ -483,7 +483,6 @@ func _open_gate(quiet := false) -> void:
 		c._gate_audio.play()
 		get_tree().create_timer(6.0).timeout.connect(func(): c._gate_audio.stop())
 		c.player.made_sound.emit(info.gate_pos, 40.0, "bang")
-		c.ui.say("The gate is opening.", 4.0)
 
 
 func _leave() -> void:
@@ -1297,7 +1296,6 @@ func _generator() -> void:
 	f.gen_on = true
 	f.pulls = 0
 	_gen.play()
-	c.ui.say("Power on.", 4.5)
 	apply_power(true)
 
 

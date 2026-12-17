@@ -1252,7 +1252,6 @@ func on_chase_started() -> void:
 
 
 func on_chase_ended() -> void:
-	say("It's gone quiet.", 2.0)
 	_note("chase over")
 
 

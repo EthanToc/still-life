@@ -847,7 +847,6 @@ func _use(id: String) -> void:
 			if held("crank") and not flags.get("wound", false):
 				flags.wound = true
 				_play(snd.ring, 4.0, Vector3(-0.8, 1.5, -1.2))
-				ui.say("A key drops inside the case.", 5.0)
 				_give("cellar_key", "Heavy key", "item", "A heavy key, newer than the house.")
 			elif flags.get("wound", false):
 				ui.say("")
@@ -1492,7 +1491,6 @@ func _close_gate() -> void:
 	_gate_t = 0.0
 	_gate_audio.stream = snd.drone
 	_gate_audio.play()
-	ui.say("The gate is closing.", 4.0)
 	if not _indoors():
 		player.nudge_to(info.gate_pos + Vector3(0, -0.3, 0), 1.1)
 
@@ -1523,7 +1521,6 @@ func _power_cut() -> void:
 		tw.tween_interval(0.15)
 	tw.tween_callback(func(): _set_power(false); _play(snd.pop, -2.0))
 	tw.tween_interval(1.2)
-	tw.tween_callback(func(): ui.say("Power out.", 5.0))
 	# in the dark, upstairs, the landing chair moves: to the top of the
 	# stairs, facing whoever comes up. One soft scrape overhead.
 	tw.tween_interval(4.0)
