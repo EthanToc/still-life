@@ -27,6 +27,8 @@ func _ready() -> void:
 	s = c.story
 	if "--ch1glimpse" in OS.get_cmdline_user_args():
 		await _glimpse_film()
+	elif "--ch1yard" in OS.get_cmdline_user_args():
+		await _yard()
 	elif "--ch1calm" in OS.get_cmdline_user_args():
 		await _calm()
 	elif "--ch1reveal" in OS.get_cmdline_user_args():
@@ -129,6 +131,23 @@ func _calm() -> void:
 	ok(not s.blocked("chairs"), "puzzle things come alive after the startle")
 	# a save and load keeps the switches
 	print("DONE fails=", fails)
+
+
+## Stills of the outdoor models: hedges, yard trees, the drive.
+func _yard() -> void:
+	c.flags.startled = true
+	c.flags.gate_closed = true
+	c.night = 0.9
+	c.player.light_on = true
+	c.player.battery = 1.0
+	c.player.drain = 0.0
+	var views := [["hedge", Vector3(-12, 0.05, 8), Vector3(-17, 2.0, 13)], ["tree", Vector3(-5, 0.05, 6), Vector3(-12, 3.0, 9)], ["crown", Vector3(-8, 0.05, 5), Vector3(-12, 6.5, 9)],
+		["drive", Vector3(0, 0.05, 13), Vector3(0, 1.5, 0)], ["hedge2", Vector3(10, 0.05, 8), Vector3(22, 2.0, 0)]]
+	for v in views:
+		await _at(v[1], v[2])
+		await _wait(0.6)
+		await _shot(v[0])
+	print("DONE")
 
 
 func _chain() -> void:

@@ -45,6 +45,11 @@ const MATS := {
 	# the farm
 	"grass": [Color(0.2, 0.26, 0.15), Color(0.15, 0.2, 0.11), 0],
 	"hedge": [Color(0.11, 0.19, 0.1), Color(0.07, 0.13, 0.07), 0],
+	# leaves: three greens, so a hedge reads as many leaves (Foliage)
+	"leaf_a": [Color(0.13, 0.23, 0.1), Color(0.09, 0.17, 0.07), 0],
+	"leaf_b": [Color(0.17, 0.27, 0.11), Color(0.11, 0.2, 0.08), 0],
+	"leaf_c": [Color(0.09, 0.17, 0.09), Color(0.06, 0.12, 0.06), 0],
+	"bark": [Color(0.2, 0.15, 0.11), Color(0.13, 0.1, 0.07), 1],
 	"gravel": [Color(0.46, 0.43, 0.38), Color(0.36, 0.34, 0.3), 0],
 	"siding": [Color(0.62, 0.6, 0.54), Color(0.52, 0.5, 0.45), 1],
 	"barn": [Color(0.42, 0.16, 0.12), Color(0.34, 0.12, 0.09), 1],
