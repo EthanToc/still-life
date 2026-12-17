@@ -649,6 +649,8 @@ func _creep(max_hop: float, min_gain: float, min_dist := 1.4) -> bool:
 	# route you can't see right now
 	for c in cands:
 		var route: PackedVector3Array = game.path_between(me, game.spots[c[1]].pos)
+		if game.get("last_unreachable") == true:
+			continue   # behind a shut door or a wall: never through it
 		if _route_hidden(me, route):
 			_sneak_to(c[1], route)
 			return true
@@ -683,6 +685,8 @@ func _relocate() -> bool:
 	for i in cand.slice(0, 8):
 		var route: PackedVector3Array = game.path_between(global_position, game.spots[i].pos, true)
 		var segs: Array = game.last_runs.duplicate()
+		if game.get("last_unreachable") == true:
+			continue
 		if route.is_empty() or not _route_hidden_runs(global_position, route, segs):
 			continue
 		game.on_relocate(self, i, route)
@@ -1173,6 +1177,12 @@ func _arrive() -> void:
 		_from_pose = creature.pose
 		_blend = 0.0
 		return
+	if target_spot >= 0 and game.flat_dist(global_position, game.spots[target_spot].pos) > 1.5:
+		# it couldn't get there (a door shut on the way): no folding into a
+		# spot on the far side of a wall
+		if game.spot_owner.get(target_spot) == self:
+			game.spot_owner.erase(target_spot)
+		target_spot = -1
 	if (errand == "sneak" or errand == "hide" or errand == "relocate") and target_spot >= 0 \
 			and (game.spot_usable(target_spot) or game.spot_owner.get(target_spot) == self):
 		_begin_refold(target_spot)
@@ -1764,7 +1774,7 @@ func _pick_goal() -> void:
 		var tgt := Vector3(c.x + off.x, room.get("y", 0.0), c.y + off.y)
 		if attempt < 4 and game.has_method("doorway_near"):
 			var route: PackedVector3Array = game.path_between(global_position, tgt)
-			if route.is_empty() or game.flat_dist(route[route.size() - 1], tgt) > 5.0 or absf(route[route.size() - 1].y - tgt.y) > 1.5:
+			if game.get("last_unreachable") == true or route.is_empty() or game.flat_dist(route[route.size() - 1], tgt) > 5.0 or absf(route[route.size() - 1].y - tgt.y) > 1.5:
 				continue
 		_go(tgt, "search")
 		return
@@ -1817,6 +1827,8 @@ func _away_spot() -> int:
 	cands.sort_custom(func(a, b): return a[0] < b[0])
 	for c in cands.slice(0, 8):
 		var route: PackedVector3Array = game.path_between(global_position, game.spots[c[1]].pos)
+		if game.get("last_unreachable") == true:
+			continue
 		var ok := true
 		var a := global_position
 		for b in route:

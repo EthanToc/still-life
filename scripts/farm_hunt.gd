@@ -73,6 +73,12 @@ var fx := {"breaker": Vector3.ZERO, "porch": Vector3.ZERO}
 var astar := RunStar.new()
 var runs: Array = []       # its own ways (Farm._creature_ways), with a/b as nav ids
 var last_runs: Array = []  # the runs in the last path_between: [entry index, exit index, run]
+## The last path_between couldn't reach its goal (a shut door, a wall: the
+## garage from the yard while it's locked). The path it gave stops at the
+## nearest point it CAN reach, on its own side; it never walks the last leg
+## through the wall (Ethan saw it walk into the garage through the wall,
+## 2026-12-16). Mimic skips spots it can't reach.
+var last_unreachable := false
 var far_t := 0.0           # seconds it has been far from you with no sight or sound of you
 var _reloc_cd := 0.0
 var _hunt_far := false     # this hunt started with it a long way off you
@@ -446,6 +452,7 @@ func run_open(r: Dictionary) -> bool:
 ## own ways too where they're quicker (last_runs says where they are in it).
 func path_between(a: Vector3, b: Vector3, use_runs := false) -> PackedVector3Array:
 	last_runs = []
+	last_unreachable = false
 	if use_runs and not runs.is_empty():
 		return _path_with_runs(a, b)
 	var fb := Vector3(b.x, _floor_of(b), b.z)
@@ -457,9 +464,35 @@ func path_between(a: Vector3, b: Vector3, use_runs := false) -> PackedVector3Arr
 		var q := PhysicsRayQueryParameters3D.create(Vector3(a.x, fb.y + 0.6, a.z), Vector3(b.x, fb.y + 0.6, b.z), 1)
 		if get_world_3d().direct_space_state.intersect_ray(q).is_empty():
 			return PackedVector3Array([fb])
-	var pts := astar.get_point_path(_node_for(a), _node_for(b))
+	var na := _node_for(a)
+	var nb := _node_for(b)
+	var pts := astar.get_point_path(na, nb)
+	if pts.is_empty() and na != nb:
+		return _short_of(na, b)
 	pts.append(fb)
 	return pts
+
+
+## No way from node `na` to `b` as things stand: as near to `b` as it can
+## get without going through anything (and marks last_unreachable).
+func _short_of(na: int, b: Vector3) -> PackedVector3Array:
+	last_unreachable = true
+	var seen := {na: true}
+	var todo := [na]
+	var best := na
+	var best_d := INF
+	while not todo.is_empty():
+		var i: int = todo.pop_back()
+		var p: Vector3 = nav_pos[i]
+		var d := flat_dist(p, b) + absf(p.y - b.y) * 4.0
+		if d < best_d:
+			best_d = d
+			best = i
+		for j in astar.get_point_connections(i):
+			if not seen.has(j):
+				seen[j] = true
+				todo.append(j)
+	return astar.get_point_path(na, best)
 
 
 func _path_with_runs(a: Vector3, b: Vector3) -> PackedVector3Array:
@@ -469,7 +502,14 @@ func _path_with_runs(a: Vector3, b: Vector3) -> PackedVector3Array:
 		if run_open(r) and not astar.are_points_connected(r.ia, r.ib, false):
 			astar.connect_points(r.ia, r.ib, not r.get("oneway", false))
 			joined.append(r)
-	var ids := astar.get_id_path(_node_for(a), _node_for(b))
+	var na := _node_for(a)
+	var nb := _node_for(b)
+	var ids := astar.get_id_path(na, nb)
+	if ids.is_empty() and na != nb:
+		var short := _short_of(na, b)
+		for r in joined:
+			astar.disconnect_points(r.ia, r.ib, not r.get("oneway", false))
+		return short
 	for r in joined:
 		astar.disconnect_points(r.ia, r.ib, not r.get("oneway", false))
 	var out := PackedVector3Array()

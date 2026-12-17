@@ -57,27 +57,24 @@ func build() -> void:
 		var pb := _stand(space, c, -sw._normal)
 		if pa == Vector3.INF or pb == Vector3.INF:
 			continue
-		var na: int = hunt._node_for(pa)
-		var nb: int = hunt._node_for(pb)
-		if na < 0 or nb < 0 or na == nb:
-			continue
-		# not much use if both sides already sit on one walk (it's a gap
-		# between two rooms of the yard, not a way into the house)
 		if hunt.room_at(pa) == hunt.room_at(pb):
-			continue
+			continue   # both sides on one walk: not a way between places
 		var ia: int = hunt.astar.get_available_point_id()
 		hunt.astar.add_point(ia, pa)
 		hunt.nav_pos[ia] = pa
 		var ib: int = hunt.astar.get_available_point_id()
 		hunt.astar.add_point(ib, pb)
 		hunt.nav_pos[ib] = pb
-		hunt.astar.connect_points(ia, na)
-		hunt.astar.connect_points(ib, nb)
-		# and to every other waypoint it can walk straight to from there
-		# (the room's own points, the yard's nearest), so it doesn't go the
-		# long way round a room to reach its own window
+		# joined only to waypoints it can walk straight to from there (in
+		# the same room, or the yard's nearest), nothing through a cupboard
 		_join_seen(space, ia, pa)
 		_join_seen(space, ib, pb)
+		if hunt.astar.get_point_connections(ia).is_empty() or hunt.astar.get_point_connections(ib).is_empty():
+			hunt.astar.remove_point(ia)
+			hunt.astar.remove_point(ib)
+			hunt.nav_pos.erase(ia)
+			hunt.nav_pos.erase(ib)
+			continue
 		hunt.astar.cost[Vector2i(mini(ia, ib), maxi(ia, ib))] = pa.distance_to(pb) + CRAWL_COST
 		var w := {"sw": sw, "ia": ia, "ib": ib, "pa": pa, "pb": pb, "linked": false}
 		ways.append(w)
