@@ -116,6 +116,8 @@ func _build_looks() -> void:
 		func(on): GameSettings.skin_match = on; GameSettings.apply())
 	_toggle(left, "Heavy lens", func(): return GameSettings.lens,
 		func(on): GameSettings.lens = on; GameSettings.apply())
+	_toggle(left, "Fear effects", func(): return GameSettings.fear_fx,
+		func(on): GameSettings.fear_fx = on)
 	_head(right, "Comfort")
 	_slider(right, "Head bob", 0.0, 1.0, 0.1, GameSettings.bob,
 		func(v): GameSettings.bob = v, func(v): return "%d" % roundi(v * 10.0))

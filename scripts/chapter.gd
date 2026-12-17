@@ -188,6 +188,10 @@ func _ready() -> void:
 	rain = Rain.new()
 	add_child(rain)
 	rain.setup(self)
+	var immersion := Immersion.new()   # breath, moths, rain on glass, fear (scripts/immersion.gd)
+	add_child(immersion)
+	immersion.setup(self)
+	immersion.name = "Immersion"
 	add_child(load("res://scripts/creature_viewer.gd").new())
 	add_child(load("res://scripts/chase_fx.gd").new())
 	add_child(load("res://scripts/grab_scare.gd").new())
@@ -225,6 +229,8 @@ func _ready() -> void:
 		add_child(load("res://scripts/dev_chain.gd").new())
 	if "--ch1breaks" in args:
 		add_child(load("res://scripts/dev_breaks.gd").new())
+	if "--immersion" in args:
+		add_child(load("res://scripts/dev_immersion.gd").new())
 	if "--tense" in args:
 		add_child(load("res://scripts/dev_tense.gd").new())
 	if "--clrcheck" in args:

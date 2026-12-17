@@ -22,6 +22,8 @@ uniform float tear_y = 0.5;      // tear band centre (0 top .. 1 bottom)
 uniform float tear_h = 0.08;     // tear band height
 uniform float smear = 0.0;       // turn smear length, game px (signed)
 uniform float close_in = 0.0;    // dark edges closing in, 0..1
+uniform float fear_pulse = 0.0;  // heartbeat: the edges darken with each beat, 0..1 (scripts/immersion.gd)
+uniform float fear_narrow = 0.0; // sight narrowing while it hunts you, 0..1
 uniform sampler2D ui_tex : filter_linear;  // menus and papers, sharp, laid over the game (screen.gd)
 uniform float color_levels = 0.0; // > 0: limited colour depth, this many levels per channel, ordered dither (PS1 look)
 uniform float lens_radius = 1.0;  // > 1: the lens blur reaches further towards the corners
@@ -148,6 +150,8 @@ void fragment() {
 	col *= 1.0 + (rnd(vec2(frame, 7.0)) - 0.5) * 2.0 * flicker;
 	// vignette
 	col *= 1.0 - vignette * smoothstep(0.05, 0.5, r2);
+	// fear: a slow narrowing of the edges, and a dip with each heartbeat
+	col *= 1.0 - (fear_narrow * 0.5 + fear_pulse * 0.22) * smoothstep(0.04, 0.34, r2);
 
 	// grain: soft blobs about half a game pixel big, new every film frame,
 	// strongest in the mid-tones, a whisper in the blacks

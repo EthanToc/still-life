@@ -79,6 +79,7 @@ static var lens := false          # stronger grain and vignette, off-centre lens
 static var bob := 1.0             # head bob strength, 0 = still (comfort)
 static var shake_amt := 1.0       # camera shake strength, 0 = none (comfort)
 static var grain_amt := 1.0       # film grain strength, 0 .. 1.5
+static var fear_fx := true         # fear: heartbeat pulse, narrowing sight and a shaking torch hand while it hunts you (scripts/immersion.gd)
 static var reduce_flicker := false  # dying torch dims steadily instead of flickering
 static var torch_hold := false    # torch is on only while the key is held
 static var sprint_toggle := false # run key toggles instead of hold
@@ -132,6 +133,7 @@ static func ensure_loaded() -> void:
 		bob = clampf(float(cf.get_value("comfort", "bob", bob)), 0.0, 1.0)
 		shake_amt = clampf(float(cf.get_value("comfort", "shake", shake_amt)), 0.0, 1.0)
 		grain_amt = clampf(float(cf.get_value("comfort", "grain", grain_amt)), 0.0, 1.5)
+		fear_fx = bool(cf.get_value("comfort", "fear_fx", fear_fx))
 		reduce_flicker = bool(cf.get_value("comfort", "reduce_flicker", reduce_flicker))
 		torch_hold = bool(cf.get_value("comfort", "torch_hold", torch_hold))
 		sprint_toggle = bool(cf.get_value("comfort", "sprint_toggle", sprint_toggle))
@@ -178,6 +180,7 @@ static func save() -> void:
 	cf.set_value("comfort", "bob", bob)
 	cf.set_value("comfort", "shake", shake_amt)
 	cf.set_value("comfort", "grain", grain_amt)
+	cf.set_value("comfort", "fear_fx", fear_fx)
 	cf.set_value("comfort", "reduce_flicker", reduce_flicker)
 	cf.set_value("comfort", "torch_hold", torch_hold)
 	cf.set_value("comfort", "sprint_toggle", sprint_toggle)

@@ -28,6 +28,7 @@ var camera: Camera3D
 var flashlight: SpotLight3D
 var arms_drive := false    # FpArms sets the beam from the torch in the hand each frame
 var torch_shake := Basis()
+var fear_shake := Basis()   # the hand shaking from fear (scripts/immersion.gd), on top of torch_shake
 var step_player: AudioStreamPlayer
 var click_player: AudioStreamPlayer
 ## What's underfoot: "wood", "grass", "dirt" or "mud" (the level sets it).
