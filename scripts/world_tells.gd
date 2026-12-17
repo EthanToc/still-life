@@ -11,6 +11,8 @@ extends Node
 ##   floor above you (careful soft steps shed none).
 ## - Curtains and cobwebs (Farm info.sway, built by FarmDress) sway when a door
 ##   swings or something moves close by: you, or it.
+## - Footprints (scripts/footprints.gd): mud you track in until your boots are
+##   clean, and its wet feet, dark and glossy, drying over a minute.
 ## - Floor dust puffs up when you crouch and when something heavy lands.
 ##
 ## Chapter adds one; `setup(chapter)` is called straight after.
@@ -25,6 +27,11 @@ var _steps := {}             # Mimic -> footfalls last seen
 var _prev := {}              # Mimic -> last position
 var _speed := {}             # Mimic -> smoothed ground speed
 var _was_crouched := false
+var prints: Footprints
+var _mud := 0.0              # how muddy your boots are, 0..1
+var _seen_step := 0
+var _wet := {}               # Mimic -> how wet its feet are, 0..1
+var _foot_n := {}            # Mimic -> footfalls stamped (left, right)
 var _movers: Array = []      # [position, ground speed] of everything stirring the air this frame
 var _dbg := OS.get_environment("WT_DEBUG") != ""
 var _dbg_n := 0
@@ -48,6 +55,8 @@ func setup(chapter: Node3D) -> void:
 	_quad.size = Vector2(0.06, 0.06)
 	_quad.material = _dust_mat
 	player.made_sound.connect(_on_sound)
+	prints = Footprints.new()
+	c.add_child(prints)
 
 
 func _process(delta: float) -> void:
@@ -73,8 +82,10 @@ func _tick_creature(delta: float) -> void:
 			continue
 		var p := mim.global_position
 		var v := 0.0
+		var heading := Vector3.ZERO
 		if _prev.has(mim):
-			v = (p - (_prev[mim] as Vector3)).length() / maxf(delta, 0.001)
+			heading = p - (_prev[mim] as Vector3)
+			v = heading.length() / maxf(delta, 0.001)
 		_prev[mim] = p
 		var s: float = lerpf(_speed.get(mim, 0.0), minf(v, 6.0), clampf(delta * 6.0, 0.0, 1.0))
 		_speed[mim] = s
@@ -91,14 +102,32 @@ func _tick_creature(delta: float) -> void:
 		var landed: int = mim.motion.landed if mim.motion != null else 0
 		var last: int = _steps.get(mim, landed)
 		_steps[mim] = landed
-		if landed != last and not mim.quiet and s > 0.9:
-			var heavy := s > 2.6
-			ceiling_dust(p, 1.0 if heavy else 0.4)
+		if landed != last and s > 0.3:
+			_creature_print(mim, p, heading, landed)
+			if not mim.quiet and s > 0.9:
+				var heavy := s > 2.6
+				ceiling_dust(p, 1.0 if heavy else 0.4)
 	Grass.push(1, best_pos, best_push)
 	if _dbg and best_push > 0.0:
 		_dbg_n += 1
 		if _dbg_n % 60 == 1:
 			print("WT grass push ", best_pos, " strength ", snappedf(best_push, 0.01))
+
+
+## A footfall of the creature: outdoors its feet get wet (more in rain);
+## on a house floor each step leaves a print and the wet wears off.
+func _creature_print(mim: Mimic, p: Vector3, heading: Vector3, landed: int) -> void:
+	var r = c.hunt.room_at(p)
+	var wet: float = _wet.get(mim, 0.0)
+	if r == null or r.has("yard") or r.id in c.DIRT_ROOMS:
+		var outside_wet := 1.0 if c.ambience.raining else 0.7
+		_wet[mim] = maxf(wet, outside_wet)
+		return
+	if wet < 0.06:
+		return
+	var f := heading if heading.length() > 0.001 else Vector3(sin(mim.rotation.y), 0.0, cos(mim.rotation.y))
+	prints.stamp(p, f, 1.0 if landed % 2 == 0 else -1.0, "foot", wet)
+	_wet[mim] = wet - 0.035
 
 
 ## Dust shaken from the ceiling of the room under `at` (a foot on the floor
@@ -181,12 +210,35 @@ func _set_sway(it: Dictionary, ang: float) -> void:
 
 func _tick_player() -> void:
 	var p := player
+	_tick_boots(p)
 	var crouching: bool = p.crouched and not p.crawling
 	if crouching and not _was_crouched and p.surface in ["wood", "dirt"]:
 		# your knees and boots stir the floor
 		var f := p.global_position + p.forward() * 0.25
 		_burst(f + Vector3(0, 0.03, 0), 16, 0.25, Vector3(0, 0.0, 0), 0.35, 1.3)
 	_was_crouched = crouching
+
+
+## Mud on your boots from the yard or the cellar goes onto the boards as
+## prints that thin out step by step.
+func _tick_boots(p: Player) -> void:
+	if not p.is_on_floor():
+		return
+	match p.surface:
+		"mud":
+			_mud = 1.0
+		"grass":
+			_mud = maxf(_mud, 0.55)
+		"dirt":
+			_mud = maxf(_mud, 0.65)
+	if p._last_step != _seen_step:
+		_seen_step = p._last_step
+		if p.surface == "wood" and _mud > 0.08 and not p.crawling:
+			var f := Vector3(p.velocity.x, 0.0, p.velocity.z)
+			if f.length() < 0.1:
+				f = p.forward()
+			prints.stamp(p.global_position, f, 1.0 if _seen_step % 2 == 0 else -1.0, "boot", _mud)
+			_mud = maxf(0.0, _mud - 0.055)
 
 
 func _on_sound(pos: Vector3, reach: float, kind: String) -> void:

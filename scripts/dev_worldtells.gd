@@ -33,6 +33,10 @@ func _ready() -> void:
 	c.flags.power_cut = true
 	c.story._open_barn(true)
 	var wt: WorldTells = c.get_node("WorldTells")
+	if "--prints" in OS.get_cmdline_user_args():
+		await _prints(wt)
+		get_tree().quit()
+		return
 	if "--sway" in OS.get_cmdline_user_args():
 		await _sway()
 		get_tree().quit()
@@ -108,3 +112,43 @@ func _sway() -> void:
 			await get_tree().create_timer(0.16).timeout
 			print("WT ", pair[1], " ang ", snappedf(it.ang, 0.001))
 			await _shot("sway_%s_%d" % [pair[1], i])
+
+
+## `--prints`: your muddy boots walking in from the porch (real path: the
+## player on mud, then boards), and a trail of its wet feet in the hall.
+func _prints(wt: WorldTells) -> void:
+	var fill := OmniLight3D.new()    # dev only: so the stills can be read
+	fill.omni_range = 9.0
+	fill.light_energy = 1.2
+	c.player.camera.add_child(fill)
+	var p: Player = c.player
+	# its trail first: a dozen steps down the hall, then one print per few seconds older
+	for i in 14:
+		wt.prints.stamp(Vector3(0.1, 0.0, -1.0 - 0.5 * i), Vector3(0, 0, -1), 1.0 if i % 2 == 0 else -1.0, "foot", 0.95 - 0.02 * i)
+	# you: step onto the yard mud, then walk in through the hall
+	p.surface = "mud"
+	wt._mud = 1.0
+	p.global_position = Vector3(0.3, 0.05, 1.5)
+	p.bot_on = true
+	p.bot_input = Vector2(0, -1)
+	p.yaw = 0.0
+	var n0 := 0
+	for k in 240:
+		await get_tree().physics_frame
+		p.surface = "wood" if p.global_position.z < -0.4 else "mud"
+	p.bot_input = Vector2.ZERO
+	var shown := 0
+	for it in wt.prints._items:
+		if it.node.visible and it.kind == "boot":
+			shown += 1
+	print("WT boot prints ", shown, " mud left ", snappedf(wt._mud, 0.01))
+	_look(Vector3(0.1, 0.05, -0.2), Vector3(0.1, 0.0, -4.5))
+	p.yaw = 0.0
+	await get_tree().create_timer(0.4).timeout
+	await _shot("prints_fresh")
+	wt.prints._items[0].age = 0.0
+	for it in wt.prints._items:
+		if it.kind == "foot":
+			it.age += 40.0
+	await get_tree().create_timer(0.3).timeout
+	await _shot("prints_drying")
