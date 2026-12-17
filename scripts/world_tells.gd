@@ -1,0 +1,187 @@
+class_name WorldTells
+extends Node
+## The world gives the creature away (Ethan, 2026-12-16: "yes to all"): small
+## reactions that are true. They only ever show what really happened, and
+## only when it really did: nothing here is a random scare.
+##
+## - Corn and tall grass shake and part where the creature moves through them
+##   (the grass shader's creature slot, plus a wider shiver you can see from
+##   a distance).
+## - Dust sifts out of the ceiling under its feet when it walks heavily on the
+##   floor above you (careful soft steps shed none).
+## - Floor dust puffs up when you crouch and when something heavy lands.
+##
+## Chapter adds one; `setup(chapter)` is called straight after.
+
+const DUST_RANGE := 14.0     # nothing is spawned further than this from you
+
+var c: Node3D
+var player: Player
+var _dust_mat: StandardMaterial3D
+var _quad: QuadMesh
+var _steps := {}             # Mimic -> footfalls last seen
+var _prev := {}              # Mimic -> last position
+var _speed := {}             # Mimic -> smoothed ground speed
+var _was_crouched := false
+var _dbg := OS.get_environment("WT_DEBUG") != ""
+var _dbg_n := 0
+
+
+func setup(chapter: Node3D) -> void:
+	c = chapter
+	player = chapter.player
+	name = "WorldTells"
+	_dust_mat = StandardMaterial3D.new()
+	_dust_mat.albedo_color = Color(0.8, 0.75, 0.64, 0.9)
+	_dust_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA_DEPTH_PRE_PASS
+	_dust_mat.billboard_mode = BaseMaterial3D.BILLBOARD_ENABLED
+	_dust_mat.roughness = 1.0
+	_dust_mat.vertex_color_use_as_albedo = true
+	if OS.get_environment("WT_DEBUG") != "":
+		_dust_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		_dust_mat.albedo_color = Color(1, 0, 0, 1)
+	_dust_mat.cull_mode = BaseMaterial3D.CULL_DISABLED
+	_quad = QuadMesh.new()
+	_quad.size = Vector2(0.06, 0.06)
+	_quad.material = _dust_mat
+	player.made_sound.connect(_on_sound)
+
+
+func _process(delta: float) -> void:
+	if c == null or player == null:
+		return
+	_tick_creature(delta)
+	_tick_player()
+
+
+# ------------------------------------------------------------ the creature
+
+func _tick_creature(delta: float) -> void:
+	if c.hunt == null:
+		Grass.push(1, Vector3(0, -100, 0), 0.0)
+		return
+	var best_push := 0.0
+	var best_pos := Vector3(0, -100, 0)
+	for m in c.hunt.mimics:
+		var mim: Mimic = m
+		if not is_instance_valid(mim) or not mim.visible:
+			continue
+		var p := mim.global_position
+		var v := 0.0
+		if _prev.has(mim):
+			v = (p - (_prev[mim] as Vector3)).length() / maxf(delta, 0.001)
+		_prev[mim] = p
+		var s: float = lerpf(_speed.get(mim, 0.0), minf(v, 6.0), clampf(delta * 6.0, 0.0, 1.0))
+		_speed[mim] = s
+		# grass and corn: bends where it goes, strength with how fast it goes.
+		# Even crouched and still it presses the blades a little.
+		var strength := clampf(s / 2.0, 0.0, 1.0)
+		if strength < 0.12 and mim.global_position.y < 0.6 and c.hunt.in_grass(p):
+			strength = 0.12
+		if strength > best_push and c.hunt.in_grass(p):
+			best_push = strength
+			best_pos = p
+		# footfalls overhead
+		var landed: int = mim.motion.landed if mim.motion != null else 0
+		var last: int = _steps.get(mim, landed)
+		_steps[mim] = landed
+		if landed != last and not mim.quiet and s > 0.9:
+			var heavy := s > 2.6
+			ceiling_dust(p, 1.0 if heavy else 0.4)
+	Grass.push(1, best_pos, best_push)
+	if _dbg and best_push > 0.0:
+		_dbg_n += 1
+		if _dbg_n % 60 == 1:
+			print("WT grass push ", best_pos, " strength ", snappedf(best_push, 0.01))
+
+
+## Dust shaken from the ceiling of the room under `at` (a foot on the floor
+## above). Only when you're near enough to see it, and the floor it's on is
+## above you, or at least not the one you're on.
+func ceiling_dust(at: Vector3, amount: float) -> void:
+	var pl := player.global_position
+	var dy := at.y - pl.y
+	if dy < 1.8 or dy > 3.6:
+		return    # not a floor above you
+	if Vector2(at.x - pl.x, at.z - pl.z).length() > 7.0:
+		return
+	# the ceiling of the storey below: just under the floor it stands on
+	if _dbg:
+		print("WT ceiling dust at ", at, " amount ", amount)
+	_burst(Vector3(at.x, at.y - 0.18, at.z), int(10 + 14 * amount), 0.5 + 0.35 * amount, Vector3(0, -0.25, 0), 0.0, 2.8)
+
+
+# ------------------------------------------------------------ you
+
+func _tick_player() -> void:
+	var p := player
+	var crouching: bool = p.crouched and not p.crawling
+	if crouching and not _was_crouched and p.surface in ["wood", "dirt"]:
+		# your knees and boots stir the floor
+		var f := p.global_position + p.forward() * 0.25
+		_burst(f + Vector3(0, 0.03, 0), 16, 0.25, Vector3(0, 0.0, 0), 0.35, 1.3)
+	_was_crouched = crouching
+
+
+func _on_sound(pos: Vector3, reach: float, kind: String) -> void:
+	if kind != "thud" and kind != "bang":
+		return
+	var pl := player.global_position
+	if pos.distance_to(pl) > DUST_RANGE:
+		return
+	var dy := pos.y - pl.y
+	if dy > 1.8 and dy < 3.6:
+		ceiling_dust(pos, clampf(reach / 20.0, 0.3, 1.0))    # a bang overhead
+	elif absf(dy) < 1.5:
+		# a bang or thud on your floor: the boards throw a little up
+		var floor_y := pos.y
+		var from := Vector3(pos.x, minf(floor_y, player.global_position.y + 0.9), pos.z)
+		from.y = _ground(from)
+		_burst(from + Vector3(0, 0.03, 0), int(6 + minf(reach, 20.0) * 0.5), 0.25 + minf(reach, 20.0) * 0.012, Vector3.ZERO, 0.4 + minf(reach, 20.0) * 0.02, 1.4)
+
+
+## y of the floor under `p`, found with a ray, or p.y when it misses.
+func _ground(p: Vector3) -> float:
+	var space := c.get_world_3d().direct_space_state
+	var q := PhysicsRayQueryParameters3D.create(p + Vector3(0, 0.6, 0), p + Vector3(0, -1.5, 0))
+	var hit := space.intersect_ray(q)
+	return hit.position.y if not hit.is_empty() else p.y
+
+
+# ------------------------------------------------------------ particles
+
+## A one-shot puff of motes. `up` is how hard they're thrown up and out.
+func _burst(at: Vector3, count: int, spread: float, gravity: Vector3, up: float, life: float) -> void:
+	var pl := player.global_position
+	if at.distance_to(pl) > DUST_RANGE:
+		return
+	var pt := CPUParticles3D.new()
+	pt.mesh = _quad
+	pt.amount = count
+	pt.lifetime = life
+	pt.one_shot = true
+	pt.explosiveness = 0.15 if up <= 0.0 else 0.85
+	pt.local_coords = false
+	pt.emission_shape = CPUParticles3D.EMISSION_SHAPE_SPHERE
+	pt.emission_sphere_radius = spread
+	pt.direction = Vector3.UP
+	pt.spread = 40.0 if up > 0.0 else 8.0
+	pt.initial_velocity_min = up * 0.4
+	pt.initial_velocity_max = up
+	pt.gravity = gravity if up <= 0.0 else Vector3(0, -0.35, 0)
+	pt.damping_min = 0.3
+	pt.damping_max = 0.8
+	pt.scale_amount_min = 0.5
+	pt.scale_amount_max = 1.3
+	pt.angular_velocity_min = -40.0
+	pt.angular_velocity_max = 40.0
+	pt.color = Color(1, 1, 1, 1)
+	var fade := Gradient.new()
+	fade.offsets = PackedFloat32Array([0.0, 0.15, 0.75, 1.0])
+	fade.colors = PackedColorArray([Color(1, 1, 1, 0), Color(1, 1, 1, 0.9), Color(1, 1, 1, 0.7), Color(1, 1, 1, 0)])
+	pt.color_ramp = fade
+	pt.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	c.add_child(pt)
+	pt.global_position = at
+	pt.emitting = true
+	get_tree().create_timer(life + 0.6).timeout.connect(pt.queue_free)
