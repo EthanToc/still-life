@@ -180,6 +180,7 @@ func _set_kind(k: String) -> void:
 	mats = creature.mats
 	var fp: Array = Poses.FOOTPRINT[kind]
 	collider = Props.collider(body, fp[0], fp[1], Props.LAYER_MIMIC)
+	collider.set_meta("hit", self)   # something thrown at it (Carry._on_hit)
 	for m in mats.values():
 		m.set_shader_parameter("flesh_cut", Props.FLESH_CUT.get(kind, -0.1))
 
@@ -648,6 +649,8 @@ func _creep(max_hop: float, min_gain: float, min_dist := 1.4) -> bool:
 	# route you can't see right now
 	for c in cands:
 		var route: PackedVector3Array = game.path_between(me, game.spots[c[1]].pos)
+		if game.get("last_unreachable") == true:
+			continue   # behind a shut door or a wall: never through it
 		if _route_hidden(me, route):
 			_sneak_to(c[1], route)
 			return true
@@ -682,6 +685,8 @@ func _relocate() -> bool:
 	for i in cand.slice(0, 8):
 		var route: PackedVector3Array = game.path_between(global_position, game.spots[i].pos, true)
 		var segs: Array = game.last_runs.duplicate()
+		if game.get("last_unreachable") == true:
+			continue
 		if route.is_empty() or not _route_hidden_runs(global_position, route, segs):
 			continue
 		game.on_relocate(self, i, route)
@@ -1172,6 +1177,12 @@ func _arrive() -> void:
 		_from_pose = creature.pose
 		_blend = 0.0
 		return
+	if target_spot >= 0 and game.flat_dist(global_position, game.spots[target_spot].pos) > 1.5:
+		# it couldn't get there (a door shut on the way): no folding into a
+		# spot on the far side of a wall
+		if game.spot_owner.get(target_spot) == self:
+			game.spot_owner.erase(target_spot)
+		target_spot = -1
 	if (errand == "sneak" or errand == "hide" or errand == "relocate") and target_spot >= 0 \
 			and (game.spot_usable(target_spot) or game.spot_owner.get(target_spot) == self):
 		_begin_refold(target_spot)
@@ -1763,7 +1774,7 @@ func _pick_goal() -> void:
 		var tgt := Vector3(c.x + off.x, room.get("y", 0.0), c.y + off.y)
 		if attempt < 4 and game.has_method("doorway_near"):
 			var route: PackedVector3Array = game.path_between(global_position, tgt)
-			if route.is_empty() or game.flat_dist(route[route.size() - 1], tgt) > 5.0 or absf(route[route.size() - 1].y - tgt.y) > 1.5:
+			if game.get("last_unreachable") == true or route.is_empty() or game.flat_dist(route[route.size() - 1], tgt) > 5.0 or absf(route[route.size() - 1].y - tgt.y) > 1.5:
 				continue
 		_go(tgt, "search")
 		return
@@ -1816,6 +1827,8 @@ func _away_spot() -> int:
 	cands.sort_custom(func(a, b): return a[0] < b[0])
 	for c in cands.slice(0, 8):
 		var route: PackedVector3Array = game.path_between(global_position, game.spots[c[1]].pos)
+		if game.get("last_unreachable") == true:
+			continue
 		var ok := true
 		var a := global_position
 		for b in route:
@@ -1875,6 +1888,40 @@ func _stare(delta: float, seen: bool, dist: float) -> void:
 		motion.snap(CreatureBody.blend(Poses.get_pose(kind), Poses.listen(0.0, 0.2), _sag, CreatureBody.UNFOLD))
 	if heat >= 1.0:
 		_break_cover()
+
+
+## Something thrown hits it (Ethan, 2026-12-16): it IS the monster, so a
+## lamp you throw a tin at doesn't rock and settle. It flinches, shrieks and
+## comes out of the shape at once, furious, and comes for you. Same if it's
+## creeping or hunting in its own skin. Only a real throw counts (a thing
+## that rolled into it, or one you just let go of, doesn't).
+func hit_by(thing: Node, speed: float) -> void:
+	if speed < 2.5 or not (thing is Carry and thing._thrown):
+		return
+	if state in [State.POUNCING, State.GONE, State.CHASING] or in_run or vault != null:
+		return
+	if game.has_method("_note"):
+		game._note("HIT by %s at %.1f m/s while %s: furious" % [thing.label, speed, State.keys()[state]])
+	var disguised := state in [State.HIDING, State.CHARGING, State.REFOLDING]
+	# the flinch: the whole body jerks away from the hit before it opens
+	body.rotation.z = randf_range(-0.09, 0.09)
+	body.position.y = 0.04
+	game.play_at(game.snd["shriek"], global_position + Vector3(0, 1.3, 0), 2.0)
+	if game.player != null:
+		game.player.shake = maxf(game.player.shake, 0.45)
+	if "director" in game and game.director != null:
+		game.director.add(0.3)
+	if disguised:
+		heat = 0.0
+		_release_spot()
+		set_exposed(1.0)
+		_unskin = false
+		creature.set_flesh_mix(1.0)
+		_from_pose = creature.pose
+		_blend = 0.0
+		game.brain.on_inspected(kind)
+	errand = ""
+	_start_chase()
 
 
 ## It's had enough of being looked at.
