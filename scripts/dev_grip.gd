@@ -28,8 +28,7 @@ func _run() -> void:
 	c.ui.title_card("", "", 0.01)
 	p.enabled = true
 	p.light_on = true
-	p.drain = 0.0
-	p.battery = 1.0
+	p.cooldown = 0.0
 	c.t = 140.0
 	p.global_position = Vector3(0.0, 0.05, -3.0)
 	p.yaw = 0.0

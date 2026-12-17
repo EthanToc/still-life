@@ -47,8 +47,7 @@ func _run() -> void:
 	c.ui.title_card("", "", 0.01)
 	p.enabled = true
 	p.light_on = true
-	p.drain = 0.0
-	p.battery = 1.0
+	p.cooldown = 0.0
 	c.t = 140.0
 	c.flags.gate_closed = true
 	match part:

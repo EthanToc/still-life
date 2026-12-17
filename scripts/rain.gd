@@ -13,7 +13,7 @@ extends Node3D
 ## Dev: `-- --rain` starts it at once.
 
 const FOG := 0.17             # the dry night's is 0.035; ~12 m to a dim shape, ~25 m to nothing
-const TORCH_RANGE := 8.0      # the beam dies in the rain (dry: 13)
+const TORCH_RANGE := 13.0     # the beam dies in the rain (dry: 24)
 const DARK_FLESH := Color(0.05, 0.045, 0.05)
 const DARK_HIDE := Color(0.08, 0.08, 0.09)
 
@@ -83,7 +83,6 @@ func _process(delta: float) -> void:
 	# garage, and you hear it on the roof before you step out into it
 	if not on and c.flags.get("rain_due", false):
 		start()
-		c.ui.say("The sky opens. Rain, all at once, hammering every roof.", 3.5)
 	if not on and "--rain" in OS.get_cmdline_user_args() and c.t > 2.0:
 		start()
 	wet = move_toward(wet, 1.0 if on else 0.0, delta / 5.0)

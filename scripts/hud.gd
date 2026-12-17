@@ -8,7 +8,6 @@ var list_lines: Label
 var prompt: Label
 var message: Label
 var crosshair: ColorRect
-var battery: Label
 var list_title: Label
 var white: ColorRect
 var red: ColorRect
@@ -26,9 +25,6 @@ func _ready() -> void:
 	add_child(root)
 
 	clock = _label(root, 8, Vector2(6, 4))
-	battery = _label(root, 8, Vector2(214, 4))
-	battery.size = Vector2(100, 12)
-	battery.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	charges = _label(root, 8, Vector2(214, 15))
 	charges.size = Vector2(100, 12)
 	charges.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT

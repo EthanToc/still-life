@@ -400,23 +400,27 @@ func _casing(axis: String, c: float, centre: float, width: float, top_y: float, 
 	var w := 0.07
 	var y0 := top_y - 2.1 if top_y > 1.9 else top_y - 1.0
 	for f in FLOORS:
-		if top_y > f and top_y - f < 2.4:
+		if top_y > f and top_y - f < 2.7:
 			y0 = f
 	var h := top_y - y0
 	for side in [-1.0, 1.0]:
-		if not _papered(neg if side < 0.0 else pos):
-			continue
+		var face = neg if side < 0.0 else pos
+		var tm := "wood_dark"
+		if not _papered(face):
+			if face != "siding":
+				continue
+			tm = "white"   # painted boards round a door on an outside face
 		var off: float = side * (T * 0.5 + 0.014)
 		for e in [-1.0, 1.0]:
 			var at: float = centre + e * (width * 0.5 + w * 0.5)
 			if axis == "x":
-				sbox(Vector3(w, h + w, 0.028), Vector3(at, y0 + (h + w) * 0.5, c + off), "wood_dark")
+				sbox(Vector3(w, h + w, 0.028), Vector3(at, y0 + (h + w) * 0.5, c + off), tm)
 			else:
-				sbox(Vector3(0.028, h + w, w), Vector3(c + off, y0 + (h + w) * 0.5, at), "wood_dark")
+				sbox(Vector3(0.028, h + w, w), Vector3(c + off, y0 + (h + w) * 0.5, at), tm)
 		if axis == "x":
-			sbox(Vector3(width + w * 2.0, w, 0.028), Vector3(centre, top_y + w * 0.5, c + off), "wood_dark")
+			sbox(Vector3(width + w * 2.0, w, 0.028), Vector3(centre, top_y + w * 0.5, c + off), tm)
 		else:
-			sbox(Vector3(0.028, w, width + w * 2.0), Vector3(c + off, top_y + w * 0.5, centre), "wood_dark")
+			sbox(Vector3(0.028, w, width + w * 2.0), Vector3(c + off, top_y + w * 0.5, centre), tm)
 
 
 ## Steps from (z_start, y_start) to (z_end, y_end) between x0 and x1, with a
@@ -1208,8 +1212,11 @@ func _garage() -> void:
 	wall("z", 18.0, -9.0, -1.0, 0.0, 3.2, "concrete", "siding", [])
 	Props.box(root, Vector3(12.6, 0.15, 8.6), Vector3(12.0, 3.28, -5.0), m("roof"))
 	# the roll-up car door in the south wall: heave it up from inside (Ch1Story)
-	door("rollup", Vector3(9.0, 1.25, -1.0), Vector3(3.4, 2.5, 0.1), "siding")
+	door("rollup", Vector3(9.0, 1.25, -1.0), Vector3(3.4, 2.5, 0.1), "white")
 	var ru: Node3D = info.doors["rollup"].node
+	# the outside face: grooves between the panels, so it reads as a door and not as wall
+	for k in 8:
+		Props.box(ru, Vector3(3.3, 0.04, 0.03), Vector3(0, -1.1 + k * 0.3, 0.07), m("steel"))
 	for k in 8:
 		Props.box(ru, Vector3(3.3, 0.05, 0.03), Vector3(0, -1.0 + k * 0.3, -0.07), m("wood_dark"))
 	Props.box(ru, Vector3(0.14, 0.08, 0.06), Vector3(0, -1.15, -0.07), m("steel"))

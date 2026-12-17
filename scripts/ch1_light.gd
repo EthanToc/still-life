@@ -49,8 +49,6 @@ func setup(chapter: Node, announce: bool) -> void:
 	_snd = {"cracks": Sfx.recorded("cracks", Sfx.creak()), "creak": Sfx.recorded("creak", Sfx.creak()),
 		"hiss": Sfx.recorded("hiss", Sfx.hiss()), "click": Sfx.recorded("click", Sfx.click())}
 	_play("click", 0.0)
-	if announce:
-		c.ui.say("A light has come on in the sitting room window. The power's out.", 5.0)
 
 
 func _process(delta: float) -> void:

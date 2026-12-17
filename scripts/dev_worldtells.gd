@@ -29,7 +29,6 @@ func _ready() -> void:
 	await get_tree().create_timer(5.0).timeout
 	c.ui.visible = false
 	c.player.light_on = true
-	c.player.drain = 0.0
 	c.flags.power_cut = true
 	c.story._open_barn(true)
 	var wt: WorldTells = c.get_node("WorldTells")

@@ -97,7 +97,7 @@ var _garage_door: Node3D       # the roll-up door: shut until the garage key
 var _rollup_chain: Array = []   # the chain on the garage car door
 var _barn_leaves: Array = []   # the barn's two chained leaves
 var _barn_block: Node          # their collider
-var _key_nail: Node3D          # Walt's lockbox on Orla's dresser (garage key + batteries)
+var _key_nail: Node3D          # Walt's lockbox on Orla's dresser (garage key)
 var _safe: SafeDial
 var _safe_lid: Node3D
 const SAFE_CODE := [4, 7, 1, 9]
@@ -368,9 +368,7 @@ func _open_safe() -> void:
 	tw.tween_property(_safe_lid, "rotation:z", -1.7, 0.6)
 	c._play(c.snd.click, -4.0)
 	c._give("garage_key", "Brass key", "item", "A brass key on a loop of string, the tag worn blank.")
-	c.batteries += 2
-	c._battery_item()
-	c.ui.say("A key on a string, two batteries.", 4.0)
+	c.ui.say("A key on a string.", 4.0)
 
 
 func _open_garage(quiet := false) -> void:
@@ -437,7 +435,7 @@ func _car() -> void:
 			_car_arm = 9.0
 			if not f.get("gate_open", false):
 				_car_arm = 0.0
-				c.ui.say("Petrol, and a plug. It would start. The gate is shut behind you.", 5.0)
+				c.ui.say("Petrol, and a plug. It would start.", 5.0)
 				return
 			c.ui.say("Petrol, and a plug. It would start.\n\nCasey is still in there. Press E again to go.", 6.0)
 		return
@@ -485,7 +483,6 @@ func _open_gate(quiet := false) -> void:
 		c._gate_audio.play()
 		get_tree().create_timer(6.0).timeout.connect(func(): c._gate_audio.stop())
 		c.player.made_sound.emit(info.gate_pos, 40.0, "bang")
-		c.ui.say("The gate is opening.", 4.0)
 
 
 func _leave() -> void:
@@ -1299,7 +1296,6 @@ func _generator() -> void:
 	f.gen_on = true
 	f.pulls = 0
 	_gen.play()
-	c.ui.say("Power on.", 4.5)
 	apply_power(true)
 
 

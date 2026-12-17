@@ -1,9 +1,9 @@
 class_name Player
 extends CharacterBody3D
 ## First-person walker with a flashlight.
-## F toggles the light (the battery drains while it's on and slowly recovers
-## while it's off). Left click or Q overcharges it: a blinding burst that
-## drives the creature off. Only a few charges a night.
+## F toggles the light (no battery). Left click or Q overcharges it: a blinding
+## burst that drives the creature off and burns the bulb out for FLASH_COOLDOWN
+## seconds, so you're in the dark and exposed while it warms back up.
 
 signal burst_requested
 signal interact_requested
@@ -20,8 +20,9 @@ const CRAWL := 1.4     # on your belly under the floor (faster than it can follo
 const SCRAMBLE := 1.8  # crawling with Shift: quicker, and loud on the boards above
 const FOV := 72.0
 const LAYER_PLAYER := 4
-const DRAIN := 1.0 / 95.0     # a full battery gives ~95 s of light
-const RECOVER := 1.0 / 160.0  # recovers slowly while off
+const FLASH_COOLDOWN := 12.0  # seconds the torch is dead after an overcharge flash
+const AFTERIMAGE_SECS := 9.0   # how long the ghost of the flash stays on your sight
+const COOLDOWN_GLOW := 4.0    # the last of those seconds: the bulb warms back up
 
 var head: Node3D
 var camera: Camera3D
@@ -42,10 +43,8 @@ var bot_on := false        # dev: the test menu's bot drives the body
 var bot_input := Vector2.ZERO
 var bot_run := false
 var fly := false          # dev: noclip flight (creature test menu)
-var recover := RECOVER  # chapter: 0, you need fresh batteries
-var drain := DRAIN        # chapter mode drains slower: it's a long night
 var light_on := true
-var battery := 1.0
+var cooldown := 0.0       # seconds left before the torch works again after a flash
 var yaw := 0.0
 var pitch := 0.0
 var bob_t := 0.0
@@ -56,6 +55,10 @@ var _flicker_t := 0.0
 var _base_col := Color(0, 0, 0, 0)
 var _dip := false
 var _flare := 0.0
+var _white: ColorRect
+var _after_rect: TextureRect
+var _after_mat: ShaderMaterial
+var _after_t := 0.0
 var hidden := ""          # id of the hiding place you're in, or ""
 var walk_in := false      # hidden by shutting yourself in (a wardrobe): you still move
 var _hide_yaw := 0.0
@@ -129,6 +132,23 @@ func _ready() -> void:
 	_scrape.stream = Sfx.recorded("crawl", Sfx.scrape(), "player")
 	_scrape.volume_db = -10.0
 	add_child(_scrape)
+	var fx := CanvasLayer.new()
+	fx.layer = 90
+	add_child(fx)
+	_after_rect = TextureRect.new()
+	_after_rect.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_after_rect.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	_after_rect.stretch_mode = TextureRect.STRETCH_SCALE
+	_after_rect.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_after_mat = ShaderMaterial.new()
+	_after_mat.shader = preload("res://shaders/afterimage.gdshader")
+	_after_rect.material = _after_mat
+	fx.add_child(_after_rect)
+	_white = ColorRect.new()
+	_white.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_white.color = Color(1, 1, 1, 0)
+	_white.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	fx.add_child(_white)
 	click_player = AudioStreamPlayer.new()
 	click_player.stream = Sfx.recorded("click", Sfx.click(), "player")
 	click_player.volume_db = -8.0
@@ -154,14 +174,15 @@ func reset(pos: Vector3, facing_yaw: float) -> void:
 		unhide(pos)
 	crouch_on = false
 	_flare = 0.0
-	battery = 1.0
+	cooldown = 0.0
+	_after_t = 0.0
 	light_on = true
 	_snap_flashlight()
 
 
 ## True when the beam is actually lighting things.
 func beam_on() -> bool:
-	return light_on and battery > 0.0 and not _dip
+	return light_on and cooldown <= 0.0 and not _dip
 
 
 func _snap_flashlight() -> void:
@@ -493,36 +514,41 @@ func noise() -> float:
 
 
 func _process(delta: float) -> void:
-	if enabled:
-		if light_on:
-			battery = maxf(battery - drain * delta, 0.0)
-		else:
-			battery = minf(battery + recover * delta, 1.0)
-	# the beam weakens and stutters when the battery is low
-	# a draining battery shows in the beam itself: warmer, narrower, dimmer
 	if _base_col == Color(0, 0, 0, 0):
 		_base_col = flashlight.light_color
-	var w := clampf(1.0 - battery / 0.5, 0.0, 1.0)
-	flashlight.light_color = _base_col.lerp(Color(1.0, 0.55, 0.2), w * 0.85)
-	var e := 3.2 * lerpf(1.0, 0.72, w)
 	var _was_dip := _dip
 	_dip = false
-	if not light_on or battery <= 0.0:
+	var e := 3.2
+	if cooldown > 0.0:
+		# the bulb is burnt out by the flash; the last few seconds it glows
+		# back, warm and stuttering, before it settles
+		var was := cooldown
+		cooldown = maxf(cooldown - delta, 0.0)
+		var t := clampf(1.0 - cooldown / COOLDOWN_GLOW, 0.0, 1.0)   # 0 dead .. 1 recovered
+		flashlight.light_color = _base_col.lerp(Color(1.0, 0.55, 0.2), (1.0 - t) * 0.85)
+		if not light_on or cooldown > COOLDOWN_GLOW:
+			e = 0.0
+		else:
+			_flicker_t -= delta
+			if _flicker_t <= 0.0:
+				_flicker_t = randf_range(0.05, 0.3)
+				flashlight.set_meta("dip", randf() < 0.55 * (1.0 - t))
+			e = 3.2 * t * t
+			if flashlight.get_meta("dip", false) and not GameSettings.reduce_flicker:
+				e *= 0.15
+				if not _was_dip and _fizz.stream != null and not _fizz.playing:
+					_fizz.play()
+				_dip = true
+		if was > 0.0 and cooldown <= 0.0:
+			flashlight.set_meta("dip", false)
+	else:
+		flashlight.light_color = _base_col
+	if not light_on:
 		e = 0.0
-	elif battery < 0.2:
-		_flicker_t -= delta
-		if _flicker_t <= 0.0:
-			_flicker_t = randf_range(0.05, 0.4)
-			flashlight.set_meta("dip", randf() < (0.2 - battery) * 4.0)
-		e = lerpf(0.9, 2.3, battery / 0.2)
-		if flashlight.get_meta("dip", false) and not GameSettings.reduce_flicker:
-			e *= 0.1
-			if not _was_dip and _fizz.stream != null and not _fizz.playing:
-				_fizz.play()
-			_dip = true
+	_tick_afterimage(delta)
 	_flare = maxf(_flare - delta * 2.5, 0.0)
 	flashlight.light_energy = e + _flare * 14.0
-	flashlight.spot_angle = 27.0 * lerpf(1.0, 0.72, w) + _flare * 20.0
+	flashlight.spot_angle = 27.0 + _flare * 20.0
 	if arms_drive and hidden == "":
 		arms_drive = false   # the hand has set it this frame
 	else:
@@ -536,10 +562,37 @@ func _process(delta: float) -> void:
 
 ## Overcharge: a huge brief flare that also blinds you for a moment.
 func fire_burst() -> void:
-	battery = maxf(battery - 0.15, 0.0)
+	cooldown = FLASH_COOLDOWN
 	_flare = 1.0
 	blind = 1.0
 	shake = 0.5
+	_burn_afterimage()
+
+
+## The flash blinds you (white), then burns a ghost of what it lit onto your
+## sight: the frame the torch had just drawn, shown as dark blots with a rim,
+## fading over AFTERIMAGE_SECS.
+func _burn_afterimage() -> void:
+	if _after_rect == null:
+		return
+	# the last frame drawn is still the torch as it was a moment before the
+	# flash: the lit circle and whatever stood in it
+	var img := get_viewport().get_texture().get_image()
+	_after_rect.texture = ImageTexture.create_from_image(img)
+	_after_t = AFTERIMAGE_SECS
+
+
+func _tick_afterimage(delta: float) -> void:
+	_white.color.a = blind * 0.95
+	if _after_t <= 0.0:
+		_after_mat.set_shader_parameter("strength", 0.0)
+		return
+	_after_t = maxf(_after_t - delta, 0.0)
+	var k := _after_t / AFTERIMAGE_SECS
+	# nothing shows while you're still white-blind; it surfaces as that clears
+	var seen := clampf(1.0 - blind * 1.3, 0.0, 1.0)
+	_after_mat.set_shader_parameter("strength", seen * k * k * (0.85 + 0.15 * sin(_after_t * 5.0)))
+	_after_mat.set_shader_parameter("wobble", _after_t)
 
 
 func forward() -> Vector3:

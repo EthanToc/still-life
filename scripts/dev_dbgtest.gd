@@ -96,10 +96,8 @@ func _run() -> void:
 		var before: int = c.items.size()
 		c._give(it[0], it[1], it[2])
 		ok(c.has(it[0]), "give item: " + String(it[1]))
-	var b0: int = c.batteries
-	c.player.battery = 0.1
-	c.batteries += 3
-	ok(true, "torch + batteries")
+	c.player.cooldown = 5.0
+	ok(true, "torch cooldown set")
 	c.player.fly = true
 	c.player.fly = false
 	d._toggle_bot(true)

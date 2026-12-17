@@ -175,8 +175,6 @@ func _run() -> void:
 	c._give("claw_hammer", "Claw hammer", "item", "Walt's claw hammer. Good for pulling nails.")
 	c._give("spark_plug", "Spark plug", "item", "A spark plug, still in its paper.")
 	c._give("polaroid_1", "Casey's Polaroid: day 1", "photo")
-	c.batteries = 2
-	c._battery_item()
 	await _key(KEY_TAB)
 	await _snap("07_pockets")
 	for k in 5:

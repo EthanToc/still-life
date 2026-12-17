@@ -26,7 +26,7 @@ extends Node3D
 
 const PLAYING := 1
 const CAUGHT := 2
-const SEE_RANGE := 13.0
+const SEE_RANGE := 22.0
 const SEE_HALF_ANGLE := 27.0
 const WALL_CUT := 0.4
 const ARRIVE_DIST := 14.0     # it first turns up at least this far from you
@@ -81,6 +81,9 @@ var multi_floor := true    # Mimic: waypoints carry their floor's height
 var night := 0
 var agitation := 1.25
 var move_interval := 8.0
+var bursts := 2          # overcharge flashes left (torch has no battery; the cooldown is the cost)
+const BURST_HALF_ANGLE := 42.0
+const BURST_RANGE := 9.0
 var charge_time := 1.8
 var close_grace := 1.1
 var pounce_range := 2.0
@@ -186,6 +189,7 @@ func setup(chapter) -> void:
 	belief = FarmBelief.new()
 	belief.setup(self)
 	player.made_sound.connect(make_sound)
+	player.burst_requested.connect(burst)
 	hatch_amb = HatchAmbush.new()
 	add_child(hatch_amb)
 	hatch_amb.setup(self)
@@ -586,6 +590,29 @@ func _unhandled_input(event: InputEvent) -> void:
 				m.visible = true
 				m.set_process(true)
 			say("(The creature is loose again.)", 2.0)
+
+
+## The torch overcharge (Q / right shoulder): a blinding flash that drives it
+## off. Loud, and the bulb is burnt out for Player.FLASH_COOLDOWN seconds
+## afterwards, so you're in the dark and exposed. Only a few charges.
+func burst() -> void:
+	if state != PLAYING or player.hidden != "" or not player.enabled:
+		return
+	if player.cooldown > 0.0:
+		return   # the bulb is still burnt out
+	if bursts <= 0:
+		say("No charge left.", 1.5)
+		return
+	bursts -= 1
+	if director != null:
+		director.add(0.35)
+	brain.on_burst()
+	player.fire_burst()
+	play_at(Sfx.recorded("flare", Sfx.burst(), "player"), player.camera.global_position)
+	make_sound(player.global_position, 30.0, "flash")
+	for m in mimics:
+		if m.state != Mimic.State.POUNCING and is_mimic_seen(m, BURST_HALF_ANGLE, BURST_RANGE, false):
+			m.repel()
 
 
 func _process(delta: float) -> void:
@@ -1225,7 +1252,6 @@ func on_chase_started() -> void:
 
 
 func on_chase_ended() -> void:
-	say("It's gone quiet.", 2.0)
 	_note("chase over")
 
 

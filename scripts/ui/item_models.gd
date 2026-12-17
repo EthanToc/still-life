@@ -61,14 +61,6 @@ static func build(id: String, photo: Texture2D = null) -> Node3D:
 			_box(n, Vector3(0.01, 0.212, 0.032), Vector3(-0.074, 0, 0), leather)
 			_box(n, Vector3(0.006, 0.02, 0.034), Vector3(0.0, 0.0, 0), _mat(Color(0.12, 0.06, 0.04), 0.0, 0.8))
 			n.rotation = Vector3(0.35, 0, 0.1)
-		"batteries":
-			for i in 2:
-				var x := -0.025 + i * 0.05
-				_cyl(n, 0.017, 0.017, 0.06, Vector3(x, 0, 0), _mat(Color(0.12, 0.12, 0.13), 0.4, 0.4))
-				_cyl(n, 0.017, 0.017, 0.012, Vector3(x, 0.024, 0), _mat(Color(0.75, 0.6, 0.18), 0.6, 0.4))
-				_cyl(n, 0.005, 0.005, 0.006, Vector3(x, 0.033, 0), _mat(Color(0.6, 0.6, 0.6), 0.8, 0.3))
-			n.scale = Vector3.ONE * 1.9
-			n.rotation.x = 0.4
 		_:
 			if photo != null:
 				# a photograph: the picture on card, curled a touch

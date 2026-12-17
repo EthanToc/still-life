@@ -34,8 +34,7 @@ func _run() -> void:
 	c.flags.power_cut = true
 	p.enabled = true
 	p.light_on = true
-	p.battery = 1.0
-	p.drain = 0.0
+	p.cooldown = 0.0
 	var under := Vector3(-5.2, Farm.CRAWL_Y, -5.05)
 	m.global_position = under
 	m.state = Mimic.State.HUNTING

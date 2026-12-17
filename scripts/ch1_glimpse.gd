@@ -44,7 +44,6 @@ func play(chapter: Node, lamp_prop: Node3D) -> void:
 	# the lamp clicks on, flickers, steadies
 	tw.tween_callback(func():
 		c._play(c.snd.click, 0.0, LAMP_AT)
-		c.ui.say("A light has come on in the sitting room window. The power's out.", 5.0)
 		c.player.nudge_to(LAMP_AT + Vector3(0, 1.0, 0), 1.0))
 	for k in [0.9, 0.2, 0.7, 0.3, 1.0]:
 		tw.tween_property(light, "light_energy", k * 2.6, 0.08)

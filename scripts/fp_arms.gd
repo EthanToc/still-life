@@ -405,15 +405,16 @@ func _place_tool() -> void:
 	_tool.transform = Transform3D(Basis.looking_at((_f[0] as Vector3) + Vector3(0, 0.35, 0), Vector3.UP), grip)
 
 
-## Charge lamp: green (full) to amber to red, a stuttering red near the end,
-## and dark when the battery is dead.
+## Ready lamp on the torch: green when it's ready, dark while the bulb is
+## burnt out from a flash, then warming amber as it comes back.
 func _update_gauge() -> void:
-	var b := player.battery
-	var c := Color(0.15, 1.0, 0.3).lerp(Color(1.0, 0.65, 0.1), clampf(1.0 - b / 0.6, 0.0, 1.0))
-	c = c.lerp(Color(1.0, 0.1, 0.05), clampf(1.0 - b / 0.2, 0.0, 1.0))
-	var glow := 1.0 if b > 0.0 else 0.0
-	if b < 0.15 and b > 0.0:
-		glow = 0.5 + 0.5 * sin(_t * (6.0 + (0.15 - b) * 60.0))
+	var t := 1.0
+	if player.cooldown > 0.0:
+		t = clampf(1.0 - player.cooldown / Player.COOLDOWN_GLOW, 0.0, 1.0)
+	var c := Color(1.0, 0.65, 0.1).lerp(Color(0.15, 1.0, 0.3), t * t)
+	var glow := t
+	if t > 0.0 and t < 1.0:
+		glow = t * (0.6 + 0.4 * sin(_t * 30.0))
 	_gauge_mat.albedo_color = c * (0.08 + 0.92 * glow)
 	_gauge_mat.emission = c
 	_gauge_mat.emission_energy_multiplier = 1.2 * glow

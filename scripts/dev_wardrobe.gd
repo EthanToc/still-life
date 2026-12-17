@@ -78,8 +78,7 @@ func _run() -> void:
 	h.sim = true
 	p.enabled = true
 	p.light_on = true
-	p.drain = 0.0
-	p.battery = 1.0
+	p.cooldown = 0.0
 	var hw: Hideaway = null
 	for x in Hideaway.all:
 		if x.id == "wardrobe":

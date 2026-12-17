@@ -1,7 +1,7 @@
 extends Node
 ## Dev only: save/load round trip. `godot -- --savetest`
 ## Changes things (a door forced, a hatch up, the power cut, a drawer out, a
-## battery taken, a jar moved, you upstairs), saves, rebuilds the chapter
+## a drawer pulled, a jar moved, you upstairs), saves, rebuilds the chapter
 ## from the save and checks each came back. Prints SAVETEST OK or FAIL lines.
 
 var c: Node
@@ -48,7 +48,7 @@ func _run() -> void:
 	var expect := {
 		"drawer": [drawer.persist_key(), drawer.x], "jar": [jar.persist_key(), jar.body.global_position],
 		"pick": pick_key, "pos": c.player.global_position, "items": c.items.size(),
-		"batteries": c.batteries, "back_door": _door_angle("back"),
+		"back_door": _door_angle("back"),
 	}
 	print("SAVETEST saving: ", expect)
 	if not c.save_game():

@@ -18,11 +18,11 @@ const NOTES := {
 	"sketch": ["Pencil sketch, Walt's hand",
 		"Panel in the CELLAR."],
 	"casey_bag": ["Casey's bag",
-		"Half packed. A jumper, a charger, a torch with no batteries.\n\nBiro on an envelope: A. 9pm every night. hall phone NOT kitchen"],
+		"Half packed. A jumper, a charger, a torch, dead.\n\nBiro on an envelope: A. 9pm every night. hall phone NOT kitchen"],
 	"casey_brick": ["A note in Casey's writing",
 		"5th handle's with the pots. not yet."],
 	"glovebox": ["Walt's glovebox",
-		"A torch, dead. Two batteries in a sandwich bag."],
+		"A torch, dead. A sandwich bag, empty."],
 	"porch_note": ["Folded note, under the tin",
 		"Orla. Milk money's in the tin. Porch light off by nine, the moths. W."],
 	"inventory": ["Orla's ledger: sitting room",
@@ -44,8 +44,6 @@ var focus = null
 var night := 1.0              # 0 dusk .. 1 full night (Ethan 2026-12-16: pitch black from the start)
 var snd := {}
 var _gate_t := -1.0
-var batteries := 0
-var _low_warned := false
 var _gate_audio: OccludedAudio
 var ambience: Ambience          # night beds and far-off sounds; set ambience.raining for rain
 ## Rooms with bare earth, stone or concrete underfoot; every other room is boards
@@ -110,11 +108,6 @@ func _ready() -> void:
 	add_child(player)
 	player.reset(info.start_pos, info.start_yaw)
 	player.light_on = false
-	# a fresh battery lasts about five minutes and never recovers by itself:
-	# spares are hidden round the property
-	player.drain = 1.0 / 300.0
-	player.recover = 0.0
-	player.battery = 0.7
 	player.interact_requested.connect(_interact)
 	# Amnesia-style hands: doors, drawers, cupboards, pockets, jars
 	hands = Hands.new(player)
@@ -281,6 +274,8 @@ func _ready() -> void:
 		add_child(load("res://scripts/dev_snap.gd").new())
 	if "--meshcount" in args:
 		add_child(load("res://scripts/dev_meshcount.gd").new())
+	if "--doorcheck" in args:
+		add_child(load("res://scripts/dev_doorcheck.gd").new())
 	if "--dbgtest" in args:
 		add_child(load("res://scripts/dev_dbgtest.gd").new())
 	if "--focuscheck" in args:
@@ -389,11 +384,6 @@ func _process(delta: float) -> void:
 	Grass.push(0, player.global_position)
 	_set_surface()
 	_tick_crawl(delta)
-	if player.battery < 0.15 and player.light_on and not _low_warned:
-		_low_warned = true
-		ui.say("Torch low. R: new battery." if batteries > 0 else "Torch low. Find batteries.", 3.5)
-	elif player.battery > 0.3:
-		_low_warned = false
 	if Input.mouse_mode == Input.MOUSE_MODE_CONFINED_HIDDEN:
 		# recentre only near an edge, and drop the jump that warping causes
 		var vp := get_viewport()
@@ -584,8 +574,6 @@ func _unhandled_input(event: InputEvent) -> void:
 			_use_item()
 		elif ui.reading and event.is_action("interact"):
 			_interact()
-		elif event.is_action("reload") and player.enabled:
-			_swap_battery()
 		elif GameSettings.is_back(event) and (ui.reading or ui.inv_open):
 			# Esc puts things down first; the next Esc pauses (scripts/ui/menus.gd)
 			get_viewport().set_input_as_handled()
@@ -647,9 +635,6 @@ func _use_item() -> void:
 	match it.kind:
 		"note":
 			_read(it.id)
-		"battery":
-			player.enabled = true
-			_swap_battery()
 		"photo":
 			ui.hold_photo(it.id, photos[it.id].tex, photos[it.id].caption)
 			player.enabled = true
@@ -665,43 +650,6 @@ func _use_item() -> void:
 		_:
 			player.enabled = true
 			ui.say(it.get("desc", it.name), 3.0)
-
-
-## Each spot gives one battery, once. Returns true if one was found.
-func _find_battery(spot: String) -> bool:
-	if flags.has("bat_" + spot):
-		return false
-	flags["bat_" + spot] = true
-	batteries += 1
-	_battery_item()
-	_play(snd.click, -12.0)
-	return true
-
-
-func _battery_item() -> void:
-	for it in items:
-		if it.id == "batteries":
-			if batteries <= 0:
-				items.erase(it)
-			else:
-				it.name = "Batteries (%d)" % batteries
-			return
-	if batteries > 0:
-		items.append({"id": "batteries", "name": "Batteries (%d)" % batteries, "kind": "battery", "desc": ""})
-
-
-func _swap_battery() -> void:
-	if batteries <= 0:
-		ui.say("No batteries.")
-		return
-	if player.battery > 0.9:
-		ui.say("Torch still fine.")
-		return
-	batteries -= 1
-	player.battery = 1.0
-	_battery_item()
-	_play(snd.click, -6.0)
-	ui.say("", 2.5)
 
 
 ## What goes through your head when you pick a tool or key up (Ethan 2026-12-12:
@@ -891,21 +839,11 @@ func _use(id: String) -> void:
 			_give("fridge", "House rules (fridge)", "note")
 			_read("fridge")
 		"drawer":
-			if _find_battery("drawer"):
-				ui.say("A battery.")
-			else:
-				ui.say("Nothing.")
+			ui.say("Nothing.")
 		"bath_cabinet":
-			if _find_battery("bath_cabinet"):
-				ui.say("Two batteries.")
-				_find_battery("bath_cabinet_2")
-			else:
-				ui.say("Nothing.")
+			ui.say("Nothing.")
 		"nightstand":
-			if _find_battery("nightstand"):
-				ui.say("A battery.", 4.0)
-			else:
-				ui.say("Nothing.")
+			ui.say("Nothing.")
 		"chairs":
 			flags.counted = flags.get("counted", 0) + 1
 			ui.say("Seven." if flags.counted == 1 else "Seven.")
@@ -922,7 +860,6 @@ func _use(id: String) -> void:
 			if held("crank") and not flags.get("wound", false):
 				flags.wound = true
 				_play(snd.ring, 4.0, Vector3(-0.8, 1.5, -1.2))
-				ui.say("A key drops inside the case.", 5.0)
 				_give("cellar_key", "Heavy key", "item", "A heavy key, newer than the house.")
 			elif flags.get("wound", false):
 				ui.say("")
@@ -987,10 +924,7 @@ func _use(id: String) -> void:
 			ui.say("", 4.0)
 			_fade_to(info.chute_out)
 		"barn_bench":
-			if _find_battery("barn_bench"):
-				ui.say("A battery.", 4.0)
-			else:
-				ui.say("", 4.0)
+			ui.say("", 4.0)
 		"winch":
 			ui.say("Turn to lower the ladder. Loud.")
 		"truck":
@@ -999,8 +933,6 @@ func _use(id: String) -> void:
 			elif held("glovebox_key"):
 				flags.glovebox_open = true
 				ui.say("Glovebox open.", 3.0)
-				_find_battery("glovebox")
-				_find_battery("glovebox_2")
 				_give("glovebox", "Walt's card (glovebox)", "note")
 				_read("glovebox")
 			else:
@@ -1074,17 +1006,11 @@ func _use(id: String) -> void:
 		"freezer":
 			ui.say("")
 		"pantry_shelves":
-			if _find_battery("pantry"):
-				ui.say("A battery.", 4.0)
-			else:
-				ui.say("", 4.0)
+			ui.say("", 4.0)
 		"back_wardrobe":
 			ui.say("")
 		"garage_drawers":
-			if _find_battery("garage_drawers"):
-				ui.say("A battery.")
-			else:
-				ui.say("")
+			ui.say("")
 		"dining_hatch", "kitchen_hatch", "rug_hatch":
 			var which := id.split("_")[0]
 			if not flags.get("open_hatch_" + which, false):
@@ -1109,10 +1035,7 @@ func _use(id: String) -> void:
 		"crawl_root":
 			_squeeze_through(false)
 		"crawl_nest":
-			if _find_battery("crawl_nest"):
-				ui.say("A battery.", 5.0)
-			else:
-				ui.say("", 4.0)
+			ui.say("", 4.0)
 		"crawl_hole":
 			_squeeze_east(true)
 		"crawl_hole_down":
@@ -1179,20 +1102,6 @@ func _to_phys_door(d: Dictionary) -> PhysDoor:
 ## Something you took out of a drawer, a cupboard or a pocket by hand.
 func _take(id: String) -> void:
 	if story.take(id):
-		return
-	if id.begins_with("bat:"):
-		_find_battery(id.substr(4))
-		match id:
-			"bat:nightstand":
-				ui.say("A battery.", 4.0)
-			"bat:pantry_jar":
-				ui.say("A battery.", 3.5)
-			"bat:woodshed_tin":
-				ui.say("A battery.", 3.5)
-			"bat:bath_cabinet", "bat:bath_cabinet_2":
-				ui.say("A battery.", 3.0)
-			_:
-				ui.say("A battery.", 2.0)
 		return
 	match id:
 		"porch_note":
@@ -1620,7 +1529,6 @@ func _close_gate() -> void:
 	_gate_t = 0.0
 	_gate_audio.stream = snd.drone
 	_gate_audio.play()
-	ui.say("The gate is closing.", 4.0)
 	if not _indoors():
 		player.nudge_to(info.gate_pos + Vector3(0, -0.3, 0), 1.1)
 
@@ -1651,7 +1559,6 @@ func _power_cut() -> void:
 		tw.tween_interval(0.15)
 	tw.tween_callback(func(): _set_power(false); _play(snd.pop, -2.0))
 	tw.tween_interval(1.2)
-	tw.tween_callback(func(): ui.say("Power out.", 5.0))
 	# in the dark, upstairs, the landing chair moves: to the top of the
 	# stairs, facing whoever comes up. One soft scrape overhead.
 	tw.tween_interval(4.0)
@@ -1694,8 +1601,8 @@ func save_state() -> Dictionary:
 			f[k] = flags[k]
 	var c: Node3D = info.landing_chair
 	return {
-		"flags": f, "items": items.duplicate(true), "batteries": batteries,
-		"battery": player.battery, "light_on": player.light_on,
+		"flags": f, "items": items.duplicate(true),
+		"light_on": player.light_on, "flashes": hunt.bursts if hunt != null else 2,
 		"pos": player.global_position, "yaw": player.yaw, "pitch": player.pitch,
 		"crawling": player.crawling, "t": t, "night": night,
 		"chair": [c.position, c.rotation.y],
@@ -1729,10 +1636,9 @@ func load_state(d: Dictionary) -> void:
 	items = (d.get("items", []) as Array).duplicate(true)
 	if f.get("jackdaw_gone", false) and info.has("jackdaw"):
 		info.jackdaw.set_gone(has("glovebox_key"))
-	batteries = int(d.get("batteries", 0))
-	_battery_item()
-	player.battery = float(d.get("battery", player.battery))
 	player.light_on = bool(d.get("light_on", true))
+	if hunt != null:
+		hunt.bursts = int(d.get("flashes", 2))
 	t = float(d.get("t", t))
 	night = float(d.get("night", night))
 	var chair: Array = d.get("chair", [])

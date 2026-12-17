@@ -131,7 +131,6 @@ static func _storage(c: Node, world: Node3D) -> void:
 	# kitchen: the drawer in the counter under the window
 	var kd := PhysDrawer.make(world, Vector3(-3.4, 0.79, -11.3), Vector3(0, 0, 1), 0.6, 0.14, 0.48, wood, "the kitchen drawer")
 	# (the hall clock's gear is in Walt's desk drawer, not here: one source only)
-	_thing(c, kd, Vector3(0.15, 0, -0.1), "a battery", Vector3(0.035, 0.07, 0.0), "metal", "bat:drawer", "cyl_flat")
 	_junk(kd, Vector3(0.05, 0, -0.32), Vector3(0.12, 0.03, 0.06), "card")       # matches
 	_junk(kd, Vector3(-0.15, 0, -0.33), Vector3(0.22, 0.012, 0.03), "metal")    # cutlery
 	_junk(kd, Vector3(-0.12, 0, -0.28), Vector3(0.2, 0.012, 0.025), "metal")
@@ -143,7 +142,6 @@ static func _storage(c: Node, world: Node3D) -> void:
 	_junk(dd, Vector3(0.0, 0, -0.38), Vector3(0.16, 0.02, 0.02), "black")       # pencil
 	# Orla's nightstand
 	var nd := PhysDrawer.make(world, Vector3(-3.3, up + 0.44, -11.5), Vector3(0, 0, 1), 0.38, 0.12, 0.34, dark, "the nightstand drawer")
-	_thing(c, nd, Vector3(0.1, 0, -0.1), "a battery", Vector3(0.035, 0.07, 0.0), "metal", "bat:nightstand", "cyl_flat")
 	_thing(c, nd, Vector3(-0.1, 0, -0.05), "a folded note", Vector3(0.1, 0.01, 0.13), "white", "money_note")
 	_junk(nd, Vector3(-0.07, 0, -0.17), Vector3(0.13, 0.04, 0.18), "black")     # Bible
 	_junk(nd, Vector3(0.08, 0, -0.24), Vector3(0.1, 0.02, 0.04), "glass")       # glasses
@@ -152,7 +150,6 @@ static func _storage(c: Node, world: Node3D) -> void:
 	for row in [0.68, 0.38]:
 		for col in [-2.9, -1.9]:
 			gd.append(PhysDrawer.make(world, Vector3(17.0, row, col), Vector3(-1, 0, 0), 0.9, 0.26, 0.6, dark, "a drawer"))
-	_thing(c, gd[0], Vector3(0.2, 0, -0.18), "a battery", Vector3(0.035, 0.07, 0.0), "metal", "bat:garage_drawers", "cyl_flat")
 	_junk(gd[0], Vector3(-0.2, 0, -0.3), Vector3(0.3, 0.005, 0.05), "white")
 	_junk(gd[1], Vector3(0.0, 0, -0.3), Vector3(0.12, 0.05, 0.12), "metal")     # a tin of nails
 	_junk(gd[2], Vector3(0.1, 0, -0.25), Vector3(0.35, 0.005, 0.08), "white")
@@ -172,8 +169,6 @@ static func _storage(c: Node, world: Node3D) -> void:
 	var cupboard := PhysDoor.make(world, Vector3(5.82 - cd * 0.5 - 0.015, 1.255, -10.6 - 0.29), Vector3(0, 0, 1), 0.58, 0.49, -1.0, Props.mat("glass"), 0.0, true)
 	cupboard.label = "the cabinet"
 	cupboard.max_open = 1.9
-	_thing(c, cab, Vector3(-0.02, -0.23, -0.12), "a battery", Vector3(0.035, 0.07, 0.0), "metal", "bat:bath_cabinet", "cyl")
-	_thing(c, cab, Vector3(-0.02, -0.23, 0.06), "a battery", Vector3(0.035, 0.07, 0.0), "metal", "bat:bath_cabinet_2", "cyl")
 	_junk(cab, Vector3(0.0, 0.01, -0.15), Vector3(0.05, 0.1, 0.05), "white")      # aspirin
 	_junk(cab, Vector3(0.0, 0.01, 0.1), Vector3(0.04, 0.12, 0.04), "fabric_red")  # curlers
 

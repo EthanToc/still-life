@@ -80,8 +80,7 @@ func _run() -> void:
 	c.ui.title_card("", "", 0.01)
 	p.enabled = true
 	p.light_on = true
-	p.drain = 0.0
-	p.battery = 1.0
+	p.cooldown = 0.0
 	c.t = 140.0
 	c.flags.gate_closed = true
 	if part == "" or part == "door":
@@ -273,7 +272,7 @@ func _tells() -> void:
 
 
 ## No hands: walk into the shut front door and lean it open with your body.
-## Attention cues: a battery glinting in the opened kitchen drawer, and the
+## Attention cues: a glint in the opened kitchen drawer, and the
 ## line you get looking up at the jackdaw's nest from the barn floor.
 func _glint() -> void:
 	var kd: PhysDrawer = null
@@ -725,7 +724,6 @@ func _drawer() -> void:
 	await _drag(Vector2(0, 3.0), 40)
 	h.release()
 	await _frames(25)
-	await _take_near("a battery")
 	await _frames(40)
 
 
@@ -884,18 +882,12 @@ func _use_and_throw() -> void:
 			stone.throw(p.camera)
 			await _frames(100)
 		print("  ", target.label, " after ", tries, " throws: at ", target.body.global_position, " gone ", target.gone, " spilled ", target.spilled)
-		var bat: Pickup = null
 		for g in Grabbable.all:
 			if g is Carry and g.label in ["the button jar", "the coffee tin"]:
 				print("  ", g.label, " at ", g.body.global_position, " gone ", g.gone, " spilled ", g.spilled)
-			if g is Pickup and g.label == "a battery" and is_instance_valid(g) and g.global_position.distance_to(spot[2]) < 3.5:
-				bat = g
-		await _turn(bat.global_position if bat != null else spot[2], 12)
+		await _turn(spot[2], 12)
 		await _shot(spot[0] + "_after")
-		var n0: int = c.batteries
-		if bat != null:
-			bat._take()
-		print(("PASS" if c.batteries == n0 + 1 and c.flags.has("bat_" + spot[0]) else "FAIL") + "  knock down the " + spot[0] + ": battery")
+		print(("PASS" if target.gone or target.spilled else "FAIL") + "  knock down the " + spot[0])
 
 
 ## Showcase take: open the wardrobe by E, walk in, shut it behind you from

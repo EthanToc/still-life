@@ -59,8 +59,7 @@ func _run() -> void:
 	c.ui.title_card("", "", 0.01)
 	p.enabled = true
 	p.light_on = true
-	p.drain = 0.0
-	p.battery = 1.0
+	p.cooldown = 0.0
 	if "--smooth" in OS.get_cmdline_user_args():
 		GameSettings.smooth_light = true
 		GameSettings.apply()

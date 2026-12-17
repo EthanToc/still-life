@@ -439,7 +439,7 @@ func bt_hold_still() -> bool:
 ## learned that), and close enough for long enough it charges.
 func bt_close_in() -> bool:
 	var boost := 1.0
-	if game.brain.has("dark") and (not game.player.beam_on() or game.player.battery < 0.25):
+	if game.brain.has("dark") and (not game.player.beam_on()):
 		boost = 2.0
 	tick -= _dt * game.agitation * boost
 	if _dist < game.pounce_range:

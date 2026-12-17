@@ -45,8 +45,7 @@ func _ready() -> void:
 	c.flags.reveal_done = true
 	var p: Player = c.player
 	p.light_on = true
-	p.battery = 1.0
-	p.drain = 0.0
+	p.cooldown = 0.0
 	p.global_position = c.info.nav.points["barn"] + Vector3(0, 0.05, 0)
 	Engine.time_scale = speed
 	_ready_go = true
@@ -60,7 +59,7 @@ func _process(delta: float) -> void:
 		return
 	var m: Mimic = h.mimics[0]
 	h.touch_range = 0.0
-	c.player.battery = 1.0
+	c.player.cooldown = 0.0
 	h.director.on_progress()   # each trial is a fresh stretch: no easing off
 	if _i < 0:
 		_next(h, m)
