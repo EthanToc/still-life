@@ -59,7 +59,10 @@ func setup(chapter: Node, at: Vector3) -> void:
 	body.set_flesh_mix(0.0)
 	_snd = {"cracks": Sfx.recorded("cracks", Sfx.creak()), "creak": Sfx.recorded("creak", Sfx.creak()),
 		"breath": Sfx.recorded("breath", Sfx.hiss()), "run": Sfx.recorded("run", Sfx.step()),
-		"click": Sfx.recorded("click", Sfx.click()), "hiss": Sfx.recorded("hiss", Sfx.hiss())}
+		"click": Sfx.recorded("click", Sfx.click()), "hiss": Sfx.recorded("hiss", Sfx.hiss()),
+		"shriek": Sfx.recorded("shriek", Sfx.shriek())}
+	var col := Props.collider(body, Vector3(0.45, 1.8, 0.45), Vector3(0, 0.9, 0), Props.LAYER_MIMIC)
+	col.set_meta("hit", self)
 
 
 func started() -> bool:
@@ -186,6 +189,22 @@ func vanish() -> void:
 	get_tree().create_timer(2.0).timeout.connect(b.queue_free)
 	b.visible = false
 	get_tree().create_timer(3.0).timeout.connect(queue_free)
+
+
+## Something thrown at the second lamp before it has moved (Ethan,
+## 2026-12-16): it's the monster. It shrieks, tears out of the shape and
+## bolts, the reveal happening right there in front of you.
+func hit_by(thing: Node, speed: float) -> void:
+	if body == null or not (state in ["lamp", "wait", "unfold", "out"]) or speed < 2.5 or not (thing is Carry and thing._thrown):
+		return
+	_play("shriek", 4.0)
+	c.player.shake = maxf(c.player.shake, 0.5)
+	c.flags.reveal_seen = true
+	body.eyes_open = true
+	_from = CreatureBody.blend_bones(Poses.lamp(), Poses.listen(0.0, 0.1), maxf(_u, 0.3), CreatureBody.UNFOLD)
+	_u = 1.0
+	state = "turn"
+	_seen_t = 0.0
 
 
 func body_flesh() -> float:

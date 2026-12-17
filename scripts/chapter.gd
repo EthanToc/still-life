@@ -249,6 +249,8 @@ func _ready() -> void:
 		add_child(load("res://scripts/dev_clr.gd").new())
 	if "--windowcheck" in args:
 		add_child(load("res://scripts/dev_windows.gd").new())
+	if "--hitcheck" in args:
+		add_child(load("res://scripts/dev_hit.gd").new())
 	if "--windive" in args:
 		add_child(load("res://scripts/dev_windive.gd").new())
 	if "--hatchamb" in args:

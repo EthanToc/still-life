@@ -35,7 +35,7 @@ static func make(parent: Node3D, pos: Vector3, label_: String, size: Vector3, ma
 	parent.add_child(c)
 	var b := RigidBody3D.new()
 	b.collision_layer = LAYER_GRAB
-	b.collision_mask = 1 | LAYER_GRAB
+	b.collision_mask = 1 | LAYER_GRAB | Props.LAYER_MIMIC   # the creature, disguised or not, can be hit
 	b.mass = 0.6
 	b.contact_monitor = true
 	b.max_contacts_reported = 2

@@ -716,7 +716,7 @@ func _arrive() -> void:
 ## went, a hunt like any other (so if you're found in the open it comes for
 ## you, and a hiding spot gets probed), and when that's over it goes quiet
 ## and folds up somewhere you don't know. The Director gets a breather.
-func ambush(pos: Vector3, yaw: float) -> void:
+func ambush(pos: Vector3, yaw: float, angry := false) -> void:
 	var m: Mimic = mimics[0] if not mimics.is_empty() else null
 	if m == null:
 		var best := -1
@@ -736,6 +736,17 @@ func ambush(pos: Vector3, yaw: float) -> void:
 		mimics.append(m)
 	m.global_position = pos
 	m.rotation.y = yaw
+	if angry:
+		# you threw something at it: no hunt, no breather. It comes for you.
+		m.heat = 0.0
+		m._release_spot()
+		m.set_exposed(1.0)
+		m.creature.set_flesh_mix(1.0)
+		m._from_pose = m.creature.pose
+		m._blend = 0.0
+		m._start_chase()
+		_note("ambush: the lit lamp was hit and came for you")
+		return
 	director.force_relax()
 	m.heat = 0.0
 	m._release_spot()

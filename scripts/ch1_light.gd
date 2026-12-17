@@ -28,6 +28,7 @@ var _t := 0.0
 var _nudged := false
 var _from := {}
 var _snd := {}
+var _angry := false
 
 
 func setup(chapter: Node, announce: bool) -> void:
@@ -47,7 +48,11 @@ func setup(chapter: Node, announce: bool) -> void:
 		m.set_shader_parameter("mimic_face", Vector3(-1, 0, 0))
 	body.set_flesh_mix(0.0)
 	_snd = {"cracks": Sfx.recorded("cracks", Sfx.creak()), "creak": Sfx.recorded("creak", Sfx.creak()),
-		"hiss": Sfx.recorded("hiss", Sfx.hiss()), "click": Sfx.recorded("click", Sfx.click())}
+		"hiss": Sfx.recorded("hiss", Sfx.hiss()), "click": Sfx.recorded("click", Sfx.click()),
+		"shriek": Sfx.recorded("shriek", Sfx.shriek())}
+	# solid, and something you can throw a thing at (Carry._on_hit)
+	var col := Props.collider(body, Vector3(0.45, 1.8, 0.45), Vector3(0, 0.9, 0), Props.LAYER_MIMIC)
+	col.set_meta("hit", self)
 	_play("click", 0.0)
 
 
@@ -62,7 +67,8 @@ func _process(delta: float) -> void:
 				state = "unfold"
 				_play("creak", 0.0)
 		"unfold":
-			_u = minf(_u + delta / UNFOLD_SECS, 1.0)
+			# hit by a throw: out of the lamp in a fraction of the time
+			_u = minf(_u + delta / (0.45 if _angry else UNFOLD_SECS), 1.0)
 			body.set_flesh_mix(smoothstep(0.0, 0.35, _u))
 			body.apply(CreatureBody.blend_bones(_from, Poses.listen(0.0, 0.1), _u, CreatureBody.UNFOLD))
 			if randf() < delta * 2.5:
@@ -79,7 +85,7 @@ func _process(delta: float) -> void:
 			var to: Vector3 = c.player.global_position - body.global_position
 			body.rotation.y = lerp_angle(body.rotation.y, atan2(to.x, to.z), minf(delta * 6.0, 1.0))
 			body.apply(Poses.listen(sin(_t * 1.5) * 0.15, 0.1))
-			if _t > TURN_SECS:
+			if _t > (0.25 if _angry else TURN_SECS):
 				_hand_over()
 
 
@@ -91,11 +97,27 @@ func _hand_over() -> void:
 	var yaw := body.rotation.y
 	var yaw_to := Vector3(c.player.global_position.x - at.x, 0, c.player.global_position.z - at.z)
 	if c.hunt != null:
-		c.hunt.ambush(at, atan2(yaw_to.x, yaw_to.z))
+		c.hunt.ambush(at, atan2(yaw_to.x, yaw_to.z), _angry)
 	body.queue_free()
 	body = null
 	handed_over.emit()
 	queue_free()
+
+
+## Something thrown at the lit lamp (Ethan, 2026-12-16): it's the monster,
+## and now it's angry. The bulb in its throat flares, it shrieks and tears
+## out of the shape, and it comes straight for you.
+func hit_by(thing: Node, speed: float) -> void:
+	if _angry or body == null or state == "done" or speed < 2.5 or not (thing is Carry and thing._thrown):
+		return
+	_angry = true
+	_play("shriek", 4.0)
+	c.player.shake = maxf(c.player.shake, 0.5)
+	body.eyes_open = true
+	if state == "lit":
+		state = "unfold"
+	elif state == "turn":
+		_t = 0.0
 
 
 func _play(k: String, db: float) -> void:

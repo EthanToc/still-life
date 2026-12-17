@@ -180,6 +180,7 @@ func _set_kind(k: String) -> void:
 	mats = creature.mats
 	var fp: Array = Poses.FOOTPRINT[kind]
 	collider = Props.collider(body, fp[0], fp[1], Props.LAYER_MIMIC)
+	collider.set_meta("hit", self)   # something thrown at it (Carry._on_hit)
 	for m in mats.values():
 		m.set_shader_parameter("flesh_cut", Props.FLESH_CUT.get(kind, -0.1))
 
@@ -1875,6 +1876,40 @@ func _stare(delta: float, seen: bool, dist: float) -> void:
 		motion.snap(CreatureBody.blend(Poses.get_pose(kind), Poses.listen(0.0, 0.2), _sag, CreatureBody.UNFOLD))
 	if heat >= 1.0:
 		_break_cover()
+
+
+## Something thrown hits it (Ethan, 2026-12-16): it IS the monster, so a
+## lamp you throw a tin at doesn't rock and settle. It flinches, shrieks and
+## comes out of the shape at once, furious, and comes for you. Same if it's
+## creeping or hunting in its own skin. Only a real throw counts (a thing
+## that rolled into it, or one you just let go of, doesn't).
+func hit_by(thing: Node, speed: float) -> void:
+	if speed < 2.5 or not (thing is Carry and thing._thrown):
+		return
+	if state in [State.POUNCING, State.GONE, State.CHASING] or in_run or vault != null:
+		return
+	if game.has_method("_note"):
+		game._note("HIT by %s at %.1f m/s while %s: furious" % [thing.label, speed, State.keys()[state]])
+	var disguised := state in [State.HIDING, State.CHARGING, State.REFOLDING]
+	# the flinch: the whole body jerks away from the hit before it opens
+	body.rotation.z = randf_range(-0.09, 0.09)
+	body.position.y = 0.04
+	game.play_at(game.snd["shriek"], global_position + Vector3(0, 1.3, 0), 2.0)
+	if game.player != null:
+		game.player.shake = maxf(game.player.shake, 0.45)
+	if "director" in game and game.director != null:
+		game.director.add(0.3)
+	if disguised:
+		heat = 0.0
+		_release_spot()
+		set_exposed(1.0)
+		_unskin = false
+		creature.set_flesh_mix(1.0)
+		_from_pose = creature.pose
+		_blend = 0.0
+		game.brain.on_inspected(kind)
+	errand = ""
+	_start_chase()
 
 
 ## It's had enough of being looked at.
