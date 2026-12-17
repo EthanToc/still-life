@@ -807,7 +807,7 @@ func _wall_mat(collider: Object, at: Vector3) -> ShaderMaterial:
 			var best: ShaderMaterial = null
 			var bd := 0.25
 			for ch in par.get_children():
-				if ch is MeshInstance3D and (ch as MeshInstance3D).material_override is ShaderMaterial:
+				if ch is MeshInstance3D and not String(ch.name).begins_with("Static_") and (ch as MeshInstance3D).material_override is ShaderMaterial:
 					var mi := ch as MeshInstance3D
 					var box: AABB = mi.global_transform * mi.get_aabb()
 					var d := (box.get_center() - at).abs() - box.size * 0.5
@@ -815,8 +815,20 @@ func _wall_mat(collider: Object, at: Vector3) -> ShaderMaterial:
 					if out < bd:
 						bd = out
 						best = mi.material_override
-			return best
-	return null
+			if best != null:
+				return best
+	# the house's walls are baked into big merged meshes: ask the list kept for that
+	var wb = c.info.get("wall_boxes", []) if "info" in c else []
+	var bd2 := 0.25
+	var found := ""
+	for w in wb:
+		var box: AABB = w.aabb
+		var d := (box.get_center() - at).abs() - box.size * 0.5
+		var out := Vector3(maxf(d.x, 0.0), maxf(d.y, 0.0), maxf(d.z, 0.0)).length()
+		if out < bd2:
+			bd2 = out
+			found = w.mat
+	return Props.mat(found) if found != "" else null
 
 
 func _setup_wall(angles: Array = WALL_ANGLES, reach := 2.6) -> void:
