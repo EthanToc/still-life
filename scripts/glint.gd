@@ -75,9 +75,26 @@ void fragment() {
 	float fd = length(d);
 	float beam = smoothstep(0.84, 0.92, dot(d / max(fd, 0.001), flash_dir)) * (1.0 - smoothstep(5.0, 9.0, fd));
 	float near = 0.2 * (1.0 - smoothstep(1.2, 3.0, cd));
-	ALBEDO = vec3(0.62, 0.68, 0.74) * (0.22 + rim * 0.9) * (beam * 1.0 + near) * on;
+	// Ethan 2026-12-16 (Amnesia: The Dark Descent): pickups carry a cool blue
+	// tint that reads in the dark, mostly on their edges. They don't emit
+	// light, so nothing round them is lit; the beam and a close look add the
+	// usual pale sheen on top.
+	// a slow swell and fade (about every 2.5 s) so the eye catches it
+	float pulse = 0.55 + 0.45 * sin(TIME * 2.5 + wp.x * 2.0 + wp.z * 3.0);
+	float tint = (0.05 + 0.3 * rim) * (0.5 + 1.1 * pulse);
+	vec3 sheen = vec3(0.62, 0.68, 0.74) * (0.3 + rim * 1.3) * (beam * 1.4 + near);
+	ALBEDO = (sheen + vec3(0.12, 0.3, 0.9) * tint) * on;
 }
 """
+## The faint always-on glow for a carried object (a Carry) that has no Glint
+## of its own: the same rim overlay on its small meshes.
+static func glow(root: Node) -> void:
+	for mi in root.find_children("*", "MeshInstance3D", true, false):
+		var m3 := mi as MeshInstance3D
+		if m3.mesh != null and m3.mesh.get_aabb().get_longest_axis_size() < 0.9 and m3.material_overlay == null:
+			m3.material_overlay = _rim_mat()
+
+
 static var _rim: ShaderMaterial
 var _rimmed: Array = []
 
@@ -128,6 +145,7 @@ func _ready() -> void:
 func _process(delta: float) -> void:
 	_phase += delta * _rate * TAU
 	var a := 0.0
+	var flare := 0.0
 	if on and player != null and is_instance_valid(player) and player.beam_on():
 		var cam: Camera3D = player.camera
 		var to := global_position - cam.global_position
@@ -138,20 +156,41 @@ func _process(delta: float) -> void:
 		if d < RANGE and cosang > cone and not _shut_away() and _clear(cam.global_position):
 			# a steady little shimmer while the beam is on it, and a bright
 			# flare every second or so
-			var flare := 0.0
 			var centre := clampf((cosang - cone) / (1.0 - cone), 0.0, 1.0)
 			var near := clampf(1.3 - d / RANGE, 0.3, 1.0)
-			a = 0.3 * (0.6 + 0.4 * centre) * near * clampf(player.battery * 2.0, 0.3, 1.0)
+			a = 0.5 * (0.6 + 0.4 * centre) * near * clampf(player.battery * 2.0, 0.3, 1.0)
+			# a bright flare every second or so: the "shine" that tells you
+			# there's something here (Ethan 2026-12-16)
+			flare = pow(maxf(sin(_phase), 0.0), 10.0)
+			a *= 1.0 + 2.2 * flare
 			# a few screen pixels at any distance: small right up close so you
 			# can still see the thing (Ethan), never a blob
-			var size := clampf(d * 0.02, 0.008, 0.05)
+			var size := clampf(d * 0.03, 0.014, 0.085) * (1.0 + 1.4 * flare)
 			_m.scale = Vector3.ONE * size / 0.3
 			_m.rotation.z = _phase * 0.05
 			_m.global_position = global_position - to / maxf(d, 0.001) * minf(0.05, d * 0.3)
+	elif on and player != null and is_instance_valid(player) and not player.beam_on() and _lure():
+		# no torch: a rare faint wink at a thing you're facing, close by, so
+		# the eye is drawn over to it
+		var wink := pow(maxf(sin(_phase * 0.5), 0.0), 24.0)
+		var to2 := global_position - player.camera.global_position
+		a = 0.26 * wink
+		_m.scale = Vector3.ONE * clampf(to2.length() * 0.02, 0.01, 0.045) / 0.3
+		_m.global_position = global_position - to2.normalized() * 0.03
 	_mat.albedo_color.a = a
 	for m3 in _rimmed:
 		if is_instance_valid(m3):
 			(m3 as MeshInstance3D).material_overlay = _rim_mat() if on else null
+
+
+## For the torchless wink: close, in front of you, in the clear.
+func _lure() -> bool:
+	var cam: Camera3D = player.camera
+	var to := global_position - cam.global_position
+	var d := to.length()
+	if d > 6.0 or player.forward().dot(to / maxf(d, 0.001)) < 0.8:
+		return false
+	return not _shut_away() and _clear(cam.global_position)
 
 
 ## In a drawer that's shut (or nearly), or behind a door that's shut: nothing

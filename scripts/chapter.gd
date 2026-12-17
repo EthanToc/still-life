@@ -193,6 +193,8 @@ func _ready() -> void:
 		hunt = FarmHunt.new()
 		add_child(hunt)
 		hunt.setup(self)
+		# Ethan 2026-12-16: put your hand in the coat that isn't a coat and it has you
+		hands.touched = func(m): hunt.on_pounce(m)
 	rain = Rain.new()
 	add_child(rain)
 	rain.setup(self)
@@ -231,7 +233,7 @@ func _ready() -> void:
 		add_child(load("res://scripts/dev_botrun.gd").new())
 	if "--perf" in args:
 		add_child(load("res://scripts/dev_perf.gd").new())
-	if "--ch1chain" in args or ("--ch1calm" in args) or ("--ch1yard" in args) or ("--ch1reveal" in args) or ("--ch1glimpse" in args):
+	if "--ch1chain" in args or ("--ch1calm" in args) or ("--ch1yard" in args) or ("--ch1reveal" in args) or ("--ch1glimpse" in args) or ("--crashstills" in args):
 		add_child(load("res://scripts/dev_chain.gd").new())
 	if "--ch1breaks" in args:
 		add_child(load("res://scripts/dev_breaks.gd").new())

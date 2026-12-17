@@ -61,6 +61,7 @@ static func make(parent: Node3D, pos: Vector3, label_: String, size: Vector3, ma
 	c.tag(b)
 	b.body_entered.connect(c._on_hit)
 	b.sleeping = true
+	Glint.glow(c)
 	return c
 
 

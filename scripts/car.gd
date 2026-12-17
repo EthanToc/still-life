@@ -58,7 +58,7 @@ static func build(parent: Node3D) -> Dictionary:
 	# the dash lamps: a faint amber wash so the wheel and dials read
 	var dash := OmniLight3D.new()
 	dash.light_color = Color(1.0, 0.7, 0.4)
-	dash.light_energy = 0.22
+	dash.light_energy = 0.14
 	dash.omni_range = 0.9
 	car.add_child(dash)
 	dash.position = Vector3(0.38, 0.95, 0.4)

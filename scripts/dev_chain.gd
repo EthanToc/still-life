@@ -19,7 +19,10 @@ func _ready() -> void:
 			out = a.substr(6)
 	if "--introfilm" in OS.get_cmdline_user_args():
 		DirAccess.make_dir_recursive_absolute(out)
-		for i in (30 * 32 if not "--introshort" in OS.get_cmdline_user_args() else 30 * 4):
+		if "--introslow" in OS.get_cmdline_user_args():
+			for i in 60:
+				await _snap(0.5)
+		for i in (30 * 32 if not "--introshort" in OS.get_cmdline_user_args() and not "--introslow" in OS.get_cmdline_user_args() else (30 * 4 if not "--introslow" in OS.get_cmdline_user_args() else 0)):
 			await _snap(1.0 / 30.0)
 		get_tree().quit()
 		return
@@ -31,6 +34,8 @@ func _ready() -> void:
 		await _yard()
 	elif "--ch1calm" in OS.get_cmdline_user_args():
 		await _calm()
+	elif "--crashstills" in OS.get_cmdline_user_args():
+		await _crash_stills()
 	elif "--ch1reveal" in OS.get_cmdline_user_args():
 		await _reveal()
 	else:
@@ -170,6 +175,7 @@ func _chain() -> void:
 	ok(s.calm.switches.size() >= 7, "every ground room has a switch (%d)" % s.calm.switches.size())
 	# (the timed startle has its own run: `-- --ch1calm`)
 	f.startled = true
+	s.unlock_safe()
 	c._close_gate()
 	await _wait(1.3)
 	var to_gate: Vector3 = c.info.gate_pos - c.player.camera.global_position
@@ -179,10 +185,8 @@ func _chain() -> void:
 	ok(c.ui.message.text.contains("Seven"), "seven chairs before the power cut")
 	# sequence breaks closed (walkthrough audit): the clock won't take the
 	# crank before the cut; the crawlspace gap is grilled from below
-	c._take("crank")
 	await _use("clock")
-	ok(not f.get("wound", false) and not c.has("cellar_key"), "before the power cut the clock is ticking: no key")
-	c.items = c.items.filter(func(it): return it.id != "crank")
+	ok(not c.has("cellar_key"), "before the power cut: no key lying about")
 	ok(s._grille != null and not f.get("grille_out", false), "a grille blocks the crawlspace gap into the cellar")
 	await _use("crawl_grille")
 	ok(s._grille != null, "it won't budge from the crawlspace side")
@@ -211,25 +215,15 @@ func _chain() -> void:
 	await _use("chairs")
 	ok(c.ui.message.text.contains("Eight"), "eight chairs after the power cut")
 	await _use("clock")
-	ok(not f.get("wound", false), "no winding without the crank")
-	c._take("crank")
-	# (Ethan, 2026-12-08) in a pocket isn't in your hand: nothing happens
-	# till you take it out
-	c.equip("")
-	c._use("clock")
-	await _put_down()
-	ok(not f.get("wound", false) and c.has("crank"), "crank still in a pocket: the clock doesn't take it")
-	ok(c._need_hint("clock") != "", "the clock tells you to take the crank out")
-	await _use("clock")
-	await _wait(0.3)
-	ok(not c.has("crank") and f.get("wound", false) and f.get("case_open", false) and not c.has("cellar_key"), "place the gear: the clock goes off, the case unlocks and swings open (no winding)")
-	ok(not f.get("lamp_vanished", false), "the lamp is still there while you're at the case")
-	await _use("clock_key")
-	ok(c.has("cellar_key"), "the cellar key, from inside the case")
-	ok(f.get("lamp_vanished", false) and s.reveal == null and not f.get("reveal_done", false), "you take the key, turn round: the lamp is gone")
+	ok(not c.has("cellar_key"), "the clock holds nothing: the key isn't behind its glass")
+	c._take("cellar_key")
+	ok(c.has("cellar_key") and f.get("key_taken", false), "the cellar key, from Walt's desk drawer")
+	await _at(Vector3(0.0, 0.05, -2.0), Vector3(-0.8, 1.2, -3.9))
+	await _wait(0.5)
+	ok(s.reveal != null and s.reveal.started(), "with the key in your pocket, the hall lamp starts to come apart as you pass through")
 	print("  goal: ", s.goal())
 	# some time later a light comes on in the sitting room
-	ok(s._light_t > 60.0, "the light waits a minute or more after the chime")
+	ok(s._light_t > 60.0, "the light waits a few minutes after the power cut")
 	s._light_t = 0.5
 	await _at(Vector3(0.0, 0.05, -8.0), Vector3(0.8, 1.2, -10.0))
 	await _wait(1.5)
@@ -337,8 +331,10 @@ func _chain() -> void:
 	await _at(Vector3(5.6, 0.05, 9.5), Vector3(6.4, 1.0, 9.5))
 	ok(c.has("fuel_can") and c.has("spark_plug"), "both parts are in your pockets")
 	var keep_items: Array = c.items.duplicate()
+	f.gate_open = true   # (the gate has its own check, below)
 	await _use("car")
 	ok(f.get("ending", "") == "" and s._car_arm > 0.0, "the car: first E only asks")
+	f.gate_open = false
 	s._car_arm = 0.0   # walked away, it lapsed
 	await _use("car")
 	ok(f.get("ending", "") == "", "a second E long after is just a new ask")
@@ -376,7 +372,7 @@ func _chain() -> void:
 	c.ui.hide_inventory()
 	await _wait(1.0)
 	ok(c.info.lights[0].node.visible, "the house lights are back")
-	ok(not c.info.keypad_led.visible, "the gate keypad stays dead")
+	ok(c.info.keypad_led.visible and not f.get("gate_open", false), "the gate keypad wakes with the generator, still shut")
 	print("  goal: ", s.goal())
 	c.equip("")   # not in hand: the pockets alone must be enough (Ethan's playthrough)
 	c._use("panel")
@@ -399,6 +395,12 @@ func _chain() -> void:
 	await _at(Vector3(5.6, 0.05, 9.5), Vector3(6.4, 1.0, 9.5))
 	c._give("fuel_can", "Fuel can", "item")
 	c._give("spark_plug", "Spark plug", "item")
+	f.gate_open = false
+	s._car_arm = 0.0
+	await _use("car")
+	ok(not f.get("gate_open", false) and f.get("ending", "") == "", "gate still shut: the car won't go")
+	await _use("keypad")
+	ok(f.get("gate_open", false), "the keypad opens the gate once the generator runs")
 	await _use("car")
 	await _use("car")
 	ok(f.get("ending", "") == "car" and not c.has("fuel_can"), "E twice with fuel and plug: you drive out through the gate")
@@ -473,3 +475,73 @@ func _glimpse_film() -> void:
 		await _wait(0.5)
 		await RenderingServer.frame_post_draw
 		get_tree().root.get_texture().get_image().save_png("%s/g_%03d.png" % [out, i])
+
+
+## Stills of the new opening's set pieces: `-- --crashstills --out=DIR`.
+func _crash_stills() -> void:
+	DirAccess.make_dir_recursive_absolute(out.get_base_dir())
+	c.player.light_on = true
+	var op := Ch1Opening.new()
+	op.c = c
+	op._make_eyes()
+	var sc: Vector3 = Farm.SCARE_AT
+	for e in op._eyes:
+		e.visible = true
+	# the eyes as the lamps catch them, then the same spot from close
+	await _at(sc + Vector3(10.0, 0.05, 4.0), sc + Vector3(0, 1.7, 0))
+	await _wait(1.0)
+	await _shot("1_eyes_far")
+	await _at(sc + Vector3(5.0, 0.05, 2.0), sc + Vector3(0, 1.6, 0))
+	await _shot("2_eyes_near")
+	for e in op._eyes:
+		e.visible = false
+	await _shot("3_scarecrow_after")
+	await _at(sc + Vector3(2.4, 0.05, 0.6), sc + Vector3(0, 1.2, 0))
+	await _shot("4_scarecrow_close")
+	# the prints and the wreck
+	var at := Vector3(-2.0, 0, 64.0)
+	Ch1Opening.place_wreck(c, at, Vector3(0.1, 0, -1.0).normalized())
+	var sp: Vector3 = c.info.start_pos
+	await _at(sp, at + Vector3(-1.5, 0.0, 0.0))
+	await _shot("5_prints")
+	await _at(sp + Vector3(0, 0, 3.0), c.info.car.node.global_position + Vector3(0, 0.8, 0))
+	await _shot("6_wrecked_car")
+	# torch glints on something you can pick up
+	var cands: Array = []
+	for g in Glint.all:
+		var n: Node = g.get_parent()
+		var shut := false
+		while n != null:
+			if n is PhysDrawer:
+				shut = true
+			n = n.get_parent()
+		if not shut and g.on:
+			cands.append(g)
+			print("glint ", g.get_parent().name, " ", g.global_position)
+	var shown := 0
+	for g in cands:
+		if shown >= 3:
+			break
+		var gp: Vector3 = g.global_position
+		for off in [Vector3(0, 0.3, 1.4), Vector3(1.4, 0.3, 0), Vector3(-1.4, 0.3, 0), Vector3(0, 0.3, -1.4)]:
+			if gp.y > 3.0 or gp.y < 0.0:
+				break
+			await _at(Vector3(gp.x + off.x * 1.2, 0.05, gp.z + off.z * 1.2), gp)
+			await _wait(0.3)
+			var a_: float = g._mat.albedo_color.a
+			print("  alpha ", a_, " from ", off)
+			if a_ > 0.01:
+				# the flare is brief: poll each frame, shoot at its peak
+				var best_a := 0.0
+				for i in 240:
+					await get_tree().process_frame
+					best_a = maxf(best_a, g._mat.albedo_color.a)
+					if g._mat.albedo_color.a > 0.45:
+						await RenderingServer.frame_post_draw
+						get_tree().root.get_texture().get_image().save_png("%s_7_glint_%d_peak.png" % [out, shown])
+						print("  peak shot alpha ", g._mat.albedo_color.a)
+						break
+				await _at(Vector3(gp.x + off.x * 1.2, 0.05, gp.z + off.z * 1.2), gp)
+				shown += 1
+				break
+	get_tree().quit()
