@@ -198,6 +198,9 @@ func _ready() -> void:
 	rain = Rain.new()
 	add_child(rain)
 	rain.setup(self)
+	var wt := WorldTells.new()    # the world reacts to you and to it (scripts/world_tells.gd)
+	add_child(wt)
+	wt.setup(self)
 	add_child(load("res://scripts/creature_viewer.gd").new())
 	add_child(load("res://scripts/chase_fx.gd").new())
 	add_child(load("res://scripts/grab_scare.gd").new())
@@ -227,6 +230,8 @@ func _ready() -> void:
 		add_child(load("res://scripts/dev_find.gd").new())
 	if "--savetest" in args:
 		add_child(load("res://scripts/dev_save.gd").new())
+	if "--worldtells" in args:
+		add_child(load("res://scripts/dev_worldtells.gd").new())
 	if "--corn" in args:
 		add_child(load("res://scripts/dev_corn.gd").new())
 	if "--botrun" in args:

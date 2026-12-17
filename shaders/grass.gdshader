@@ -53,6 +53,20 @@ float push(vec3 w, vec4 p) {
 	return f * (1.0 + sin(TIME * 7.0 + w.x * 5.0 + w.z * 3.0) * 0.05);
 }
 
+// Something moving through the stalks sets the ones around it shaking, well
+// beyond the ones it actually parts: you can see it coming from across the
+// field, and which way, when you can't see it. Tall corn shakes most.
+vec3 wake(vec3 w, vec4 p, float hw, float k) {
+	if (p.w <= 0.0) return vec3(0.0);
+	float dist = length(w.xz - p.xz);
+	float f = (1.0 - smoothstep(0.7, 4.2, dist)) * p.w * step(abs(w.y - p.y), 3.0);
+	float ph = TIME * 10.5 + w.x * 4.1 + w.z * 3.3 + dist * 2.0;
+	float tall = 0.45 + 0.55 * smoothstep(0.6, 2.2, hw);
+	vec2 away = dist > 0.001 ? (w.xz - p.xz) / dist : vec2(1.0, 0.0);
+	vec2 sway = vec2(sin(ph), cos(ph * 0.83)) * 0.5 + away * 0.45;
+	return vec3(sway.x, 0.0, sway.y) * 0.17 * f * tall * k;
+}
+
 void vertex() {
 	tip = UV.y;
 	tone = COLOR.r;
@@ -80,6 +94,7 @@ void vertex() {
 	float near = 1.0 - smoothstep(0.5, 1.4, length(root.xz - cam.xz) + max(root.y - cam.y + 1.2, 0.0));
 	float a = min(1.2 * push(w, grass_push_a) + 0.9 * near, 1.45);
 	o += bend(w, grass_push_a.w > 0.0 ? grass_push_a.xz : cam.xz, a * tip, hw);
+	o += wake(w, grass_push_b, hw, k);
 	o += bend(w, grass_push_b.xz, 1.2 * tip * push(w, grass_push_b), hw);
 	VERTEX += inverse(mat3(MODEL_MATRIX)) * o;
 	wpos = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;

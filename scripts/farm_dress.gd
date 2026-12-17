@@ -36,6 +36,7 @@ func dress() -> void:
 	_greenhouse()
 	_rear()
 	_curtains()
+	_cobwebs()
 	_tints()
 	Fixtures.build_all(f.info)
 	_grime()
@@ -464,7 +465,15 @@ func _curtains() -> void:
 				if low > bot:
 					sz.y = top - low
 					pos.y = (top + low) * 0.5
-				b(sz, pos, mat)
+				# hung from its top edge, so it can sway (scripts/world_tells.gd)
+				var pivot := Node3D.new()
+				f.root.add_child(pivot)
+				pivot.position = Vector3(pos.x, pos.y + sz.y * 0.5, pos.z)
+				b(sz, Vector3(0, -sz.y * 0.5, 0), mat, Vector3.ZERO, pivot)
+				if not f.info.has("sway"):
+					f.info["sway"] = []
+				f.info.sway.append({"node": pivot, "kind": "curtain", "n": Vector3.RIGHT if axis == "x" else Vector3.BACK,
+					"ang": 0.0, "vel": 0.0, "k": 16.0, "c": 1.6, "gain": 1.0, "hang": sz.y})
 		var rod := Vector3(width + 0.7, 0.025, 0.025)
 		var rp := Vector3(mid, top + 0.05, c + off)
 		if axis == "z":
@@ -474,6 +483,94 @@ func _curtains() -> void:
 
 
 const T := 0.2
+
+
+## Cobwebs in the ceiling corners of the rooms nobody uses: thin pale strands,
+## one pixel wide. They hang from their corner and stir with the air (doors,
+## anything passing close), so one that's moving tells you something moved.
+func _cobwebs() -> void:
+	var want := {"attic": 3, "cellar": 2, "eaves": 2, "root_cellar": 2, "coal_room": 2, "back_bedroom": 1, "orla": 1,
+		"sewing": 1, "pantry": 1, "stair_foot": 1}
+	var mat := StandardMaterial3D.new()
+	mat.albedo_color = Color(0.74, 0.73, 0.68, 0.6)
+	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	mat.cull_mode = BaseMaterial3D.CULL_DISABLED
+	mat.roughness = 1.0
+	mat.vertex_color_use_as_albedo = true
+	var corner_i := 0
+	for r in f.info.rooms:
+		if not want.has(r.id):
+			continue
+		var rect: Rect2 = r.rect
+		var ins := T * 0.5 + 0.02
+		var xs := [rect.position.x + ins, rect.end.x - ins]
+		var zs := [rect.position.y + ins, rect.end.y - ins]
+		for k in int(want[r.id]):
+			corner_i += 1 + int(rng.randi() % 3)
+			var sx: float = 1.0 if corner_i % 2 == 0 else -1.0
+			var sz: float = 1.0 if (corner_i / 2) % 2 == 0 else -1.0
+			var cx: float = xs[0] if sx > 0.0 else xs[1]
+			var cz: float = zs[0] if sz > 0.0 else zs[1]
+			var corner := Vector3(cx, float(r.y1) - 0.02, cz)
+			var pivot := Node3D.new()
+			f.root.add_child(pivot)
+			pivot.position = corner
+			var mi := MeshInstance3D.new()
+			mi.mesh = _web_mesh(Vector3(sx, 0, 0), Vector3(0, 0, sz), 0.35 + rng.randf() * 0.25)
+			mi.material_override = mat
+			mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			pivot.add_child(mi)
+			if not f.info.has("sway"):
+				f.info["sway"] = []
+			var ax := Vector3(rng.randf() - 0.5, 0, rng.randf() - 0.5).normalized()
+			f.info.sway.append({"node": pivot, "kind": "web", "n": ax, "ang": 0.0, "vel": 0.0, "k": 34.0, "c": 0.9, "gain": 1.6, "hang": 0.4})
+
+
+## Corner web as lines: strands fanning across the ceiling and both walls from
+## the corner, joined by sagging arcs. `ex`, `ez` point away from the corner
+## along the two walls' ceiling edges.
+func _web_mesh(ex: Vector3, ez: Vector3, radius: float) -> ArrayMesh:
+	var pts := PackedVector3Array()
+	var cols := PackedColorArray()
+	var norms := PackedVector3Array()
+	var down := Vector3.DOWN
+	var faces := [[ex, ez, 1.0], [ex, down, 0.7], [ez, down, 0.7]]
+	for fc in faces:
+		var u: Vector3 = fc[0]
+		var v: Vector3 = fc[1]
+		var rr: float = radius * float(fc[2])
+		var n := -(u + v).normalized()
+		var strands := 5
+		var ring_a := 0.45
+		var ring_b := 0.78
+		for si in strands:
+			var a := (si / float(strands - 1)) * PI * 0.5
+			var dir := (u * cos(a) + v * sin(a)).normalized()
+			var jitter := 0.85 + rng.randf() * 0.2
+			pts.append(Vector3.ZERO)
+			pts.append(dir * rr * jitter)
+		for ring in [ring_a, ring_b]:
+			for si in strands - 1:
+				var a0 := (si / float(strands - 1)) * PI * 0.5
+				var a1 := ((si + 1) / float(strands - 1)) * PI * 0.5
+				var p0: Vector3 = (u * cos(a0) + v * sin(a0)).normalized() * rr * ring
+				var p1: Vector3 = (u * cos(a1) + v * sin(a1)).normalized() * rr * ring
+				var mid: Vector3 = (p0 + p1) * 0.5 * 0.9 + Vector3.DOWN * 0.03 * ring
+				pts.append(p0)
+				pts.append(mid)
+				pts.append(mid)
+				pts.append(p1)
+	for i in pts.size():
+		cols.append(Color(1, 1, 1, 1))
+		norms.append(Vector3.DOWN)
+	var arr := []
+	arr.resize(Mesh.ARRAY_MAX)
+	arr[Mesh.ARRAY_VERTEX] = pts
+	arr[Mesh.ARRAY_COLOR] = cols
+	arr[Mesh.ARRAY_NORMAL] = norms
+	var mesh := ArrayMesh.new()
+	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_LINES, arr)
+	return mesh
 
 
 ## Highest top of any standing prop that cuts into a curtain strip's footprint
