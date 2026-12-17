@@ -89,7 +89,7 @@ under xvfb.
   porch light near the front door), in front of you, with a clear line of
   sight (`is_point_seen` in `main.gd`). Everything unlit is pitch black.
 - **The flashlight has no battery.** The only limit is the overcharge: after a
-  flash the bulb is burnt out for 12 s (`Player.FLASH_COOLDOWN`), the last 4 s
+  flash the bulb is burnt out for 30 s (`Player.FLASH_COOLDOWN`), the last 6 s
   it stutters back, and the flash leaves a fading afterimage on your sight.
 - **Overcharge** (2 or 3 a night): a blinding flare that drives it off to
   somewhere far and dark. It's loud, it blinds you for a moment, and it comes

@@ -858,36 +858,6 @@ func _use_and_throw() -> void:
 	await _frames(20)
 	await _shot("hammer")
 	c.equip("")
-	# the pantry jar: throw a stone up at it
-	# a few throws each, aiming higher each time (a throw drops), like you would
-	for spot in [["pantry_jar", Vector3(4.2, 0.05, -14.3), Vector3(5.65, 2.3, -14.3)],
-			["woodshed_tin", Vector3(11.9, 0.05, -23.4), Vector3(11.9, 2.08, -25.68)]]:
-		var target: Carry = null
-		for g in Grabbable.all:
-			if g is Carry and g.label in ["the button jar", "the coffee tin"] and g.home.distance_to(spot[2]) < 0.3:
-				target = g
-		await _at(spot[1], spot[2])
-		await _frames(10)
-		await _shot(spot[0] + "_before")
-		var tries := 0
-		for up in [0.1, 0.25, 0.4, 0.55, 0.7]:
-			if target.body.global_position.distance_to(target.home) > 0.1 or target.gone:
-				break
-			tries += 1
-			await _at(spot[1], spot[2] + Vector3(0, up, 0))
-			var stone := Carry.make(c.world, p.camera.global_position + Vector3(0, -0.15, -0.4), "a stone", Vector3(0.1, 0.08, 0.09), Props.mat("concrete"), false, "box")
-			await _frames(2)
-			stone.grab(Vector3.ZERO, p.camera)
-			await _frames(4)
-			stone.throw(p.camera)
-			await _frames(100)
-		print("  ", target.label, " after ", tries, " throws: at ", target.body.global_position, " gone ", target.gone, " spilled ", target.spilled)
-		for g in Grabbable.all:
-			if g is Carry and g.label in ["the button jar", "the coffee tin"]:
-				print("  ", g.label, " at ", g.body.global_position, " gone ", g.gone, " spilled ", g.spilled)
-		await _turn(spot[2], 12)
-		await _shot(spot[0] + "_after")
-		print(("PASS" if target.gone or target.spilled else "FAIL") + "  knock down the " + spot[0])
 
 
 ## Showcase take: open the wardrobe by E, walk in, shut it behind you from

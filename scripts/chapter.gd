@@ -1566,7 +1566,7 @@ func save_state() -> Dictionary:
 	var c: Node3D = info.landing_chair
 	return {
 		"flags": f, "items": items.duplicate(true),
-		"light_on": player.light_on, "flashes": hunt.bursts if hunt != null else 2,
+		"light_on": player.light_on,
 		"pos": player.global_position, "yaw": player.yaw, "pitch": player.pitch,
 		"crawling": player.crawling, "t": t, "night": night,
 		"chair": [c.position, c.rotation.y],
@@ -1601,8 +1601,6 @@ func load_state(d: Dictionary) -> void:
 	if f.get("jackdaw_gone", false) and info.has("jackdaw"):
 		info.jackdaw.set_gone(has("glovebox_key"))
 	player.light_on = bool(d.get("light_on", true))
-	if hunt != null:
-		hunt.bursts = int(d.get("flashes", 2))
 	t = float(d.get("t", t))
 	night = float(d.get("night", night))
 	var chair: Array = d.get("chair", [])

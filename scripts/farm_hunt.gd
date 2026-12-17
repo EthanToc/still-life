@@ -81,7 +81,6 @@ var multi_floor := true    # Mimic: waypoints carry their floor's height
 var night := 0
 var agitation := 1.25
 var move_interval := 8.0
-var bursts := 2          # overcharge flashes left (torch has no battery; the cooldown is the cost)
 const BURST_HALF_ANGLE := 42.0
 const BURST_RANGE := 9.0
 var charge_time := 1.8
@@ -594,16 +593,12 @@ func _unhandled_input(event: InputEvent) -> void:
 
 ## The torch overcharge (Q / right shoulder): a blinding flash that drives it
 ## off. Loud, and the bulb is burnt out for Player.FLASH_COOLDOWN seconds
-## afterwards, so you're in the dark and exposed. Only a few charges.
+## afterwards, so you're in the dark and exposed. Unlimited: the cooldown is the cost.
 func burst() -> void:
 	if state != PLAYING or player.hidden != "" or not player.enabled:
 		return
 	if player.cooldown > 0.0:
 		return   # the bulb is still burnt out
-	if bursts <= 0:
-		say("No charge left.", 1.5)
-		return
-	bursts -= 1
 	if director != null:
 		director.add(0.35)
 	brain.on_burst()

@@ -20,9 +20,9 @@ const CRAWL := 1.4     # on your belly under the floor (faster than it can follo
 const SCRAMBLE := 1.8  # crawling with Shift: quicker, and loud on the boards above
 const FOV := 72.0
 const LAYER_PLAYER := 4
-const FLASH_COOLDOWN := 12.0  # seconds the torch is dead after an overcharge flash
+const FLASH_COOLDOWN := 30.0  # seconds the torch is dead after an overcharge flash
 const AFTERIMAGE_SECS := 9.0   # how long the ghost of the flash stays on your sight
-const COOLDOWN_GLOW := 4.0    # the last of those seconds: the bulb warms back up
+const COOLDOWN_GLOW := 6.0    # the last of those seconds: the bulb warms back up
 
 var head: Node3D
 var camera: Camera3D
