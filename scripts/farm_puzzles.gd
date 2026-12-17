@@ -8,8 +8,8 @@ class_name FarmPuzzles
 ##   the windows     smash one (hammer, or throw something) and climb through
 ##   knock-downs     (Ethan, 2026-12-08) a jar on top of the pantry shelves and
 ##                   a tin up on the garage shelf, out of reach: throw
-##                   something to knock them off. Each has a spare battery in
-##                   it. Optional, and loud: the crash is a lure.
+##                   something to knock them off. Nothing in them: they're
+##                   just a loud crash to use as a lure.
 ##   throwables      stones, bricks, bottles, tins and tools left about the
 ##                   farm to throw (right click while carrying)
 
@@ -93,28 +93,17 @@ static func _windows(c: Node, world: Node3D, info: Dictionary) -> void:
 		sw.hook_up()
 
 
-## A spare battery that falls out of something you knocked down; nothing once
-## you've taken it.
-static func _battery_in(c: Node, spot: String) -> Callable:
-	return func() -> Node3D:
-		if c.flags.has("bat_" + spot):
-			return null
-		return Pickup.make(null, "a battery", Vector3(0.035, 0.07, 0.0), Props.mat("metal"), func(): c._take("bat:" + spot), "cyl_flat")
-
-
 static func _knock_downs(c: Node, world: Node3D) -> void:
 	# the pantry: Orla's button jar on top of the shelves, up by the ceiling
 	var jar := Carry.make(world, Vector3(5.65, 2.285, -14.3), "the button jar", Vector3(0.12, 0.16, 0.12), Props.mat("glass"), true)
-	jar.contents = _battery_in(c, "pantry_jar")
 	jar.knock_r = 0.32
 	Carry.knockables = [jar]
-	jar.body.set_meta("notice", "A jar on top of the shelves, out of reach. Something in it rattles.")
+	jar.body.set_meta("notice", "A jar on top of the shelves, out of reach.")
 	Glint.attach(jar.body, Vector3(0, 0.1, 0))
 	# the garage: a coffee tin up on a shelf over the workbench, out of reach
 	Props.box(world, Vector3(1.2, 0.04, 0.3), Vector3(12.4, 1.98, -8.8), Props.mat("wood_dark"))
 	Props.collider(world, Vector3(1.2, 0.04, 0.3), Vector3(12.4, 1.98, -8.8))
 	var tin := Carry.make(world, Vector3(12.6, 2.065, -8.78), "the coffee tin", Vector3(0.1, 0.13, 0.1), Props.mat("metal"))
-	tin.contents = _battery_in(c, "woodshed_tin")
 	tin.knock_r = 0.32
 	Carry.knockables.append(tin)
 	tin.body.set_meta("notice", "A coffee tin on a shelf over the bench, out of reach.")

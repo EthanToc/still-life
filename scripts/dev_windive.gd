@@ -36,8 +36,7 @@ func _run() -> void:
 	c.flags.power_cut = true
 	p.enabled = false
 	p.light_on = true
-	p.battery = 1.0
-	p.drain = 0.0
+	p.cooldown = 0.0
 	h.god = true
 	h.windows.cooldown = 0.0
 	if "--bright" in args:

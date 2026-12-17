@@ -61,8 +61,7 @@ func _process(delta: float) -> void:
 		g.god = true
 		c.flags.gate_closed = true
 		c._power_cut()
-		c.player.drain = 0.0
-		c.player.battery = 1.0
+		c.player.cooldown = 0.0
 		c.ui.visible = false
 		# nothing here needs a picture: switch the drawing off so a run costs only the simulation
 		for v in _viewports(get_tree().root):

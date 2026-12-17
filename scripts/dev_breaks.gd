@@ -39,7 +39,6 @@ func _focus_id() -> String:
 
 
 func _run() -> void:
-	c.player.drain = 0.0
 	if c.hunt != null:
 		c.hunt.god = true
 	# the crawlspace's grille must not be knocked out from the crawl side

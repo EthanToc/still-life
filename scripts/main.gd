@@ -286,7 +286,6 @@ func start_night(n: int) -> void:
 
 
 func _process(delta: float) -> void:
-	hud.white.color.a = player.blind * 0.95
 	_adapt_eyes(delta)
 	if state != PLAYING:
 		return
@@ -624,9 +623,7 @@ func _update_hud() -> void:
 	var hours := int(elapsed / HOUR_SECS)
 	var mins := int(fmod(elapsed, HOUR_SECS) / HOUR_SECS * 60.0)
 	hud.clock.text = "Night %d   %d:%02d AM" % [night + 1, 12 if hours == 0 else hours, mins]
-	var bars := int(ceil(player.battery * 10.0))
-	hud.battery.text = "Light [%s%s]" % ["|".repeat(bars), ".".repeat(10 - bars)]
-	hud.battery.modulate = Color(1, 0.5, 0.4) if player.battery < 0.2 else Color(1, 1, 1)
+	hud.charges.modulate = Color(1, 0.5, 0.4) if player.cooldown > 0.0 else Color(1, 1, 1)
 	hud.charges.text = "Charges " + "*".repeat(bursts)
 	# only what needs doing now, unless you hold Tab to read the whole list
 	var full := Input.is_key_pressed(KEY_TAB)

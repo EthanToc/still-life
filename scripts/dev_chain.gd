@@ -144,8 +144,7 @@ func _yard() -> void:
 	c.flags.gate_closed = true
 	c.night = 0.9
 	c.player.light_on = true
-	c.player.battery = 1.0
-	c.player.drain = 0.0
+	c.player.cooldown = 0.0
 	var views := [["hedge", Vector3(-12, 0.05, 8), Vector3(-17, 2.0, 13)], ["tree", Vector3(-5, 0.05, 6), Vector3(-12, 3.0, 9)], ["crown", Vector3(-8, 0.05, 5), Vector3(-12, 6.5, 9)],
 		["drive", Vector3(0, 0.05, 13), Vector3(0, 1.5, 0)], ["hedge2", Vector3(10, 0.05, 8), Vector3(22, 2.0, 0)]]
 	for v in views:
@@ -157,8 +156,7 @@ func _yard() -> void:
 
 func _chain() -> void:
 	var f: Dictionary = c.flags
-	c.player.drain = 0.0
-	c.player.battery = 1.0
+	c.player.cooldown = 0.0
 	c.player.light_on = true
 	# arrival
 	await _at(Vector3(0, 0.05, 2.0), Vector3(0, 1.0, -3.0))
@@ -261,9 +259,7 @@ func _chain() -> void:
 	await _use("calendar")
 	s._safe.set_digits([1, 2, 3, 4])
 	ok(not c.has("garage_key"), "a wrong code leaves the lockbox shut")
-	var bats: int = c.batteries
 	s._safe.set_digits([4, 7, 1, 9])
-	ok(c.batteries == bats + 2, "the lockbox gives two batteries")
 	ok(c.has("garage_key"), "the garage key")
 	print("  goal: ", s.goal())
 	await _at(Vector3(8.6, 0.05, -5.0), Vector3(10.0, 1.2, -5.0))
@@ -415,8 +411,7 @@ func _reveal() -> void:
 	f.gate_closed = true
 	c._power_cut()
 	await _wait(3.0)
-	c.player.drain = 0.0
-	c.player.battery = 1.0
+	c.player.cooldown = 0.0
 	c.player.light_on = true
 	c.player.enabled = false
 	c._give("crank", "Clock crank", "item")

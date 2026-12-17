@@ -180,7 +180,7 @@ func _sim() -> void:
 				if last.get(m, -2) != m.spot:
 					moves += 1
 					last[m] = m.spot
-		print("spin %.1f night %d: state=%d at %.1fs, moves=%d, caught_by=%s, tasks=%s, battery=%.2f, porch=%s" % [spin, n + 1, g.state, g.elapsed - t0, moves, g.caught_by, g.tasks, g.player.battery, g.porch_on])
+		print("spin %.1f night %d: state=%d at %.1fs, moves=%d, caught_by=%s, tasks=%s, cooldown=%.2f, porch=%s" % [spin, n + 1, g.state, g.elapsed - t0, moves, g.caught_by, g.tasks, g.player.cooldown, g.porch_on])
 		await get_tree().create_timer(2.0).timeout
 	get_tree().quit()
 

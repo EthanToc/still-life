@@ -22,7 +22,6 @@ const KEYS := [
 	["interact", "Use, open, take"],
 	["flashlight", "Torch on / off"],
 	["burst", "Torch burst"],
-	["reload", "New battery"],
 	["inventory", "Pockets"],
 	["notes", "Papers"],
 ]
@@ -34,11 +33,11 @@ const RESERVED := [KEY_ESCAPE, KEY_F1, KEY_F2, KEY_F3, KEY_F4, KEY_F5, KEY_F6,
 ## sticks, triggers and Start are fixed: left stick walks, right stick looks,
 ## right trigger grabs and drags (the left mouse button), left trigger throws
 ## (the right one), Start pauses, B goes back in menus.
-const PAD_KEYS := ["sprint", "crouch", "lean", "interact", "flashlight", "burst", "reload", "inventory", "notes"]
+const PAD_KEYS := ["sprint", "crouch", "lean", "interact", "flashlight", "burst", "inventory", "notes"]
 const PAD_DEFAULTS := {
 	"interact": JOY_BUTTON_A, "crouch": JOY_BUTTON_B, "flashlight": JOY_BUTTON_X, "inventory": JOY_BUTTON_Y,
 	"sprint": JOY_BUTTON_LEFT_STICK, "lean": JOY_BUTTON_LEFT_SHOULDER, "burst": JOY_BUTTON_RIGHT_SHOULDER,
-	"reload": JOY_BUTTON_DPAD_DOWN, "notes": JOY_BUTTON_BACK,
+	"notes": JOY_BUTTON_BACK,
 }
 const PAD_NAMES := {
 	JOY_BUTTON_A: "A", JOY_BUTTON_B: "B", JOY_BUTTON_X: "X", JOY_BUTTON_Y: "Y", JOY_BUTTON_BACK: "Back",
@@ -71,7 +70,7 @@ static var smooth_night := false  # true: the no-torch night vision loses its di
 ## light is smooth and the disguises truer. Tight torch and edge dither on by default (Ethan, 2026-12-10), the rest off; scripts/looks.gd
 ## and scripts/screen.gd read them every frame.
 static var ps1 := false           # PS1 look: low res, vertex snap, affine warp, colour depth, short sight
-static var tight_torch := true   # narrow beam, light gone past ~14 m
+static var tight_torch := true   # narrow beam, light gone past ~24 m
 static var edge_dither := false   # dither only where light gives out and on the creature's dim parts
 static var clutter := false       # clutter and extra shadows round the hiding spots
 static var skin_match := false    # the creature's hide matches what it copies, tells only up close
@@ -231,7 +230,7 @@ static func apply() -> void:
 	g.call("ps1_affine", 0.6)
 	g.call("fog_end", 11.0 if ps1 else 0.0)
 	g.call("torch_cone", 19.0 if tight_torch else 27.0)
-	g.call("torch_fall", 14.0 if tight_torch else 0.0)
+	g.call("torch_fall", 24.0 if tight_torch else 0.0)
 	g.call("edge_dither", 0.0)
 	g.call("skin_match", 1.0 if skin_match else 0.0)
 	DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_ENABLED if vsync else DisplayServer.VSYNC_DISABLED)

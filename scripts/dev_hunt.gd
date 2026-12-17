@@ -40,8 +40,7 @@ func _ready() -> void:
 	p.global_position = start   # the back yard between house and barn, or --at=x,y,z
 	p.yaw = PI
 	p.light_on = true
-	p.battery = 1.0
-	p.drain = 0.0
+	p.cooldown = 0.0
 
 
 func _process(delta: float) -> void:
@@ -116,8 +115,7 @@ func _rain_look() -> void:
 	p.global_position = me
 	p.yaw = 0.0
 	p.pitch = 0.05
-	p.battery = 1.0
-	p.drain = 0.0
+	p.cooldown = 0.0
 	await get_tree().create_timer(6.0).timeout
 	for k in [["torch", true], ["dark", false]]:
 		p.light_on = k[1]

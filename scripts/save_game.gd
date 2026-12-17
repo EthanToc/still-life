@@ -3,7 +3,7 @@ class_name SaveGame
 ## game writes its own state into one dictionary and reads it back).
 ##
 ##   chapter    Chapter.save_state() / load_state(): story flags, what you
-##              carry, batteries, the time of night, where you stand.
+##              carry, the time of night, where you stand.
 ##   your hands every Grabbable (doors, drawers, cupboards, things you can
 ##              carry) by a key made from where it is in the house:
 ##              Grabbable.save_state() / load_state().

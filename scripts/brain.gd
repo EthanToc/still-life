@@ -11,7 +11,7 @@ extends RefCounted
 ## find it there and it hides there less; walk past and it hides more.
 ##
 ## Counters it can unlock:
-##   dark    you keep the light on      -> it gets bold when your battery is low or the light is off
+##   dark    you keep the light on      -> it gets bold when the light is off
 ##   sides   you keep checking behind   -> it stops creeping up behind you and comes from the sides
 ##   flare   you lean on overcharges    -> a flare only sends it a short way, and it's back sooner
 ##   route   you keep to Mrs Penner's list -> it waits along the way to your next task

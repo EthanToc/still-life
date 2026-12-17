@@ -34,7 +34,7 @@ is about to send you. Survive until 6 AM, five nights in a row.
 The game opens on a title screen (Continue, New game, Settings, Quit); the
 very first launch asks for a brightness check first. In play, **Esc** pauses:
 carry on, papers, settings, go back to your last save, quit. **Tab** shows your
-pockets (keys, tools, photographs, batteries, with a line about each) and
+pockets (keys, tools, photographs, with a line about each) and
 **J** the papers: every note, letter and card you've found, to read again.
 Settings: mouse sensitivity, invert, field of view, brightness, Master /
 Effects / Ambience volume and every key (`scripts/game_settings.gd`, saved to
@@ -48,7 +48,7 @@ Plug a pad in and play; the prompts switch to its buttons. Left stick walks,
 right stick looks (Settings > Looks, comfort > Stick speed), right trigger
 grabs and drags (the left mouse button), left trigger throws (the right one),
 A uses, B crouches (and goes back in menus), X torch, Y pockets, LB lean (hold,
-then lean with the stick), RB torch burst, D-pad down new battery, Back papers,
+then lean with the stick), RB torch burst, Back papers,
 stick press runs, Start pauses. Buttons can be changed in Settings > Keys >
 Pad (sticks, triggers and Start are fixed).
 
@@ -88,8 +88,9 @@ under xvfb.
 - **It can't move while you can see it.** "Seen" means lit (your beam, or the
   porch light near the front door), in front of you, with a clear line of
   sight (`is_point_seen` in `main.gd`). Everything unlit is pitch black.
-- **The flashlight battery drains** while it's on and recovers slowly while
-  it's off. When it's low the beam weakens and stutters.
+- **The flashlight has no battery.** The only limit is the overcharge: after a
+  flash the bulb is burnt out for 12 s (`Player.FLASH_COOLDOWN`), the last 4 s
+  it stutters back, and the flash leaves a fading afterimage on your sight.
 - **Overcharge** (2 or 3 a night): a blinding flare that drives it off to
   somewhere far and dark. It's loud, it blinds you for a moment, and it comes
   back angrier. Avoiding it is the game; bursts are a last resort.
@@ -184,7 +185,7 @@ outlines.
 - `scripts/house.gd` the fixed house layout, furniture, hide spots and list fixtures
 - `scripts/props.gd` furniture built from primitives, materials, mimic eyes
 - `scripts/mimic.gd` the creature
-- `scripts/player.gd` walking, flashlight and battery
+- `scripts/player.gd` walking and flashlight
 - `scripts/main.gd` nights, seeing, the overcharge, Mrs Penner's list, HUD updates
 - `scripts/hud.gd` overlay
 - `scripts/sfx.gd` all sounds are generated in code

@@ -13,7 +13,7 @@ extends Node3D
 ## Dev: `-- --rain` starts it at once.
 
 const FOG := 0.17             # the dry night's is 0.035; ~12 m to a dim shape, ~25 m to nothing
-const TORCH_RANGE := 8.0      # the beam dies in the rain (dry: 13)
+const TORCH_RANGE := 13.0     # the beam dies in the rain (dry: 24)
 const DARK_FLESH := Color(0.05, 0.045, 0.05)
 const DARK_HIDE := Color(0.08, 0.08, 0.09)
 

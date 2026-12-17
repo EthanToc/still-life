@@ -282,10 +282,9 @@ func _build_panel() -> void:
 		c.player.collision_mask = 0 if on else (1 | 2)
 		_say("Fly " + ("on: move toward where you look, through walls" if on else "off")))
 	row2.add_child(fly)
-	_btn(row2, "Full torch + 3 batteries", func():
-		c.player.battery = 1.0
-		c.batteries += 3
-		_say("Torch full, +3 batteries"))
+	_btn(row2, "Reset torch cooldown", func():
+		c.player.cooldown = 0.0
+		_say("Torch ready"))
 	_btn(row2, "Spectate: off / follow / top-down", _cycle_spectate)
 	_btn(row2, "Lights: off / on", _toggle_lights)
 	_btn(row2, "Night now", func():

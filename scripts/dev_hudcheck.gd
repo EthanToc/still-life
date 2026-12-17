@@ -28,13 +28,13 @@ func _run() -> void:
 	var p: Player = c.player
 	p.enabled = true
 	p.light_on = true
-	p.drain = 0.0
-	for b in [1.0, 0.45, 0.15]:
-		p.battery = b
+	for cd in [0.0, 12.0, 3.0]:
+		p.cooldown = cd
 		p.pitch = 0.0
-		await _snap("battery_%d_ahead" % int(b * 100))
+		await _snap("cooldown_%d_ahead" % int(cd))
 		p.pitch = -0.75
-		await _snap("battery_%d_down" % int(b * 100))
+		await _snap("cooldown_%d_down" % int(cd))
+	p.cooldown = 0.0
 	p.pitch = 0.0
 	c.ui.set_prompt("Open", true)
 	c.ui.flash_save()

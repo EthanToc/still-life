@@ -10,7 +10,6 @@ func _ready() -> void:
 	DirAccess.make_dir_recursive_absolute(out)
 	await get_tree().create_timer(5.0).timeout
 	c.player.light_on = true
-	c.player.drain = 0.0
 	c.story._open_barn(true)
 	var views := [
 		["living_door", Vector3(3.5, 0.05, -4.2), Vector3(6.5, 1.3, -4.2)],

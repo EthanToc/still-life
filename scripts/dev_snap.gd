@@ -22,8 +22,7 @@ func _run() -> void:
 	await get_tree().create_timer(6.0).timeout
 	var p: Player = c.player
 	p.enabled = false
-	p.drain = 0.0
-	p.battery = 1.0
+	p.cooldown = 0.0
 	p.light_on = true
 	if "--lit" in OS.get_cmdline_user_args():
 		c.night = 0.0

@@ -68,7 +68,7 @@ func _options(fl: SpotLight3D) -> void:
 		# a narrow beam (the player's own flare/widen still scales it) that
 		# runs out a few metres off; the shader fades the light to match
 		fl.spot_angle *= 19.0 / 27.0
-		fl.spot_range = 15.0   # was 5 (Ethan 2026-12-12: much further)
+		fl.spot_range = 25.0   # was 5, then 15, then 25 (Ethan 2026-12-17: further again)
 	else:
 		fl.spot_range = 32.0
 	shadowed_lights = GameSettings.shadow_lights + (1 if GameSettings.clutter else 0)

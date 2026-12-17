@@ -12,6 +12,7 @@ var kit_only: Array = []
 var ribs_only := false
 var glow_only := false
 var outdoor_only := false
+var flash_only := false
 var crawl_only := false
 
 
@@ -22,6 +23,8 @@ func _ready() -> void:
 			out = a.substr(6)
 		elif a == "--glow":
 			glow_only = true
+		elif a == "--flash":
+			flash_only = true
 		elif a == "--outdoor":
 			outdoor_only = true
 		elif a == "--crawl":
@@ -49,6 +52,10 @@ func _ready() -> void:
 	_flesh()
 	if crawl_only:
 		await _crawl()
+		get_tree().quit()
+		return
+	if flash_only:
+		await _flash()
 		get_tree().quit()
 		return
 	if outdoor_only:
@@ -244,7 +251,7 @@ func _view(pos: Vector3, name: String, torch: bool, wait := 0.3, yaw = null, aim
 	p.yaw = yaw if yaw != null else atan2(-to.x, -to.z)
 	p.pitch = atan2(to.y, Vector2(to.x, to.z).length())
 	p.light_on = torch
-	p.battery = 1.0
+	p.cooldown = 0.0
 	c.dark_adapt = 0.0 if torch else 1.0
 	for i in 4:
 		await get_tree().physics_frame
@@ -317,7 +324,7 @@ func _crawl() -> void:
 		p.yaw = 0.0
 		p.pitch = 0.12
 		p.light_on = i > 12
-		p.battery = 1.0
+		p.cooldown = 0.0
 		c.dark_adapt = 1.0
 		for k in 2:
 			await get_tree().physics_frame
@@ -344,9 +351,25 @@ func _crawl() -> void:
 		p.yaw = atan2(-to.x, -to.z)
 		p.pitch = atan2(to.y, Vector2(to.x, to.z).length())
 		p.light_on = true
-		p.battery = 1.0
+		p.cooldown = 0.0
 		c.dark_adapt = 0.0
 		for k in 2:
 			await get_tree().physics_frame
 		await RenderingServer.frame_post_draw
 		get_tree().root.get_texture().get_image().save_png("%s/reach_%02d.png" % [out, i])
+
+
+## `--flash`: the overcharge flash and what it leaves on your sight, by time.
+func _flash() -> void:
+	body.apply(Poses.stand(-0.5))
+	await _place(Vector3(0.3, 0, -6.5), 0.0)
+	await _view(Vector3(0, 0.05, -1.5), "f0_before", true)
+	c.player.fire_burst()
+	var t0 := Time.get_ticks_msec()
+	for shot in [["f1_flash", 0.12], ["f2_clearing", 0.9], ["f3_afterimage", 1.8], ["f4_afterimage", 4.0], ["f5_fading", 7.5]]:
+		var wait: float = shot[1] - (Time.get_ticks_msec() - t0) / 1000.0
+		if wait > 0.0:
+			await get_tree().create_timer(wait).timeout
+		await RenderingServer.frame_post_draw
+		get_tree().root.get_texture().get_image().save_png("%s/%s.png" % [out, shot[0]])
+		print("shot ", shot[0], " cooldown ", c.player.cooldown, " beam ", c.player.beam_on())

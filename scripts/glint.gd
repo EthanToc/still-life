@@ -2,7 +2,7 @@ class_name Glint
 extends Node3D
 ## A key item catching your torch: a tiny point of light pinned to the thing
 ## (not a screen effect), that only shows while your beam is on it, with a
-## line of sight, and flashes now and then rather than glowing. A battery in
+## line of sight, and flashes now and then rather than glowing. A key in
 ## an opened drawer, a key in a nest, something in a coat pocket.
 ##
 ## The creature can use this: a coat on a rack that glints may be bait.
@@ -158,7 +158,7 @@ func _process(delta: float) -> void:
 			# flare every second or so
 			var centre := clampf((cosang - cone) / (1.0 - cone), 0.0, 1.0)
 			var near := clampf(1.3 - d / RANGE, 0.3, 1.0)
-			a = 0.5 * (0.6 + 0.4 * centre) * near * clampf(player.battery * 2.0, 0.3, 1.0)
+			a = 0.5 * (0.6 + 0.4 * centre) * near
 			# a bright flare every second or so: the "shine" that tells you
 			# there's something here (Ethan 2026-12-16)
 			flare = pow(maxf(sin(_phase), 0.0), 10.0)

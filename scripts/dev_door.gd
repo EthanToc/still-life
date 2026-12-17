@@ -13,8 +13,7 @@ func _ready() -> void:
 	c.ui.visible = false
 	var p: Player = c.player
 	p.light_on = true
-	p.battery = 1.0
-	p.drain = 0.0
+	p.cooldown = 0.0
 	p.global_position = Vector3(-0.6, 0.05, -10.6)
 	p.yaw = PI
 	p.pitch = 0.0

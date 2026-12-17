@@ -13,7 +13,7 @@ Layers go in `audio/creature/` and `audio/house/` as `<name>_<n>.ogg` or `.wav`
 (2 s), `knock.wav` (3 s), `ambience.wav`, and the lures `ring` (3 s), `radio`
 (4 s), `kettle` (2 s), `alarm` and `dial` (1 s). `audio/player/`: footsteps
 `step_wood`, `step_grass`, `step_dirt`, `step_mud` (the level sets
-`Player.surface`), `crawl`, `click`, `flare` (overcharge), `fizz` (low battery),
+`Player.surface`), `crawl`, `click`, `flare` (overcharge), `fizz` (the bulb stuttering back after a flash),
 `gasp`, and single files `breath_in_1..3` / `breath_out_1..3` (calm to ragged)
 and `heart_1`. `audio/ambience/` (scripts/ambience.gd): loops `house`, `farm`,
 `rain`, `rain_in`, and far-off one-shots `settle`, `pipes`, `tap`, `dog`, `owl`,

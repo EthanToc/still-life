@@ -30,8 +30,7 @@ func _run() -> void:
 	await get_tree().create_timer(6.0).timeout
 	c.flags.gate_closed = true
 	c.player.light_on = true
-	c.player.drain = 0.0
-	c.player.battery = 1.0
+	c.player.cooldown = 0.0
 	c.player.enabled = false
 	var pts: Dictionary = c.info.nav.points
 	var n := 0

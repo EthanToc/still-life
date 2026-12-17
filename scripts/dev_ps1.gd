@@ -106,7 +106,7 @@ func _run() -> void:
 				p.yaw = atan2(-to.x, -to.z)
 				p.pitch = atan2(to.y, Vector2(to.x, to.z).length())
 				p.light_on = light == "torch"
-				p.battery = 1.0
+				p.cooldown = 0.0
 				c.dark_adapt = 0.0 if light == "torch" else 1.0
 				RenderingServer.global_shader_parameter_set("dark_adapt", c.dark_adapt)
 				body.visible = true

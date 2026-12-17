@@ -38,8 +38,7 @@ func _run() -> void:
 	p.yaw = 0.0
 	p.pitch = 0.0
 	p.light_on = true
-	p.battery = 1.0
-	p.drain = 0.0
+	p.cooldown = 0.0
 	var f := _fog()
 	print("FOG node ", f, " puffs ", GameSettings.fog_puffs)
 	await get_tree().create_timer(3.0).timeout

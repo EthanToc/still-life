@@ -286,9 +286,6 @@ func refresh_inventory(items: Array) -> void:
 			"photo":
 				what = "A photograph. Hold it up and line it up with the room it was taken in."
 				verb = "hold up"
-			"battery":
-				what = "Spares for the torch. %s swaps one in." % GameSettings.key_text("reload")
-				verb = "swap in"
 			_:
 				what = String(it.get("desc", ""))
 				if what == "":

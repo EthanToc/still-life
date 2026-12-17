@@ -319,7 +319,7 @@ void fragment() {
 		float lit_on = 1.0 - 0.55 * smoothstep(0.95, 0.6, r);
 		vec3 to_cam = normalize(CAMERA_POSITION_WORLD - wpos);
 		float facing = smoothstep(0.35, 0.85, dot(normalize(eye_fwd), to_cam));
-		float range = 1.0 - smoothstep(7.0, 14.0, dist);
+		float range = 1.0 - smoothstep(12.0, 24.0, dist);
 		// it catches for a moment as the angle changes, never a steady lamp
 		float glint = reach * lit_on * facing * range * eyeshine;
 		glint *= 0.75 + 0.25 * sin(TIME * 7.0 + wpos.x * 40.0);

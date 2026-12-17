@@ -66,7 +66,7 @@ ending ids are the ones `Ch1Story.record()` tracks finds for.
 | sketch | Walt, Aug 71 | pencil on graph paper | The gate isn't the house's; something below is "theirs" | Points under the cellar | Escape |
 | casey_bag | Casey / P.O. Box 19, Oct 94 | envelope + slip | They found Casey, not the other way round | Journal (saves) | The truth |
 | casey_brick | Casey, 4 Dec 94 | folded scrap | Casey was taking things for someone; scared | Handle is "with the pots" | The truth |
-| glovebox | Walt, 1994 | card in capitals | Walt had been shut in before; the gate isn't for them | Batteries | Escape |
+| glovebox | Walt, 1994 | card in capitals | Walt had been shut in before; the gate isn't for them | Nothing (a dead torch) | Escape |
 | inventory | Orla, 1986 to 1990 | ledger | An armchair that is warm and sometimes counts as three | | Taken |
 | casey_notes | Casey, 28 Nov to 4 Dec 94 | notebook pages | A. wanted counts and the handle; she knew the cellar blind | Tin under the big pot by the bench | The truth |
 | sitter_1987 | M., Jan 87 | letter, never sent | Guests every winter, same confusion every time | Coat stand doubt | Taken |
@@ -137,7 +137,7 @@ The lint reads this block. Dates are when the note was written (year-month).
     "sketch":      {"author": "walt",  "written": "1971-08", "must": ["CELLAR"]},
     "casey_bag":   {"author": "box19", "written": "1994-10", "must": ["hall phone"]},
     "casey_brick": {"author": "casey", "written": "1994-12", "must": ["pots"]},
-    "glovebox":    {"author": "walt",  "written": "1994-10", "must": ["batteries"]},
+    "glovebox":    {"author": "walt",  "written": "1994-10", "must": ["torch"]},
     "inventory":   {"author": "orla",  "written": "1990-01", "must": ["armchair"]},
     "casey_notes": {"author": "casey", "written": "1994-12", "must": ["tin", "big pot", "5th"], "max_words": 110},
     "sitter_1987": {"author": "m1987", "written": "1987-01", "must": ["chairs"]},
