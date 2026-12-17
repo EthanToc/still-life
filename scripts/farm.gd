@@ -369,8 +369,18 @@ func _yard() -> void:
 	# (and the storm doors' well behind the rear wing)
 	slab(-60, -80, 60, 50, 0.0, "grass", [[-6.0, REAR, 6.0, 0.0], [-5.1, -20.5, -3.9, REAR], [-7.0, VENT_Z - 0.5, -6.0, VENT_Z + 0.5]])
 	# the drive, from the gate to the porch
-	Props.box(root, Vector3(3.6, 0.02, 12.8), Vector3(0, 0.01, 8.8), m("gravel"))
-	Props.box(root, Vector3(10.0, 0.02, 4.6), Vector3(5.0, 0.01, 10.4), m("gravel"))
+	Props.box(root, Vector3(3.6, 0.02, 32.8), Vector3(0, 0.01, 18.8), m("gravel"))
+	Props.box(root, Vector3(10.0, 0.02, 4.6), Vector3(5.0, 0.01, 30.4), m("gravel"))
+	# the long way in: a hedge-free verge of grass either side, fence posts and a
+	# lamp half way, so the walk has something to look at
+	for zz in range(6, 34, 4):
+		for sx in [-2.6, 2.6]:
+			var fp := Props.decor("fence_bay" if zz < 30 else "fence_post")   # tools/blender/build_farm_props.py
+			fp.position = Vector3(sx, 0.0, float(zz))
+			fp.rotation.y = sin(zz * 1.7 + sx) * 0.08
+			root.add_child(fp)
+	info.yard_lights.append({"node": light(Vector3(-2.4, 3.8, 20.0), 1.4, 10.0, Color(1.0, 0.8, 0.55), false), "energy": 1.4})
+	boxc(Vector3(0.12, 4.0, 0.12), Vector3(-2.4, 2.0, 20.2), "wood_dark")
 	# hedgerows: too tall to see over, the walls of the map
 	var hx0: float = HEDGE[0]
 	var hx1: float = HEDGE[2]
@@ -393,16 +403,17 @@ func _yard() -> void:
 		root.add_child(leaf)
 		leaf.position = Vector3(s * 3.05, 0, hz1)
 		var w := 3.0
-		for k in 7:
-			Props.box(leaf, Vector3(0.05, 3.8, 0.05), Vector3(-s * (0.1 + k * w / 6.5), 1.95, 0), m("steel"))
-		for yb in [0.2, 1.9, 3.8]:
-			Props.box(leaf, Vector3(w, 0.08, 0.06), Vector3(-s * w * 0.5, yb, 0), m("steel"))
+		var bars := Props.decor("gate_leaf")   # modelled; built for -X, mirrored for the other side
+		bars.scale.x = s
+		leaf.add_child(bars)
 		var col := Props.collider(leaf, Vector3(w, 3.9, 0.15), Vector3(-s * w * 0.5, 1.95, 0))
 		leaf.rotation.y = s * -1.45  # swung open, inward
 		info["gate_" + ("l" if s < 0.0 else "r")] = {"node": leaf, "body": col, "side": s}
 	# keypad on a post just inside
-	boxc(Vector3(0.15, 1.3, 0.15), Vector3(4.2, 0.65, hz1 - 1.6), "steel")
-	Props.box(root, Vector3(0.22, 0.3, 0.1), Vector3(4.2, 1.35, hz1 - 1.68), m("black"))
+	var pad := Props.decor("keypad")
+	pad.position = Vector3(4.2, 0, hz1 - 1.6)
+	root.add_child(pad)
+	Props.collider(root, Vector3(0.15, 1.3, 0.15), Vector3(4.2, 0.65, hz1 - 1.6))
 	var led := light(Vector3(4.2, 1.45, hz1 - 1.8), 0.6, 1.2, Color(0.3, 1.0, 0.4), false)
 	info.keypad_led = led
 	inter("keypad", Vector3(4.2, 1.35, hz1 - 1.8), "Use the keypad")
@@ -726,8 +737,10 @@ func _cellar() -> void:
 	# stair rail on the open side
 	boxc(Vector3(0.06, 1.0, 3.2), Vector3(-0.05, y + 0.5 + 1.3, -6.2), "wood_dark", false)
 	# generator, breaker panel, coal bin, the steel door behind it
-	boxc(Vector3(1.4, 1.0, 0.9), Vector3(2.0, y + 0.5, -10.6), "metal")
-	Props.cyl(root, 0.18, 0.18, 0.5, Vector3(1.4, y + 1.25, -10.6), m("metal"))
+	var gen := Props.decor("generator")   # modelled in tools/blender/build_farm_props.py, starter toward the stairs
+	gen.position = Vector3(2.0, y, -10.6)
+	root.add_child(gen)
+	Props.collider(root, Vector3(1.4, 1.0, 0.9), Vector3(2.0, y + 0.5, -10.6))
 	inter("generator", Vector3(2.0, y + 1.0, -10.1), "The generator")
 	boxc(Vector3(0.7, 0.9, 0.15), Vector3(4.4, y + 1.5, -11.85), "steel")
 	inter("breaker", Vector3(4.4, y + 1.5, -11.6), "The breaker panel")
@@ -995,7 +1008,7 @@ func _attic() -> void:
 
 # ------------------------------------------------------------ outbuildings
 
-func _shed(x0: float, z0: float, x1: float, z1: float, h: float, mat_out: String, mat_in: String, door_side: String, door_at: float, door_w: float) -> void:
+func _shed(x0: float, z0: float, x1: float, z1: float, h: float, mat_out: String, mat_in: String, door_side: String, door_at: float, door_w: float, flat_roof := true) -> void:
 	var ops_s := [[door_at, door_w, 0.0, h - 0.3]] if door_side == "s" else []
 	var ops_n := [[door_at, door_w, 0.0, h - 0.3]] if door_side == "n" else []
 	var ops_w := [[door_at, door_w, 0.0, h - 0.3]] if door_side == "w" else []
@@ -1004,11 +1017,16 @@ func _shed(x0: float, z0: float, x1: float, z1: float, h: float, mat_out: String
 	wall("x", z0, x0, x1, 0.0, h, mat_out, mat_in, ops_n)
 	wall("z", x0, z0, z1, 0.0, h, mat_out, mat_in, ops_w)
 	wall("z", x1, z0, z1, 0.0, h, mat_in, mat_out, ops_e)
-	Props.box(root, Vector3(x1 - x0 + 0.6, 0.15, z1 - z0 + 0.6), Vector3((x0 + x1) * 0.5, h + 0.08, (z0 + z1) * 0.5), m("roof"))
+	if flat_roof:
+		Props.box(root, Vector3(x1 - x0 + 0.6, 0.15, z1 - z0 + 0.6), Vector3((x0 + x1) * 0.5, h + 0.08, (z0 + z1) * 0.5), m("roof"))
 
 
 func _barn() -> void:
-	_shed(-6.0, -56, 6.0, -46, 5.2, "barn", "wood", "s", 0.0, 3.2)
+	_shed(-6.0, -56, 6.0, -46, 5.2, "barn", "wood", "s", 0.0, 3.2, false)
+	# the gambrel roof and gable ends (tools/blender/build_farm_props.py), door gable to the south
+	var roof := Props.decor("barn_roof")
+	roof.position = Vector3(0.0, 5.2, -51.0)
+	root.add_child(roof)
 	Props.box(root, Vector3(12.0, 0.02, 10.0), Vector3(0.0, 0.01, -51), m("straw_floor"))
 	room("barn", -6.0, -56, 6.0, -46, 0.0)
 	# the hayloft over the back half; the ladder's hauled up
@@ -1061,8 +1079,7 @@ func _garage() -> void:
 	tr.name = "Truck"
 	tr.position = Vector3(14.0, 0.35, -5.0)
 	tr.rotation.y = PI * 0.5
-	Props.box(tr, Vector3(2.0, 0.9, 5.0), Vector3(0, 0.8, 0), m("fabric_green"))
-	Props.box(tr, Vector3(1.9, 0.8, 1.8), Vector3(0, 1.6, -0.8), m("fabric_green"))
+	tr.add_child(Props.decor("truck"))   # modelled in tools/blender/build_farm_props.py
 	for bx in [-0.8, 0.8]:
 		for bz in [-1.6, 1.6]:
 			Props.box(tr, Vector3(0.4, 0.35, 0.4), Vector3(bx, -0.175, bz), m("concrete"))
@@ -1116,12 +1133,9 @@ func _greenhouse() -> void:
 	wall("x", z1, x0, x1, 0.0, 0.8, "concrete", "concrete", [])
 	wall("x", z0, x0, x1, 0.0, 0.8, "concrete", "concrete", [])
 	wall("z", x0, z0, z1, 0.0, 0.8, "concrete", "concrete", [])
-	for z in range(int(z0), int(z1) + 1, 2):
-		for x in [x0, x1]:
-			boxc(Vector3(0.06, 2.4, 0.06), Vector3(x, 2.0, z), "white", false)
-	for x in range(int(x0), int(x1) + 1, 2):
-		for z in [z0, z1]:
-			boxc(Vector3(0.06, 2.4, 0.06), Vector3(x, 2.0, z), "white", false)
+	var frame := Props.decor("greenhouse_frame")   # tools/blender/build_farm_props.py
+	frame.position = Vector3((x0 + x1) * 0.5, 0.0, (z0 + z1) * 0.5)
+	root.add_child(frame)
 	# invisible glass: you can't walk through the panes
 	Props.collider(root, Vector3(x1 - x0, 2.4, 0.1), Vector3((x0 + x1) * 0.5, 2.0, z0))
 	Props.collider(root, Vector3(x1 - x0, 2.4, 0.1), Vector3((x0 + x1) * 0.5, 2.0, z1))

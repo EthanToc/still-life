@@ -199,40 +199,350 @@ def tub():
 
 
 def piano():
-    """An upright piano under a dust sheet: the case's blocky shape in sheet, a keyboard bump, folds to
-    the skirt, the black legs and pedals showing below the hem. Front at -Y."""
-    P = []
-    from build_props import displace
-    case = box((1.5, 0.64, 0.98), (0, 0.0, 0.63), "dust_sheet", "case", bevel=0.07)
-    bpy.context.view_layer.objects.active = case
-    for m in list(case.modifiers):
-        bpy.ops.object.modifier_apply(modifier=m.name)
-    sub = case.modifiers.new("sub", "SUBSURF")
-    sub.levels = 2
-    bpy.ops.object.modifier_apply(modifier=sub.name)
-    displace(case, 0.018, 0.35, seed=3.0)
-    P.append(case)
-    lid = box((1.56, 0.7, 0.06), (0, 0.0, 1.14), "dust_sheet", "lid", bevel=0.025)
-    P.append(lid)
-    key = box((1.3, 0.3, 0.14), (0, -0.4, 0.74), "dust_sheet", "keybed", bevel=0.05)
-    P.append(key)
-    # folds hanging off the front and the sides
-    for k in range(9):
-        x = -0.66 + k * 0.165
-        h = 0.26 + 0.1 * math.sin(k * 2.3)
-        P.append(box((0.13, 0.05, h), (x, -0.36, 0.28 + h * 0.5 - 0.1), "dust_sheet", "fold", bevel=0.02, rot=(0, 0.06 * math.sin(k * 1.7), 0)))
+    """An upright piano under a dust sheet, lofted as one draped surface: lid, keyboard shelf bump, then a skirt
+    that flares into soft folds toward a ragged hem; black legs and brass pedals show below. Front at -Y."""
+    n = 10.0
+    N = 112
+    # rows top to bottom: (z, half width, half depth back, half depth front)
+    rows = [(1.20, 0.62, 0.22, 0.22), (1.17, 0.70, 0.29, 0.29), (1.11, 0.71, 0.30, 0.30), (0.90, 0.71, 0.30, 0.30),
+            (0.83, 0.71, 0.30, 0.38), (0.74, 0.71, 0.30, 0.41), (0.68, 0.71, 0.30, 0.34), (0.52, 0.72, 0.32, 0.35),
+            (0.36, 0.74, 0.34, 0.37), (0.20, 0.76, 0.36, 0.39)]
+    bm = bmesh.new()
+    grid = []
+    for ri, (z, hx, hyb, hyf) in enumerate(rows):
+        depth = max(0.0, (0.90 - z) / 0.70)  # 0 at the top, 1 at the hem
+        ring = []
+        for i in range(N):
+            th = TAU * i / N
+            c, sn = math.cos(th), math.sin(th)
+            x = hx * math.copysign(abs(c) ** (2 / n), c)
+            y = (hyb if sn > 0 else hyf) * math.copysign(abs(sn) ** (2 / n), sn)
+            wave = math.sin(th * 13 + 1.3 * math.sin(th * 3)) * 0.6 + math.sin(th * 29 + 2.0) * 0.4
+            k = 1.0 + 0.085 * depth ** 1.2 * wave
+            zz = z - (0.07 * (wave * 0.5 + 0.5) if ri == len(rows) - 1 else 0.0)
+            ring.append(bm.verts.new((x * k, y * k, zz)))
+        grid.append(ring)
+    for ri in range(len(grid) - 1):
+        for i in range(N):
+            j = (i + 1) % N
+            bm.faces.new([grid[ri][i], grid[ri + 1][i], grid[ri + 1][j], grid[ri][j]])
+    top = bm.verts.new((0, 0, 1.205))
+    for i in range(N):
+        bm.faces.new([grid[0][i], grid[0][(i + 1) % N], top])
+    sheet = obj_from_bm(bm, "sheet", "dust_sheet", smooth=True)
+    P = [sheet]
     for sx in (-1, 1):
-        for k in range(3):
-            P.append(box((0.05, 0.13, 0.28), (sx * 0.78, -0.2 + k * 0.2, 0.34), "dust_sheet", "fold", bevel=0.02))
-    # what shows below the hem
-    for sx in (-1, 1):
-        P.append(box((0.08, 0.08, 0.16), (sx * 0.66, -0.25, 0.08), "black", "leg", bevel=0.01))
-        P.append(box((0.08, 0.08, 0.16), (sx * 0.66, 0.25, 0.08), "black", "leg", bevel=0.01))
-    P.append(box((0.3, 0.03, 0.06), (0, -0.3, 0.07), "brass", "pedals", bevel=0.005))
+        P.append(box((0.08, 0.08, 0.16), (sx * 0.66, -0.27, 0.08), "black", "leg", bevel=0.01))
+        P.append(box((0.08, 0.08, 0.16), (sx * 0.66, 0.27, 0.08), "black", "leg", bevel=0.01))
+    P.append(box((0.3, 0.03, 0.06), (0, -0.4, 0.09), "brass", "pedals", bevel=0.005))
     return join(P, "piano")
 
 
-BUILDERS = {"tractor": tractor, "mower": mower, "tub": tub, "piano": piano}
+def prism_xz(poly, y0, y1, material, name="prism"):
+    """A polygon given in (x, z), extruded along y from y0 to y1."""
+    bm = bmesh.new()
+    a = [bm.verts.new((x, y0, z)) for x, z in poly]
+    b = [bm.verts.new((x, y1, z)) for x, z in poly]
+    n = len(poly)
+    bm.faces.new(a[::-1])
+    bm.faces.new(b)
+    for i in range(n):
+        j = (i + 1) % n
+        bm.faces.new([a[i], a[j], b[j], b[i]])
+    bmesh.ops.recalc_face_normals(bm, faces=bm.faces[:])
+    return obj_from_bm(bm, name, material, smooth=False)
+
+
+def barn_roof():
+    """The barn's gambrel roof and gable ends, to sit on 12 x 10 m walls 5.2 m up (origin at the wall top,
+    centre of the floor plan). Ridge runs front to back; the door gable faces -Y here (+Z in the game)."""
+    P = []
+    prof = [(-6.4, -0.2), (-4.5, 1.55), (0.0, 2.75), (4.5, 1.55), (6.4, -0.2)]
+    th = 0.14
+    for i in range(4):
+        (xa, za), (xb, zb) = prof[i], prof[i + 1]
+        d = Vector((xb - xa, zb - za)); d.normalize()
+        nx, nz = -d.y, d.x  # up-ish normal
+        if nz < 0:
+            nx, nz = -nx, -nz
+        poly = [(xa, za), (xb, zb), (xb - nx * th, zb - nz * th), (xa - nx * th, za - nz * th)]
+        P.append(prism_xz(poly, -5.5, 5.5, "roof", "sheet"))
+    P.append(prism_xz([(-0.35, 2.7), (0.35, 2.7), (0.3, 2.95), (-0.3, 2.95)], -5.55, 5.55, "wood_dark", "ridge"))
+    gable = [(-6.0, 0.0), (6.0, 0.0), (4.4, 1.5), (0.0, 2.62), (-4.4, 1.5)]
+    for sy in (-1, 1):
+        P.append(prism_xz(gable, sy * 4.9, sy * 5.1, "barn", "gable"))
+        # barge boards along the roof edge
+        for i in range(4):
+            (xa, za), (xb, zb) = prof[i], prof[i + 1]
+            poly = [(xa, za - 0.02), (xb, zb - 0.02), (xb, zb - 0.22), (xa, za - 0.22)]
+            P.append(prism_xz(poly, sy * 5.5 - 0.04, sy * 5.5 + 0.04, "white", "fascia"))
+    # the hayloft door and its hoist beam on the front gable, trimmed in white
+    P.append(box((1.5, 0.08, 1.35), (0, -5.13, 1.15), "white", "loft_trim", bevel=0.01))
+    P.append(box((1.26, 0.1, 1.1), (0, -5.16, 1.15), "wood_dark", "loft_door", bevel=0.01))
+    P.append(box((0.06, 0.12, 1.1), (0, -5.18, 1.15), "white", "loft_split", bevel=0.005))
+    P.append(box((0.1, 0.9, 0.1), (0, -5.5, 2.1), "wood_dark", "hoist", bevel=0.01))
+    # white corner boards down each end of the gable
+    for sx in (-1, 1):
+        P.append(box((0.22, 0.1, 1.5), (sx * 5.9, -5.13, 0.7), "white", "corner", bevel=0.008, rot=(0, -sx * 0.0, 0)))
+    return join(P, "barn_roof")
+
+
+def prism_yz(poly, x0, x1, material, name="prism", bevel=0.0):
+    """A polygon given in (y, z), extruded along x from x0 to x1."""
+    bm = bmesh.new()
+    a = [bm.verts.new((x0, y, z)) for y, z in poly]
+    b = [bm.verts.new((x1, y, z)) for y, z in poly]
+    n = len(poly)
+    bm.faces.new(a)
+    bm.faces.new(b[::-1])
+    for i in range(n):
+        j = (i + 1) % n
+        bm.faces.new([a[j], a[i], b[i], b[j]])
+    bmesh.ops.recalc_face_normals(bm, faces=bm.faces[:])
+    o = obj_from_bm(bm, name, material, smooth=False)
+    if bevel:
+        m = o.modifiers.new("bevel", "BEVEL")
+        m.width = bevel
+        m.segments = 2
+    return o
+
+
+def truck():
+    """Walt's old pickup, up on blocks with the wheels off (origin at the top of the blocks, front +Y, 2.0 wide,
+    5.0 long, 2.0 high): rounded cab with a window all round, sloping hood, open bed with wheel wells,
+    chrome bumpers, a toothy grille, drum brakes bare where the wheels were."""
+    P = []
+    B = "paint_green"
+    # lower body and the fenders' swell either side of the hood
+    P.append(prism_yz([(-2.5, 0.42), (2.45, 0.42), (2.5, 0.55), (2.5, 1.0), (-2.5, 1.0)], -0.93, 0.93, B, "lower", 0.025))
+    # hood and cowl, sloping to the nose
+    P.append(prism_yz([(1.65, 1.0), (2.48, 1.0), (2.5, 1.22), (2.42, 1.36), (1.65, 1.5)], -0.9, 0.9, B, "hood", 0.03))
+    for sx in (-1, 1):  # front fenders bulging over the wheel openings
+        P.append(prism_yz([(1.1, 0.95), (1.2, 1.38), (1.7, 1.46), (2.35, 1.42), (2.5, 1.12), (2.5, 0.95)],
+                          sx * 0.95 - 0.07, sx * 0.95 + 0.07, B, "fender", 0.03))
+    # cab: belt up to the windows, then a greenhouse of pillars and glass
+    P.append(prism_yz([(-0.12, 1.0), (1.68, 1.0), (1.68, 1.5), (-0.12, 1.5)], -0.9, 0.9, B, "cab_lower", 0.03))
+    cab = [(-0.1, 1.5), (1.62, 1.5), (1.05, 2.0), (0.0, 2.0)]
+    P.append(prism_yz(cab, -0.84, 0.84, B, "cab_upper", 0.04))
+    for sx in (-1, 1):
+        # side glass, framed by the pillars left standing
+        P.append(prism_yz([(0.12, 1.56), (1.3, 1.56), (0.9, 1.94), (0.18, 1.94)], sx * 0.84 - 0.02 + (0.03 if sx > 0 else 0),
+                          sx * 0.84 + 0.02 + (0.03 if sx > 0 else 0), "glass", "window"))
+    # windscreen and back window
+    P.append(prism_yz([(1.56, 1.58), (1.17, 1.94), (1.1, 1.94), (1.49, 1.58)], -0.7, 0.7, "glass", "windscreen"))
+    P.append(box((1.3, 0.03, 0.34), (0, -0.1, 1.72), "glass", "rear_glass", bevel=0.005))
+    # the bed: floor, sides rolled at the top, front and tailgate, wheel wells
+    P.append(box((1.7, 2.35, 0.06), (0, -1.33, 0.86), "wood_dark", "bed_floor", bevel=0.01))
+    for sx in (-1, 1):
+        P.append(prism_yz([(-2.5, 0.42), (-0.18, 0.42), (-0.18, 1.52), (-2.5, 1.52)], sx * 0.9 - 0.06 * sx + 0.0 - 0.02,
+                          sx * 0.9 + 0.06 * sx + 0.0 + 0.02, B, "bedside", 0.02))
+        P.append(box((0.22, 0.52, 0.3), (sx * 0.74, -1.5, 1.02), B, "well", bevel=0.03))
+    P.append(box((1.8, 0.07, 0.52), (0, -2.47, 1.26), B, "tailgate", bevel=0.015))
+    P.append(box((1.7, 0.07, 0.4), (0, -0.2, 1.1), B, "bed_front", bevel=0.01))
+    # bumpers, grille, lamps
+    P.append(box((2.0, 0.16, 0.2), (0, 2.6, 0.62), "steel", "bumper_f", bevel=0.05))
+    P.append(box((2.0, 0.14, 0.17), (0, -2.58, 0.62), "steel", "bumper_r", bevel=0.05))
+    P.append(box((1.1, 0.06, 0.34), (0, 2.5, 1.14), "black", "grille", bevel=0.01))
+    for k in range(5):
+        P.append(box((1.08, 0.04, 0.025), (0, 2.53, 1.02 + k * 0.07), "steel", "bar", bevel=0.004))
+    for sx in (-1, 1):
+        lamp = lathe([(0.0, 0.0), (0.12, 0.0), (0.12, 0.06), (0.0, 0.08)], 14, name="lamp", material="white")
+        lamp.rotation_euler = (-math.pi / 2, 0, 0)
+        lamp.location = (sx * 0.74, 2.46, 1.26)
+        P.append(lamp)
+        # drum brakes and hubs bare where the wheels were
+        for wy in (1.75, -1.45):
+            drum = lathe([(0.0, 0.0), (0.3, 0.0), (0.3, 0.16), (0.0, 0.16)], 18, name="drum", material="steel")
+            drum.rotation_euler = (0, math.pi / 2 * sx, 0)
+            drum.location = (sx * 0.78, wy, 0.55)
+            P.append(drum)
+            hub = lathe([(0.0, 0.0), (0.11, 0.0), (0.11, 0.1), (0.0, 0.1)], 10, name="hubcap", material="black")
+            hub.rotation_euler = (0, math.pi / 2 * sx, 0)
+            hub.location = (sx * 0.92, wy, 0.55)
+            P.append(hub)
+        P.append(box((0.07, 0.14, 0.2), (sx * 0.9, -2.5, 0.95), "red_paint", "taillamp", bevel=0.01))
+        P.append(box((0.1, 0.1, 0.22), (sx * 1.0, 0.95, 1.72), "black", "mirror", bevel=0.02))
+    return join(P, "truck")
+
+
+def generator():
+    """A petrol generator in the cellar: tubular frame, engine and alternator on a base, fuel tank on top,
+    recoil starter housing and a control panel on the front (-Y), exhaust, two small rubber wheels. 1.3 x 0.8 x 0.95."""
+    P = []
+    R = "red_paint"
+    # frame: two loops of tube at either end, rails between
+    for sx in (-1, 1):
+        x = sx * 0.6
+        P.append(tube([(x, -0.36, 0.12), (x, -0.36, 0.86), (x, 0.36, 0.86), (x, 0.36, 0.12)], 0.022, 8, name="loop", material="steel"))
+    for y in (-0.36, 0.36):
+        P.append(tube([(-0.6, y, 0.86), (0.6, y, 0.86)], 0.02, 8, name="rail", material="steel"))
+        P.append(tube([(-0.6, y, 0.12), (0.6, y, 0.12)], 0.02, 8, name="rail", material="steel"))
+    P.append(box((1.1, 0.6, 0.05), (0, 0, 0.14), "steel", "base", bevel=0.01))
+    # alternator (round, left) and engine block (right)
+    alt = lathe([(0.0, -0.3), (0.27, -0.3), (0.3, -0.25), (0.3, 0.25), (0.27, 0.3), (0.0, 0.3)], 20, name="alternator", material=R)
+    alt.rotation_euler = (0, math.pi / 2, 0)
+    alt.location = (-0.3, 0.0, 0.5)
+    P.append(alt)
+    P.append(box((0.5, 0.52, 0.5), (0.3, 0.0, 0.4), "black", "engine", bevel=0.03))
+    P.append(box((0.5, 0.2, 0.14), (0.3, 0.0, 0.7), R, "valve_cover", bevel=0.02))
+    for k in range(5):
+        P.append(box((0.5, 0.54, 0.014), (0.3, 0.0, 0.2 + k * 0.07), "steel", "fin", bevel=0.003))
+    # fuel tank across the top with a cap
+    tank = box((0.9, 0.42, 0.2), (0.0, 0.0, 0.93), R, "tank", bevel=0.07)
+    P.append(tank)
+    cap = lathe([(0.0, 0.0), (0.06, 0.0), (0.06, 0.04), (0.0, 0.05)], 12, name="cap", material="black")
+    cap.location = (0.25, 0.0, 1.03)
+    P.append(cap)
+    # recoil starter on the front, with its handle
+    st = lathe([(0.0, 0.0), (0.16, 0.0), (0.16, 0.1), (0.0, 0.1)], 18, name="starter", material=R)
+    st.rotation_euler = (math.pi / 2, 0, 0)
+    st.location = (0.38, -0.3, 0.45)
+    P.append(st)
+    P.append(tube([(0.38, -0.42, 0.45), (0.38, -0.5, 0.4), (0.3, -0.52, 0.33)], 0.008, 6, name="rope", material="black"))
+    P.append(box((0.1, 0.04, 0.04), (0.3, -0.52, 0.33), "black", "handle", bevel=0.01))
+    # control panel on the alternator side: sockets, a switch, a dial
+    P.append(box((0.34, 0.04, 0.26), (-0.3, -0.34, 0.5), "black", "panel", bevel=0.01))
+    for k in range(2):
+        P.append(box((0.06, 0.03, 0.06), (-0.4 + k * 0.1, -0.375, 0.56), "white", "socket", bevel=0.005))
+    P.append(box((0.04, 0.04, 0.07), (-0.38, -0.375, 0.43), "red_paint", "switch", bevel=0.005))
+    # exhaust pipe and muffler out of the back, two little wheels
+    P.append(tube([(0.5, 0.2, 0.3), (0.62, 0.4, 0.3), (0.62, 0.5, 0.3)], 0.025, 8, name="exhaust", material="steel"))
+    muff = lathe([(0.0, -0.18), (0.08, -0.18), (0.08, 0.18), (0.0, 0.18)], 12, name="muffler", material="steel")
+    muff.rotation_euler = (math.pi / 2, 0, 0)
+    muff.location = (0.64, 0.25, 0.3)
+    P.append(muff)
+    for sx in (-1, 1):
+        wh = lathe([(0.0, -0.03), (0.1, -0.03), (0.1, 0.03), (0.0, 0.03)], 14, name="wheel", material="black")
+        wh.rotation_euler = (0, math.pi / 2, 0)
+        wh.location = (sx * 0.66, 0.36, 0.1)
+        P.append(wh)
+    return join(P, "generator")
+
+
+def keypad():
+    """The gate keypad on its post: a steel post, a weather hood over a black housing, a 3x4 grid of keys and a
+    small lamp recess. Front faces -Y here (+Z in the game). Post 1.3 m."""
+    P = []
+    P.append(box((0.15, 0.15, 1.3), (0, 0, 0.65), "steel", "post", bevel=0.01))
+    P.append(box((0.24, 0.1, 0.34), (0, -0.1, 1.38), "black", "housing", bevel=0.015))
+    P.append(box((0.28, 0.16, 0.03), (0, -0.12, 1.57), "steel", "hood", bevel=0.01, rot=(-0.2, 0, 0)))
+    for r in range(4):
+        for c in range(3):
+            P.append(box((0.045, 0.02, 0.035), (-0.06 + c * 0.06, -0.16, 1.45 - r * 0.045), "white", "key", bevel=0.004))
+    P.append(box((0.07, 0.02, 0.025), (0, -0.16, 1.5), "steel", "lamp_rim", bevel=0.004))
+    return join(P, "keypad")
+
+
+def greenhouse_frame():
+    """The greenhouse's glazing frame (11 x 8 m, centre at the origin, floor at 0): white-painted mullions and
+    rails round the walls above the low brick course, rafters under the roof panes (eaves 2.5 m, ridge 4.7 m,
+    ridge along Y), a ridge cap and gutters, trussed gable ends."""
+    P = []
+    W, D = 11.0, 8.0
+    hx, hy = W / 2, D / 2
+    eave, ridge, base = 2.5, 4.7, 0.8
+    t = 0.07
+    # rails round the walls at the sill, mid height and eaves
+    for z in (base, 1.65, eave):
+        P.append(box((W, t, 0.06), (0, -hy, z), "white", "rail", bevel=0))
+        P.append(box((W, t, 0.06), (0, hy, z), "white", "rail", bevel=0))
+        P.append(box((t, D, 0.06), (-hx, 0, z), "white", "rail", bevel=0))
+        P.append(box((t, D, 0.06), (hx, 0, z), "white", "rail", bevel=0))
+    # mullions
+    n = 10
+    for k in range(n + 1):
+        x = -hx + W * k / n
+        for y in (-hy, hy):
+            P.append(box((t, t, eave - base), (x, y, (eave + base) / 2), "white", "mullion", bevel=0))
+    m = 8
+    for k in range(m + 1):
+        y = -hy + D * k / m
+        for x in (-hx, hx):
+            P.append(box((t, t, eave - base), (x, y, (eave + base) / 2), "white", "mullion", bevel=0))
+    # rafters every metre, each side, a little under the panes; purlin along the middle of each slope
+    import math as _m
+    slope = _m.atan2(ridge - eave, hx)
+    L = hx / _m.cos(slope)
+    for k in range(m + 1):
+        y = -hy + D * k / m
+        for sx in (-1, 1):
+            P.append(box((L, 0.06, 0.07), (sx * hx / 2, y, (eave + ridge) / 2 - 0.05), "white", "rafter", bevel=0.008,
+                         rot=(0, sx * slope, 0)))
+    for sx in (-1, 1):
+        P.append(box((0.05, D, 0.05), (sx * hx / 2, 0, (eave + ridge) / 2 + 0.01), "white", "purlin", bevel=0.008, rot=(0, sx * slope, 0)))
+        # gutter along the eave
+        P.append(box((0.14, D, 0.09), (sx * (hx + 0.05), 0, eave - 0.05), "steel", "gutter", bevel=0.02))
+    P.append(box((0.16, D + 0.1, 0.1), (0, 0, ridge + 0.02), "white", "ridge", bevel=0.02))
+    # gable ends: king post and two braces
+    for y in (-hy, hy):
+        P.append(box((0.07, 0.07, ridge - eave), (0, y, (ridge + eave) / 2), "white", "king", bevel=0.01))
+        for sx in (-1, 1):
+            P.append(box((hx * 0.55, 0.06, 0.05), (sx * hx * 0.28, y, eave + 0.55), "white", "brace", bevel=0.008,
+                         rot=(0, sx * slope, 0)))
+    return join(P, "greenhouse_frame")
+
+
+def _post(P):
+    # a weathered post: slightly tapered, chamfered cap, a split down one face, a nail or two
+    P.append(box((0.13, 0.13, 1.0), (0, 0, 0.5), "wood_dark", "post", bevel=0.012))
+    P.append(box((0.16, 0.16, 0.05), (0, 0, 1.02), "wood_dark", "cap", bevel=0.018, rot=(0.0, 0.0, 0.0)))
+    P.append(box((0.018, 0.02, 0.5), (0.0, -0.07, 0.45), "black", "split", bevel=0))
+    for z in (0.55, 0.85):
+        P.append(box((0.025, 0.02, 0.025), (0.03, -0.07, z), "steel", "nail", bevel=0))
+
+
+def fence_post():
+    P = []
+    _post(P)
+    return join(P, "fence_post")
+
+
+def fence_bay():
+    """A post with two split rails running 4 m toward -Y (+Z in the game), sagging a little in the middle."""
+    P = []
+    _post(P)
+    for z in (0.85, 0.5):
+        pts = [(0.0, -0.06, z)]
+        for k in range(1, 9):
+            u = k / 8
+            pts.append((0.0, -0.06 - 3.9 * u, z - 0.04 * math.sin(math.pi * u)))
+        P.append(tube(pts, 0.035, 6, name="rail", material="wood_dark"))
+    return join(P, "fence_bay")
+
+
+def gate_leaf():
+    """One leaf of the drive gate, hinged at the origin and reaching along -X: 3.0 m wide, steel frame from
+    0.2 to 3.8 m, spear-topped pickets, a diagonal brace, a latch stile with a bolt. Mirror it with scale.x = -1."""
+    P = []
+    w, y0, y1 = 3.0, 0.2, 3.8
+    h = y1 - y0
+    S = "steel"
+    for z in (y0, 1.9, y1 - 0.04):
+        P.append(box((w, 0.06, 0.08), (-w / 2, 0, z), S, "rail", bevel=0.008))
+    for x in (-0.04, -w + 0.04):
+        P.append(box((0.08, 0.08, h), (x, 0, (y0 + y1) / 2), S, "stile", bevel=0.008))
+    n = 13
+    for k in range(1, n):
+        x = -w * k / n
+        top = y1 + 0.18 if k % 2 == 0 else y1 + 0.02
+        P.append(box((0.03, 0.03, top - y0), (x, 0, (top + y0) / 2), S, "picket", bevel=0))
+        sp = lathe([(0.0, 0.0), (0.03, 0.0), (0.0, 0.1)], 4, name="spear", material=S)
+        sp.location = (x, 0, top)
+        P.append(sp)
+    # diagonal brace corner to corner of the lower panel, scroll ring where it crosses the mid rail
+    import math as _m
+    dx, dz = w - 0.1, 1.9 - y0
+    P.append(box((_m.hypot(dx, dz), 0.04, 0.045), (-w / 2, 0.04, (y0 + 1.9) / 2), S, "brace", bevel=0,
+                 rot=(0, _m.atan2(dz, dx), 0)))
+    ring = lathe([(0.2, -0.015), (0.23, -0.015), (0.23, 0.015), (0.2, 0.015)], 18, name="ring", material=S, cap_top=False, cap_bottom=False)
+    ring.rotation_euler = (math.pi / 2, 0, 0)
+    ring.location = (-w / 2, 0.0, 2.9)
+    P.append(ring)
+    P.append(box((0.12, 0.05, 0.05), (-w + 0.1, 0.06, 1.2), "black", "bolt", bevel=0.01))
+    return join(P, "gate_leaf")
+
+
+BUILDERS = {"fence_post": fence_post, "fence_bay": fence_bay, "gate_leaf": gate_leaf, "greenhouse_frame": greenhouse_frame, "generator": generator, "keypad": keypad, "truck": truck, "barn_roof": barn_roof, "tractor": tractor, "mower": mower, "tub": tub, "piano": piano}
 
 
 def preview(o, path):
