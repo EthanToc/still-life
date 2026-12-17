@@ -33,6 +33,20 @@ func _ready() -> void:
 	c.flags.power_cut = true
 	c.story._open_barn(true)
 	var wt: WorldTells = c.get_node("WorldTells")
+	if "--hedge" in OS.get_cmdline_user_args():
+		var lamp := OmniLight3D.new()
+		lamp.omni_range = 8.0
+		lamp.light_energy = 2.0
+		c.add_child(lamp)
+		lamp.global_position = Vector3(-18.5, 3.0, -10.0)
+		_look(Vector3(-15.5, 0.05, -9.0), Vector3(-20.0, 3.0, -10.0))
+		for i in 3:
+			wt._leaves(Vector3(-20.4, 3.3, -10.0 + i * 0.6))
+		for t in [0.2, 0.6, 1.2, 1.8]:
+			await get_tree().create_timer(0.4).timeout
+			await _shot("hedge_%.1f" % t)
+		get_tree().quit()
+		return
 	if "--prints" in OS.get_cmdline_user_args():
 		await _prints(wt)
 		get_tree().quit()

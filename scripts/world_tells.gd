@@ -33,6 +33,8 @@ var _seen_step := 0
 var _wet := {}               # Mimic -> how wet its feet are, 0..1
 var _foot_n := {}            # Mimic -> footfalls stamped (left, right)
 var _movers: Array = []      # [position, ground speed] of everything stirring the air this frame
+var _swish_t := 0.0
+var _hedge_t := {}
 var _dbg := OS.get_environment("WT_DEBUG") != ""
 var _dbg_n := 0
 
@@ -78,6 +80,8 @@ func _tick_creature(delta: float) -> void:
 	var best_pos := Vector3(0, -100, 0)
 	for m in c.hunt.mimics:
 		var mim: Mimic = m
+		if is_instance_valid(mim) and mim.in_run and String(mim._run.get("snd", "")) == "brush":
+			_hedge_rustle(mim, delta)
 		if not is_instance_valid(mim) or not mim.visible:
 			continue
 		var p := mim.global_position
@@ -98,6 +102,12 @@ func _tick_creature(delta: float) -> void:
 		if strength > best_push and c.hunt.in_grass(p):
 			best_push = strength
 			best_pos = p
+		# and a soft swish of stalks from where it is, not constant
+		if strength > 0.5 and c.hunt.in_grass(p):
+			_swish_t -= delta
+			if _swish_t <= 0.0:
+				_swish_t = randf_range(0.7, 1.3)
+				c.hunt.play_at(c.hunt.snd["brush"], p + Vector3(0, 0.8, 0), -17.0)
 		# footfalls overhead
 		var landed: int = mim.motion.landed if mim.motion != null else 0
 		var last: int = _steps.get(mim, landed)
@@ -112,6 +122,67 @@ func _tick_creature(delta: float) -> void:
 		_dbg_n += 1
 		if _dbg_n % 60 == 1:
 			print("WT grass push ", best_pos, " strength ", snappedf(best_push, 0.01))
+
+
+## It is out on the far side of the hedgerow, squeezing along the foot of it
+## (a hidden route, Farm._creature_ways): the top of the hedge sheds leaves
+## over the yard side wherever it is, every little while. Out of sight, but
+## you can see the hedge give it away.
+func _hedge_rustle(mim: Mimic, delta: float) -> void:
+	var t: float = _hedge_t.get(mim, 0.0) - delta
+	if t > 0.0:
+		_hedge_t[mim] = t
+		return
+	_hedge_t[mim] = randf_range(0.3, 0.55)
+	var p := mim.global_position
+	if p.distance_to(player.global_position) > 22.0:
+		return
+	# the hedge's inner face: a metre or two towards the middle of the farm
+	var inward := Vector3(-p.x, 0.0, -20.0 - p.z).normalized()
+	var at := Vector3(p.x, 3.3, p.z) + inward * 1.4
+	_leaves(at)
+
+
+func _leaves(at: Vector3) -> void:
+	var pt := CPUParticles3D.new()
+	pt.mesh = _leaf_quad()
+	pt.amount = 16
+	pt.lifetime = 2.4
+	pt.one_shot = true
+	pt.explosiveness = 0.6
+	pt.local_coords = false
+	pt.emission_shape = CPUParticles3D.EMISSION_SHAPE_BOX
+	pt.emission_box_extents = Vector3(0.9, 0.3, 0.9)
+	pt.direction = Vector3.DOWN
+	pt.spread = 50.0
+	pt.initial_velocity_min = 0.1
+	pt.initial_velocity_max = 0.6
+	pt.gravity = Vector3(0, -1.1, 0)
+	pt.damping_min = 0.8
+	pt.damping_max = 1.6
+	pt.angular_velocity_min = -150.0
+	pt.angular_velocity_max = 150.0
+	pt.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	c.add_child(pt)
+	pt.global_position = at
+	pt.emitting = true
+	get_tree().create_timer(3.2).timeout.connect(pt.queue_free)
+
+
+var _leaf: QuadMesh
+
+
+func _leaf_quad() -> QuadMesh:
+	if _leaf == null:
+		var m := StandardMaterial3D.new()
+		m.albedo_color = Color(0.34, 0.29, 0.14)
+		m.billboard_mode = BaseMaterial3D.BILLBOARD_ENABLED
+		m.cull_mode = BaseMaterial3D.CULL_DISABLED
+		m.roughness = 1.0
+		_leaf = QuadMesh.new()
+		_leaf.size = Vector2(0.13, 0.09)
+		_leaf.material = m
+	return _leaf
 
 
 ## A footfall of the creature: outdoors its feet get wet (more in rain);
