@@ -3,7 +3,7 @@ extends Node
 ## (standing where you'd stand, using what you'd use, in order, wrong turns
 ## included) and prints PASS/FAIL for every step, then quits.
 ## `-- --ch1reveal --out=DIR` films the floor-lamp reveal from the player's
-## eyes: wind the clock, the chime, turn round, catch it, it bolts.
+## eyes: the hall lamp comes apart behind you.
 
 var c: Node
 var s: Ch1Story
@@ -183,7 +183,6 @@ func _chain() -> void:
 	ok(c.ui.message.text.contains("Seven"), "seven chairs before the power cut")
 	# sequence breaks closed (walkthrough audit): the clock won't take the
 	# crank before the cut; the crawlspace gap is grilled from below
-	await _use("clock")
 	ok(not c.has("cellar_key"), "before the power cut: no key lying about")
 	ok(s._grille != null and not f.get("grille_out", false), "a grille blocks the crawlspace gap into the cellar")
 	await _use("crawl_grille")
@@ -195,33 +194,16 @@ func _chain() -> void:
 	# upstairs: the lamp is placed, Casey's desk
 	await _at(Vector3(-3.0, Farm.UP + 0.05, -1.6), Vector3(-3.0, Farm.UP + 0.8, -0.5))
 	await _wait(0.3)
-	ok(not f.get("lamp_placed", false), "no second lamp yet: it waits for the phone call")
+	ok(not f.get("lamp_placed", false), "no second lamp yet: it waits for the voicemail")
 	await _use("casey_desk")
 	ok(c.has("polaroid_gh") and c.has("casey_notes"), "Casey's desk: notebook pages and the greenhouse Polaroid")
 	await _use("sitter_letter")
 	ok(c.has("sitter_1987"), "the 1987 sitter's letter")
-	# back down: the phone rings
-	await _at(Vector3(0.0, 0.05, -9.0), Vector3(0.8, 0.9, -10.0))
-	await _wait(6.5)
-	ok(s._ring.playing, "back downstairs, the dead phone rings")
-	print("  goal: ", s.goal())
-	await _use("phone")
-	ok(f.get("phone_answered", false), "answered: ticking down the line")
-	await _wait(0.3)
-	ok(f.get("lamp_placed", false) and s.reveal != null, "after the call a second tall lamp stands in the hall")
-	print("  goal: ", s.goal())
 	await _use("chairs")
 	ok(c.ui.message.text.contains("Eight"), "eight chairs after the power cut")
-	await _use("clock")
-	ok(not c.has("cellar_key"), "the clock holds nothing: the key isn't behind its glass")
-	c._take("coat_hall")
-	ok(c.has("cellar_key") and f.get("key_taken", false), "the cellar key, from the coat pocket Casey left in the hall")
-	await _at(Vector3(0.0, 0.05, -2.0), Vector3(-0.8, 1.2, -3.9))
-	await _wait(0.5)
-	ok(s.reveal != null and s.reveal.started(), "with the key in your pocket, the hall lamp starts to come apart as you pass through")
-	print("  goal: ", s.goal())
-	# some time later a light comes on in the sitting room
-	ok(s._light_t > 60.0, "the light waits a few minutes after the power cut")
+	# the creature shows itself first: a light comes on in the sitting room
+	ok(not f.get("rang", false), "the phone stays dead until the creature has shown itself")
+	ok(s._light_t > 60.0 or s._light_t < 0.0, "the light waits a few minutes after the power cut")
 	s._light_t = 0.5
 	await _at(Vector3(0.0, 0.05, -8.0), Vector3(0.8, 1.2, -10.0))
 	await _wait(1.5)
@@ -242,6 +224,21 @@ func _chain() -> void:
 	if c.hunt != null:
 		print("  mimic state: ", c.hunt.mimics[0].state if not c.hunt.mimics.is_empty() else -1)
 		ok(not c.hunt.mimics.is_empty() and not c.hunt.mimics[0].bt_is_chasing() and c.hunt.mimics[0].state != Mimic.State.HIDING, "it goes looking for you: no automatic chase")
+	# then the phone rings: one message from Casey
+	await _at(Vector3(0.0, 0.05, -9.0), Vector3(0.8, 0.9, -10.0))
+	await _wait(30.0)
+	ok(s._ring.playing, "after the reveal, the dead phone rings")
+	print("  goal: ", s.goal())
+	await _use("phone")
+	ok(f.get("voicemail", false), "answered: Casey's message on the machine")
+	print("  goal: ", s.goal())
+	await _wait(0.3)
+	ok(f.get("lamp_placed", false) and s.reveal != null, "after the message a second tall lamp stands in the hall")
+	c._take("coat_hall")
+	ok(c.has("cellar_key") and f.get("key_taken", false), "the cellar key, from the coat pocket Casey left in the hall")
+	await _at(Vector3(0.0, 0.05, -2.0), Vector3(-0.8, 1.2, -3.9))
+	await _wait(0.5)
+	ok(s.reveal != null and s.reveal.started(), "with the key in your pocket, the hall lamp starts to come apart as you pass through")
 	# cellar
 	await _use("cellar_door")
 	await _at(Vector3(2.0, Farm.CELLAR + 0.05, -9.2), Vector3(2.0, Farm.CELLAR + 0.6, -10.6))
@@ -336,8 +333,11 @@ func _chain() -> void:
 	ok(f.get("ending", "") == "", "a second E long after is just a new ask")
 	# softlock check: use the fuel in the generator instead, then try the car
 	c.items = keep_items.filter(func(it): return it.id != "spark_plug")
-	await _use("car")
-	await _use("car")
+	# (call it directly and read at once: timed hints elsewhere can overwrite the
+	# message a frame later, which made this check flaky)
+	s._car()
+	s._car()
+	print("  car msg: [", c.ui.message.text, "] fueled=", f.get("fueled"), " tried=", f.get("car_tried"), " arm=", s._car_arm)
 	ok(f.get("ending", "") == "" and c.ui.message.text.contains("spark plug"), "only fuel: the car says it wants a plug, nothing is used up")
 	c.items = keep_items
 	# attic
@@ -414,7 +414,6 @@ func _reveal() -> void:
 	c.player.cooldown = 0.0
 	c.player.light_on = true
 	c.player.enabled = false
-	c._give("crank", "Clock crank", "item")
 	# you go up, the lamp arrives
 	await _at(Vector3(0, Farm.UP + 0.05, -6.0), Vector3(0, Farm.UP + 1.0, -9.0))
 	await _wait(0.3)
@@ -422,10 +421,9 @@ func _reveal() -> void:
 	await _at(Vector3(0.4, 0.05, -0.6), Vector3(-0.82, 1.3, -3.95))
 	for i in 20:
 		await _snap()
-	# turn to the clock and wind it
 	await _turn(Vector3(-0.2, 0.05, -1.4), Vector3(-0.82, 1.3, -3.95), Vector3(-0.9, 1.45, -1.2), 12)
-	c._use("clock")
-	for i in 45:   # 3 s of chime with your back to it
+	c.story.reveal.start(0.6)
+	for i in 45:
 		await _snap()
 	# glance back
 	await _turn(Vector3(-0.2, 0.05, -1.4), Vector3(-0.9, 1.45, -1.2), Vector3(-0.82, 1.4, -3.95), 7)

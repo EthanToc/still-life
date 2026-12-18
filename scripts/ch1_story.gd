@@ -7,9 +7,12 @@ extends Node
 ## puts the world back on load.
 ##
 ## The chain (milestone 2 of the build plan):
-##   power dies at the bureau  ->  the dead phone rings: ticking down the line
-##   gear (Walt's desk drawer) -> wind the hall clock -> chime, the cellar key
-##     drops out, and the lamp in the hall unfolds behind you (the reveal)
+##   power dies at the bureau  ->  a light comes on in the sitting room: the
+##     creature, as a lamp (Ch1Light); it unfolds and the hunt begins
+##   once it has handed over and the dust settles, the dead phone rings: an
+##     answering-machine message from Casey (she left it in her coat) ->
+##     the hall coat's pocket holds the cellar key; the hall lamp comes apart
+##     as you pass with it (a second fake-out) and a second coat rack waits
 ##   the cellar shows four problems:
 ##     generator dry        -> barn: winch the loft ladder down (loud), fuel can
 ##     spark plug gone      -> garage: the drill hangs in the saw's outline on
@@ -92,7 +95,7 @@ var _since_lamp := 0.0
 var _doubt_t := 0.0
 var _cut_t := 0.0
 var light: Ch1Light            # the lit lamp in the sitting room, once it has come on
-var _light_t := -1.0           # seconds until it comes on, counting down after the clock is wound
+var _light_t := -1.0           # seconds until it comes on, counting down after the power cut
 var _garage_door: Node3D       # the roll-up door: shut until the garage key
 var _rollup_chain: Array = []   # the chain on the garage car door
 var _barn_leaves: Array = []   # the barn's two chained leaves
@@ -181,14 +184,26 @@ func _build() -> void:
 	_inter("trunk", Vector3(2.0, Farm.ATTIC + 0.6, -9.6), "Walt's trunk")
 	_inter("albums", Vector3(-2.0, Farm.ATTIC + 1.0, -11.3), "Likeness albums")
 	# --- doubt: the second coat rack and the eighth chair wait out of the way
-	_rack2 = Props.build("coat_rack")
+	# Ethan 2026-12-18: the lure is the creature itself posed as a coat rack in a
+	# new spot (Casey's room, upstairs), not a copy of the real rack. Touch it
+	# and that's the end. The real coat by the door (key) is a different thing.
+	_rack2 = Node3D.new()
 	world.add_child(_rack2)
-	_rack2.position = Vector3(0.88, 0, -8.3)
-	# a second coat rack that was never there, with a pocket that glints: the
-	# creature's lure. Putting your hand in it is the end (Ethan 2026-12-17).
-	var fake := Pocket.make(_rack2, _rack2.position + Vector3(-0.1, 1.05, 0.08), "the coat's pockets",
-		func(): if c.hunt != null: c.hunt.caught_by_lure(),
-		FarmHands._coat(world, _rack2.position))
+	_rack2.position = Vector3(-5.0, Farm.UP, -3.5)
+	_rack2.rotation.y = PI * 0.5
+	var lure := CreatureBody.new()
+	_rack2.add_child(lure)
+	lure.set_skin(Poses.skin("coat_rack"))
+	lure.set_disguise("coat_rack")
+	lure.apply(Poses.coat_rack())
+	lure.eyes_open = false
+	for lm in lure.all_mats():
+		lm.set_shader_parameter("flesh_cut", -1000.0)
+		lm.set_shader_parameter("mimic_origin", _rack2.position)
+		lm.set_shader_parameter("mimic_face", Vector3(1, 0, 0))
+	lure.set_flesh_mix(0.0)
+	Pocket.make(_rack2, _rack2.position + Vector3(0.0, 1.05, 0.1), "the coat's pockets",
+		func(): if c.hunt != null: c.hunt.caught_by_lure())
 	_set_there(_rack2, false)
 	_chair8 = _chair(Vector3(-2.0, 0, -1.2), -2.3)
 	_set_there(_chair8, false)
@@ -207,6 +222,8 @@ func _build() -> void:
 	_glint("sitter_letter", Vector3(4.3, up + 0.8, -0.55))
 	_glint("winch", Vector3(2.3, 0.45, -51.5))
 	_glint("pegboard", Vector3(17.7, 1.75, -4.25))
+	# the cutters hang off-centre on the board; aim at them, not the middle
+	_inter("pegboard", Vector3(17.5, 1.45, -4.25), "Walt's pegboard", 2.0)
 	_glint("gh_ring", Vector3(-11.45, 0.08, -9.05))
 	_glint("albums", Vector3(-2.93, Farm.ATTIC + 1.1, -11.45))
 	if DemoHints.on:
@@ -362,6 +379,14 @@ func open_all() -> void:
 	_open_barn(true)
 
 
+## Ethan 2026-12-18: nothing in the chain can be solved until the creature has
+## shown itself (he did the safe while it was still a lamp). The startle used to
+## release everything; now the reveal does.
+func _go_live() -> void:
+	calm.release()
+	unlock_safe()
+
+
 func unlock_safe() -> void:
 	if _safe != null:
 		_safe.code = SAFE_CODE.duplicate()
@@ -497,15 +522,16 @@ func _car() -> void:
 		f.car_tried = true
 		c._play(c.snd.tick, -4.0, c.info.car.node.global_position)
 		c.ui.say("No fuel. Plug fouled.", 6.0)
-	elif not gone.is_empty():
-		c.ui.say("Still dead. Used up: " + ", ".join(gone) + ".", 4.0)
 	else:
 		var need := []
 		if not fuel:
 			need.append("petrol")
 		if not plug:
 			need.append("a spark plug")
-		c.ui.say("Needs " + " and ".join(need) + ".", 3.5)
+		var msg := "Needs " + " and ".join(need) + "."
+		if not gone.is_empty():
+			msg = "Still dead. Used up: " + ", ".join(gone) + ".\n" + msg
+		c.ui.say(msg, 4.0)
 
 
 ## The early way out: through the gate. Casey stays.
@@ -559,66 +585,6 @@ func _leave() -> void:
 	tw.tween_callback(func():
 		get_tree().set_meta("boot_scene", "res://chapter1.tscn")
 		get_tree().change_scene_to_file("res://boot.tscn"))
-
-
-## The gear's in: the clock strikes, far too loud, and the case unlocks.
-func _wound() -> void:
-	if f.get("wound", false):
-		return
-	f.wound = true
-	_light_t = randf_range(110.0, 150.0)
-	c._play(c.snd.ring, 4.0, Vector3(-0.8, 1.5, -1.2))
-	c.player.made_sound.emit(Vector3(-0.8, 1.5, -1.2), 30.0, "bang")
-	c.ui.say("Case open.", 5.0)
-	_case_open()
-
-
-# the cellar key: a brass key that falls out of the clock case, clinks on the
-# boards and lies there (a glint in the torch). You pick it up by hand.
-var _key: Node3D
-var _case: Node3D
-
-
-func _make_key() -> Node3D:
-	var k := Node3D.new()
-	var brass := Props.mat("brass")
-	Props.cyl(k, 0.022, 0.022, 0.008, Vector3(0, 0, 0.06), brass, 10).rotation.x = PI * 0.5   # the bow
-	Props.box(k, Vector3(0.008, 0.008, 0.11), Vector3(0, 0, -0.01), brass)                    # shaft
-	Props.box(k, Vector3(0.008, 0.02, 0.014), Vector3(0, -0.012, -0.055), brass)             # teeth
-	Props.box(k, Vector3(0.008, 0.014, 0.012), Vector3(0, -0.01, -0.035), brass)
-	k.scale = Vector3.ONE * 2.2
-	world.add_child(k)
-	return k
-
-
-## The cellar key hangs behind the clock case's glass from the start (a
-## glint, out of reach). Winding the clock swings the case open.
-func _build_clock_case() -> void:
-	_case = Node3D.new()
-	world.add_child(_case)
-	_case.position = Vector3(-0.665, 0.95, -1.34)
-	Props.box(_case, Vector3(0.012, 0.72, 0.28), Vector3(0, 0, 0.13), Props.mat("glass"))
-	for sy in [-1.0, 1.0]:
-		Props.box(_case, Vector3(0.02, 0.03, 0.3), Vector3(0, sy * 0.36, 0.13), Props.mat("wood_dark"))
-	for sz in [0.0, 0.27]:
-		Props.box(_case, Vector3(0.02, 0.72, 0.03), Vector3(0, 0, sz), Props.mat("wood_dark"))
-	Props.box(_case, Vector3(0.024, 0.05, 0.025), Vector3(0, 0, 0.255), Props.mat("brass"))   # the little lock
-	_key = _make_key()
-	_key.position = Vector3(-0.654, 1.0, -1.2)
-	_key.rotation = Vector3(PI * 0.5, 0, 0)
-	_inter("clock_key", Vector3(-0.72, 0.98, -1.2), "A key behind glass", 1.6)
-	_glint("clock_key", Vector3(-0.67, 1.0, -1.2))
-
-
-func _case_open(quiet := false) -> void:
-	if _case == null:
-		return
-	f.case_open = true
-	if quiet:
-		_case.rotation.y = 1.9
-		return
-	HandSfx.play(c, "clink", Vector3(-0.66, 0.95, -1.2), 2.0, 0.8, 5.0)
-	create_tween().tween_property(_case, "rotation:y", 1.9, 0.9).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_OUT)
 
 
 ## The winch's crank: each turn lets the loft ladder down a little, and
@@ -803,7 +769,7 @@ func _tick_glints(delta: float) -> void:
 	if _gl_t > 0.0 or _glints.is_empty():
 		return
 	_gl_t = 0.5
-	if f.get("calm", false) and not f.get("startled", false):
+	if f.get("calm", false) and not f.get("reveal_done", false):
 		for id in _glints:
 			_glints[id].on = false
 		return
@@ -847,8 +813,6 @@ func startle(instant := false) -> void:
 	if f.get("startled", false):
 		return
 	f.startled = true
-	calm.release()
-	unlock_safe()
 	if instant:
 		c._close_gate()
 		_storm_cut()
@@ -934,12 +898,12 @@ func _ground(p: Vector3) -> bool:
 ## hook ticking until the clock's wound; then the ticking stops mid-tick and
 ## the line gives the off-hook tone.
 func _tick_phone(delta: float, p: Vector3) -> void:
-	if not f.get("power_cut", false) or f.get("phone_answered", false):
+	# Ethan 2026-12-18: the creature shows itself first; only then does the
+	# phone ring, so the key hunt it sends you on has a monster behind it.
+	if not f.get("reveal_done", false) or f.get("phone_answered", false):
 		return
 	if _ring_t < 0.0:
-		# Ethan 2026-12-12: it rang while he was elsewhere and he never heard it.
-		# Ring a few seconds after the cut, wherever you are.
-		_ring_t = 3.0
+		_ring_t = 25.0
 		return
 	if not _ring.playing:
 		_ring_t -= delta
@@ -950,7 +914,6 @@ func _tick_phone(delta: float, p: Vector3) -> void:
 				f.rang = true
 				if _ground(p) and p.distance_to(_ring.global_position) < 11.0:
 					c.player.nudge_to(_ring.global_position)
-				c.ui.say("", 4.0)
 		return
 	_ringing += delta
 	if _ringing > 30.0:
@@ -958,12 +921,35 @@ func _tick_phone(delta: float, p: Vector3) -> void:
 		_ring_t = 8.0
 
 
+## One message on the machine: a click, tape hiss, Casey. If a recorded voice
+## is dropped in at VOICEMAIL_FILE it plays, with captions timed over it.
+const VOICEMAIL_FILE := "res://audio/house/voicemail_casey.ogg"
+const VOICEMAIL := [
+	[0.0, "One new message."],
+	[2.5, "It's me. If you're hearing this you got in."],
+	[7.0, "I'm sorry. I should have told you."],
+	[11.5, "I left it in my coat. The one I never take off."],
+	[16.0, "Don't let it see you looking."],
+]
+
+
+func _voicemail() -> void:
+	f.phone_answered = true
+	f.voicemail = true
+	c._play(c.snd.tick, -4.0)
+	if ResourceLoader.exists(VOICEMAIL_FILE):
+		c._play(load(VOICEMAIL_FILE), 0.0, _ring.global_position)
+	for line in VOICEMAIL:
+		get_tree().create_timer(line[0]).timeout.connect(func(): c.ui.say(line[1], 4.5))
+	c.player.made_sound.emit(c.player.global_position, 6.0, "voice")
+
+
 func _tick_doubt(delta: float, p: Vector3) -> void:
 	_doubt_t += delta
 	var room: String = c._room_id()
 	# a second coat rack in the hall: a few minutes in, while you're not in
 	# the hall to see it arrive
-	if not f.get("rack2", false) and f.get("gate_closed", false) and _doubt_t > 150.0 and room != "hall" and room != "":
+	if not f.get("rack2", false) and f.get("voicemail", false) and _doubt_t > 150.0 and room != "casey" and room != "":
 		f.rack2 = true
 		_set_there(_rack2, true)
 	# the eighth chair: after the power cut, while you're out of the room
@@ -979,7 +965,7 @@ func _tick_doubt(delta: float, p: Vector3) -> void:
 	if f.get("power_cut", false):
 		_cut_t += delta
 		_tick_dread(p)
-	if not f.get("lamp_placed", false) and f.get("power_cut", false) and (f.get("phone_answered", false) or _ringing >= 29.0):
+	if not f.get("lamp_placed", false) and f.get("voicemail", false):
 		f.lamp_placed = true
 		_place_lamp()
 	if reveal != null:
@@ -1027,6 +1013,7 @@ func _place_light(announce := false) -> void:
 	light.setup(c, announce)
 	light.handed_over.connect(func():
 		f.reveal_done = true
+		_go_live()
 		light = null)
 
 
@@ -1049,7 +1036,7 @@ const CELLAR_ONLY := ["generator", "panel", "breaker", "farm_map", "steel_door"]
 func blocked(id: String) -> bool:
 	var p: Vector3 = c.player.global_position
 	# the quiet opening: nothing in the house asks to be solved yet
-	if f.get("calm", false) and not f.get("startled", false) and id in Ch1Calm.PRE_BLOCK:
+	if f.get("calm", false) and not f.get("reveal_done", false) and id in Ch1Calm.PRE_BLOCK:
 		return true
 	if id in CELLAR_ONLY:
 		return not (p.y < -0.4 and p.z > -12.0 and p.x > -1.25)
@@ -1066,29 +1053,20 @@ func use(id: String) -> bool:
 		return calm.use(id)
 	var cut: bool = f.get("power_cut", false)
 	# quiet opening: the locked doors show their lock but never open yet
-	if id in Ch1Calm.SHOW_LOCKED and f.get("calm", false) and not f.get("startled", false):
+	if id in Ch1Calm.SHOW_LOCKED and f.get("calm", false) and not f.get("reveal_done", false):
 		c.ui.say("Chained." if id == "barn_door" else "Padlocked.", 4.0)
 		return true
 	match id:
 		"phone":
 			if _ring.playing:
 				_ring.stop()
-				f.phone_answered = true
-				c._play(c.snd.tick, -4.0)
-				c.ui.say("", 6.0)
-				c.player.made_sound.emit(c.player.global_position, 4.0, "voice")
-			elif f.get("phone_answered", false):
-				if f.get("wound", false):
-					c._play(c.snd.dial, -10.0)
-					c.ui.say("", 4.5)
-				else:
-					c._play(c.snd.tick, -6.0)
-					c.ui.say("", 4.0)
+				_voicemail()
+			elif f.get("voicemail", false):
+				c._play(c.snd.dial, -10.0)
 			elif cut:
 				c.ui.say("Dead.")
 			else:
 				c._play(c.snd.dial, -8.0)
-				c.ui.say("")
 			return true
 		"hall_sketch":
 			c._give("hall_sketch", "Pencilled farm plan", "note")
@@ -1284,7 +1262,7 @@ func take(id: String) -> bool:
 			c._read("money_note")
 			return true
 		"coat_hall":
-			if f.get("calm", false) and not f.get("startled", false):
+			if f.get("calm", false) and not f.get("reveal_done", false):
 				# nothing's urgent yet: lint, and your fingers come out empty
 				var hp = c.info.get("hall_pocket")
 				if hp != null:
@@ -1615,10 +1593,12 @@ func goal() -> String:
 	if not c.has("cellar_key") and not f.get("open", false):
 		if _ring.playing:
 			return "The phone is ringing."
-		if f.get("phone_answered", false):
-			return "Only ticking on the line. The hall clock has stopped."
-		if not c.has("sketch"):
+		if f.get("voicemail", false):
+			return "Casey says she left it in her coat."
+		if not f.get("reveal_done", false):
 			return "The lights are out, and the gate with them. There has to be a way to bring them back."
+		if not c.has("sketch"):
+			return "Something is in the house with me."
 		return "Walt's sketch puts the gate's feed under the cellar. The door's locked."
 	if not f.get("saw_gen", false) and not f.get("gen_on", false):
 		return "I have the cellar key. There's a door that wants it."
@@ -1646,8 +1626,6 @@ func tells_sync() -> void:
 	_tl.cutters.visible = not c.has("bolt_cutters")
 	_tl.album.visible = not c.has("album_1966")
 	_tl.fifth.visible = f.get("handle_fitted", false)
-	for n in _tl.clock_gap:
-		n.visible = false
 	_tl.lead.visible = not f.get("plugged", false)
 	_tl.plug_in.visible = f.get("plugged", false)
 	_tl.needle.rotation.z = -1.15 if f.get("fueled", false) else 1.15
@@ -1658,9 +1636,8 @@ func restore() -> void:
 	tells_sync()
 	if f.get("calm", false):
 		calm.apply()
-		if f.get("startled", false) or not f.get("calm", false):
-			calm.release()
-			unlock_safe()
+		if f.get("reveal_done", false) or not f.get("calm", false):
+			_go_live()
 		if f.get("startled", false) and not f.get("power_cut", false):
 			if not f.get("gate_closed", false):
 				c._close_gate()
@@ -1678,12 +1655,6 @@ func restore() -> void:
 		_hood.visible = true
 	if f.get("grille_out", false):
 		_grille_out()
-	if f.get("case_open", false) or f.get("wound", false):
-		_case_open(true)
-	if (c.has("cellar_key") or f.get("open", false)) and _key != null:
-		_drop("clock_key")
-		_key.queue_free()
-		_key = null
 	if f.get("ladder_down", false):
 		_winch.done = true
 	if f.get("ladder_down", false):

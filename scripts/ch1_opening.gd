@@ -18,6 +18,7 @@ const CRUISE := 5.5      # m/s down the lane
 const OBJ_BACK := 7.0    # the thing in the road stands this far before the path's end
 const SEE_AHEAD := 13.0  # it is only lit this far out: no time to stop
 const REACT := 0.6       # seconds before you brake
+const RAM := 10.0        # m/s once it is seen: the car slams into it, no slowing
 const WB := 2.8          # wheelbase: the rear axle follows the road, the front steers
 
 var c: Node
@@ -130,8 +131,8 @@ func _drive(delta: float) -> void:
 		c._play(c.snd.board, -6.0, _obj.global_position)
 	var want := CRUISE
 	if _seen_obj and _pt > REACT:
-		want = 3.0
-	_v = move_toward(_v, want, delta * (3.2 if want < _v else 1.2))
+		want = RAM   # Ethan 2026-12-18: no braking, you floor it into the thing
+	_v = move_toward(_v, want, delta * (3.2 if want < _v else 3.0))
 	var yaw0: float = car.node.rotation.y
 	_s = minf(_s + _v * delta, _hit_s)
 	_place(_s)
@@ -154,7 +155,7 @@ func _drive(delta: float) -> void:
 
 ## The hit: the camera is thrown forward and the world shakes, then black.
 func _crash(delta: float) -> void:
-	var k := clampf(1.0 - _pt / 0.8, 0.0, 1.0)
+	var k := clampf(1.0 - _pt / 0.8, 0.0, 1.0) * 1.8
 	var eye: Vector3 = car.eye.global_position
 	cam.global_position = eye + Vector3(randf_range(-1, 1), randf_range(-1, 1), randf_range(-1, 1)) * 0.07 * k \
 		+ _fwd() * 0.22 * sin(minf(_pt * 6.0, PI))
@@ -338,14 +339,15 @@ static func place_wreck(c: Node, at: Vector3, f: Vector3) -> void:
 	var soil := Props.mat("black")
 	for i in 3:
 		var stag := 0.5 * (1.0 if i % 2 == 0 else -1.0)
-		var p := at + side * (0.3 + i * 1.2) + Vector3(-side.z, 0, side.x) * stag + Vector3(0, 0.03, 0)
+		var p := at + side * (0.3 + i * 0.8) + Vector3(-side.z, 0, side.x) * stag + Vector3(0, 0.03, 0)
 		var n := Node3D.new()
 		c.world.add_child(n)
 		n.global_position = p
 		n.rotation.y = atan2(side.x, side.z)
-		Props.box(n, Vector3(0.55, 0.012, 0.9), Vector3.ZERO, soil)
-		for tx in [-0.14, 0.0, 0.14]:
-			Props.box(n, Vector3(0.09, 0.012, 0.3), Vector3(tx, 0, 0.45), soil)
+		# a big barefoot print, not a monster's: a little longer than a man's
+		Props.box(n, Vector3(0.14, 0.012, 0.3), Vector3.ZERO, soil)
+		for tx in [-0.05, 0.0, 0.05]:
+			Props.box(n, Vector3(0.035, 0.012, 0.1), Vector3(tx, 0, 0.2), soil)
 	c.info.start_pos = car.node.global_position + side * 1.5
 	c.info.start_pos.y = 0.05
 	c.info.start_yaw = atan2(-f.x, -f.z)
