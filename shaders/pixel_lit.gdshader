@@ -325,7 +325,7 @@ void fragment() {
 }
 
 // The torch's beam pattern, like a cheap reflector torch: a hot centre, a
-// dimmer band, a bright rim ring, uneven streaks from the dented reflector.
+// dimmer band, a bright rim ring (no streaks).
 // r: 0 on the beam axis .. 1 at the edge of the cone.
 float torch_cookie(vec3 p) {
 	vec3 d = p - flash_pos;
@@ -333,16 +333,12 @@ float torch_cookie(vec3 p) {
 	vec3 dn = d / max(dist, 1e-4);
 	float ca = clamp(dot(dn, flash_dir), -1.0, 1.0);
 	float r = acos(ca) / radians(torch_cone);
-	vec3 side = normalize(cross(flash_dir, flash_up));
-	vec3 up = cross(side, flash_dir);
-	float th = atan(dot(dn, up), dot(dn, side));
 	float k = 0.72;
 	k += 0.75 * exp(-r * r / 0.03);                         // hot spot
 	k -= 0.3 * exp(-pow((r - 0.52) / 0.12, 2.0));            // dim band
 	k += 0.45 * exp(-pow((r - 0.84) / 0.06, 2.0));           // rim ring
-	// reflector dents: streaks round the cone, stronger towards the rim
-	float streak = sin(th * 5.0 + 1.3) * 0.5 + sin(th * 11.0 + r * 6.0) * 0.35 + sin(th * 3.0 - 0.7) * 0.4;
-	k *= 1.0 + streak * 0.07 * smoothstep(0.1, 0.8, r);
+	// no reflector-dent streaks: their faint rays banded into diagonal
+	// stripes at the game's low resolution (Ethan 2026-12-18)
 	return max(k, 0.0);
 }
 
