@@ -266,6 +266,8 @@ func _ready() -> void:
 		add_child(load("res://scripts/dev_navcheck.gd").new())
 	if "--hitcheck" in args:
 		add_child(load("res://scripts/dev_hit.gd").new())
+	if "--lure" in args:
+		add_child(load("res://scripts/dev_lure.gd").new())
 	if "--windive" in args:
 		add_child(load("res://scripts/dev_windive.gd").new())
 	if "--hatchamb" in args:

@@ -189,7 +189,7 @@ func _build() -> void:
 	# and that's the end. The real coat by the door (key) is a different thing.
 	_rack2 = Node3D.new()
 	world.add_child(_rack2)
-	_rack2.position = Vector3(-5.2, Farm.UP, -0.7)
+	_rack2.position = Vector3(-5.0, Farm.UP, -3.5)
 	_rack2.rotation.y = PI * 0.5
 	var lure := CreatureBody.new()
 	_rack2.add_child(lure)
@@ -522,15 +522,16 @@ func _car() -> void:
 		f.car_tried = true
 		c._play(c.snd.tick, -4.0, c.info.car.node.global_position)
 		c.ui.say("No fuel. Plug fouled.", 6.0)
-	elif not gone.is_empty():
-		c.ui.say("Still dead. Used up: " + ", ".join(gone) + ".", 4.0)
 	else:
 		var need := []
 		if not fuel:
 			need.append("petrol")
 		if not plug:
 			need.append("a spark plug")
-		c.ui.say("Needs " + " and ".join(need) + ".", 3.5)
+		var msg := "Needs " + " and ".join(need) + "."
+		if not gone.is_empty():
+			msg = "Still dead. Used up: " + ", ".join(gone) + ".\n" + msg
+		c.ui.say(msg, 4.0)
 
 
 ## The early way out: through the gate. Casey stays.

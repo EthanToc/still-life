@@ -1,7 +1,7 @@
 extends Node
 ## Dev only: a scripted run through the hand interactions on the farm, for
 ## a video. Easing the front door open a crack and peeking, pushing it wide,
-## sliding the kitchen drawer out and taking the crank, rummaging a coat,
+## sliding the kitchen drawer out rummaging a coat,
 ## throwing a jar, slamming a door.
 ## `godot -- --hands [--part=door|drawer|coat|jar|slam] --write-movie x.avi --fixed-fps 30`
 
@@ -840,18 +840,7 @@ func _use_and_throw() -> void:
 				bad += 1
 				print("FAIL  throwable ", g.label, " from ", g.home, " now ", g.body.global_position)
 	print(("PASS" if bad == 0 else "FAIL") + "  throwables settled")
-	# the crank in a pocket: the clock says take it out; in hand: "Use the crank"
 	c.flags.power_cut = true
-	c._give("crank", "Clock crank", "item")
-	await _at(Vector3(0.3, 0.05, -1.2), Vector3(-0.7, 1.5, -1.2))
-	c._find_focus()
-	print("pocket: '", c.ui.prompt.text, "'  hint: ", c._need_hint("clock"))
-	c.equip("crank")
-	await _frames(20)
-	c._find_focus()
-	print(("PASS" if "Use the crank" in c.ui.prompt.text else "FAIL") + "  in hand: '", c.ui.prompt.text, "'")
-	await _frames(20)
-	await _shot("crank")
 	c.equip("claw_hammer") if c.has("claw_hammer") else null
 	c._give("claw_hammer", "Claw hammer", "item")
 	c.equip("claw_hammer")
@@ -938,8 +927,7 @@ func _lights() -> void:
 
 
 ## Showcase take: a flowing stretch of play. Up the yard in the dark with the
-## torch, in through the front door, take the crank from your pocket, wind the
-## hall clock's keyhole, then out to the pantry and knock the jar down.
+## torch, in through the front door, walk the hall, then out to the pantry and knock the jar down.
 func _play(which: String) -> void:
 	c.flags.power_cut = true
 	c._set_power(false)
@@ -961,13 +949,7 @@ func _play_in() -> void:
 	await _frames(50)
 	await _walk(Vector3(0.2, 0, -1.2), 90)
 	await _turn(Vector3(-0.7, 1.5, -1.2), 30)
-	c._give("crank", "Clock crank", "item")
-	await _frames(15)
-	c.equip("crank")
-	await _frames(30)
-	await _frames(50)
-	c.equip("")
-	await _frames(20)
+	await _frames(95)
 
 
 func _play_throw() -> void:

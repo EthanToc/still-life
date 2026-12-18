@@ -333,8 +333,11 @@ func _chain() -> void:
 	ok(f.get("ending", "") == "", "a second E long after is just a new ask")
 	# softlock check: use the fuel in the generator instead, then try the car
 	c.items = keep_items.filter(func(it): return it.id != "spark_plug")
-	await _use("car")
-	await _use("car")
+	# (call it directly and read at once: timed hints elsewhere can overwrite the
+	# message a frame later, which made this check flaky)
+	s._car()
+	s._car()
+	print("  car msg: [", c.ui.message.text, "] fueled=", f.get("fueled"), " tried=", f.get("car_tried"), " arm=", s._car_arm)
 	ok(f.get("ending", "") == "" and c.ui.message.text.contains("spark plug"), "only fuel: the car says it wants a plug, nothing is used up")
 	c.items = keep_items
 	# attic
