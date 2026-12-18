@@ -270,8 +270,6 @@ func _ready() -> void:
 		add_child(load("res://scripts/dev_windive.gd").new())
 	if "--hatchamb" in args:
 		add_child(load("res://scripts/dev_hatchamb.gd").new())
-	if "--keycheck" in args:
-		add_child(load("res://scripts/dev_key.gd").new())
 	if "--crawlcheck" in args:
 		add_child(load("res://scripts/dev_crawl.gd").new())
 	if "--hudcheck" in args:
@@ -661,7 +659,6 @@ func _use_item() -> void:
 ## What goes through your head when you pick a tool or key up (Ethan 2026-12-12:
 ## more inner thoughts, never where anything is or what it opens).
 const THOUGHTS := {
-	"crank": "Worn smooth on one side. Something turns on this.",
 	"cellar_key": "Newer than the house. Odd.",
 	"garage_key": "The string is new. The key isn't.",
 	"glovebox_key": "Tiny. Whoever hid it meant to come back.",
@@ -707,12 +704,12 @@ func has(id: String) -> bool:
 # torch keeps the other.
 
 ## What each tool is called in a prompt.
-const TOOL_NAMES := {"crank": "the gear", "cellar_key": "the heavy key", "attic_key": "the iron key",
+const TOOL_NAMES := {"cellar_key": "the heavy key", "attic_key": "the iron key",
 	"glovebox_key": "the little key", "claw_hammer": "the hammer", "bolt_cutters": "the bolt cutters",
 	"fuel_can": "the fuel can", "spark_plug": "the spark plug", "breaker_handle": "the black handle",
 	"garage_key": "the brass key on string", "shovel": "the spade"}
 ## What each thing in the world needs in your hand.
-const NEEDS := {"clock": ["crank"], "cellar_door": ["cellar_key"], "attic_hatch": ["attic_key"],
+const NEEDS := {"cellar_door": ["cellar_key"], "attic_hatch": ["attic_key"],
 	"truck": ["glovebox_key"], "back_door": ["claw_hammer"], "storm_doors": ["bolt_cutters"],
 	"generator": ["fuel_can", "spark_plug"], "panel": ["breaker_handle"],
 	"garage_door": ["garage_key"], "rollup_door": ["bolt_cutters"], "barn_door": ["bolt_cutters"], "gh_ring": ["shovel"]}
@@ -738,8 +735,6 @@ func held(id: String) -> bool:
 ## Would `item` do something at `target` now?
 func _wants(target: String, item: String) -> bool:
 	match target:
-		"clock":
-			return flags.get("power_cut", false) and not flags.get("wound", false) and not flags.get("crank_fitted", false)
 		"generator":
 			return not flags.get("fueled", false) if item == "fuel_can" else not flags.get("plugged", false)
 		"panel":
@@ -863,14 +858,7 @@ func _use(id: String) -> void:
 			_give("polaroid_1", "Casey's Polaroid: day 1", "photo")
 			_read("polaroid_1")
 		"clock":
-			if held("crank") and not flags.get("wound", false):
-				flags.wound = true
-				_play(snd.ring, 4.0, Vector3(-0.8, 1.5, -1.2))
-				_give("cellar_key", "Heavy key", "item", "A heavy key, newer than the house.")
-			elif flags.get("wound", false):
-				ui.say("")
-			else:
-				ui.say("A gear is missing.")
+			ui.say("Stopped." if cut else "Ticking.", 3.5)
 		"bureau":
 			_give("envelopes", "Envelopes, P.O. Box 19", "note")
 			_read("envelopes")
@@ -1114,9 +1102,6 @@ func _take(id: String) -> void:
 			flags.porch_note = true
 			_give("porch_note", "Note from the tin", "note")
 			_read("porch_note")
-		"crank":
-			_give("crank", "Clock gear", "item", "A brass gear, worn smooth on one side.")
-			ui.say("Brass gear.", 3.0)
 		"stubs":
 			_give("stubs", "Cheque stubs", "note")
 			_read("stubs")

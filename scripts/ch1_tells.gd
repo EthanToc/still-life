@@ -56,26 +56,8 @@ static func build(world: Node3D) -> Dictionary:
 	# a rag and a pale clean patch under the drill: it was hung there lately
 	Props.box(pb, Vector3(0.2, 0.12, 0.003), Vector3(-0.4, 1.75, 0.002), Tells.mat("card_clean", Color(0.86, 0.8, 0.66), Color(0.8, 0.74, 0.6)))
 
-	# --- hall clock (face on x -0.65, facing +x): a brass keyhole with the
-	# black lacquer scratched pale all round it from years of winding
-	# after the power cut a gear is missing: a bare spindle in a dark socket,
-	# a pale ring where the gear used to sit
-	var gap: Array = []
-	gap.append(Props.cyl(world, 0.075, 0.075, 0.004, Vector3(-0.648, 1.53, -1.2), dark, 14))
-	gap[0].rotation.z = PI * 0.5
-	gap.append(Props.cyl(world, 0.014, 0.014, 0.04, Vector3(-0.66, 1.53, -1.2), brass, 8))
-	gap[1].rotation.z = PI * 0.5
-	for k in 12:
-		var ra := TAU * k / 12.0
-		gap.append(Props.box(world, Vector3(0.003, 0.012, 0.012), Vector3(-0.647, 1.53 + sin(ra) * 0.085, -1.2 + cos(ra) * 0.085), Tells.pale(), Vector3(ra, 0, 0)))
-	out.clock_gap = gap
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 11
-	for k in 9:
-		var a := rng.randf() * TAU
-		var r := rng.randf_range(0.03, 0.06)
-		Props.box(world, Vector3(0.003, 0.004, rng.randf_range(0.02, 0.05)),
-				Vector3(-0.646, 1.53 + sin(a) * r, -1.2 + cos(a) * r), Tells.pale(), Vector3(a, 0, 0))
 
 	# --- generator (box at 2.0, C, -10.6; front face z -10.15): red fuel
 	# cap on top with a dark spill round it, a worn T-handle on its cord,
