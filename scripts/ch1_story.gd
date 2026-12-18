@@ -184,14 +184,26 @@ func _build() -> void:
 	_inter("trunk", Vector3(2.0, Farm.ATTIC + 0.6, -9.6), "Walt's trunk")
 	_inter("albums", Vector3(-2.0, Farm.ATTIC + 1.0, -11.3), "Likeness albums")
 	# --- doubt: the second coat rack and the eighth chair wait out of the way
-	_rack2 = Props.build("coat_rack")
+	# Ethan 2026-12-18: the lure is the creature itself posed as a coat rack in a
+	# new spot (Casey's room, upstairs), not a copy of the real rack. Touch it
+	# and that's the end. The real coat by the door (key) is a different thing.
+	_rack2 = Node3D.new()
 	world.add_child(_rack2)
-	_rack2.position = Vector3(0.88, 0, -8.3)
-	# a second coat rack that was never there, with a pocket that glints: the
-	# creature's lure. Putting your hand in it is the end (Ethan 2026-12-17).
-	var fake := Pocket.make(_rack2, _rack2.position + Vector3(-0.1, 1.05, 0.08), "the coat's pockets",
-		func(): if c.hunt != null: c.hunt.caught_by_lure(),
-		FarmHands._coat(world, _rack2.position))
+	_rack2.position = Vector3(-5.2, Farm.UP, -0.7)
+	_rack2.rotation.y = PI * 0.5
+	var lure := CreatureBody.new()
+	_rack2.add_child(lure)
+	lure.set_skin(Poses.skin("coat_rack"))
+	lure.set_disguise("coat_rack")
+	lure.apply(Poses.coat_rack())
+	lure.eyes_open = false
+	for lm in lure.all_mats():
+		lm.set_shader_parameter("flesh_cut", -1000.0)
+		lm.set_shader_parameter("mimic_origin", _rack2.position)
+		lm.set_shader_parameter("mimic_face", Vector3(1, 0, 0))
+	lure.set_flesh_mix(0.0)
+	Pocket.make(_rack2, _rack2.position + Vector3(0.0, 1.05, 0.1), "the coat's pockets",
+		func(): if c.hunt != null: c.hunt.caught_by_lure())
 	_set_there(_rack2, false)
 	_chair8 = _chair(Vector3(-2.0, 0, -1.2), -2.3)
 	_set_there(_chair8, false)
@@ -210,6 +222,8 @@ func _build() -> void:
 	_glint("sitter_letter", Vector3(4.3, up + 0.8, -0.55))
 	_glint("winch", Vector3(2.3, 0.45, -51.5))
 	_glint("pegboard", Vector3(17.7, 1.75, -4.25))
+	# the cutters hang off-centre on the board; aim at them, not the middle
+	_inter("pegboard", Vector3(17.5, 1.45, -4.25), "Walt's pegboard", 2.0)
 	_glint("gh_ring", Vector3(-11.45, 0.08, -9.05))
 	_glint("albums", Vector3(-2.93, Farm.ATTIC + 1.1, -11.45))
 	if DemoHints.on:
@@ -363,6 +377,14 @@ func _build_gates() -> void:
 func open_all() -> void:
 	_open_garage(true)
 	_open_barn(true)
+
+
+## Ethan 2026-12-18: nothing in the chain can be solved until the creature has
+## shown itself (he did the safe while it was still a lamp). The startle used to
+## release everything; now the reveal does.
+func _go_live() -> void:
+	calm.release()
+	unlock_safe()
 
 
 func unlock_safe() -> void:
@@ -746,7 +768,7 @@ func _tick_glints(delta: float) -> void:
 	if _gl_t > 0.0 or _glints.is_empty():
 		return
 	_gl_t = 0.5
-	if f.get("calm", false) and not f.get("startled", false):
+	if f.get("calm", false) and not f.get("reveal_done", false):
 		for id in _glints:
 			_glints[id].on = false
 		return
@@ -790,8 +812,6 @@ func startle(instant := false) -> void:
 	if f.get("startled", false):
 		return
 	f.startled = true
-	calm.release()
-	unlock_safe()
 	if instant:
 		c._close_gate()
 		_storm_cut()
@@ -928,7 +948,7 @@ func _tick_doubt(delta: float, p: Vector3) -> void:
 	var room: String = c._room_id()
 	# a second coat rack in the hall: a few minutes in, while you're not in
 	# the hall to see it arrive
-	if not f.get("rack2", false) and f.get("voicemail", false) and not f.get("key_taken", false) and _doubt_t > 150.0 and room != "hall" and room != "":
+	if not f.get("rack2", false) and f.get("voicemail", false) and _doubt_t > 150.0 and room != "casey" and room != "":
 		f.rack2 = true
 		_set_there(_rack2, true)
 	# the eighth chair: after the power cut, while you're out of the room
@@ -992,6 +1012,7 @@ func _place_light(announce := false) -> void:
 	light.setup(c, announce)
 	light.handed_over.connect(func():
 		f.reveal_done = true
+		_go_live()
 		light = null)
 
 
@@ -1014,7 +1035,7 @@ const CELLAR_ONLY := ["generator", "panel", "breaker", "farm_map", "steel_door"]
 func blocked(id: String) -> bool:
 	var p: Vector3 = c.player.global_position
 	# the quiet opening: nothing in the house asks to be solved yet
-	if f.get("calm", false) and not f.get("startled", false) and id in Ch1Calm.PRE_BLOCK:
+	if f.get("calm", false) and not f.get("reveal_done", false) and id in Ch1Calm.PRE_BLOCK:
 		return true
 	if id in CELLAR_ONLY:
 		return not (p.y < -0.4 and p.z > -12.0 and p.x > -1.25)
@@ -1031,7 +1052,7 @@ func use(id: String) -> bool:
 		return calm.use(id)
 	var cut: bool = f.get("power_cut", false)
 	# quiet opening: the locked doors show their lock but never open yet
-	if id in Ch1Calm.SHOW_LOCKED and f.get("calm", false) and not f.get("startled", false):
+	if id in Ch1Calm.SHOW_LOCKED and f.get("calm", false) and not f.get("reveal_done", false):
 		c.ui.say("Chained." if id == "barn_door" else "Padlocked.", 4.0)
 		return true
 	match id:
@@ -1240,7 +1261,7 @@ func take(id: String) -> bool:
 			c._read("money_note")
 			return true
 		"coat_hall":
-			if f.get("calm", false) and not f.get("startled", false):
+			if f.get("calm", false) and not f.get("reveal_done", false):
 				# nothing's urgent yet: lint, and your fingers come out empty
 				var hp = c.info.get("hall_pocket")
 				if hp != null:
@@ -1614,9 +1635,8 @@ func restore() -> void:
 	tells_sync()
 	if f.get("calm", false):
 		calm.apply()
-		if f.get("startled", false) or not f.get("calm", false):
-			calm.release()
-			unlock_safe()
+		if f.get("reveal_done", false) or not f.get("calm", false):
+			_go_live()
 		if f.get("startled", false) and not f.get("power_cut", false):
 			if not f.get("gate_closed", false):
 				c._close_gate()
