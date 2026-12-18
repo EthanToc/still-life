@@ -1444,8 +1444,12 @@ func _tick_crawl(delta: float) -> void:
 		_dimmed[k] -= delta
 		if _dimmed[k] <= 0.0:
 			if is_instance_valid(k):
-				k.visible = true
+				k.visible = _lamp_above(k.global_position)
 			_dimmed.erase(k)
+	_crack_t -= delta
+	if _crack_t <= 0.0:
+		_crack_t = 0.4
+		_refresh_cracks()
 	if not player.crawling:
 		return
 	if _over.is_empty():
@@ -1592,8 +1596,27 @@ func _set_power(on: bool) -> void:
 	for l in info.yard_lights:
 		l.node.visible = on and not (story != null and story.calm != null and f_calm_dark())
 	info.keypad_led.visible = on
-	# between the floorboards: lamplight, or only the moon from the windows
-	(info.crack_mat as StandardMaterial3D).albedo_color = Color(0.8, 0.58, 0.32) if on else Color(0.16, 0.18, 0.24)
+	# between the floorboards: lamplight, shown only where a lamp above is
+	# really on (Ethan 2026-12-18); no power or lamp off = no glow at all
+	_refresh_cracks()
+
+
+var _crack_t := 0.0
+
+func _lamp_above(at: Vector3) -> bool:
+	for l in info.lights:
+		var n: Node3D = l.node
+		if n.is_visible_in_tree() and n.global_position.y > 0.0 and n.global_position.y < 3.5 \
+				and Vector2(n.global_position.x - at.x, n.global_position.z - at.z).length() < 3.5:
+			return true
+	return false
+
+
+func _refresh_cracks() -> void:
+	for c in info.cracks:
+		if not is_instance_valid(c) or _dimmed.has(c):
+			continue
+		c.visible = _lamp_above(c.global_position)
 
 
 # ------------------------------------------------------------ saving
